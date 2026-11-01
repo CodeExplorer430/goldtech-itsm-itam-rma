@@ -29,3 +29,17 @@ Branch: `feat/backend-ab`, isolated worktree `goldtech-backend-ab`. Synthetic Po
 Remote CI results will be attached to the PR. Native Windows UI tests, web/mobile build and end-to-end AC-01, production deployment, backup restore against a real pilot, and AI inference have not been executed for this change. Assets/RMA/AI are subsequent reviewed milestones, not implemented features.
 
 Remote verification for commit `26be47c`: [backend and native Windows build](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/41305404311) PASS; [bootstrap and content secret scan](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/41305404232) PASS. CI identified deprecated Node20 action-runtime annotations; follow-up pins verified official checkout7.0.1/setup-dotnet6.0.0 commits using Node24 and fixed runner OS labels. Final checks are recorded on [PR1](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/pull/1). Test container and local API stopped; synthetic test database retained, no volumes pruned.
+
+## PR1 contract/security remediation — 2026-11-02
+
+User approved revised pilot invariant: separately saved technician verification before resolution. Formal independent human security/schema approval is still absent; PR1 must remain open. No client-owned source changed; no production infrastructure accessed.
+
+- Bootstrap and locked restore PASS. `python3 scripts/verify.py --scope api` with an isolated synthetic PostgreSQL connection: Release build0 warnings/errors;32 tests passed,0 failed/skipped (6s). Includes full OpenAPI snapshot equality.
+- Regression coverage adds diagnosis cycle/invalidation/history and resource-scoped reads; technician manual intake, canonical sources, duplicate/expired retry behavior, expired sessions, lockout and concurrent logout.
+- Upgrade test migrates an owned synthetic schema from InitialPilot to VerifiedDiagnosis, preserving legacy resolved narrative/status/version/audit with cycle1 and no invented diagnosis; pending model/migration checks PASS. Original migration unchanged. Diagnosis update/delete rejected by an added PostgreSQL trigger.
+- `node scripts/smoke-same-origin.mjs` with isolated `_test` database: PASS. Real TLS-to-TLS Host-preserving proxy, trusted per-run certificate, cross-origin cookie login denied, JSON CSRF retrieval, missing-token write denied, valid write accepted, logout revocation. Not a browser UI test. Added same command to CI.
+- `dotnet format tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --verify-no-changes --no-restore`: PASS; `git diff --check`: PASS.
+- Current dependency audit: no vulnerable packages reported. Pinned Gitleaks8.30.0 content scan: no leaks. No vulnerability suppressions or test disabling.
+- Runtime-role separation documented for operator review; existing synthetic test credentials are not evidence of production least-privilege deployment. No production upgrade, restore, or deployment acceptance is claimed.
+
+Final-head remote checks and contract handoff links will be recorded on PR1. Merge remains gated on explicit independent human review of the final auth/schema changes. Next asset, field inspection, RMA and AI branches start after PR1 acceptance.

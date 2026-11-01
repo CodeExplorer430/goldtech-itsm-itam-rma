@@ -96,6 +96,43 @@ namespace Goldtech.Api.Data.Migrations
                     b.ToTable("Commands");
                 });
 
+            modelBuilder.Entity("Goldtech.Api.Data.Diagnosis", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Evidence")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VerifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("WorkCycle")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TicketId");
+
+                    b.HasIndex("VerifiedBy");
+
+                    b.ToTable("Diagnoses");
+                });
+
             modelBuilder.Entity("Goldtech.Api.Data.SecurityEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -163,6 +200,11 @@ namespace Goldtech.Api.Data.Migrations
                         .HasMaxLength(10000)
                         .HasColumnType("character varying(10000)");
 
+                    b.Property<string>("Findings")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
                     b.Property<Guid>("ReportedBy")
                         .HasColumnType("uuid");
 
@@ -185,9 +227,17 @@ namespace Goldtech.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("VerifiedDiagnosisId")
+                        .HasColumnType("uuid");
+
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("bigint");
+
+                    b.Property<int>("WorkCycle")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.HasKey("Id");
 
@@ -198,6 +248,8 @@ namespace Goldtech.Api.Data.Migrations
                     b.HasIndex("RequesterId");
 
                     b.HasIndex("TechnicianId");
+
+                    b.HasIndex("VerifiedDiagnosisId");
 
                     b.ToTable("Tickets");
                 });
@@ -415,6 +467,21 @@ namespace Goldtech.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Goldtech.Api.Data.Diagnosis", b =>
+                {
+                    b.HasOne("Goldtech.Api.Data.Ticket", null)
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Goldtech.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("VerifiedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Goldtech.Api.Data.Session", b =>
                 {
                     b.HasOne("Goldtech.Api.Data.User", null)
@@ -441,6 +508,11 @@ namespace Goldtech.Api.Data.Migrations
                     b.HasOne("Goldtech.Api.Data.User", null)
                         .WithMany()
                         .HasForeignKey("TechnicianId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Goldtech.Api.Data.Diagnosis", null)
+                        .WithMany()
+                        .HasForeignKey("VerifiedDiagnosisId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

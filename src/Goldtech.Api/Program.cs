@@ -33,7 +33,11 @@ if (args.Contains("--provision"))
     var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
     var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
     foreach (var role in new[] { "Requester", "Technician", "Supervisor" })
-        if (!await roles.RoleExistsAsync(role)) await roles.CreateAsync(new IdentityRole<Guid>(role));
+        if (!await roles.RoleExistsAsync(role))
+        {
+            var roleResult = await roles.CreateAsync(new IdentityRole<Guid>(role));
+            if (!roleResult.Succeeded) throw new InvalidOperationException("Role provisioning failed");
+        }
     var name = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_USERNAME") ?? throw new InvalidOperationException("Provision username required");
     var password = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_PASSWORD") ?? throw new InvalidOperationException("Provision password required");
     var assignedRole = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_ROLE") ?? "Requester";

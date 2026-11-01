@@ -37,6 +37,8 @@ jobs:
         run: dotnet format tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --verify-no-changes --no-restore
       - name: Build and test backend with PostgreSQL
         run: python3 scripts/verify.py --scope api
+      - name: Same-origin HTTPS proxy integration
+        run: node scripts/smoke-same-origin.mjs
       - name: Dependency vulnerability audit
         shell: bash
         run: |

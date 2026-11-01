@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Microsoft.OpenApi;
 
 namespace Goldtech.Api;
@@ -20,6 +21,7 @@ public static class OpenApiConfiguration
             };
             document.Components.Schemas ??= new Dictionary<string, IOpenApiSchema>();
             document.Components.Schemas["PilotProblem"] = ProblemSchema();
+            ApplyTicketSchemas(document);
             foreach (var (path, item) in document.Paths)
             {
                 if (item.Operations is null) continue;
@@ -85,6 +87,48 @@ public static class OpenApiConfiguration
         }));
         return services;
     }
+
+    private static void ApplyTicketSchemas(OpenApiDocument document)
+    {
+        var schemas = document.Components!.Schemas!;
+        schemas["TicketStatus"] = StringEnum("Open", "Assigned", "InProgress", "Resolved", "Closed");
+        schemas["TicketSource"] = StringEnum("Web", "Phone", "Viber", "WalkIn", "VoIP");
+        if (schemas.TryGetValue("Ticket", out var ticket) && ticket.Properties is { } ticketProperties)
+        {
+            ticketProperties["status"] = new OpenApiSchemaReference("TicketStatus", document);
+            ticketProperties["sourceChannel"] = new OpenApiSchemaReference("TicketSource", document);
+        }
+        if (schemas.TryGetValue("CreateTicket", out var create) && create.Properties is { } createProperties)
+            createProperties["sourceChannel"] = new OpenApiSchemaReference("TicketSource", document) { Default = JsonValue.Create("Web") };
+        foreach (var name in new[] { "Ticket", "CreateTicket", "TicketCommand", "DiagnosisRequest", "FindingsRequest", "Diagnosis" })
+        {
+            if (!schemas.TryGetValue(name, out var schema) || schema.Properties is not { } properties) continue;
+            foreach (var (field, property) in properties)
+            {
+                if (property is not OpenApiSchema value) continue;
+                if (field == "title") value.MaxLength = 200;
+                else if (field is "description" or "text" or "diagnosis" or "evidence" or "findings") value.MaxLength = 10000;
+                if ((name == "FindingsRequest" && field == "text") || (name == "CreateTicket" && field is "title" or "description") || (name == "DiagnosisRequest" && field is "diagnosis" or "evidence"))
+                {
+                    value.MinLength = 1;
+                    value.Pattern = @"\S";
+                }
+            }
+        }
+        if (schemas.TryGetValue("LoginRequest", out var login) && login.Properties is { } loginProperties)
+        {
+            if (loginProperties.TryGetValue("username", out var username) && username is OpenApiSchema user)
+            { user.MinLength = 1; user.MaxLength = 256; user.Pattern = @"\S"; }
+            if (loginProperties.TryGetValue("password", out var password) && password is OpenApiSchema pass)
+            { pass.MinLength = 1; pass.MaxLength = 1024; }
+        }
+    }
+
+    private static OpenApiSchema StringEnum(params string[] values) => new()
+    {
+        Type = JsonSchemaType.String,
+        Enum = values.Select(value => (JsonNode)JsonValue.Create(value)!).ToList()
+    };
 
     private static void AddAuthResponse(OpenApiOperation operation, string path)
     {

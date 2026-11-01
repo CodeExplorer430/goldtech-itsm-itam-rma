@@ -57,3 +57,62 @@ Before changing a populated development database, make an operator-controlled Po
 The initial migration has no existing-schema compatibility promise. For a failed schema change, stop writes and inspect impact; restore into a fresh database and repoint configuration only after verification. Do not run down-migrations, drop databases or delete volumes as an automatic rollback. No production rollback or restore has been tested by this document.
 
 Stop only project-owned services with `docker compose stop`; preserve `pgdata` unless its removal is explicitly authorized with backup/impact assessment. Clear password/token environment variables when finished. Never use global Docker prune commands for project cleanup.
+
+## Same-origin HTTPS web development proxy
+
+Client owners can apply this example to their Vite configuration; this document does not edit their application. Serve the browser at `https://localhost:5173` and the API at `https://localhost:7443`. Both hops use trusted localhost certificates. Keep certificate/key files outside the repository and configure their absolute paths through local environment variables. Node must trust the backend issuer, for example by starting Vite with `NODE_EXTRA_CA_CERTS` pointing to the trusted development CA certificate. Trust the same CA in the browser; do not set `NODE_TLS_REJECT_UNAUTHORIZED=0` or `secure:false`.
+
+```ts
+import { readFileSync } from 'node:fs';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  server: {
+    host: 'localhost',
+    port: 5173,
+    strictPort: true,
+    https: {
+      key: readFileSync(process.env.GOLDTECH_WEB_TLS_KEY!),
+      cert: readFileSync(process.env.GOLDTECH_WEB_TLS_CERT!),
+    },
+    proxy: {
+      '/api': {
+        target: 'https://localhost:7443',
+        changeOrigin: false,
+        secure: true,
+        xfwd: false,
+      },
+    },
+  },
+});
+```
+
+Use relative `/api/v1/...` fetch URLs, same-origin credentials and the anti-forgery flow. `changeOrigin:false` preserves browser Host (`localhost:5173`) while the proxy connects to the backend over verified HTTPS, so the unchanged Origin matches the API's observed HTTPS scheme and Host. Keep the URL path unchanged. Do not rewrite Origin or use wildcard forwarded-header trust to make login pass. This local TLS-to-TLS arrangement does not require forwarded headers. If the deployed topology differs, review its exact proxy addresses, Host restrictions and trust configuration separately. The backend still owns all authorization. See [Vite server options](https://vite.dev/config/server-options) for HTTPS and proxy configuration.
+
+To exercise the real HTTPS proxy path after a Release build and explicit migrations, point `ConnectionStrings__Database` at an isolated disposable database whose name ends in `_test`, then run:
+
+```bash
+node scripts/smoke-same-origin.mjs
+```
+
+This script provisions a synthetic account in that database and writes a synthetic ticket. It uses local ports 17443/17444, generates temporary per-run self-signed localhost TLS material, explicitly trusts that certificate for both client/proxy connections, preserves Host and Origin, and verifies upstream TLS. It exercises cookie login, JSON CSRF retrieval, rejected/accepted writes and logout revocation. It stops its API/proxy and removes its temporary TLS files; synthetic database rows remain for the operator to manage. Do not point it at shared or real-data databases. This is a transport/session smoke check, not browser UI or cross-platform acceptance; no smoke result is claimed until its command actually passes.
+
+## Runtime database login and migration operator
+
+The earlier single-user Compose example bootstraps a local database; its PostgreSQL bootstrap user is not an acceptable runtime identity. Before shared pilot use, separate the migration operator/schema owner from the API login. Run `--migrate` only with the operator's connection string, verify grants after each migration, then replace `ConnectionStrings__Database` with the nonowner runtime connection before serving. Do not inject the operator connection into the long-running API container. Protect provisioning credentials separately and run provisioning through the operator-controlled process rather than exposing role administration over HTTP.
+
+The runtime login must be NOSUPERUSER, NOCREATEDB, NOCREATEROLE and NOBYPASSRLS; it must not own the database/schema/tables or inherit/set-role into the owner. Grant only database CONNECT, schema USAGE, required table privileges and sequence USAGE. Do not grant schema CREATE, table ownership, TRUNCATE, TRIGGER, grant options or role administration. Do not use broad default grants for every future table. Review [PostgreSQL GRANT semantics](https://www.postgresql.org/docs/18/sql-grant.html), including inherited and PUBLIC privileges; removing a direct grant alone does not remove access inherited elsewhere.
+
+Use the actual migration table names when applying operator-reviewed grants. The required privilege categories are:
+
+| Objects | Runtime rights |
+|---|---|
+| `__EFMigrationsHistory` | SELECT for readiness; no mutation |
+| Identity users/roles/mappings | SELECT; only user UPDATE required for password-attempt/lockout bookkeeping; account/role creation stays operator-controlled |
+| Tickets | SELECT, INSERT, UPDATE; no DELETE |
+| Sessions | SELECT, INSERT, DELETE; no ownership/DDL |
+| Commands (idempotency results) | SELECT, INSERT, DELETE for retry expiry replacement |
+| Events, SecurityEvents, Diagnoses | SELECT, INSERT only; never UPDATE, DELETE or TRUNCATE |
+| Generated identity sequences used by inserts | USAGE; no schema/sequence ownership |
+
+`Diagnoses` retains `{id,ticketId,workCycle,verifiedBy,text,evidence,at}` revisions. Immutable audit/diagnosis protections are not a substitute for separating owner and runtime roles: an owner or superuser can change those protections. Verify with the runtime login that permitted ticket/auth operations pass, while ALTER/DROP, trigger changes, TRUNCATE and mutation of immutable history fail. Record actual evidence rather than inferring it from configuration. Table-specific grants must be revisited if a future implementation adds required operations; do not grant blanket UPDATE/DELETE to silence a failure.

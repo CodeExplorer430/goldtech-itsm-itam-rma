@@ -8,6 +8,10 @@
 - [x] Implement ticket creation, scoped retrieval and lifecycle commands.
 - [x] Implement ETags, transactional idempotency, audit and original text preservation.
 - [x] Run authorization, concurrency, retry, migration and failure tests against PostgreSQL.
+- [x] Record Nov2 user-approved diagnosis invariant, canonical contract and manual-intake boundaries.
+- [ ] Implement findings, evidence-backed diagnosis revisions, work cycles and resolution gate.
+- [ ] Verify legacy resolution fails without current-cycle diagnosis; verify reopen invalidation and historical retention.
+- [ ] Verify runtime database role cannot change schema or mutate immutable history.
 - [ ] Record exact build/test/security/CI evidence; inspect complete diff.
 - [ ] Obtain independent human technical review before auth/schema merge.
 - [ ] Coordinate web/WPF typed contract consumption without editing client-owned paths.

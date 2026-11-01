@@ -1,16 +1,48 @@
 {
   "provenance": "Synthetic academic pilot fixture; no company records",
   "create": {
-    "method": "POST", "path": "/api/v1/tickets",
-    "headers": {"Idempotency-Key": "00000000-0000-4000-8000-000000000001"},
-    "body": {"title": "Display flickers", "description": "The display flickers intermittently. No hardware tests performed.", "sourceChannel": "Web"}
+    "method": "POST",
+    "path": "/api/v1/tickets",
+    "headers": {
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000001"
+    },
+    "body": {
+      "title": "Display flickers",
+      "description": "The display flickers intermittently. No hardware tests performed.",
+      "sourceChannel": "Web"
+    }
   },
   "command": {
-    "method": "POST", "path": "/api/v1/tickets/00000000-0000-0000-0000-000000000001/resolve",
-    "headers": {"Idempotency-Key": "00000000-0000-4000-8000-000000000002", "If-Match": "\"3\""},
-    "body": {"text": "Reconnected the display cable; flicker did not recur during the recorded observation."}
+    "method": "POST",
+    "path": "/api/v1/tickets/00000000-0000-0000-0000-000000000001/resolve",
+    "headers": {
+      "Idempotency-Key": "00000000-0000-4000-8000-000000000002",
+      "If-Match": "\"5\""
+    },
+    "body": {
+      "text": "Reconnected the display cable; flicker did not recur during the recorded observation."
+    }
   },
   "conflict": {
-    "status": 412, "title": "stale_version", "code": "stale_version", "correlationId": "synthetic-correlation"
+    "status": 412,
+    "title": "stale_version",
+    "code": "stale_version",
+    "correlationId": "synthetic-correlation"
+  },
+  "findings": {
+    "method": "POST",
+    "path": "/api/v1/tickets/00000000-0000-0000-0000-000000000001/findings",
+    "body": {
+      "text": "Synthetic observation: display test reproduced flicker."
+    }
+  },
+  "diagnosis": {
+    "method": "POST",
+    "path": "/api/v1/tickets/00000000-0000-0000-0000-000000000001/diagnosis",
+    "body": {
+      "diagnosis": "Synthetic cable connection fault observed",
+      "evidence": "Synthetic controlled cable reseating test; symptom did not recur."
+    },
+    "requires": "Current If-Match and unique Idempotency-Key; assigned technician in InProgress"
   }
 }

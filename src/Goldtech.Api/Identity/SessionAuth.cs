@@ -65,10 +65,15 @@ public static class IdentityEndpoints
         app.MapPost("/api/v1/auth/logout", async (HttpContext ctx, Database db) =>
         {
             var id = Guid.Parse(ctx.User.FindFirstValue("session")!);
-            var session = await db.Sessions.SingleAsync(x => x.Id == id, ctx.RequestAborted);
+            await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
+            // Serialize concurrent logout requests authenticated before the first revocation committed.
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({id.GetHashCode()})", ctx.RequestAborted);
+            var session = await db.Sessions.SingleOrDefaultAsync(x => x.Id == id, ctx.RequestAborted);
+            if (session is null) return Results.NoContent();
             db.Sessions.Remove(session);
             db.SecurityEvents.Add(new SecurityEvent { ActorId = session.UserId, Action = "logout", At = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync(ctx.RequestAborted);
+            await tx.CommitAsync(ctx.RequestAborted);
             ctx.Response.Cookies.Delete("__Host-Goldtech", new CookieOptions { Secure = true, Path = "/" });
             return Results.NoContent();
         }).RequireAuthorization();

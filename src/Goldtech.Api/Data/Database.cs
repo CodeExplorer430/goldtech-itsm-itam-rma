@@ -24,6 +24,9 @@ public sealed class Ticket
     public string SourceChannel { get; set; } = "Web";
     public string Status { get; set; } = "Open";
     public long Version { get; set; } = 1;
+    public string Findings { get; set; } = "";
+    public int WorkCycle { get; set; } = 1;
+    public Guid? VerifiedDiagnosisId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 public sealed class AuditEvent
@@ -33,6 +36,16 @@ public sealed class AuditEvent
     public Guid ActorId { get; set; }
     public string Action { get; set; } = "";
     public string? Text { get; set; }
+    public DateTimeOffset At { get; set; }
+}
+public sealed class Diagnosis
+{
+    public Guid Id { get; set; }
+    public Guid TicketId { get; set; }
+    public int WorkCycle { get; set; }
+    public Guid VerifiedBy { get; set; }
+    public string Text { get; set; } = "";
+    public string Evidence { get; set; } = "";
     public DateTimeOffset At { get; set; }
 }
 public sealed class SecurityEvent
@@ -55,6 +68,7 @@ public sealed class CommandResult
 }
 public sealed class Database(DbContextOptions<Database> options) : IdentityDbContext<User, IdentityRole<Guid>, Guid>(options)
 {
+    public DbSet<Diagnosis> Diagnoses => Set<Diagnosis>();
     public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
@@ -63,6 +77,13 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.Entity<Diagnosis>().HasOne<Ticket>().WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Diagnosis>().HasOne<User>().WithMany().HasForeignKey(x => x.VerifiedBy).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Diagnosis>().Property(x => x.Text).HasMaxLength(10000);
+        b.Entity<Diagnosis>().Property(x => x.Evidence).HasMaxLength(10000);
+        b.Entity<Ticket>().HasOne<Diagnosis>().WithMany().HasForeignKey(x => x.VerifiedDiagnosisId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Ticket>().Property(x => x.WorkCycle).HasDefaultValue(1);
+        b.Entity<Ticket>().Property(x => x.Findings).HasMaxLength(10000);
         b.Entity<Session>().HasIndex(x => x.TokenHash).IsUnique();
         b.Entity<Session>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Ticket>().Property(x => x.Version).IsConcurrencyToken();
@@ -78,6 +99,8 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
     }
     public override Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
+        if (ChangeTracker.Entries<Diagnosis>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Diagnosis history is append-only.");
         if (ChangeTracker.Entries<SecurityEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Security history is append-only.");
         if (ChangeTracker.Entries<AuditEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))

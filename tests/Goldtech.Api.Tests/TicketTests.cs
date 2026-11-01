@@ -74,7 +74,7 @@ public sealed class PilotFixture : WebApplicationFactory<Program>, IAsyncLifetim
 }
 
 [Collection("PostgreSQL")]
-public sealed class TicketTests(PilotFixture f)
+public sealed partial class TicketTests(PilotFixture f)
 {
     private static async Task<JsonElement> Body(HttpResponseMessage response) => (await response.Content.ReadFromJsonAsync<JsonElement>()).Clone();
     private static Task<HttpResponseMessage> Post(HttpClient client, string path, object body, string? etag = null, string? key = null)
@@ -102,9 +102,12 @@ public sealed class TicketTests(PilotFixture f)
             (supervisor, "assign", new { technicianId = f.TechnicianId }, "Assigned"),
             (tech, "start", new { }, "InProgress"),
             (tech, "worklogs", new { text = "Cable inspected; not replaced." }, "InProgress"),
+            (tech, "findings", new { text = "Loose test cable found." }, "InProgress"),
+            (tech, "diagnosis", new { diagnosis = "Loose connection", evidence = "Synthetic cable continuity result" }, "InProgress"),
             (tech, "resolve", new { text = "Synthetic test outcome recorded by technician." }, "Resolved"),
             (requester, "reopen", new { }, "Assigned"),
             (tech, "start", new { }, "InProgress"),
+            (tech, "diagnosis", new { diagnosis = "Connection restored", evidence = "Second synthetic continuity check" }, "InProgress"),
             (tech, "resolve", new { text = "Second synthetic outcome." }, "Resolved"),
             (requester, "close", new { }, "Closed")
         };
@@ -119,7 +122,7 @@ public sealed class TicketTests(PilotFixture f)
         Assert.Equal("Printing not tested; possible cable fault.", ticket.GetProperty("description").GetString());
         var history = await Body(await requester.GetAsync($"/api/v1/tickets/{id}/history"));
         history = history.GetProperty("items");
-        Assert.Equal(9, history.GetArrayLength());
+        Assert.Equal(12, history.GetArrayLength());
         Assert.Equal(f.RequesterId, history[0].GetProperty("actorId").GetGuid());
         Assert.Contains(history.EnumerateArray(), e => e.GetProperty("text").GetString() == "Cable inspected; not replaced.");
         var assignment = history.EnumerateArray().Single(e => e.GetProperty("action").GetString() == "assign");
