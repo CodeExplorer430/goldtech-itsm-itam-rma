@@ -10,10 +10,10 @@ namespace Goldtech.Desktop.Core.Demo;
 /// </summary>
 public sealed class DemoTicketApi : ITicketApi
 {
-    public static readonly Guid TechnicianId = new("00000000-0000-0000-0000-0000000000a1");
-    public static readonly Guid AssignedTicketId = new("00000000-0000-0000-0000-000000000001");
-    public static readonly Guid InProgressTicketId = new("00000000-0000-0000-0000-000000000002");
-    public static readonly Guid ResolvedTicketId = new("00000000-0000-0000-0000-000000000003");
+    public static readonly Guid TechnicianId = new("d4e5f6a7-0000-4000-8000-0000000000a1");
+    public static readonly Guid AssignedTicketId = new("a1b2c3d4-0000-4000-8000-000000000001");
+    public static readonly Guid InProgressTicketId = new("b2c3d4e5-0000-4000-8000-000000000002");
+    public static readonly Guid ResolvedTicketId = new("c3d4e5f6-0000-4000-8000-000000000003");
 
     private static readonly Guid Requester = new("00000000-0000-0000-0000-0000000000b1");
     private readonly object _gate = new();

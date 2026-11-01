@@ -6,6 +6,7 @@
 - [x] AI tests not applicable in this slice
 - [ ] CI pass with evidence and no unresolved warnings
 - [ ] Docs/ADR updated
-- [ ] Windows interactive UI validation performed (OUTSTANDING)
+- [ ] Windows interactive UI validation performed (OUTSTANDING: `NATIVE_WINDOWS_UI_UNVERIFIED`; Wine run is experimental only)
+- [x] No synthetic data fallback: demo adapters only with explicit `--demo` (composition tests)
 - [ ] Human review completed
 - [ ] Task resources cleaned without data loss
