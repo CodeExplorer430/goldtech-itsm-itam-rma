@@ -1,38 +1,39 @@
-import { useState } from "react";
-import { checkApiHealth } from "./lib/api";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider } from "./lib/auth-context";
+import { Shell } from "./components/layout/Shell";
+import { TicketList } from "./routes/EmployeePortal/TicketList";
+import { TicketCreate } from "./routes/EmployeePortal/TicketCreate";
+import { TicketDetail } from "./routes/EmployeePortal/TicketDetail";
+import { ManualIntakeForm } from "./routes/ManualIntake/ManualIntakeForm";
+import { AssetList } from "./routes/AssetAdmin/AssetList";
+import { AssetCreate } from "./routes/AssetAdmin/AssetCreate";
+import { QrLabelPrint } from "./routes/AssetAdmin/QrLabelPrint";
+import { RmaList } from "./routes/RmaPortal/RmaList";
+import { RmaIntake } from "./routes/RmaPortal/RmaIntake";
+import { RmaRelease } from "./routes/RmaPortal/RmaRelease";
+import { ExecutiveSummary } from "./routes/Reports/ExecutiveSummary";
 
 export default function App() {
-  const [health, setHealth] = useState("Not checked");
-  const [pending, setPending] = useState(false);
-
-  async function checkHealth() {
-    setPending(true);
-    try {
-      const result = await checkApiHealth();
-      setHealth(`${result.service}: ${result.status} (${result.phase})`);
-    } catch {
-      setHealth("API not reachable. Check your development certificate and API URL.");
-    } finally {
-      setPending(false);
-    }
-  }
-
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-16 text-slate-900">
-      <section className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="mb-3 text-sm font-semibold tracking-widest text-slate-600 uppercase">Goldtech ITSM · ITAM · RMA</p>
-        <h1 className="text-3xl font-semibold">Service Portal — engineering bootstrap</h1>
-        <p className="mt-4 text-slate-600">
-          Employee ticket intake and IT-restricted asset/RMA administration will be implemented from approved specifications.
-          This screen has no authentication or business features yet.
-        </p>
-        <div className="mt-8 flex flex-wrap items-center gap-4">
-          <button className="rounded-lg bg-slate-900 px-5 py-3 text-white disabled:opacity-50" onClick={checkHealth} disabled={pending} type="button">
-            {pending ? "Checking…" : "Check local API health"}
-          </button>
-          <span role="status" aria-live="polite" className="text-sm text-slate-600">{health}</span>
-        </div>
-      </section>
-    </main>
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route index element={<TicketList />} />
+            <Route path="tickets/new" element={<TicketCreate />} />
+            <Route path="tickets/:id" element={<TicketDetail />} />
+            <Route path="manual-intake" element={<ManualIntakeForm />} />
+            <Route path="assets" element={<AssetList />} />
+            <Route path="assets/new" element={<AssetCreate />} />
+            <Route path="assets/labels" element={<QrLabelPrint />} />
+            <Route path="rma" element={<RmaList />} />
+            <Route path="rma/new" element={<RmaIntake />} />
+            <Route path="rma/release/:id" element={<RmaRelease />} />
+            <Route path="reports" element={<ExecutiveSummary />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }

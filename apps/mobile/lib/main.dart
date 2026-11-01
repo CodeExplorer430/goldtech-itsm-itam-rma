@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
+import 'services/api_service.dart';
+import 'screens/task_list_screen.dart';
+import 'screens/qr_scanner_screen.dart';
 
-void main() => runApp(const GoldtechFieldApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const GoldtechFieldApp());
+}
 
 class GoldtechFieldApp extends StatelessWidget {
   const GoldtechFieldApp({super.key});
@@ -8,36 +14,74 @@ class GoldtechFieldApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Goldtech Field',
-      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.indigo),
-      home: const Scaffold(
-        appBar: _FieldAppBar(),
-        body: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.qr_code_scanner, size: 60),
-                  SizedBox(height: 20),
-                  Text('Field Maintenance Companion', style: TextStyle(fontSize: 22)),
-                  SizedBox(height: 12),
-                  Text('QR scanning, asset lookup and field notes are not yet implemented.', textAlign: TextAlign.center),
-                ],
-              ),
-            ),
+      title: 'Goldtech Field Companion',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF0F172A), // Slate 900
+          brightness: Brightness.light,
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF8FAFC), // Slate 50
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          scrolledUnderElevation: 1,
+          iconTheme: IconThemeData(color: Color(0xFF0F172A)),
+          titleTextStyle: TextStyle(
+            color: Color(0xFF0F172A),
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
           ),
         ),
       ),
+      home: const MainFieldNavigation(),
     );
   }
 }
 
-class _FieldAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _FieldAppBar();
+class MainFieldNavigation extends StatefulWidget {
+  const MainFieldNavigation({super.key});
+
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  State<MainFieldNavigation> createState() => _MainFieldNavigationState();
+}
+
+class _MainFieldNavigationState extends State<MainFieldNavigation> {
+  int _currentIndex = 0;
+  final MobileApiService _apiService = MobileApiService();
+
   @override
-  Widget build(BuildContext context) => AppBar(title: const Text('Goldtech Field'));
+  Widget build(BuildContext context) {
+    final screens = [
+      TaskListScreen(
+        apiService: _apiService,
+        onOpenScanner: () => setState(() => _currentIndex = 1),
+      ),
+      QrScannerScreen(apiService: _apiService),
+    ];
+
+    return Scaffold(
+      body: IndexedStack(
+        index: _currentIndex,
+        children: screens,
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: (index) => setState(() => _currentIndex = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment),
+            label: 'Field Tasks',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.qr_code_scanner_outlined),
+            selectedIcon: Icon(Icons.qr_code_scanner),
+            label: 'Scan QR',
+          ),
+        ],
+      ),
+    );
+  }
 }
