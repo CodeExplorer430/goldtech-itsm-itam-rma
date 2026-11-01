@@ -1,0 +1,180 @@
+<UserControl x:Class="Goldtech.Desktop.Views.TicketDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <Style x:Key="Hint" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="#6B6B6B" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style x:Key="Field" TargetType="TextBox">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+      <Setter Property="MinHeight" Value="72" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+  </UserControl.Resources>
+  <Grid>
+    <TextBlock Text="Select a ticket from the queue." Margin="12">
+      <TextBlock.Style>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding TicketId}" Value="{x:Null}">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </TextBlock.Style>
+    </TextBlock>
+
+    <DockPanel>
+      <DockPanel.Style>
+        <Style TargetType="DockPanel">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding TicketId}" Value="{x:Null}">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DockPanel.Style>
+
+      <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <TextBlock FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap">
+          <Run Text="{Binding TicketId, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Title, Mode=OneWay}" />
+        </TextBlock>
+        <TextBlock Text="{Binding Status, Mode=OneWay, StringFormat=Status: {0}}" Style="{StaticResource Hint}" />
+        <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="#B00020"
+                   AutomationProperties.Name="Ticket error" />
+        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <Button Content="Reload latest (keeps your input)" Command="{Binding ReloadLatestCommand}" />
+        </StackPanel>
+        <TextBlock Text="Read-only: you do not have permission to edit this ticket." Foreground="#B00020" Margin="0,6,0,0">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsReadOnly}" Value="True">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <ItemsControl ItemsSource="{Binding AdvanceTargets}" Margin="0,6,0,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Margin="0,0,8,0" Content="{Binding StringFormat=Move to {0}}"
+                      Command="{Binding DataContext.AdvanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                      CommandParameter="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <TabControl>
+        <TabItem Header="Reported problem">
+          <ScrollViewer Padding="{StaticResource PanelPadding}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource Hint}" Text="Original employee report. Read-only; this is a symptom, not a diagnosis." />
+              <TextBox Text="{Binding ReportedProblem, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource Field}"
+                       AutomationProperties.Name="Reported problem" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Diagnosis">
+          <ScrollViewer Padding="{StaticResource PanelPadding}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource Hint}" Text="Preliminary findings may be incomplete. Verified diagnosis must be confirmed by testing." />
+              <Label Content="Preliminary findings" Target="{Binding ElementName=FindingsBox}" />
+              <TextBox x:Name="FindingsBox" Text="{Binding Findings, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
+                       IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Preliminary findings" />
+              <Label Content="Verified diagnosis" Target="{Binding ElementName=DiagnosisBox}" />
+              <TextBox x:Name="DiagnosisBox" Text="{Binding VerifiedDiagnosis, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
+                       IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Verified diagnosis" />
+              <StackPanel Orientation="Horizontal">
+                <Button Content="Save (Ctrl+S)" Command="{Binding SaveDiagnosisCommand}" />
+                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Save state">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Text" Value="Saved" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsDiagnosisDirty}" Value="True">
+                          <Setter Property="Text" Value="● Unsaved changes" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Work log">
+          <DockPanel Margin="{StaticResource PanelPadding}">
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+              <TextBox Text="{Binding NewWorkLog, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
+                       IsEnabled="{Binding CanEdit}" AutomationProperties.Name="New work log entry" />
+              <Button Content="Add work log" Command="{Binding AddWorkLogCommand}" />
+            </StackPanel>
+            <ListBox ItemsSource="{Binding WorkLogs}" AutomationProperties.Name="Work logs">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,0,0,6">
+                    <TextBlock Style="{StaticResource Hint}" Margin="0">
+                      <Run Text="{Binding Author, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding At, Mode=OneWay, StringFormat=g}" />
+                    </TextBlock>
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </TabItem>
+
+        <TabItem Header="Resolution">
+          <ScrollViewer Padding="{StaticResource PanelPadding}">
+            <StackPanel>
+              <TextBlock Style="{StaticResource Hint}"
+                         Text="Resolve only after a saved verified diagnosis and a completed repair summary. A note alone never resolves a ticket." />
+              <Label Content="Completed repair / resolution summary" Target="{Binding ElementName=ResolutionBox}" />
+              <TextBox x:Name="ResolutionBox" Text="{Binding ResolutionSummary, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
+                       IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Resolution summary" />
+              <TextBlock Text="{Binding ResolveBlockedReason}" Foreground="#8A5A00" TextWrapping="Wrap" Margin="0,0,0,8"
+                         AutomationProperties.Name="Why resolve is unavailable" />
+              <Button Content="Resolve ticket" Command="{Binding ResolveCommand}" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="History">
+          <ListBox ItemsSource="{Binding History}" Margin="{StaticResource PanelPadding}" AutomationProperties.Name="Ticket history">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock TextWrapping="Wrap">
+                  <Run Text="{Binding At, Mode=OneWay, StringFormat=g}" /><Run Text=" · " /><Run Text="{Binding Actor, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Action, Mode=OneWay}" />
+                </TextBlock>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </TabItem>
+      </TabControl>
+    </DockPanel>
+  </Grid>
+</UserControl>
