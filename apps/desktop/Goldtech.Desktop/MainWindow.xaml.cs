@@ -1,13 +1,22 @@
-using System.Windows;
-using Goldtech.Desktop.ViewModels;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Goldtech.Desktop.Core.ViewModels;
+using Wpf.Ui.Controls;
 
 namespace Goldtech.Desktop;
 
-public partial class MainWindow : Window
+public partial class MainWindow : FluentWindow
 {
-    public MainWindow()
+    public MainWindow(ShellViewModel shell)
     {
+        Shell = shell;
+        DataContext = shell;
+        FocusSearchCommand = new RelayCommand(() => QueueView.FocusSearch());
         InitializeComponent();
-        DataContext = new MainViewModel();
+        InputBindings.Add(new KeyBinding(FocusSearchCommand, Key.F, ModifierKeys.Control));
     }
+
+    public ShellViewModel Shell { get; }
+
+    public ICommand FocusSearchCommand { get; }
 }
