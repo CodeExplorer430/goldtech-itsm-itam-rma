@@ -211,6 +211,30 @@ describe("apiClient", () => {
     }
   });
 
+  it("fails closed with csrf_token_missing when CSRF token fetch fails", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      statusText: "Internal Server Error",
+    });
+    globalThis.fetch = fetchMock;
+
+    try {
+      await apiClient("/api/v1/tickets", {
+        method: "POST",
+        body: JSON.stringify({ title: "Test" }),
+      });
+      expect.fail("Expected ApiError to be thrown");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+      const apiErr = err as ApiError;
+      expect(apiErr.status).toBe(400);
+      expect(apiErr.code).toBe("csrf_token_missing");
+      // Verify that the actual mutation was NOT dispatched
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("fails when network connection fails", async () => {
     const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
     globalThis.fetch = fetchMock;

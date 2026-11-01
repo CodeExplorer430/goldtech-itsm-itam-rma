@@ -120,7 +120,13 @@ export async function apiClient<T>(
       const csrf = await fetchCsrfToken();
       headers.set("X-CSRF-TOKEN", csrf);
     } catch {
-      // If fetching CSRF fails, proceed so server returns proper 400/401 problem details
+      clearTimeout(timeoutId);
+      throw new ApiError(400, {
+        title: "CSRF Token Required",
+        status: 400,
+        code: "csrf_token_missing",
+        detail: "Failed to retrieve anti-forgery token before protected mutation.",
+      });
     }
   }
 

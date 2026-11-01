@@ -8,7 +8,8 @@ import { Button } from "../../components/ui/Button";
 
 export const ManualIntakeForm: React.FC = () => {
   const navigate = useNavigate();
-  const { isSupervisor } = useAuth();
+  const { isSupervisor, isTechnician } = useAuth();
+  const canIntake = isSupervisor || isTechnician;
 
   const [channel, setChannel] = useState<IntakeChannel>("Viber");
   const [requesterId, setRequesterId] = useState("");
@@ -18,14 +19,14 @@ export const ManualIntakeForm: React.FC = () => {
   const [submittedTicket, setSubmittedTicket] = useState<Ticket | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (!isSupervisor) {
+  if (!canIntake) {
     return (
       <div className="max-w-xl mx-auto py-12">
         <div className="rounded-xl border border-status-warning/30 bg-status-warning/5 p-6 text-center space-y-3">
           <ShieldAlert className="mx-auto h-8 w-8 text-status-warning" />
-          <h2 className="text-sm font-bold text-text-primary">Supervisor Permission Required</h2>
+          <h2 className="text-sm font-bold text-text-primary">Operator Intake Permission Required</h2>
           <p className="text-xs text-text-secondary leading-relaxed">
-            Per backend contract policy, recording manual requests on behalf of other employees or via non-Web channels (Phone, Viber, Walk-In) is restricted to authenticated Supervisors.
+            Per backend contract policy, recording manual requests on behalf of other employees or via non-Web channels (Phone, Viber, Walk-In, VoIP) is restricted to authenticated Technicians and Supervisors.
           </p>
           <div className="pt-2">
             <Button variant="outline" size="sm" onClick={() => navigate("/")}>
@@ -85,7 +86,7 @@ export const ManualIntakeForm: React.FC = () => {
       <div>
         <div className="flex items-center gap-2">
           <PhoneCall className="h-5 w-5 text-brand-primary" />
-          <h1 className="text-lg font-bold text-text-primary">Supervisor-Assisted Service Intake</h1>
+          <h1 className="text-lg font-bold text-text-primary">Operator-Assisted Service Intake</h1>
         </div>
         <p className="text-xs text-text-secondary mt-0.5">
           Record informal requests from phone, VoIP, Viber, or walk-in inquiries directly into the database.
@@ -120,8 +121,8 @@ export const ManualIntakeForm: React.FC = () => {
             <label className="block text-xs font-semibold text-text-primary mb-1.5">
               Intake Channel <span className="text-status-danger">*</span>
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(["Phone", "Viber", "WalkIn"] as IntakeChannel[]).map((c) => (
+            <div className="grid grid-cols-4 gap-2">
+              {(["Phone", "Viber", "WalkIn", "VoIP"] as IntakeChannel[]).map((c) => (
                 <button
                   type="button"
                   key={c}

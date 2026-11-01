@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -68,6 +69,42 @@ void main() {
       );
     });
 
+    test('Throws ApiException on 403 Forbidden Access', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response('{"title":"Forbidden"}', 403, headers: {'content-type': 'application/json'});
+      });
+
+      final api = MobileApiService(client: mockClient);
+      expect(
+        () => api.lookupAssetByQrToken('gtq_v1_restricted_asset'),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 403)),
+      );
+    });
+
+    test('Throws ApiException on Network Timeout', () async {
+      final mockClient = MockClient((request) async {
+        throw TimeoutException('Connection timed out');
+      });
+
+      final api = MobileApiService(client: mockClient);
+      expect(
+        () => api.lookupAssetByQrToken('gtq_v1_timeout_test'),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 504)),
+      );
+    });
+
+    test('Throws ApiException on Malformed JSON response', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response('{not valid json', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final api = MobileApiService(client: mockClient);
+      expect(
+        () => api.lookupAssetByQrToken('gtq_v1_malformed_test'),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 500)),
+      );
+    });
+
     test('Throws ApiException on inspection submission failure without reporting success', () async {
       final mockClient = MockClient((request) async {
         return http.Response('{"title":"Validation Error"}', 400, headers: {'content-type': 'application/json'});
@@ -89,6 +126,27 @@ void main() {
       );
     });
 
+    test('Submits inspection successfully when server returns 201 Created', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/v1/assets/ast_001/inspections');
+        return http.Response('{"id":"insp_123","status":"Recorded"}', 201, headers: {'content-type': 'application/json'});
+      });
+
+      final api = MobileApiService(client: mockClient);
+      const submission = InspectionSubmission(
+        assetId: 'ast_001',
+        conditionRating: 'Excellent',
+        powerTestPassed: true,
+        cablingIntact: true,
+        cleanlinessPassed: true,
+        observations: 'Brand new unit verified.',
+      );
+
+      // Should complete without exception
+      await api.submitInspection(submission);
+    });
+
     test('Throws ApiException on task list failure without returning synthetic tasks', () async {
       final mockClient = MockClient((request) async {
         return http.Response('Internal Server Error', 500);
@@ -99,6 +157,33 @@ void main() {
         () => api.getFieldTasks(),
         throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 500)),
       );
+    });
+
+    test('Resolves task list successfully when server returns 200 OK', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, '/api/v1/technician/field-tasks');
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'task_001',
+              'taskNumber': 'TSK-2026-0001',
+              'title': 'Routine Hardware Audit',
+              'location': 'Warehouse B',
+              'priority': 'Medium',
+              'status': 'Pending',
+              'scheduledDate': '2026-11-05T08:00:00Z',
+            }
+          ]),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = MobileApiService(client: mockClient);
+      final tasks = await api.getFieldTasks();
+      expect(tasks.length, 1);
+      expect(tasks.first.id, 'task_001');
+      expect(tasks.first.title, 'Routine Hardware Audit');
     });
   });
 }

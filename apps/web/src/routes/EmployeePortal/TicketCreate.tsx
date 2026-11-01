@@ -135,10 +135,10 @@ export const TicketCreate: React.FC = () => {
         {/* Requester Identity Context */}
         <div className="rounded-lg bg-surface-secondary p-3 border border-border-default flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
           <div>
-            <span className="font-semibold text-text-primary">Authenticated User:</span> {session?.username}
+            <span className="font-semibold text-text-primary">Authenticated User:</span> {session?.username || session?.id.slice(0, 8)}
           </div>
           <div>
-            <span className="font-semibold text-text-primary">Role Scope:</span> {session?.roles?.join(", ") || "Employee"}
+            <span className="font-semibold text-text-primary">Role Scope:</span> {session?.roles?.join(", ") || "Requester"}
           </div>
         </div>
 

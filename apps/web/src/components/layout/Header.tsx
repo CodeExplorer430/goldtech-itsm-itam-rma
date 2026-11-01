@@ -49,11 +49,11 @@ export const Header: React.FC = () => {
                 <UserCheck className="h-3.5 w-3.5" />
               </div>
               <div className="text-left text-xs">
-                <p className="font-semibold text-text-primary leading-none">{session.username}</p>
+                <p className="font-semibold text-text-primary leading-none">{session.username || `ID: ${session.id.slice(0, 8)}`}</p>
                 <div className="flex items-center gap-1 mt-0.5">
                   <Shield className="h-2.5 w-2.5 text-text-secondary" />
                   <span className="text-3xs text-text-secondary">
-                    {session.roles && session.roles.length > 0 ? session.roles.join(", ") : "Employee"}
+                    {session.roles && session.roles.length > 0 ? session.roles.join(", ") : "Requester"}
                     {isSupervisor && " (Supervisor Privileges)"}
                     {isTechnician && !isSupervisor && " (Technician)"}
                   </span>

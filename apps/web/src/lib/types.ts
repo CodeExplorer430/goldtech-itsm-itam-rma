@@ -1,13 +1,13 @@
-export type UserRole = "Employee" | "Technician" | "Supervisor";
+export type UserRole = "Requester" | "Technician" | "Supervisor";
 
 export interface UserSession {
   id: string;
-  username: string;
   roles: string[];
+  username?: string;
 }
 
 export type TicketStatus = "Open" | "Assigned" | "InProgress" | "Resolved" | "Closed";
-export type IntakeChannel = "Web" | "Phone" | "Viber" | "WalkIn";
+export type IntakeChannel = "Web" | "Phone" | "Viber" | "WalkIn" | "VoIP";
 
 export interface Ticket {
   id: string;
@@ -20,6 +20,9 @@ export interface Ticket {
   status: TicketStatus;
   version: number;
   createdAt: string;
+  findings?: string | null;
+  workCycle?: number;
+  verifiedDiagnosisId?: string | null;
 }
 
 export interface TicketEvent {

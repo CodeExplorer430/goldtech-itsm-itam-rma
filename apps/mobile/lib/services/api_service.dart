@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
@@ -63,6 +64,8 @@ class MobileApiService {
 
     try {
       response = await _client.get(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      throw const ApiException(504, 'Gateway Timeout', 'Request timed out after 8 seconds.', 'timeout');
     } on SocketException catch (e) {
       throw ApiException(503, 'Network Unavailable', 'Cannot connect to backend service: ${e.message}', 'network_error');
     } on http.ClientException catch (e) {
@@ -101,6 +104,8 @@ class MobileApiService {
             body: jsonEncode(submission.toJson()),
           )
           .timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      throw const ApiException(504, 'Gateway Timeout', 'Request timed out after 8 seconds.', 'timeout');
     } on SocketException catch (e) {
       throw ApiException(503, 'Network Unavailable', 'Cannot submit inspection: ${e.message}', 'network_error');
     } on http.ClientException catch (e) {
@@ -125,6 +130,8 @@ class MobileApiService {
 
     try {
       response = await _client.get(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      throw const ApiException(504, 'Gateway Timeout', 'Request timed out after 8 seconds.', 'timeout');
     } on SocketException catch (e) {
       throw ApiException(503, 'Network Unavailable', 'Cannot reach task server: ${e.message}', 'network_error');
     } on http.ClientException catch (e) {
