@@ -1,6 +1,6 @@
 # SPEC-002 — WPF technician work queue and ticket diagnosis
 
-**Status:** Draft (requires human review; role, status and auth rules are unconfirmed)
+**Status:** Draft (human review required). Contract consumed: `docs/api/openapi-v1.json` @ `50c4a29` (PR #1, itself pending security review); ADR-0006/0007
 **Evidence classification:** proposed design (derived from SPEC-000, SPEC-001, ADR-0002, `docs/api/api-contract.md`)
 **Owner:** TBD (assign a named human; see `docs/engineering/team-ownership.md`)
 
@@ -30,31 +30,31 @@ Exact roles and assignment groups are **unconfirmed** (SPEC-001 blockers). Do no
 
 ## Requirements
 
-- FR-001 Queue lists tickets returned by the API with id, title, status, priority, assignee, updated time.
-- FR-002 Queue supports text search and status/priority filters; filtering is server-side where the contract provides it, otherwise applied to the loaded page and labelled as such.
-- FR-003 Status and priority are shown with text and icon, never color alone.
+- FR-001 Queue lists tickets returned by `GET /tickets` (paged) with short id, title, status, source and created time. Priority/assignee names are not in the contract.
+- FR-002 Queue supports text search and a status filter, applied to the tickets loaded so far (the API has no filter parameters); "Load more" fetches the next page. The UI says so.
+- FR-003 Status is shown with text and glyph, never color alone.
 - FR-004 Selecting a ticket opens a detail view that separates: reported problem (immutable original), technician findings, verified diagnosis, work logs, repair/resolution record, history.
 - FR-005 Work logs are append-only from the client; each entry shows author and timestamp from the server.
-- FR-006 Available transitions come from the server ticket representation. The client offers only those.
-- FR-007 Resolve requires an explicit verified diagnosis AND resolution summary entered as separate fields; a work log or findings note alone never enables Resolve.
-- FR-008 Writes carry the ticket version (ETag/If-Match). A 409 shows a conflict state, preserves the user's unsaved input, and offers reload.
-- FR-009 Submissions are guarded against duplicates (command disabled while in flight; an idempotency key is sent once per logical submission).
-- FR-010 401 triggers a session-expired state requiring re-authentication; 403 shows a read-only/forbidden message; 404 shows not-found; network/timeout shows a retryable error. Unsaved input is retained.
-- FR-011 Long operations are cancellable; loading never blocks the UI thread.
+- FR-006 Actions offered (start, findings, diagnosis, work log, resolve) are derived from status, role and assignee as a UI hint only; the API decides. A contract request asks for server-provided allowed actions.
+- FR-007 Resolve is offered only with a SAVED verified diagnosis (with evidence) for the current work cycle, no unsaved findings/diagnosis edits, and a completed-work summary. Findings or work logs never enable it. The API additionally rejects with 409 `diagnosis_required`.
+- FR-008 Writes send the ticket's quoted ETag as `If-Match`. A 412 shows a stale-version state, preserves unsaved input, and offers "reload latest". A 409 is a business-rule rejection (not a stale conflict) with its own message.
+- FR-009 Submissions are guarded against duplicates (busy flag). One `Idempotency-Key` per logical submission; an identical retry (same operation, ETag and payload) reuses it, any change gets a new key.
+- FR-010 Native sign-in with username/password returns an opaque eight-hour bearer held in memory only (never persisted or logged); sign-out revokes it. 401 shows the sign-in screen while keeping unsaved input for the same user and discarding it for a different user. 403 shows read-only; 404 not-found; network/timeout a retryable error.
+- FR-011 Loading never blocks the UI thread; queue and ticket loads are cancellable and a newer request supersedes an older one. A started write is not cancelled (idempotent retry is safe).
 - FR-012 Logs and error dialogs must not include ticket content, tokens, or personal data; show correlation id only.
 - FR-013 Unsaved vs saved state is visible per editable section.
 - FR-014 Keyboard: Ctrl+F focus search, F5 refresh, Ctrl+S save current section. Controls have automation names.
 
 ## Business rules and state transitions
 
-Ticket statuses (presentation): `New`, `Assigned`, `InProgress`, `Resolved`, `Closed` (per `docs/design/design-system.md`). Allowed transitions are server-defined and unconfirmed; the client never hard-codes a transition table beyond the Resolve-field rule in FR-007.
+Ticket statuses (presentation): `Open`, `Assigned`, `InProgress`, `Resolved`, `Closed` (frozen by ADR-0007; unknown values display as "Unknown"). Transitions are server-defined; only the assigned Technician can start, document and resolve. The client mirrors this as a UI hint (FR-006) and never relies on it for authorization.
 
 ## Acceptance criteria
 
-- AC-A (AC-01/03) Given a technician with assigned tickets, When the queue loads, Then rows show id/title/status/priority and a failure shows a retryable error without crashing.
+- AC-A (AC-01/03) Given a technician with assigned tickets, When the queue loads, Then rows show id/title/status/source and a failure shows a retryable error without crashing.
 - AC-B (AC-04) Given a loaded queue, When the user searches or filters, Then only matching rows display and clearing restores all.
 - AC-C (AC-05) Given a ticket with only a work log and no verified diagnosis, When viewing, Then Resolve is disabled and states why.
-- AC-D (AC-06) Given a stale ticket version, When saving, Then a conflict is shown, input retained, no overwrite.
+- AC-D (AC-06) Given a stale ETag (412), When saving, Then a stale-version state is shown, input retained, nothing overwritten; reloading keeps the input and a retry uses a new idempotency key.
 - AC-E (AC-07) Given a 401 response, When any call returns, Then session-expired state is raised and input retained.
 - AC-F Given a double click on Add Work Log, Then exactly one request is sent.
 - AC-G Given 403, Then editing controls are disabled and a message is shown.
@@ -66,7 +66,7 @@ Server records audit events and actor attribution; the client displays them. Syn
 
 ## Unanswered questions / explicit assumptions
 
-1. Authentication/session for native clients (interactive OIDC vs API session). Until decided, the client uses an `ISessionProvider` port; PR 1 ships a fake.
-2. Ticket status diagram, role matrix, priority/SLA authority (SPEC-001 blockers).
-3. Queue listing, work log, history and transition endpoints do not exist; see `apps/desktop/docs/contract-requests.md`.
-4. Until the API publishes OpenAPI, the client runs against a clearly labelled in-memory MOCK. **No end-to-end claim is made.**
+1. Authentication is the pilot session design in ADR-0006 (not organization identity); production identity is undecided.
+2. Priority, ticket type, display names and server-side filters are not in the contract (`apps/desktop/docs/contract-requests.md`).
+3. PR #1 is unmerged and awaiting human security review; the contract may change.
+4. The in-memory demo adapter is available only with `--demo` and for tests. A real-backend run is recorded in `apps/desktop/docs/evidence.md`; Windows runtime/UI validation is still outstanding.

@@ -4,31 +4,36 @@ Technician workspace for Goldtech ITSM · ITAM · RMA. Spec: `specs/002-wpf-tech
 
 ## Status
 
-PR 1 slice: shell, **Technician Work Queue**, **Ticket Diagnosis & Resolution** (reported problem / findings / verified diagnosis / work log / resolution / history).
-Not yet: asset & repair workspace, RMA technical assessment, AI-assisted documentation, printing, authentication.
+Slice: shell, native sign-in, **Technician Work Queue**, **Ticket Workspace** (reported problem / findings / verified diagnosis with evidence / work log / resolution / audit history) against the reviewed `/api/v1` ticket contract (backend PR #1, unmerged, pending human security review).
+Not yet: asset and repair workspace, RMA assessment, AI-assisted documentation, printing, dark theme, `NavigationView`.
+Specs: `specs/002-wpf-technician-workbench/` (Draft). Design mapping and gap report: `docs/design-mapping.md`. Evidence: `docs/evidence.md`. Open API requests: `docs/contract-requests.md`.
 
-**All data is an in-memory MOCK (`FakeTicketApi`)**; the API publishes no ticket contract yet (`docs/contract-requests.md`). No end-to-end backend integration has been demonstrated.
+## Run
+
+- Real API: set `GOLDTECH_API_BASE` (HTTPS; plain HTTP only for localhost; default `https://localhost:7443/`), start the app, sign in with an operator-provisioned Technician account. The session token lives in memory only.
+- Demo preview: `Goldtech.Desktop.exe --demo` uses a synthetic in-memory adapter with a visible DEMO banner (account `technician.demo`, any password). Not integration evidence.
 
 ## Layout
 
 | Project | Target | Purpose |
 |---|---|---|
-| `Goldtech.Desktop.Core` | `net10.0` | Models, `ITicketApi` port, mock API, view models (no WPF; builds/tests on Linux) |
-| `Goldtech.Desktop.Core.Tests` | `net10.0` | xUnit view-model tests (mocked, `Kind=Mock`) |
-| `Goldtech.Desktop` | `net10.0-windows` | WPF-UI Fluent shell, views, DI composition |
+| `Goldtech.Desktop.Core` | `net10.0` | Models, ports, `HttpTicketApi`/`HttpAuthApi`, session, view models, demo adapter (no WPF; builds and tests on Linux) |
+| `Goldtech.Desktop.Core.Tests` | `net10.0` | xUnit: mocked view-model/adapter tests (`Kind=Mock`) and opt-in real-backend tests (`Kind=Integration`) |
+| `Goldtech.Desktop` | `net10.0-windows` | WPF-UI shell, views, design tokens, composition root |
 
 ## Commands
 
 ```
-dotnet test Goldtech.Desktop.Core.Tests                                  # any OS
-EnableWindowsTargeting=true dotnet build Goldtech.Desktop.slnx           # Linux: XAML/compile check only
+dotnet test Goldtech.Desktop.Core.Tests                                  # any OS; integration tests skip without env
+EnableWindowsTargeting=true dotnet build Goldtech.Desktop.slnx           # Linux: compile/XAML check only
 dotnet build Goldtech.Desktop.slnx -c Release                            # Windows: real build
+# Real backend (synthetic accounts it-requester / it-supervisor / it-technician; cert is pinned, not trusted globally):
+GOLDTECH_API_URL=https://localhost:17443/ GOLDTECH_IT_PASSWORD=... GOLDTECH_IT_TLS_CERT=cert.pem \
+  dotnet test Goldtech.Desktop.Core.Tests --filter "Kind=Integration"
 ```
-
-Root `global.json` pins SDK `10.0.100` with `rollForward: latestPatch`; newer feature bands fail. Local runs used an untracked `apps/desktop/global.json` with `latestFeature` (do not commit). See contract requests.
 
 ## Verification layers
 
-1. Source/unit: Core tests + format on any host (see `docs/evidence.md`).
+1. Source/unit: Core tests, format, vulnerable-package scan on any host (see `docs/evidence.md`).
 2. Native Windows build: `windows` job in `.github/workflows/dotnet.yml`. A Linux cross-target build is **not** a Windows test.
 3. Native Windows runtime/UI smoke: **not performed** (no Windows environment available). Wine is not proof of WPF support.

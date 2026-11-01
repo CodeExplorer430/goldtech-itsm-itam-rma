@@ -3,7 +3,7 @@
 | Task | Human/agent owner | Allowed paths | Dependencies | Tests | Status |
 |---|---|---|---|---|---|
 | T001 Spec + contract request | WPF agent | `specs/002-*`, `apps/desktop/docs/` | none | n/a | In progress |
-| T002 Core models, ports, errors | WPF agent | `apps/desktop/Goldtech.Desktop.Core/` | T001 | Core.Tests | Not started |
-| T003 Queue + detail view models | WPF agent | `apps/desktop/Goldtech.Desktop.Core/ViewModels/` | T002 | Core.Tests | Not started |
-| T004 WPF shell + views | WPF agent | `apps/desktop/Goldtech.Desktop/` | T003 | Windows CI build | Not started |
+| T002 Core models, HTTP adapter, session | WPF agent | `apps/desktop/Goldtech.Desktop.Core/` | T001, PR #1 contract | Core.Tests (mock + real backend) | Done (pending review) |
+| T003 Queue, workspace, login view models | WPF agent | `apps/desktop/Goldtech.Desktop.Core/ViewModels/` | T002 | Core.Tests | Done (pending review) |
+| T004 WPF shell + Stitch-mapped views | WPF agent | `apps/desktop/Goldtech.Desktop/`, `apps/desktop/docs/design-mapping.md` | T003 | Windows CI build; Windows UI smoke OUTSTANDING | Implemented, not UI-tested |
 | T005 CI Windows job (root workflow; needs owner approval) | human owner | `.github/workflows/dotnet.yml` | T004 | CI | Proposed |
