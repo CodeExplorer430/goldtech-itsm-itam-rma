@@ -1,30 +1,79 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:goldtech_field/models/inspection_model.dart';
 import 'package:goldtech_field/services/api_service.dart';
 
 void main() {
-  group('MobileApiService & QR Validation Tests', () {
-    late MobileApiService api;
-
-    setUp(() {
-      api = MobileApiService();
-    });
-
+  group('MobileApiService & QR Validation Tests (Fail-Closed)', () {
     test('Rejects QR codes that lack gtq_v1_ prefix', () async {
+      final api = MobileApiService();
       expect(
         () => api.lookupAssetByQrToken('https://random-url.com/something'),
         throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 400)),
       );
     });
 
-    test('Resolves valid asset token with standard opaque identifier', () async {
+    test('Resolves valid asset token when server returns 200 OK', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, '/api/v1/assets/qr/gtq_v1_8f9e0a2b');
+        return http.Response(
+          jsonEncode({
+            'id': 'ast_001',
+            'serviceTag': 'GT-AST-2026-0001',
+            'opaqueToken': 'gtq_v1_8f9e0a2b',
+            'assetType': 'Laptop',
+            'makeModel': 'Dell Latitude 5440',
+            'serialNumber': 'DL-882910-PH',
+            'department': 'Logistics',
+            'location': 'Main HQ - Warehouse Office B',
+            'status': 'InService',
+            'specifications': {'CPU': 'Intel Core i5-1335U'},
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = MobileApiService(client: mockClient);
       final asset = await api.lookupAssetByQrToken('gtq://asset/gtq_v1_8f9e0a2b');
+
       expect(asset.serviceTag, 'GT-AST-2026-0001');
       expect(asset.makeModel, 'Dell Latitude 5440');
       expect(asset.department, 'Logistics');
     });
 
-    test('Formats inspection submission correctly', () {
+    test('Throws ApiException on 404 without returning fabricated fallback', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response('{"title":"Not Found"}', 404, headers: {'content-type': 'application/json'});
+      });
+
+      final api = MobileApiService(client: mockClient);
+      expect(
+        () => api.lookupAssetByQrToken('gtq_v1_unknown_token'),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 404)),
+      );
+    });
+
+    test('Throws ApiException on 401 Session Expired', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response('{"title":"Unauthorized"}', 401, headers: {'content-type': 'application/json'});
+      });
+
+      final api = MobileApiService(client: mockClient);
+      expect(
+        () => api.lookupAssetByQrToken('gtq_v1_any_token'),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 401)),
+      );
+    });
+
+    test('Throws ApiException on inspection submission failure without reporting success', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response('{"title":"Validation Error"}', 400, headers: {'content-type': 'application/json'});
+      });
+
+      final api = MobileApiService(client: mockClient);
       const submission = InspectionSubmission(
         assetId: 'ast_001',
         conditionRating: 'Good',
@@ -34,14 +83,22 @@ void main() {
         observations: 'Routine inspection passed.',
       );
 
-      final json = submission.toJson();
-      expect(json['assetId'], 'ast_001');
-      expect(json['conditionRating'], 'Good');
-      expect(json['powerTestPassed'], true);
-      expect(json['cablingIntact'], true);
-      expect(json['cleanlinessPassed'], true);
-      expect(json['observations'], 'Routine inspection passed.');
-      expect(json['timestamp'], isNotNull);
+      expect(
+        () => api.submitInspection(submission),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 400)),
+      );
+    });
+
+    test('Throws ApiException on task list failure without returning synthetic tasks', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response('Internal Server Error', 500);
+      });
+
+      final api = MobileApiService(client: mockClient);
+      expect(
+        () => api.getFieldTasks(),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 500)),
+      );
     });
   });
 }

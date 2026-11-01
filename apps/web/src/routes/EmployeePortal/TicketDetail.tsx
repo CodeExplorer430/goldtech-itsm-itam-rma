@@ -1,101 +1,354 @@
-import React from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Clock, User, Building, HardDrive, CheckCircle2 } from "lucide-react";
-import { INITIAL_TICKETS } from "../../lib/dev-fixtures";
+import {
+  ArrowLeft,
+  Clock,
+  User,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  RotateCcw,
+  Check,
+  Play,
+  FileText,
+} from "lucide-react";
+import { Ticket, TicketEvent, TicketStatus } from "../../lib/types";
+import { apiClient, ApiError } from "../../lib/api-client";
+import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
-import { Alert } from "../../components/ui/Alert";
+import { Button } from "../../components/ui/Button";
 
 export const TicketDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const ticket = INITIAL_TICKETS.find((t) => t.id === id) || INITIAL_TICKETS[0];
+  const { isTechnician } = useAuth();
+
+  const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [history, setHistory] = useState<TicketEvent[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
+
+  // Technician / Requester Command Inputs
+  const [worklogText, setWorklogText] = useState("");
+  const [resolutionText, setResolutionText] = useState("");
+  const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+
+  const fetchTicketData = useCallback(async () => {
+    if (!id) return;
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const ticketRes = await apiClient<Ticket>(`/api/v1/tickets/${id}`);
+      setTicket(ticketRes.data);
+
+      const historyRes = await apiClient<{ items: TicketEvent[] }>(`/api/v1/tickets/${id}/history?limit=50`);
+      setHistory(historyRes.data.items);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrorMsg(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);
+      } else {
+        setErrorMsg("Failed to retrieve ticket record from server.");
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    fetchTicketData();
+  }, [fetchTicketData]);
+
+  const handleCommand = async (commandUrl: string, body: unknown = {}) => {
+    if (!ticket) return;
+    setIsSubmittingAction(true);
+    setErrorMsg(null);
+    setActionSuccessMsg(null);
+
+    try {
+      await apiClient(commandUrl, {
+        method: "POST",
+        version: ticket.version,
+        body: JSON.stringify(body),
+      });
+
+      setActionSuccessMsg("Operation committed successfully.");
+      setWorklogText("");
+      setResolutionText("");
+      await fetchTicketData();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 412) {
+          setErrorMsg("Record concurrency conflict: The ticket was modified elsewhere. Please refresh and review.");
+        } else {
+          setErrorMsg(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);
+        }
+      } else {
+        setErrorMsg("Request failed. Please verify connection and retry.");
+      }
+    } finally {
+      setIsSubmittingAction(false);
+    }
+  };
+
+  const getStatusBadge = (status: TicketStatus) => {
+    switch (status) {
+      case "Open":
+        return <Badge variant="info">Open</Badge>;
+      case "Assigned":
+        return <Badge variant="warning">Assigned</Badge>;
+      case "InProgress":
+        return <Badge variant="warning">In Progress</Badge>;
+      case "Resolved":
+        return <Badge variant="success">Resolved</Badge>;
+      case "Closed":
+        return <Badge variant="neutral">Closed</Badge>;
+      default:
+        return <Badge variant="default">{status}</Badge>;
+    }
+  };
+
+  if (isLoading && !ticket) {
+    return (
+      <div className="py-16 text-center">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-primary border-t-transparent mx-auto" />
+        <p className="mt-2 text-xs text-text-secondary">Loading ticket #{id}...</p>
+      </div>
+    );
+  }
+
+  if (!ticket) {
+    return (
+      <div className="max-w-2xl mx-auto py-12 text-center space-y-3">
+        <AlertCircle className="mx-auto h-8 w-8 text-status-danger" />
+        <h2 className="text-base font-bold text-text-primary">Ticket Not Found or Inaccessible</h2>
+        <p className="text-xs text-text-secondary">{errorMsg || "The requested ticket ID does not exist or you lack visibility."}</p>
+        <Link to="/">
+          <Button variant="outline" size="sm">Back to Queue</Button>
+        </Link>
+      </div>
+    );
+  }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto space-y-4">
+      {/* Back button & Version Bar */}
       <div className="flex items-center justify-between">
-        <Link to="/" className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900">
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Requests</span>
+        <Link to="/" className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary">
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Back to Ticket Queue</span>
         </Link>
-        <span className="text-xs text-slate-600 font-mono">ID: {ticket.id}</span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-3xs text-text-secondary">ETag: "{ticket.version}"</span>
+          <Button variant="ghost" size="sm" onClick={() => fetchTicketData()} title="Sync latest state">
+            <RefreshCw className="h-3 w-3" />
+          </Button>
+        </div>
       </div>
 
-      {/* Ticket Header Card */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="font-mono text-xl font-bold text-slate-900">{ticket.ticketNumber}</span>
-            <Badge variant={ticket.status === "Resolved" ? "success" : ticket.status === "InProgress" ? "warning" : "info"}>
-              {ticket.status}
-            </Badge>
-            <Badge variant={ticket.priority === "Urgent" ? "danger" : ticket.priority === "High" ? "warning" : "default"}>
-              {ticket.priority} Priority
-            </Badge>
+      {errorMsg && (
+        <div className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div>{errorMsg}</div>
+        </div>
+      )}
+
+      {actionSuccessMsg && (
+        <div className="flex items-start gap-2 rounded-md border border-status-success/30 bg-status-success/10 p-3 text-xs text-status-success">
+          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+          <div>{actionSuccessMsg}</div>
+        </div>
+      )}
+
+      {/* Ticket Details Card */}
+      <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default pb-3">
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs font-bold text-brand-primary">{ticket.id}</span>
+            {getStatusBadge(ticket.status)}
+            <span className="font-mono text-3xs px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
+              Channel: {ticket.sourceChannel}
+            </span>
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-600">
-            <Clock className="h-3.5 w-3.5" />
-            <span>Submitted {new Date(ticket.createdAt).toLocaleString()}</span>
+          <div className="flex items-center gap-1.5 text-3xs text-text-secondary">
+            <Clock className="h-3 w-3" />
+            <span>Created {new Date(ticket.createdAt).toLocaleString()}</span>
           </div>
         </div>
 
-        <h1 className="text-2xl font-bold text-slate-900">{ticket.title}</h1>
+        <h1 className="text-base font-bold text-text-primary">{ticket.title}</h1>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-slate-100 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-xs">
           <div>
-            <span className="text-slate-600 block">Reported By</span>
-            <div className="flex items-center gap-1.5 font-semibold text-slate-900 mt-0.5">
-              <User className="h-3.5 w-3.5 text-slate-400" />
-              <span>{ticket.reportedBy}</span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Reported By</span>
+            <div className="flex items-center gap-1 text-text-primary mt-0.5">
+              <User className="h-3.5 w-3.5 text-text-secondary" />
+              <span className="truncate">{ticket.reportedBy}</span>
             </div>
           </div>
           <div>
-            <span className="text-slate-600 block">Department</span>
-            <div className="flex items-center gap-1.5 font-semibold text-slate-900 mt-0.5">
-              <Building className="h-3.5 w-3.5 text-slate-400" />
-              <span>{ticket.department}</span>
-            </div>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Assigned Technician</span>
+            <span className="font-mono text-xs text-text-primary mt-0.5 block truncate">
+              {ticket.technicianId || "Unassigned"}
+            </span>
           </div>
           <div>
-            <span className="text-slate-600 block">Category</span>
-            <div className="flex items-center gap-1.5 font-semibold text-slate-900 mt-0.5">
-              <HardDrive className="h-3.5 w-3.5 text-slate-400" />
-              <span>{ticket.category}</span>
-            </div>
-          </div>
-          <div>
-            <span className="text-slate-600 block">Assigned Technician</span>
-            <span className="font-semibold text-slate-900 mt-0.5 block">
-              {ticket.assignedTechnician || "Unassigned (Triage in progress)"}
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Requester UUID</span>
+            <span className="font-mono text-3xs text-text-secondary mt-0.5 block truncate">
+              {ticket.requesterId}
             </span>
           </div>
         </div>
       </div>
 
       {/* Description Section */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-3">
-        <h2 className="text-base font-bold text-slate-900">Incident Narrative & Symptoms</h2>
-        <div className="rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-800 whitespace-pre-wrap font-sans">
+      <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-2">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+          Reported Problem Narrative
+        </h2>
+        <div className="rounded-lg bg-canvas p-3 text-xs leading-relaxed text-text-primary whitespace-pre-wrap font-sans border border-border-default">
           {ticket.description}
         </div>
       </div>
 
-      {/* Technician Worklog & Resolution (Read-only on Web, owned by WPF) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-900">Technical Worklog & Resolution Record</h2>
-          <span className="text-xs text-slate-600">Authority: WPF Service Workbench</span>
-        </div>
-
-        {ticket.status === "Resolved" ? (
-          <Alert type="success" title="Case Resolved">
-            {ticket.resolutionNotes || "Issue investigated and resolved according to standard IT procedures."}
-          </Alert>
-        ) : (
-          <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-600">
-            <CheckCircle2 className="mx-auto h-8 w-8 text-slate-300 mb-2" />
-            <p className="font-semibold text-slate-700">Diagnosis and Resolution in Progress</p>
-            <p className="mt-1">
-              Field inspection notes and workstation repair actions are documented by assigned technicians via desktop workbench.
+      {/* Requester Lifecycle Actions (Close / Reopen) */}
+      {ticket.status === "Resolved" && (
+        <div className="rounded-xl border border-status-success/30 bg-status-success/5 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-bold text-status-success">Technician Resolved Issue</h3>
+            <p className="text-3xs text-text-secondary mt-0.5">
+              Please verify workstation operations and either close or reopen this ticket.
             </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/reopen`)}
+              isLoading={isSubmittingAction}
+              className="gap-1 border-status-warning text-status-warning hover:bg-status-warning/10"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Reopen Ticket</span>
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/close`)}
+              isLoading={isSubmittingAction}
+              className="gap-1 bg-status-success hover:bg-emerald-700"
+            >
+              <Check className="h-3 w-3" />
+              <span>Confirm & Close</span>
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Technician Workflow Operations */}
+      {isTechnician && (
+        <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+            Technician Service Actions
+          </h2>
+
+          {ticket.status === "Assigned" && (
+            <div>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/start`)}
+                isLoading={isSubmittingAction}
+                className="gap-1.5 bg-brand-primary"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span>Start Technical Investigation</span>
+              </Button>
+            </div>
+          )}
+
+          {ticket.status === "InProgress" && (
+            <div className="space-y-3 pt-2">
+              <div>
+                <label htmlFor="ticket-worklog-text" className="block text-3xs font-semibold text-text-primary mb-1">
+                  Append Technical Worklog Note
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="ticket-worklog-text"
+                    type="text"
+                    placeholder="Document test performed or component inspected..."
+                    value={worklogText}
+                    onChange={(e) => setWorklogText(e.target.value)}
+                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!worklogText.trim()}
+                    onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/worklogs`, { text: worklogText.trim() })}
+                    isLoading={isSubmittingAction}
+                  >
+                    Log Note
+                  </Button>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-border-default">
+                <label htmlFor="ticket-resolution-text" className="block text-3xs font-semibold text-text-primary mb-1">
+                  Resolution Narrative (Required to complete ticket)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="ticket-resolution-text"
+                    type="text"
+                    placeholder="Document resolution details..."
+                    value={resolutionText}
+                    onChange={(e) => setResolutionText(e.target.value)}
+                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs"
+                  />
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={!resolutionText.trim()}
+                    onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/resolve`, { text: resolutionText.trim() })}
+                    isLoading={isSubmittingAction}
+                    className="bg-status-success hover:bg-emerald-700"
+                  >
+                    Resolve Ticket
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Retained Chronological Audit History */}
+      <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
+          <FileText className="h-3.5 w-3.5" />
+          <span>Retained Audit History (Immutable PostgreSQL Log)</span>
+        </h2>
+
+        {history.length === 0 ? (
+          <p className="text-3xs text-text-secondary py-2">No history recorded yet.</p>
+        ) : (
+          <div className="space-y-2 border-l-2 border-border-default pl-3 ml-2">
+            {history.map((event) => (
+              <div key={event.id} className="relative text-xs space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-brand-primary">{event.action}</span>
+                  <span className="font-mono text-3xs text-text-secondary">
+                    by {event.actorId.slice(0, 8)}... at {new Date(event.at).toLocaleString()}
+                  </span>
+                </div>
+                {event.text && (
+                  <p className="text-3xs text-text-primary bg-canvas p-1.5 rounded border border-border-default font-mono">
+                    {event.text}
+                  </p>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

@@ -23,16 +23,16 @@ class AssetDetailScreen extends StatelessWidget {
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: asset.status == 'InService' ? Colors.green.shade50 : Colors.amber.shade50,
+              color: asset.status == 'InService' ? const Color(0xFF267451).withAlpha(25) : const Color(0xFFA56713).withAlpha(25),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: asset.status == 'InService' ? Colors.green.shade300 : Colors.amber.shade300,
+                color: asset.status == 'InService' ? const Color(0xFF267451).withAlpha(60) : const Color(0xFFA56713).withAlpha(60),
               ),
             ),
             child: Text(
               asset.status,
               style: TextStyle(
-                color: asset.status == 'InService' ? Colors.green.shade800 : Colors.amber.shade800,
+                color: asset.status == 'InService' ? const Color(0xFF267451) : const Color(0xFFA56713),
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
               ),
@@ -48,36 +48,36 @@ class AssetDetailScreen extends StatelessWidget {
             // Model Header Card
             Card(
               elevation: 0,
-              color: Colors.indigo.shade50,
+              color: const Color(0xFFEAF1F8), // surface-secondary
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: Colors.indigo.shade100),
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: Color(0xFFD9E3EF)),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.indigo.shade600,
-                        borderRadius: BorderRadius.circular(12),
+                        color: const Color(0xFF13548F), // brand-primary
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(Icons.computer, color: Colors.white, size: 28),
+                      child: const Icon(Icons.computer, color: Colors.white, size: 24),
                     ),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             asset.makeModel,
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF233449)),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Text(
                             'Type: ${asset.assetType} · Serial: ${asset.serialNumber}',
-                            style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                            style: const TextStyle(fontSize: 11, color: Color(0xFF596A7E)),
                           ),
                         ],
                       ),
@@ -92,7 +92,10 @@ class AssetDetailScreen extends StatelessWidget {
             // Location & Custody
             Card(
               elevation: 1,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: Color(0xFFD9E3EF)),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
@@ -100,12 +103,12 @@ class AssetDetailScreen extends StatelessWidget {
                   children: [
                     const Text(
                       'Custody & Location',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF233449)),
                     ),
-                    const Divider(height: 20),
+                    const Divider(height: 18, color: Color(0xFFD9E3EF)),
                     _buildInfoRow('Department', asset.department),
                     _buildInfoRow('Physical Location', asset.location),
-                    _buildInfoRow('Assigned User', asset.assignedUser ?? 'Unassigned (Shared Pool)'),
+                    _buildInfoRow('Assigned Custodian', asset.assignedUser ?? 'Unassigned (Shared Pool)'),
                     _buildInfoRow('Last Inspected', asset.lastInspectionDate ?? 'No prior record'),
                   ],
                 ),
@@ -118,7 +121,10 @@ class AssetDetailScreen extends StatelessWidget {
             if (asset.specifications.isNotEmpty)
               Card(
                 elevation: 1,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: Color(0xFFD9E3EF)),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: Column(
@@ -126,9 +132,9 @@ class AssetDetailScreen extends StatelessWidget {
                     children: [
                       const Text(
                         'Hardware Specifications',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF233449)),
                       ),
-                      const Divider(height: 20),
+                      const Divider(height: 18, color: Color(0xFFD9E3EF)),
                       ...asset.specifications.entries.map(
                         (e) => _buildInfoRow(e.key, e.value),
                       ),
@@ -142,14 +148,14 @@ class AssetDetailScreen extends StatelessWidget {
             // Inspection Action Button
             SizedBox(
               width: double.infinity,
-              height: 52,
+              height: 48,
               child: ElevatedButton.icon(
                 icon: const Icon(Icons.checklist_rtl),
-                label: const Text('Record Physical Inspection', style: TextStyle(fontSize: 16)),
+                label: const Text('Record Physical Inspection', style: TextStyle(fontSize: 15)),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.indigo.shade900,
+                  backgroundColor: const Color(0xFF13548F),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 onPressed: () {
                   Navigator.push(
@@ -176,8 +182,8 @@ class AssetDetailScreen extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF596A7E))),
+          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF233449))),
         ],
       ),
     );

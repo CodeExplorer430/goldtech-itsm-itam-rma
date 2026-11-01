@@ -1,113 +1,123 @@
-import React from "react";
-import { BarChart3, Clock, CheckCircle2, AlertTriangle, ShieldCheck, Printer } from "lucide-react";
-import { INITIAL_TICKETS, INITIAL_ASSETS, INITIAL_RMA_CASES } from "../../lib/dev-fixtures";
+import React, { useState, useEffect } from "react";
+import { BarChart3, Clock, CheckCircle2, AlertTriangle, ShieldCheck, Printer, RefreshCw } from "lucide-react";
+import { Ticket, TicketListResponse } from "../../lib/types";
+import { apiClient } from "../../lib/api-client";
 import { Button } from "../../components/ui/Button";
 
 export const ExecutiveSummary: React.FC = () => {
-  const activeTickets = INITIAL_TICKETS.filter((t) => t.status !== "Resolved" && t.status !== "Closed");
-  const urgentTickets = INITIAL_TICKETS.filter((t) => t.priority === "Urgent" || t.priority === "High");
-  const inServiceAssets = INITIAL_ASSETS.filter((a) => a.status === "InService");
-  const inRepairAssets = INITIAL_ASSETS.filter((a) => a.status === "InRepair");
-  const openRma = INITIAL_RMA_CASES.filter((r) => r.status !== "Released");
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const handlePrint = () => {
-    window.print();
+  const fetchSummary = async () => {
+    setIsLoading(true);
+    try {
+      const res = await apiClient<TicketListResponse>("/api/v1/tickets?limit=100");
+      setTickets(res.data.items);
+    } catch {
+      setTickets([]);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
+  useEffect(() => {
+    fetchSummary();
+  }, []);
+
+  const openTickets = tickets.filter((t) => t.status === "Open");
+  const inProgressTickets = tickets.filter((t) => t.status === "InProgress" || t.status === "Assigned");
+  const resolvedTickets = tickets.filter((t) => t.status === "Resolved");
+  const closedTickets = tickets.filter((t) => t.status === "Closed");
+
+  const webCount = tickets.filter((t) => t.sourceChannel === "Web").length;
+  const phoneCount = tickets.filter((t) => t.sourceChannel === "Phone").length;
+  const viberCount = tickets.filter((t) => t.sourceChannel === "Viber").length;
+  const walkInCount = tickets.filter((t) => t.sourceChannel === "WalkIn").length;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
         <div>
           <div className="flex items-center gap-2">
-            <BarChart3 className="h-6 w-6 text-slate-900" />
-            <h1 className="text-2xl font-bold text-slate-900">Operational Service Status</h1>
+            <BarChart3 className="h-5 w-5 text-brand-primary" />
+            <h1 className="text-xl font-bold text-text-primary">Operational Service Metrics</h1>
           </div>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Real-time status summaries from authoritative backend service records.
+          <p className="text-xs text-text-secondary mt-0.5">
+            Aggregated exclusively from authenticated PostgreSQL ticket records.
           </p>
         </div>
-        <Button variant="outline" onClick={handlePrint} className="gap-2">
-          <Printer className="h-4 w-4" />
-          <span>Print Summary</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={fetchSummary} isLoading={isLoading} className="gap-1.5">
+            <RefreshCw className="h-3 w-3" />
+            <span>Sync Metrics</span>
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => window.print()} className="gap-1.5 bg-brand-primary">
+            <Printer className="h-3.5 w-3.5" />
+            <span>Print Report</span>
+          </Button>
+        </div>
       </div>
 
-      {/* KPI Overview Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold uppercase tracking-wider">
+      {/* KPI Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
             <span>Open Tickets</span>
-            <Clock className="h-4 w-4 text-sky-600" />
+            <Clock className="h-3.5 w-3.5 text-brand-primary" />
           </div>
-          <p className="mt-2 text-3xl font-bold text-slate-900">{activeTickets.length}</p>
-          <span className="text-xs text-slate-600 mt-1 block">Internal employee requests</span>
+          <p className="mt-1.5 text-2xl font-bold text-text-primary">{openTickets.length}</p>
+          <span className="text-3xs text-text-secondary">Awaiting technician triage</span>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold uppercase tracking-wider">
-            <span>High/Urgent Tickets</span>
-            <AlertTriangle className="h-4 w-4 text-amber-600" />
+        <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
+            <span>In Service / Active</span>
+            <AlertTriangle className="h-3.5 w-3.5 text-status-warning" />
           </div>
-          <p className="mt-2 text-3xl font-bold text-slate-900">{urgentTickets.length}</p>
-          <span className="text-xs text-slate-600 mt-1 block">Priority response queue</span>
+          <p className="mt-1.5 text-2xl font-bold text-text-primary">{inProgressTickets.length}</p>
+          <span className="text-3xs text-text-secondary">Active technician assignment</span>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold uppercase tracking-wider">
-            <span>In-Service Assets</span>
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+        <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
+            <span>Resolved</span>
+            <CheckCircle2 className="h-3.5 w-3.5 text-status-success" />
           </div>
-          <p className="mt-2 text-3xl font-bold text-slate-900">{inServiceAssets.length}</p>
-          <span className="text-xs text-slate-600 mt-1 block">
-            {inRepairAssets.length} unit(s) currently in repair
-          </span>
+          <p className="mt-1.5 text-2xl font-bold text-text-primary">{resolvedTickets.length}</p>
+          <span className="text-3xs text-text-secondary">Pending requester confirmation</span>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold uppercase tracking-wider">
-            <span>Active RMA Cases</span>
-            <CheckCircle2 className="h-4 w-4 text-indigo-600" />
+        <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
+            <span>Closed</span>
+            <ShieldCheck className="h-3.5 w-3.5 text-text-secondary" />
           </div>
-          <p className="mt-2 text-3xl font-bold text-slate-900">{openRma.length}</p>
-          <span className="text-xs text-slate-600 mt-1 block">Customer / retailer units</span>
+          <p className="mt-1.5 text-2xl font-bold text-text-primary">{closedTickets.length}</p>
+          <span className="text-3xs text-text-secondary">Verified complete</span>
         </div>
       </div>
 
-      {/* Structured Category Breakdowns */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-2xs space-y-4">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700">
-            Ticket Intake by Channel
-          </h2>
-          <div className="space-y-3">
-            {[
-              { channel: "Employee Portal", count: INITIAL_TICKETS.filter((t) => t.sourceChannel === "EmployeePortal").length },
-              { channel: "Walk-In Assistance", count: INITIAL_TICKETS.filter((t) => t.sourceChannel === "WalkIn").length },
-              { channel: "Viber / VoIP / Phone", count: INITIAL_TICKETS.filter((t) => ["Viber", "VoIP", "Phone"].includes(t.sourceChannel)).length },
-            ].map((row) => (
-              <div key={row.channel} className="flex items-center justify-between text-sm py-2 border-b border-slate-100 last:border-none">
-                <span className="text-slate-700 font-medium">{row.channel}</span>
-                <span className="font-mono font-bold text-slate-900">{row.count}</span>
-              </div>
-            ))}
+      {/* Channel Distribution */}
+      <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+          Intake Source Channel Distribution
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Web Portal</span>
+            <span className="text-lg font-bold text-text-primary mt-1 block">{webCount}</span>
           </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-2xs space-y-4">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700">
-            Internal IT Assets by Department
-          </h2>
-          <div className="space-y-3">
-            {[
-              { dept: "Logistics", count: INITIAL_ASSETS.filter((a) => a.assignedDepartment === "Logistics").length },
-              { dept: "Accounting", count: INITIAL_ASSETS.filter((a) => a.assignedDepartment === "Accounting").length },
-              { dept: "IT Infrastructure", count: INITIAL_ASSETS.filter((a) => a.assignedDepartment === "IT Infrastructure").length },
-            ].map((row) => (
-              <div key={row.dept} className="flex items-center justify-between text-sm py-2 border-b border-slate-100 last:border-none">
-                <span className="text-slate-700 font-medium">{row.dept}</span>
-                <span className="font-mono font-bold text-slate-900">{row.count}</span>
-              </div>
-            ))}
+          <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Phone Intake</span>
+            <span className="text-lg font-bold text-text-primary mt-1 block">{phoneCount}</span>
+          </div>
+          <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Viber Message</span>
+            <span className="text-lg font-bold text-text-primary mt-1 block">{viberCount}</span>
+          </div>
+          <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Walk-In</span>
+            <span className="text-lg font-bold text-text-primary mt-1 block">{walkInCount}</span>
           </div>
         </div>
       </div>

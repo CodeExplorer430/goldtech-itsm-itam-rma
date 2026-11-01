@@ -3,24 +3,25 @@ import clsx from "clsx";
 
 interface BadgeProps {
   children: React.ReactNode;
-  variant?: "default" | "success" | "warning" | "danger" | "info" | "neutral";
+  variant?: "default" | "success" | "warning" | "danger" | "info" | "gold" | "neutral";
   className?: string;
 }
 
 export const Badge: React.FC<BadgeProps> = ({ children, variant = "default", className }) => {
   const variantStyles = {
-    default: "bg-slate-100 text-slate-800 border-slate-200",
-    success: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    warning: "bg-amber-50 text-amber-800 border-amber-200",
-    danger: "bg-rose-50 text-rose-800 border-rose-200",
-    info: "bg-sky-50 text-sky-800 border-sky-200",
-    neutral: "bg-gray-100 text-gray-700 border-gray-200",
+    default: "bg-surface-secondary text-text-primary border-border-default",
+    success: "bg-status-success/10 text-status-success border-status-success/20",
+    warning: "bg-status-warning/10 text-status-warning border-status-warning/20",
+    danger: "bg-status-danger/10 text-status-danger border-status-danger/20",
+    info: "bg-brand-primary/10 text-brand-primary border-brand-primary/20",
+    gold: "bg-brand-gold-soft text-brand-gold border-brand-gold/30",
+    neutral: "bg-surface-secondary text-text-secondary border-border-default",
   };
 
   return (
     <span
       className={clsx(
-        "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border",
+        "inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border",
         variantStyles[variant],
         className
       )}

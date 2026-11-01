@@ -10,85 +10,57 @@ import {
 export const SEED_USERS: Record<string, UserSession> = {
   employee: {
     id: "usr_emp_001",
-    email: "juan.delacruz@goldtech.com.ph",
-    displayName: "Juan dela Cruz",
-    role: "Employee",
-    department: "Logistics",
+    username: "juan.employee",
+    roles: ["Employee"],
   },
   technician: {
     id: "usr_tech_002",
-    email: "mark.tech@goldtech.com.ph",
-    displayName: "Mark Santos (IT Tech)",
-    role: "Technician",
-    department: "Information Technology",
-  },
-  assetAdmin: {
-    id: "usr_admin_003",
-    email: "clara.admin@goldtech.com.ph",
-    displayName: "Clara Reyes (Asset Admin)",
-    role: "AssetAdmin",
-    department: "IT Infrastructure",
-  },
-  serviceStaff: {
-    id: "usr_rma_004",
-    email: "anna.rma@goldtech.com.ph",
-    displayName: "Anna Lim (RMA Officer)",
-    role: "ServiceStaff",
-    department: "Customer Service & RMA",
+    username: "mark.tech",
+    roles: ["Technician"],
   },
   supervisor: {
     id: "usr_sup_005",
-    email: "roberto.sup@goldtech.com.ph",
-    displayName: "Roberto Gomez (IT Lead)",
-    role: "Supervisor",
-    department: "Management",
+    username: "roberto.supervisor",
+    roles: ["Supervisor", "Technician"],
   },
 };
 
 export const INITIAL_TICKETS: Ticket[] = [
   {
-    id: "tkt_001",
-    ticketNumber: "TKT-2026-00101",
+    id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    requesterId: "usr_emp_001",
+    reportedBy: "juan.employee",
+    technicianId: "usr_tech_002",
     title: "Barcode scanner not connecting to workstation 3",
     description: "The USB barcode scanner at packing station 3 powers on with red light but does not input barcode numbers into inventory software.",
-    category: "Hardware",
-    priority: "High",
+    sourceChannel: "Web",
     status: "InProgress",
-    sourceChannel: "EmployeePortal",
-    reportedBy: "Juan dela Cruz",
-    department: "Logistics",
-    assignedTechnician: "Mark Santos",
+    version: 2,
     createdAt: "2026-11-01T08:30:00Z",
-    updatedAt: "2026-11-01T09:15:00Z",
   },
   {
-    id: "tkt_002",
-    ticketNumber: "TKT-2026-00102",
+    id: "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+    requesterId: "usr_emp_001",
+    reportedBy: "juan.employee",
+    technicianId: null,
     title: "Need VPN access profile update for new warehouse location",
     description: "Transferred to North Warehouse branch; cannot reach internal inventory subnet.",
-    category: "Network",
-    priority: "Medium",
-    status: "Submitted",
-    sourceChannel: "EmployeePortal",
-    reportedBy: "Juan dela Cruz",
-    department: "Logistics",
+    sourceChannel: "Web",
+    status: "Open",
+    version: 1,
     createdAt: "2026-11-01T11:00:00Z",
-    updatedAt: "2026-11-01T11:00:00Z",
   },
   {
-    id: "tkt_003",
-    ticketNumber: "TKT-2026-00103",
+    id: "c3d4e5f6-a7b8-9012-cdef-123456789012",
+    requesterId: "usr_sup_005",
+    reportedBy: "roberto.supervisor",
+    technicianId: "usr_tech_002",
     title: "Walk-in: Receipt printer gear jamming",
     description: "Finance staff walked in reporting invoice printer making loud grinding sound when feeding continuous stationery.",
-    category: "Hardware",
-    priority: "High",
-    status: "Assigned",
     sourceChannel: "WalkIn",
-    reportedBy: "Elena Bautista (Finance)",
-    department: "Finance",
-    assignedTechnician: "Mark Santos",
+    status: "Assigned",
+    version: 1,
     createdAt: "2026-11-01T13:20:00Z",
-    updatedAt: "2026-11-01T13:45:00Z",
   },
 ];
 
@@ -106,7 +78,7 @@ export const INITIAL_ASSETS: InternalAsset[] = [
       Storage: "512GB NVMe SSD",
       OS: "Windows 11 Pro",
     },
-    assignedToUser: "Juan dela Cruz",
+    assignedToUser: "juan.employee",
     assignedDepartment: "Logistics",
     location: "Main HQ - Warehouse Office B",
     status: "InService",
@@ -132,23 +104,6 @@ export const INITIAL_ASSETS: InternalAsset[] = [
     registeredAt: "2026-09-01T09:00:00Z",
     lastInspectionDate: "2026-10-20T11:00:00Z",
   },
-  {
-    id: "ast_003",
-    serviceTag: "GT-AST-2026-0003",
-    opaqueToken: "gtq_v1_4d8e2c11",
-    assetType: "NetworkGear",
-    makeModel: "Cisco Catalyst 2960X-48TD",
-    serialNumber: "CS-991204-SW",
-    specifications: {
-      Ports: "48x 1G Ethernet + 2x 10G SFP+",
-      PoE: "370W",
-    },
-    assignedDepartment: "IT Infrastructure",
-    location: "Server Room A - Rack 02",
-    status: "InService",
-    registeredAt: "2026-08-10T14:00:00Z",
-    lastInspectionDate: "2026-10-15T09:30:00Z",
-  },
 ];
 
 export const INITIAL_RMA_CASES: CustomerRmaCase[] = [
@@ -165,28 +120,13 @@ export const INITIAL_RMA_CASES: CustomerRmaCase[] = [
     status: "UnderAssessment",
     receivedAt: "2026-10-30T10:15:00Z",
   },
-  {
-    id: "rma_002",
-    caseNumber: "RMA-2026-00042",
-    customerName: "Metro Retail Solutions",
-    customerContact: "+63 920 888 4321 / ops@metroretail.com",
-    retailerName: "Goldtech Direct Distribution",
-    productModel: "Zebra ZD421 Direct Thermal Printer",
-    productSerialNumber: "ZB-421-558291",
-    reportedFault: "Thermal head not heating evenly; light print on left side of 4x6 labels.",
-    intakeCondition: "Good condition, power supply included, roll spindle intact.",
-    status: "ReadyForRelease",
-    receivedAt: "2026-10-25T14:30:00Z",
-  },
 ];
 
 /**
- * Simulates the backend local Ollama AI endpoint response.
- * Follows doc/ai/ai-documentation-assistant.md:
- * - Never invents diagnoses or symptoms
+ * Simulates local AI refinement for dev preview according to safety contract:
+ * - Does not invent diagnoses
  * - Supports Taglish and English
- * - Preserves original facts
- * - Flags requiresUserReview = true
+ * - Requires explicit human review before applying
  */
 export function simulateAiTicketRefinement(req: AiDraftRequest): AiDraftResponse {
   const text = req.sourceText.trim();
@@ -201,7 +141,7 @@ export function simulateAiTicketRefinement(req: AiDraftRequest): AiDraftResponse
   if (req.language === "fil") {
     return {
       status: "success",
-      refinedTitle: `[Taglish/Pilipino] ${text.slice(0, 40)}...`,
+      refinedTitle: text.length > 50 ? `${text.slice(0, 47)}...` : text,
       refinedDescription:
         `Sintomas at Obserbasyon:\n${text}\n\n` +
         `Epekto: Naaapektuhan ang pang-araw-araw na operasyon ng departamento.\n` +
@@ -211,7 +151,6 @@ export function simulateAiTicketRefinement(req: AiDraftRequest): AiDraftResponse
     };
   }
 
-  // English refinement
   return {
     status: "success",
     refinedTitle: text.length > 50 ? `${text.slice(0, 47)}...` : text,

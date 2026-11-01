@@ -9,7 +9,9 @@ void main() {
 }
 
 class GoldtechFieldApp extends StatelessWidget {
-  const GoldtechFieldApp({super.key});
+  final MobileApiService? apiService;
+
+  const GoldtechFieldApp({super.key, this.apiService});
 
   @override
   Widget build(BuildContext context) {
@@ -18,30 +20,40 @@ class GoldtechFieldApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0F172A), // Slate 900
+        colorScheme: const ColorScheme(
           brightness: Brightness.light,
+          primary: Color(0xFF13548F), // Calm Blue-First Enterprise
+          onPrimary: Colors.white,
+          secondary: Color(0xFFBD9B48), // Gold Accent
+          onSecondary: Colors.white,
+          error: Color(0xFFB63C45),
+          onError: Colors.white,
+          surface: Color(0xFFFFFFFF),
+          onSurface: Color(0xFF233449),
+          surfaceContainerHighest: Color(0xFFEAF1F8),
         ),
-        scaffoldBackgroundColor: const Color(0xFFF8FAFC), // Slate 50
+        scaffoldBackgroundColor: const Color(0xFFF5F8FC), // Canvas background
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.white,
           elevation: 0,
           scrolledUnderElevation: 1,
-          iconTheme: IconThemeData(color: Color(0xFF0F172A)),
+          iconTheme: IconThemeData(color: Color(0xFF13548F)),
           titleTextStyle: TextStyle(
-            color: Color(0xFF0F172A),
-            fontSize: 18,
+            color: Color(0xFF233449),
+            fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
         ),
       ),
-      home: const MainFieldNavigation(),
+      home: MainFieldNavigation(apiService: apiService ?? MobileApiService()),
     );
   }
 }
 
 class MainFieldNavigation extends StatefulWidget {
-  const MainFieldNavigation({super.key});
+  final MobileApiService apiService;
+
+  const MainFieldNavigation({super.key, required this.apiService});
 
   @override
   State<MainFieldNavigation> createState() => _MainFieldNavigationState();
@@ -49,16 +61,15 @@ class MainFieldNavigation extends StatefulWidget {
 
 class _MainFieldNavigationState extends State<MainFieldNavigation> {
   int _currentIndex = 0;
-  final MobileApiService _apiService = MobileApiService();
 
   @override
   Widget build(BuildContext context) {
     final screens = [
       TaskListScreen(
-        apiService: _apiService,
+        apiService: widget.apiService,
         onOpenScanner: () => setState(() => _currentIndex = 1),
       ),
-      QrScannerScreen(apiService: _apiService),
+      QrScannerScreen(apiService: widget.apiService),
     ];
 
     return Scaffold(
@@ -69,15 +80,16 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
         onDestinationSelected: (index) => setState(() => _currentIndex = index),
+        indicatorColor: const Color(0xFF13548F).withAlpha(30),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment),
+            selectedIcon: Icon(Icons.assignment, color: Color(0xFF13548F)),
             label: 'Field Tasks',
           ),
           NavigationDestination(
             icon: Icon(Icons.qr_code_scanner_outlined),
-            selectedIcon: Icon(Icons.qr_code_scanner),
+            selectedIcon: Icon(Icons.qr_code_scanner, color: Color(0xFF13548F)),
             label: 'Scan QR',
           ),
         ],

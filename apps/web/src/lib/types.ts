@@ -1,47 +1,94 @@
-export type UserRole = "Employee" | "Technician" | "AssetAdmin" | "ServiceStaff" | "Supervisor";
+export type UserRole = "Employee" | "Technician" | "Supervisor";
 
 export interface UserSession {
   id: string;
-  email: string;
-  displayName: string;
-  role: UserRole;
-  department: string;
+  username: string;
+  roles: string[];
 }
 
-export type TicketStatus = "Submitted" | "Assigned" | "InProgress" | "PendingParts" | "Resolved" | "Closed" | "Cancelled";
-export type TicketPriority = "Low" | "Medium" | "High" | "Urgent";
-export type IntakeChannel = "EmployeePortal" | "Viber" | "VoIP" | "Phone" | "WalkIn";
+export type TicketStatus = "Open" | "Assigned" | "InProgress" | "Resolved" | "Closed";
+export type IntakeChannel = "Web" | "Phone" | "Viber" | "WalkIn";
 
 export interface Ticket {
   id: string;
-  ticketNumber: string;
+  requesterId: string;
+  reportedBy: string;
+  technicianId: string | null;
   title: string;
   description: string;
-  category: string;
-  priority: TicketPriority;
-  status: TicketStatus;
   sourceChannel: IntakeChannel;
-  reportedBy: string;
-  department: string;
-  assignedTechnician?: string;
-  resolutionNotes?: string;
+  status: TicketStatus;
+  version: number;
   createdAt: string;
-  updatedAt: string;
 }
 
+export interface TicketEvent {
+  id: number;
+  ticketId: string;
+  actorId: string;
+  action: string;
+  text: string | null;
+  at: string;
+}
+
+export interface TicketListResponse {
+  items: Ticket[];
+  nextCursor: string | null;
+}
+
+export interface TicketHistoryResponse {
+  items: TicketEvent[];
+  nextCursor: number | null;
+}
+
+export interface CreateTicketRequest {
+  title: string;
+  description: string;
+  sourceChannel?: IntakeChannel;
+  requesterId?: string; // Only valid for supervisor manual intake
+}
+
+export interface AssignTicketRequest {
+  technicianId: string;
+}
+
+export interface TicketWorklogRequest {
+  text: string;
+}
+
+export interface ResolveTicketRequest {
+  text: string;
+}
+
+export interface CsrfResponse {
+  token: string;
+}
+
+export interface ProblemDetails {
+  type?: string;
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  code?: string;
+  correlationId?: string;
+  errors?: Record<string, string[]>;
+}
+
+// Scheduled Future Domain Entities (Milestones C and E)
 export type AssetType = "Laptop" | "Desktop" | "Monitor" | "Printer" | "NetworkGear" | "Other";
 export type AssetStatus = "InService" | "InRepair" | "Reserved" | "Decommissioned";
 
 export interface InternalAsset {
   id: string;
-  serviceTag: string; // e.g. "GT-AST-2026-0001"
-  opaqueToken: string; // QR target e.g. "gtq_v1_8f9e0a2"
+  serviceTag: string;
+  opaqueToken: string;
   assetType: AssetType;
   makeModel: string;
   serialNumber: string;
   specifications: Record<string, string>;
-  assignedToUser?: string;
   assignedDepartment: string;
+  assignedToUser?: string;
   location: string;
   status: AssetStatus;
   registeredAt: string;
@@ -52,7 +99,7 @@ export type RmaStatus = "Received" | "UnderAssessment" | "AwaitingParts" | "Repa
 
 export interface CustomerRmaCase {
   id: string;
-  caseNumber: string; // e.g. "RMA-2026-0042"
+  caseNumber: string;
   customerName: string;
   customerContact: string;
   retailerName?: string;
@@ -64,7 +111,6 @@ export interface CustomerRmaCase {
   receivedAt: string;
   releasedAt?: string;
   releasedTo?: string;
-  releaseNotes?: string;
 }
 
 export type AiDraftLanguage = "en" | "fil";
@@ -81,24 +127,4 @@ export interface AiDraftResponse {
   refinedDescription?: string;
   warnings?: string[];
   requiresUserReview: true;
-}
-
-export interface InspectionNote {
-  id: string;
-  assetId: string;
-  technicianName: string;
-  conditionRating: "Good" | "Fair" | "Poor" | "NeedsRepair";
-  observations: string;
-  powerTestPassed: boolean;
-  cleanlinessPassed: boolean;
-  timestamp: string;
-}
-
-export interface ProblemDetails {
-  type?: string;
-  title: string;
-  status: number;
-  detail?: string;
-  instance?: string;
-  errors?: Record<string, string[]>;
 }

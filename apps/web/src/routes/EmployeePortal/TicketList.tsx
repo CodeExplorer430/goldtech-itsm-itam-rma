@@ -1,29 +1,64 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { PlusCircle, Search, Filter, Clock, CheckCircle, AlertCircle } from "lucide-react";
-import { INITIAL_TICKETS } from "../../lib/dev-fixtures";
-import { Ticket, TicketStatus } from "../../lib/types";
+import { PlusCircle, Search, Filter, RefreshCw, AlertCircle, Inbox } from "lucide-react";
+import { Ticket, TicketStatus, TicketListResponse } from "../../lib/types";
+import { apiClient, ApiError } from "../../lib/api-client";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 
 export const TicketList: React.FC = () => {
-  const [tickets] = useState<Ticket[]>(INITIAL_TICKETS);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
+
+  const loadTickets = useCallback(async (cursor?: string) => {
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const queryParams = new URLSearchParams({ limit: "25" });
+      if (cursor) queryParams.set("cursor", cursor);
+
+      const res = await apiClient<TicketListResponse>(`/api/v1/tickets?${queryParams.toString()}`);
+      if (cursor) {
+        setTickets((prev) => [...prev, ...res.data.items]);
+      } else {
+        setTickets(res.data.items);
+      }
+      setNextCursor(res.data.nextCursor);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrorMsg(err.problem.detail || err.problem.title);
+      } else {
+        setErrorMsg("Failed to communicate with backend ticket service.");
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTickets();
+  }, [loadTickets]);
 
   const filtered = tickets.filter((t) => {
     const matchesStatus = statusFilter === "all" || t.status === statusFilter;
     const matchesSearch =
       t.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t.ticketNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t.category.toLowerCase().includes(searchTerm.toLowerCase());
+      t.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      t.reportedBy.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesStatus && matchesSearch;
   });
 
   const getStatusBadge = (status: TicketStatus) => {
     switch (status) {
-      case "Submitted":
-        return <Badge variant="info">Submitted</Badge>;
+      case "Open":
+        return <Badge variant="info">Open</Badge>;
+      case "Assigned":
+        return <Badge variant="warning">Assigned</Badge>;
       case "InProgress":
         return <Badge variant="warning">In Progress</Badge>;
       case "Resolved":
@@ -35,145 +70,138 @@ export const TicketList: React.FC = () => {
     }
   };
 
-  const getPriorityBadge = (priority: string) => {
-    switch (priority) {
-      case "Urgent":
-        return <Badge variant="danger">Urgent</Badge>;
-      case "High":
-        return <Badge variant="warning">High</Badge>;
-      case "Medium":
-        return <Badge variant="info">Medium</Badge>;
-      default:
-        return <Badge variant="neutral">Low</Badge>;
-    }
-  };
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-4">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Service Requests</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Track and monitor the status of your internal Goldtech support tickets.
+          <h1 className="text-xl font-bold text-text-primary">Service Request Queue</h1>
+          <p className="text-xs text-text-secondary mt-0.5">
+            Resource-scoped operational tickets retrieved directly from ASP.NET Core API.
           </p>
         </div>
-        <Link to="/tickets/new">
-          <Button variant="primary" className="gap-2">
-            <PlusCircle className="h-4 w-4" />
-            <span>New Request</span>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => loadTickets()}
+            disabled={isLoading}
+            className="gap-1.5"
+            title="Refresh queue"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            <span>Sync</span>
           </Button>
-        </Link>
-      </div>
-
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">Active Requests</span>
-            <Clock className="h-4 w-4 text-sky-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
-            {tickets.filter((t) => t.status === "Submitted" || t.status === "InProgress").length}
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">High / Urgent</span>
-            <AlertCircle className="h-4 w-4 text-amber-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
-            {tickets.filter((t) => t.priority === "High" || t.priority === "Urgent").length}
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">Resolved</span>
-            <CheckCircle className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
-            {tickets.filter((t) => t.status === "Resolved" || t.status === "Closed").length}
-          </p>
+          <Link to="/tickets/new">
+            <Button variant="primary" size="sm" className="gap-1.5 bg-brand-primary">
+              <PlusCircle className="h-3.5 w-3.5" />
+              <span>Create Request</span>
+            </Button>
+          </Link>
         </div>
       </div>
 
-      {/* Filters and Search */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 bg-white p-3 rounded-xl border border-slate-200">
+      {errorMsg && (
+        <div className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div>{errorMsg}</div>
+        </div>
+      )}
+
+      {/* Filter & Search Bar */}
+      <div className="flex flex-col sm:flex-row items-center gap-2 bg-surface-pure p-2 rounded-lg border border-border-default shadow-2xs">
         <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-text-secondary" />
           <input
             type="text"
-            placeholder="Search by ticket #, title, or category..."
+            placeholder="Search tickets by ID, title, or reporter..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900"
+            className="w-full pl-8 pr-3 py-1 text-xs rounded-md border border-border-default bg-canvas focus:outline-none focus:ring-1 focus:ring-brand-primary"
           />
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Filter className="h-4 w-4 text-slate-400" />
+        <div className="flex items-center gap-1.5 w-full sm:w-auto">
+          <Filter className="h-3.5 w-3.5 text-text-secondary" />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="Filter tickets by status"
-            className="w-full sm:w-auto rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900 cursor-pointer"
+            className="rounded-md border border-border-default bg-surface-pure px-2 py-1 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-primary cursor-pointer"
           >
             <option value="all">All Statuses</option>
-            <option value="Submitted">Submitted</option>
+            <option value="Open">Open</option>
+            <option value="Assigned">Assigned</option>
             <option value="InProgress">In Progress</option>
             <option value="Resolved">Resolved</option>
+            <option value="Closed">Closed</option>
           </select>
         </div>
       </div>
 
-      {/* Ticket Table */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+      {/* Stitch High-Density Data Table */}
+      <div className="rounded-lg border border-border-default bg-surface-pure overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-600">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
+          <table className="w-full text-left text-xs text-text-primary">
+            <thead className="bg-surface-secondary border-b border-border-default text-3xs uppercase font-bold text-text-secondary h-8">
               <tr>
-                <th className="px-6 py-3.5">Ticket ID</th>
-                <th className="px-6 py-3.5">Summary</th>
-                <th className="px-6 py-3.5">Category</th>
-                <th className="px-6 py-3.5">Priority</th>
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5">Intake Channel</th>
-                <th className="px-6 py-3.5">Created</th>
+                <th className="px-4 py-2 font-semibold">Ticket ID</th>
+                <th className="px-4 py-2 font-semibold">Title</th>
+                <th className="px-4 py-2 font-semibold">Channel</th>
+                <th className="px-4 py-2 font-semibold">Status</th>
+                <th className="px-4 py-2 font-semibold">Reported By</th>
+                <th className="px-4 py-2 font-semibold">Version</th>
+                <th className="px-4 py-2 font-semibold">Created (UTC)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.length === 0 ? (
+            <tbody className="divide-y divide-border-default">
+              {isLoading && tickets.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
-                    No tickets found matching your query.
+                  <td colSpan={7} className="px-4 py-12 text-center text-text-secondary">
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand-primary border-t-transparent" />
+                      <span>Loading authenticated ticket records...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-12 text-center text-text-secondary">
+                    <Inbox className="mx-auto h-8 w-8 text-border-default mb-2" />
+                    <p className="font-semibold text-text-primary text-xs">No Tickets in Queue</p>
+                    <p className="mt-0.5 text-3xs">
+                      {searchTerm || statusFilter !== "all"
+                        ? "Adjust active search or status filters."
+                        : "Submit a new IT request using the button above."}
+                    </p>
                   </td>
                 </tr>
               ) : (
                 filtered.map((ticket) => (
-                  <tr key={ticket.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-6 py-4 font-mono font-semibold text-slate-900">
-                      <Link to={`/tickets/${ticket.id}`} className="hover:underline text-slate-900">
-                        {ticket.ticketNumber}
+                  <tr key={ticket.id} className="hover:bg-canvas transition-colors h-9">
+                    <td className="px-4 py-2 font-mono font-semibold text-brand-primary">
+                      <Link to={`/tickets/${ticket.id}`} className="hover:underline">
+                        {ticket.id.slice(0, 8)}...
                       </Link>
                     </td>
-                    <td className="px-6 py-4">
-                      <Link to={`/tickets/${ticket.id}`} className="font-medium text-slate-900 hover:text-slate-700 block">
+                    <td className="px-4 py-2">
+                      <Link to={`/tickets/${ticket.id}`} className="font-medium text-text-primary hover:text-brand-primary block truncate max-w-sm">
                         {ticket.title}
                       </Link>
-                      <span className="text-xs text-slate-600 line-clamp-1 mt-0.5">
-                        {ticket.description}
+                    </td>
+                    <td className="px-4 py-2">
+                      <span className="font-mono text-3xs px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
+                        {ticket.sourceChannel}
                       </span>
                     </td>
-                    <td className="px-6 py-4">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">
-                        {ticket.category}
-                      </span>
+                    <td className="px-4 py-2">{getStatusBadge(ticket.status)}</td>
+                    <td className="px-4 py-2 text-text-secondary truncate max-w-[120px]">
+                      {ticket.reportedBy}
                     </td>
-                    <td className="px-6 py-4">{getPriorityBadge(ticket.priority)}</td>
-                    <td className="px-6 py-4">{getStatusBadge(ticket.status)}</td>
-                    <td className="px-6 py-4 text-xs font-medium text-slate-500">
-                      {ticket.sourceChannel}
+                    <td className="px-4 py-2 font-mono text-3xs text-text-secondary">
+                      v{ticket.version}
                     </td>
-                    <td className="px-6 py-4 text-xs text-slate-600 whitespace-nowrap">
-                      {new Date(ticket.createdAt).toLocaleDateString()}
+                    <td className="px-4 py-2 text-3xs text-text-secondary whitespace-nowrap">
+                      {new Date(ticket.createdAt).toLocaleString()}
                     </td>
                   </tr>
                 ))
@@ -181,6 +209,21 @@ export const TicketList: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Cursor Pagination Button */}
+        {nextCursor && (
+          <div className="p-2 border-t border-border-default bg-canvas text-center">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => loadTickets(nextCursor)}
+              isLoading={isLoading}
+              className="text-xs"
+            >
+              Load Next Page
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

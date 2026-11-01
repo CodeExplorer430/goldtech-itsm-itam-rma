@@ -1,0 +1,135 @@
+{
+  "colors": {
+    "on_secondary": "#ffffff",
+    "on_tertiary_fixed_variant": "#40484d",
+    "tertiary_fixed": "#dce3ea",
+    "surface_container_lowest": "#ffffff",
+    "tertiary_fixed_dim": "#c0c7ce",
+    "surface": "#f8f9ff",
+    "secondary_container": "#ffd87f",
+    "on_background": "#0a1c30",
+    "tertiary_container": "#4c5359",
+    "on_tertiary_fixed": "#151c21",
+    "outline_variant": "#c2c7d1",
+    "on_surface": "#0a1c30",
+    "inverse_surface": "#203146",
+    "on_primary_fixed_variant": "#004880",
+    "text-secondary": "#596A7E",
+    "surface_bright": "#f8f9ff",
+    "brand-gold-soft": "#F6F0E0",
+    "on_tertiary": "#ffffff",
+    "canvas-background": "#F5F8FC",
+    "surface_container_high": "#dce9ff",
+    "status-danger": "#B63C45",
+    "surface-secondary": "#EAF1F8",
+    "surface_dim": "#cadbf6",
+    "secondary_fixed": "#ffdf98",
+    "surface_container": "#e5eeff",
+    "border-default": "#D9E3EF",
+    "text-primary": "#233449",
+    "surface_container_low": "#eff4ff",
+    "status-success": "#267451",
+    "surface_tint": "#26609c",
+    "primary": "#003d6d",
+    "on_primary_fixed": "#001c38",
+    "secondary": "#765a09",
+    "on_secondary_fixed_variant": "#5a4300",
+    "on_error": "#ffffff",
+    "surface_container_highest": "#d2e4ff",
+    "surface_variant": "#d2e4ff",
+    "on_error_container": "#93000a",
+    "primary_fixed_dim": "#a2c9ff",
+    "surface-pure": "#FFFFFF",
+    "inverse_on_surface": "#eaf1ff",
+    "primary_container": "#13548f",
+    "focus-ring": "#2174C8",
+    "on_secondary_container": "#795d0c",
+    "inverse_primary": "#a2c9ff",
+    "secondary_fixed_dim": "#e7c26b",
+    "background": "#f8f9ff",
+    "on_primary": "#ffffff",
+    "on_secondary_fixed": "#251a00",
+    "status-info": "#13548F",
+    "error": "#ba1a1a",
+    "tertiary": "#353c42",
+    "on_primary_container": "#a0c9ff",
+    "brand-primary-hover": "#0C426F",
+    "on_tertiary_container": "#bfc7cd",
+    "outline": "#727781",
+    "error_container": "#ffdad6",
+    "primary_fixed": "#d3e4ff",
+    "status-warning": "#A56713",
+    "on_surface_variant": "#424750"
+  },
+  "typography": {
+    "body-lg": {
+      "fontFamily": "Inter",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "lineHeight": "24px"
+    },
+    "body-md": {
+      "fontFamily": "Inter",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "lineHeight": "20px"
+    },
+    "headline-lg": {
+      "fontFamily": "Inter",
+      "fontSize": "22px",
+      "fontWeight": "600",
+      "lineHeight": "30px",
+      "letterSpacing": "-0.01em"
+    },
+    "headline-xl": {
+      "fontFamily": "Inter",
+      "fontSize": "28px",
+      "fontWeight": "600",
+      "lineHeight": "36px",
+      "letterSpacing": "-0.02em"
+    },
+    "caption": {
+      "fontFamily": "Inter",
+      "fontSize": "11px",
+      "fontWeight": "500",
+      "lineHeight": "14px",
+      "letterSpacing": "0.02em"
+    },
+    "headline-sm": {
+      "fontFamily": "Inter",
+      "fontSize": "16px",
+      "fontWeight": "600",
+      "lineHeight": "24px",
+      "letterSpacing": "0em"
+    },
+    "headline-md": {
+      "fontFamily": "Inter",
+      "fontSize": "18px",
+      "fontWeight": "600",
+      "lineHeight": "26px",
+      "letterSpacing": "0em"
+    },
+    "label-md": {
+      "fontFamily": "Inter",
+      "fontSize": "14px",
+      "fontWeight": "500",
+      "lineHeight": "20px"
+    },
+    "body-sm": {
+      "fontFamily": "Inter",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "lineHeight": "18px"
+    },
+    "label-sm": {
+      "fontFamily": "Inter",
+      "fontSize": "12px",
+      "fontWeight": "500",
+      "lineHeight": "16px",
+      "letterSpacing": "0.01em"
+    }
+  },
+  "font": "INTER",
+  "colorMode": "LIGHT",
+  "customColor": "#13548f"
+}

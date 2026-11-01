@@ -9,11 +9,17 @@ class ApiException implements Exception {
   final int statusCode;
   final String title;
   final String? detail;
+  final String? code;
 
-  const ApiException(this.statusCode, this.title, [this.detail]);
+  const ApiException(this.statusCode, this.title, [this.detail, this.code]);
 
   @override
-  String toString() => detail != null ? '$title: $detail (HTTP $statusCode)' : '$title (HTTP $statusCode)';
+  String toString() {
+    if (detail != null && detail!.isNotEmpty) {
+      return '$title: $detail (HTTP $statusCode)';
+    }
+    return '$title (HTTP $statusCode)';
+  }
 }
 
 class MobileApiService {
@@ -32,147 +38,112 @@ class MobileApiService {
       HttpHeaders.acceptHeader: 'application/json',
       HttpHeaders.contentTypeHeader: 'application/json',
     };
-    if (authToken != null) {
+    if (authToken != null && authToken!.isNotEmpty) {
       headers[HttpHeaders.authorizationHeader] = 'Bearer $authToken';
     }
     return headers;
   }
 
-  /// Resolves an opaque QR token (e.g. gtq_v1_8f9e0a2b) to an authorized internal asset record.
+  /// Resolves an opaque QR token (e.g. gtq_v1_8f9e0a2b) through backend GET /api/v1/assets/qr/{token}.
+  /// Fails closed: Never returns fabricated data on network failure.
   Future<AssetModel> lookupAssetByQrToken(String token) async {
     final cleanToken = token.startsWith('gtq://asset/') ? token.replaceFirst('gtq://asset/', '') : token;
 
     if (!cleanToken.startsWith('gtq_v1_')) {
-      throw const ApiException(400, 'Invalid QR Format', 'The scanned QR code is not a valid Goldtech asset token.');
+      throw const ApiException(
+        400,
+        'Invalid QR Format',
+        'The scanned QR code is not a valid Goldtech asset token.',
+        'invalid_qr',
+      );
     }
 
-    try {
-      final uri = Uri.parse('$baseUrl/api/v1/assets/qr/$cleanToken');
-      final response = await _client.get(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 5));
+    final uri = Uri.parse('$baseUrl/api/v1/assets/qr/$cleanToken');
+    http.Response response;
 
-      if (response.statusCode == 200) {
+    try {
+      response = await _client.get(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 8));
+    } on SocketException catch (e) {
+      throw ApiException(503, 'Network Unavailable', 'Cannot connect to backend service: ${e.message}', 'network_error');
+    } on http.ClientException catch (e) {
+      throw ApiException(503, 'Connection Failed', e.message, 'client_error');
+    }
+
+    if (response.statusCode == 200) {
+      try {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         return AssetModel.fromJson(data);
-      } else if (response.statusCode == 404) {
-        throw const ApiException(404, 'Asset Not Found', 'No asset is registered for this QR token.');
-      } else if (response.statusCode == 403) {
-        throw const ApiException(403, 'Unauthorized', 'You do not have permission to inspect this asset.');
-      } else {
-        throw ApiException(response.statusCode, 'Server Error', response.body);
+      } catch (e) {
+        throw ApiException(500, 'Malformed Response', 'Server returned invalid JSON: $e', 'malformed_json');
       }
-    } catch (e) {
-      if (e is ApiException) rethrow;
-
-      // Isolated preview fallback for developmental validation
-      return _getDevAssetFallback(cleanToken);
+    } else if (response.statusCode == 404) {
+      throw const ApiException(404, 'Asset Not Found', 'No registered equipment matches this token.', 'not_found');
+    } else if (response.statusCode == 401) {
+      throw const ApiException(401, 'Session Expired', 'Please re-authenticate your technician session.', 'unauthenticated');
+    } else if (response.statusCode == 403) {
+      throw const ApiException(403, 'Access Forbidden', 'You do not have permission to inspect this asset.', 'forbidden');
+    } else {
+      throw ApiException(response.statusCode, 'Server Error', response.body, 'server_error');
     }
   }
 
-  /// Submits technician inspection observations and checklist.
+  /// Submits technician inspection checklist and observations via POST /api/v1/assets/{id}/inspections.
+  /// Fails closed: Never reports success unless backend responds with 200/201.
   Future<void> submitInspection(InspectionSubmission submission) async {
+    final uri = Uri.parse('$baseUrl/api/v1/assets/${submission.assetId}/inspections');
+    http.Response response;
+
     try {
-      final uri = Uri.parse('$baseUrl/api/v1/assets/${submission.assetId}/inspections');
-      final response = await _client
+      response = await _client
           .post(
             uri,
             headers: _buildHeaders(),
             body: jsonEncode(submission.toJson()),
           )
-          .timeout(const Duration(seconds: 6));
+          .timeout(const Duration(seconds: 8));
+    } on SocketException catch (e) {
+      throw ApiException(503, 'Network Unavailable', 'Cannot submit inspection: ${e.message}', 'network_error');
+    } on http.ClientException catch (e) {
+      throw ApiException(503, 'Connection Failed', e.message, 'client_error');
+    }
 
-      if (response.statusCode != 200 && response.statusCode != 201) {
-        throw ApiException(response.statusCode, 'Inspection Submission Failed', response.body);
-      }
-    } catch (e) {
-      if (e is ApiException) rethrow;
-      // Dev mode succeeds locally
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      throw ApiException(
+        response.statusCode,
+        'Inspection Submission Failed',
+        response.body,
+        'submission_failed',
+      );
     }
   }
 
-  /// Fetches assigned field tasks for technician.
+  /// Fetches assigned field tasks for technician via GET /api/v1/technician/field-tasks.
+  /// Fails closed: Never returns fabricated task lists on failure.
   Future<List<FieldTaskModel>> getFieldTasks() async {
-    try {
-      final uri = Uri.parse('$baseUrl/api/v1/technician/field-tasks');
-      final response = await _client.get(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 5));
+    final uri = Uri.parse('$baseUrl/api/v1/technician/field-tasks');
+    http.Response response;
 
-      if (response.statusCode == 200) {
+    try {
+      response = await _client.get(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 8));
+    } on SocketException catch (e) {
+      throw ApiException(503, 'Network Unavailable', 'Cannot reach task server: ${e.message}', 'network_error');
+    } on http.ClientException catch (e) {
+      throw ApiException(503, 'Connection Failed', e.message, 'client_error');
+    }
+
+    if (response.statusCode == 200) {
+      try {
         final list = jsonDecode(response.body) as List<dynamic>;
         return list.map((e) => FieldTaskModel.fromJson(e as Map<String, dynamic>)).toList();
+      } catch (e) {
+        throw ApiException(500, 'Malformed Response', 'Server returned invalid JSON list: $e', 'malformed_json');
       }
-    } catch (_) {
-      // Fallback to dev tasks below
+    } else if (response.statusCode == 401) {
+      throw const ApiException(401, 'Session Expired', 'Please re-authenticate your technician session.', 'unauthenticated');
+    } else if (response.statusCode == 403) {
+      throw const ApiException(403, 'Access Forbidden', 'Technician privileges required.', 'forbidden');
+    } else {
+      throw ApiException(response.statusCode, 'Task Service Error', response.body, 'task_error');
     }
-
-    return _getDevFieldTasks();
-  }
-
-  AssetModel _getDevAssetFallback(String token) {
-    if (token.contains('8f9e0a2b') || token == 'gtq_v1_test_token_001') {
-      return const AssetModel(
-        id: 'ast_001',
-        serviceTag: 'GT-AST-2026-0001',
-        opaqueToken: 'gtq_v1_8f9e0a2b',
-        assetType: 'Laptop',
-        makeModel: 'Dell Latitude 5440',
-        serialNumber: 'DL-882910-PH',
-        department: 'Logistics',
-        location: 'Main HQ - Warehouse Office B',
-        status: 'InService',
-        assignedUser: 'Juan dela Cruz',
-        lastInspectionDate: '2026-10-28',
-        specifications: {
-          'CPU': 'Intel Core i5-1335U',
-          'RAM': '16GB DDR5',
-          'Storage': '512GB NVMe SSD',
-          'OS': 'Windows 11 Pro',
-        },
-      );
-    } else if (token.contains('9c1b3f7a')) {
-      return const AssetModel(
-        id: 'ast_002',
-        serviceTag: 'GT-AST-2026-0002',
-        opaqueToken: 'gtq_v1_9c1b3f7a',
-        assetType: 'Desktop',
-        makeModel: 'HP ProDesk 400 G9',
-        serialNumber: 'HP-304912-MNL',
-        department: 'Accounting',
-        location: 'Main HQ - 2nd Floor Finance',
-        status: 'InService',
-        lastInspectionDate: '2026-10-20',
-        specifications: {
-          'CPU': 'Intel Core i7-12700',
-          'RAM': '32GB DDR4',
-          'Storage': '1TB NVMe',
-          'OS': 'Windows 11 Pro',
-        },
-      );
-    }
-
-    throw const ApiException(404, 'Asset Not Found', 'Unrecognized QR token in development registry.');
-  }
-
-  List<FieldTaskModel> _getDevFieldTasks() {
-    return [
-      FieldTaskModel(
-        id: 'tsk_001',
-        taskNumber: 'TSK-2026-041',
-        title: 'Workstation 3 Barcode Scanner Inspection',
-        location: 'Warehouse Office B - Packing Station 3',
-        priority: 'High',
-        status: 'Pending',
-        relatedServiceTag: 'GT-AST-2026-0001',
-        scheduledDate: DateTime.now(),
-      ),
-      FieldTaskModel(
-        id: 'tsk_002',
-        taskNumber: 'TSK-2026-042',
-        title: 'Quarterly Hardware Routine Check',
-        location: '2nd Floor Finance - Desk 12',
-        priority: 'Medium',
-        status: 'Pending',
-        relatedServiceTag: 'GT-AST-2026-0002',
-        scheduledDate: DateTime.now().add(const Duration(hours: 3)),
-      ),
-    ];
   }
 }

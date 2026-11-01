@@ -1,49 +1,64 @@
 import React, { useState, useEffect } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Printer, ArrowLeft } from "lucide-react";
 import QRCode from "qrcode";
-import { INITIAL_ASSETS } from "../../lib/dev-fixtures";
-import { InternalAsset } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 
-interface QrCardProps {
-  asset: InternalAsset;
+interface SampleAsset {
+  serviceTag: string;
+  opaqueToken: string;
+  makeModel: string;
+  serialNumber: string;
+  department: string;
 }
 
-const QrCard: React.FC<QrCardProps> = ({ asset }) => {
+const SAMPLE_ASSETS: SampleAsset[] = [
+  {
+    serviceTag: "GT-AST-2026-0001",
+    opaqueToken: "gtq_v1_8f9e0a2b",
+    makeModel: "Dell Latitude 5440",
+    serialNumber: "DL-882910-PH",
+    department: "Logistics",
+  },
+  {
+    serviceTag: "GT-AST-2026-0002",
+    opaqueToken: "gtq_v1_9c1b3f7a",
+    makeModel: "HP ProDesk 400 G9",
+    serialNumber: "HP-304912-MNL",
+    department: "Accounting",
+  },
+];
+
+const QrCard: React.FC<{ asset: SampleAsset }> = ({ asset }) => {
   const [dataUrl, setDataUrl] = useState<string>("");
 
   useEffect(() => {
-    // Generate QR encoding solely the opaque token URI per threat model
-    // e.g. "gtq://asset/gtq_v1_8f9e0a2b"
+    // Generates opaque token URI strictly without PII or internal IP
     QRCode.toDataURL(`gtq://asset/${asset.opaqueToken}`, {
-      width: 160,
+      width: 140,
       margin: 1,
-      color: {
-        dark: "#000000",
-        light: "#ffffff",
-      },
+      color: { dark: "#000000", light: "#ffffff" },
       errorCorrectionLevel: "M",
     }).then(setDataUrl);
   }, [asset.opaqueToken]);
 
   return (
-    <div className="border-2 border-slate-900 rounded-xl p-4 bg-white flex items-center justify-between gap-4 max-w-sm shadow-xs break-inside-avoid print:border-black print:shadow-none">
-      <div className="space-y-1 text-left flex-1">
-        <div className="text-2xs font-extrabold tracking-widest text-slate-800 uppercase">
+    <div className="border border-border-default rounded-lg p-3 bg-surface-pure flex items-center justify-between gap-3 max-w-sm shadow-2xs break-inside-avoid print:border-black print:shadow-none">
+      <div className="space-y-0.5 text-left flex-1">
+        <div className="text-3xs font-extrabold tracking-widest text-brand-primary uppercase">
           Goldtech IT Asset
         </div>
-        <div className="font-mono text-base font-black text-black">
+        <div className="font-mono text-sm font-black text-text-primary">
           {asset.serviceTag}
         </div>
-        <div className="text-xs font-semibold text-slate-900 truncate max-w-[170px]">
+        <div className="text-xs font-semibold text-text-primary truncate max-w-[150px]">
           {asset.makeModel}
         </div>
-        <div className="text-2xs text-slate-600 font-mono truncate">
+        <div className="text-3xs text-text-secondary font-mono truncate">
           SN: {asset.serialNumber}
         </div>
-        <div className="text-3xs text-slate-400 font-mono mt-1">
-          {asset.assignedDepartment}
+        <div className="text-3xs text-text-secondary mt-1">
+          {asset.department}
         </div>
       </div>
 
@@ -51,78 +66,55 @@ const QrCard: React.FC<QrCardProps> = ({ asset }) => {
         {dataUrl ? (
           <img
             src={dataUrl}
-            alt={`QR Code for Service Tag ${asset.serviceTag}`}
-            className="w-24 h-24 object-contain"
+            alt={`QR Code for ${asset.serviceTag}`}
+            className="w-20 h-20 object-contain"
           />
         ) : (
-          <div className="w-24 h-24 bg-slate-100 flex items-center justify-center text-3xs text-slate-400">
+          <div className="w-20 h-20 bg-canvas flex items-center justify-center text-3xs text-text-secondary">
             Generating...
           </div>
         )}
-        <span className="text-3xs font-mono text-slate-500 mt-0.5">SCAN VIA FIELD APP</span>
+        <span className="text-3xs font-mono text-text-secondary mt-0.5">FIELD QR APP</span>
       </div>
     </div>
   );
 };
 
 export const QrLabelPrint: React.FC = () => {
-  const [searchParams] = useSearchParams();
-  const tagParam = searchParams.get("tag");
-
-  const [selectedTag, setSelectedTag] = useState<string>(tagParam || "all");
-
-  const assetsToPrint =
-    selectedTag === "all"
-      ? INITIAL_ASSETS
-      : INITIAL_ASSETS.filter((a) => a.serviceTag === selectedTag);
-
   const handlePrint = () => {
     window.print();
   };
 
   return (
-    <div className="space-y-6">
-      {/* Screen-only Controls Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
-        <div className="flex items-center gap-4">
-          <Link to="/assets" className="text-slate-400 hover:text-slate-700">
-            <ArrowLeft className="h-5 w-5" />
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-3">
+          <Link to="/assets" className="text-text-secondary hover:text-text-primary">
+            <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Equipment QR Label Generator</h1>
-            <p className="text-sm text-slate-500 mt-0.5">
-              High-contrast scannable adhesive labels formatted for thermal & laser printers.
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold text-text-primary">Equipment QR Adhesive Labels</h1>
+              <span className="text-3xs text-text-secondary bg-surface-secondary px-2 py-0.5 rounded font-mono">
+                Verification Preview
+              </span>
+            </div>
+            <p className="text-xs text-text-secondary mt-0.5">
+              High-contrast thermal format encoding opaque backend tokens.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <select
-            value={selectedTag}
-            onChange={(e) => setSelectedTag(e.target.value)}
-            aria-label="Filter labels by asset tag"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
-          >
-            <option value="all">Print All Registered Assets ({INITIAL_ASSETS.length})</option>
-            {INITIAL_ASSETS.map((a) => (
-              <option key={a.id} value={a.serviceTag}>
-                {a.serviceTag} — {a.makeModel}
-              </option>
-            ))}
-          </select>
-
-          <Button variant="primary" onClick={handlePrint} className="gap-2">
-            <Printer className="h-4 w-4" />
-            <span>Print Labels</span>
-          </Button>
-        </div>
+        <Button variant="primary" size="sm" onClick={handlePrint} className="gap-1.5 bg-brand-primary">
+          <Printer className="h-3.5 w-3.5" />
+          <span>Print Thermal Labels</span>
+        </Button>
       </div>
 
-      {/* Printable Labels Canvas */}
-      <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-8 print:p-0 print:border-none print:bg-white">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 print:grid-cols-2 print:gap-4">
-          {assetsToPrint.map((asset) => (
-            <QrCard key={asset.id} asset={asset} />
+      <div className="rounded-xl border border-border-default bg-canvas p-6 print:p-0 print:border-none print:bg-white">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:grid-cols-2 print:gap-3">
+          {SAMPLE_ASSETS.map((asset) => (
+            <QrCard key={asset.serviceTag} asset={asset} />
           ))}
         </div>
       </div>

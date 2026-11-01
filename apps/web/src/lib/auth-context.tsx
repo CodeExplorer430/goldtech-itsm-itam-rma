@@ -1,58 +1,91 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { UserRole, UserSession } from "./types";
-import { SEED_USERS } from "./dev-fixtures";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { UserSession } from "./types";
+import { apiClient, clearCachedCsrf, fetchCsrfToken, setOnUnauthorizedCallback } from "./api-client";
 
 interface AuthContextValue {
-  session: UserSession;
-  activeRole: UserRole;
-  switchRole: (role: UserRole) => void;
-  canAdminAssets: boolean;
-  canManageRma: boolean;
-  canEnterManualIntake: boolean;
-  canResolveTickets: boolean;
+  session: UserSession | null;
+  isLoading: boolean;
+  login: (username: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  isSupervisor: boolean;
+  isTechnician: boolean;
+  isAuthenticated: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [activeRole, setActiveRole] = useState<UserRole>("Employee");
-  const [session, setSession] = useState<UserSession>(SEED_USERS.employee);
+  const [session, setSession] = useState<UserSession | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  const checkSession = useCallback(async () => {
+    try {
+      const res = await apiClient<{ id: string; username: string; roles: string[] }>("/api/v1/auth/me");
+      setSession(res.data);
+      await fetchCsrfToken();
+    } catch {
+      setSession(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    switch (activeRole) {
-      case "Employee":
-        setSession(SEED_USERS.employee);
-        break;
-      case "Technician":
-        setSession(SEED_USERS.technician);
-        break;
-      case "AssetAdmin":
-        setSession(SEED_USERS.assetAdmin);
-        break;
-      case "ServiceStaff":
-        setSession(SEED_USERS.serviceStaff);
-        break;
-      case "Supervisor":
-        setSession(SEED_USERS.supervisor);
-        break;
-    }
-  }, [activeRole]);
+    setOnUnauthorizedCallback(() => {
+      setSession(null);
+      clearCachedCsrf();
+    });
+    checkSession();
+  }, [checkSession]);
 
-  const canAdminAssets = activeRole === "AssetAdmin" || activeRole === "Supervisor";
-  const canManageRma = activeRole === "ServiceStaff" || activeRole === "Supervisor";
-  const canEnterManualIntake = activeRole === "Technician" || activeRole === "AssetAdmin" || activeRole === "Supervisor";
-  const canResolveTickets = activeRole === "Technician" || activeRole === "Supervisor";
+  const login = async (username: string, password: string) => {
+    setIsLoading(true);
+    try {
+      // Step 1: POST /api/v1/auth/login with cookies
+      await apiClient<{ expiresAt: string }>("/api/v1/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password, useCookies: true }),
+        skipCsrf: true, // Login endpoint initializes session cookie
+      });
+
+      // Step 2: Retrieve anti-forgery token with new session cookie
+      await fetchCsrfToken();
+
+      // Step 3: Fetch current authenticated identity
+      const meRes = await apiClient<{ id: string; username: string; roles: string[] }>("/api/v1/auth/me");
+      setSession(meRes.data);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await apiClient("/api/v1/auth/logout", {
+        method: "POST",
+      });
+    } catch {
+      // Even if network error occurs, clear client state
+    } finally {
+      setSession(null);
+      clearCachedCsrf();
+    }
+  };
+
+  const isSupervisor = Boolean(session?.roles?.includes("Supervisor"));
+  const isTechnician = Boolean(session?.roles?.includes("Technician"));
+  const isAuthenticated = session !== null;
 
   return (
     <AuthContext.Provider
       value={{
         session,
-        activeRole,
-        switchRole: setActiveRole,
-        canAdminAssets,
-        canManageRma,
-        canEnterManualIntake,
-        canResolveTickets,
+        isLoading,
+        login,
+        logout,
+        isSupervisor,
+        isTechnician,
+        isAuthenticated,
       }}
     >
       {children}

@@ -35,11 +35,11 @@ class _TaskListScreenState extends State<TaskListScreen> {
     switch (priority.toLowerCase()) {
       case 'urgent':
       case 'high':
-        return Colors.amber.shade900;
+        return const Color(0xFFB63C45); // Danger
       case 'medium':
-        return Colors.blue.shade800;
+        return const Color(0xFFA56713); // Warning
       default:
-        return Colors.grey.shade700;
+        return const Color(0xFF596A7E); // Secondary
     }
   }
 
@@ -50,14 +50,14 @@ class _TaskListScreenState extends State<TaskListScreen> {
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Assigned Field Tasks', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            Text('Goldtech Technician Workbench', style: TextStyle(fontSize: 12)),
+            Text('Assigned Field Tasks', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text('Goldtech Technician Field Workbench', style: TextStyle(fontSize: 11, color: Color(0xFF596A7E))),
           ],
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh tasks',
+            tooltip: 'Sync tasks',
             onPressed: _loadTasks,
           ),
         ],
@@ -66,22 +66,55 @@ class _TaskListScreenState extends State<TaskListScreen> {
         future: _tasksFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(color: Color(0xFF13548F)),
+            );
           }
 
           if (snapshot.hasError) {
+            final error = snapshot.error;
+            final isNetwork = error is ApiException && error.code == 'network_error';
+
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.error_outline, size: 48, color: Colors.red),
-                    const SizedBox(height: 12),
-                    Text('Failed to load tasks: ${snapshot.error}', textAlign: TextAlign.center),
-                    const SizedBox(height: 16),
-                    ElevatedButton(onPressed: _loadTasks, child: const Text('Retry')),
-                  ],
+                child: Card(
+                  elevation: 1,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: const BorderSide(color: Color(0xFFD9E3EF)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.cloud_off, size: 40, color: Color(0xFFA56713)),
+                        const SizedBox(height: 12),
+                        Text(
+                          isNetwork ? 'Backend Task Service Unreachable' : 'Task Queue Notice',
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF233449)),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          error.toString(),
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF596A7E)),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF13548F),
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: _loadTasks,
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: const Text('Retry Connection'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             );
@@ -89,8 +122,33 @@ class _TaskListScreenState extends State<TaskListScreen> {
 
           final tasks = snapshot.data ?? [];
           if (tasks.isEmpty) {
-            return const Center(
-              child: Text('No pending field tasks assigned to your queue.'),
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.inbox_outlined, size: 48, color: Color(0xFFD9E3EF)),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'No Field Tasks Assigned',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF233449)),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'You have no pending on-site equipment maintenance tasks in your technician queue.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF596A7E)),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: widget.onOpenScanner,
+                      icon: const Icon(Icons.qr_code_scanner, size: 16),
+                      label: const Text('Scan Equipment On-Site'),
+                    ),
+                  ],
+                ),
+              ),
             );
           }
 
@@ -105,8 +163,8 @@ class _TaskListScreenState extends State<TaskListScreen> {
                 return Card(
                   elevation: 1,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(color: Colors.grey.shade300),
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFFD9E3EF)),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(16.0),
@@ -122,12 +180,13 @@ class _TaskListScreenState extends State<TaskListScreen> {
                                 fontFamily: 'monospace',
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
+                                color: Color(0xFF13548F),
                               ),
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
-                                color: _getPriorityColor(task.priority).withAlpha(30),
+                                color: _getPriorityColor(task.priority).withAlpha(25),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -144,17 +203,17 @@ class _TaskListScreenState extends State<TaskListScreen> {
                         const SizedBox(height: 8),
                         Text(
                           task.title,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF233449)),
                         ),
                         const SizedBox(height: 6),
                         Row(
                           children: [
-                            Icon(Icons.location_on_outlined, size: 14, color: Colors.grey.shade600),
+                            const Icon(Icons.location_on_outlined, size: 14, color: Color(0xFF596A7E)),
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
                                 task.location,
-                                style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                                style: const TextStyle(fontSize: 12, color: Color(0xFF596A7E)),
                               ),
                             ),
                           ],
@@ -163,13 +222,13 @@ class _TaskListScreenState extends State<TaskListScreen> {
                           const SizedBox(height: 6),
                           Row(
                             children: [
-                              Icon(Icons.qr_code, size: 14, color: Colors.indigo.shade600),
+                              const Icon(Icons.qr_code, size: 14, color: Color(0xFFBD9B48)),
                               const SizedBox(width: 4),
                               Text(
                                 'Target Asset: ${task.relatedServiceTag}',
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 12,
-                                  color: Colors.indigo.shade800,
+                                  color: Color(0xFF233449),
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
@@ -195,6 +254,8 @@ class _TaskListScreenState extends State<TaskListScreen> {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: const Color(0xFF13548F),
+        foregroundColor: Colors.white,
         onPressed: widget.onOpenScanner,
         icon: const Icon(Icons.qr_code_scanner),
         label: const Text('Scan QR Code'),
