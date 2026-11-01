@@ -1,0 +1,12 @@
+flowchart TB
+  Employee[Employee] --> Web[React Service Portal]
+  Admin[Authorized IT Administrator] --> Web
+  Technician[Technical Personnel] --> WPF[WPF Service Workbench]
+  Field[Field Technician] --> Mobile[Flutter Android Companion]
+  Web -->|HTTPS REST| API[ASP.NET Core API]
+  WPF -->|HTTPS REST| API
+  Mobile -->|HTTPS REST| API
+  API -->|EF Core - planned| PG[(PostgreSQL)]
+  API --> Storage[Private attachment storage - planned]
+  API -->|Isolated HTTP - planned| Model[Ollama local model]
+  API -.->|audit events - planned| PG

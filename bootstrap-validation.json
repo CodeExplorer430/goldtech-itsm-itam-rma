@@ -1,0 +1,25 @@
+{
+  "package_kind": "source-only greenfield engineering bootstrap",
+  "generated_on": "2026-11-01",
+  "repository_name": "goldtech-itsm-itam-rma",
+  "status": "foundation only; no production/client approval",
+  "verification": {
+    "bootstrap_static": "PASS",
+    "python_script_syntax": "PASS",
+    "yaml_syntax": "PASS (5 files)",
+    "four_docx_exports_rendered": "PASS (visually inspected)",
+    "dotnet_build": "NOT RUN (SDK unavailable)",
+    "wpf_windows_build_ui": "NOT RUN (Windows/SDK unavailable)",
+    "flutter_analyze_and_tests": "NOT RUN (Flutter SDK unavailable)",
+    "web_npm_build": "NOT RUN (package registry unavailable; lockfile not created)",
+    "docker_build": "NOT RUN (Docker unavailable)",
+    "model_inference": "NOT RUN (Ollama/model not installed)",
+    "cross_platform_integration": "NOT RUN (business features not implemented)",
+    "github_ci": "NOT RUN (no remote repository created)"
+  },
+  "security": "No raw client source ZIPs, client credentials, employee/customer records or private topology added.",
+  "exceptions": [
+    "Moving major GitHub Action tags used during starter bootstrap; pin immutable SHAs after review.",
+    "Web npm/Flutter lockfiles and native Android runner must be generated on provisioned developer hosts."
+  ]
+}

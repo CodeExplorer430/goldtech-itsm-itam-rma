@@ -1,0 +1,16 @@
+# Bootstrap only; versions should be regularly updated and pinned to approved digests for production.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /source
+COPY global.json Directory.Build.props ./
+COPY src/Goldtech.Api/Goldtech.Api.csproj src/Goldtech.Api/
+RUN dotnet restore src/Goldtech.Api/Goldtech.Api.csproj
+COPY src/Goldtech.Api/ src/Goldtech.Api/
+RUN dotnet publish src/Goldtech.Api/Goldtech.Api.csproj -c Release -o /publish --no-restore /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+COPY --from=build /publish .
+ENV ASPNETCORE_HTTP_PORTS=8080
+EXPOSE 8080
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Goldtech.Api.dll"]

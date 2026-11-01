@@ -1,0 +1,1 @@
+Follow the repository's `AGENTS.md`, the relevant feature spec and `docs/engineering/constitution.md`. Do not invent business policies, authorization rules, RMA ownership, clients or tests. Preserve physical approval processes. For substantial work, use the spec → plan → tasks → tests workflow and request human review before merging high-risk changes.

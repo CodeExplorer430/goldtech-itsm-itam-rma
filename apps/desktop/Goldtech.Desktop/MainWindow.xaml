@@ -1,0 +1,17 @@
+<Window x:Class="Goldtech.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Goldtech Technical Service Workbench"
+        Width="920" Height="570" MinWidth="650" MinHeight="420">
+  <Grid Margin="30">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="690">
+      <TextBlock FontSize="16" FontWeight="SemiBold" Text="Goldtech ITSM · ITAM · RMA"/>
+      <TextBlock Margin="0,14,0,8" FontSize="27" FontWeight="Bold" Text="Technical Service Workbench"/>
+      <TextBlock TextWrapping="Wrap" FontSize="15" Text="WPF UI Fluent skeleton. Technician queues, repair forms, RMA assessment and AI-assisted documentation will be implemented from approved specifications." />
+      <TextBlock Margin="0,25,0,12" FontSize="14" Text="{Binding StatusMessage}"/>
+      <ui:Button Width="220" HorizontalAlignment="Left" Content="Review bootstrap status"
+                 Command="{Binding ShowStatusCommand}"/>
+    </StackPanel>
+  </Grid>
+</Window>

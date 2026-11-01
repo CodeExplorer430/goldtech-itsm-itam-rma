@@ -1,0 +1,12 @@
+flowchart LR
+  Ticket[SupportTicket] --> WorkLog[WorkLog]
+  Ticket --> Repair[Repair]
+  InternalAsset[InternalAsset] --> Component[AssetComponent]
+  InternalAsset --> Custody[AssetCustody]
+  Repair --> InternalAsset
+  CustomerProduct[CustomerProduct] --> ServiceCase[ProductServiceCase]
+  ServiceCase --> RMA[RMA]
+  ServiceCase --> Repair
+  Ticket --> Audit[AuditEvent]
+  Repair --> Audit
+  RMA --> Audit

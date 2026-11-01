@@ -1,0 +1,48 @@
+# Sensitive and local configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/secrets.json
+*.pfx
+*.pem
+*.key
+*credentials*
+# Local files and uploaded company references (never commit)
+/private/
+/confidential/
+/client-data/
+/reference-uploads/
+*.zip
+*.7z
+# .NET / Visual Studio
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+TestResults/
+# Node
+**/node_modules/
+**/dist/
+**/.vite/
+# Flutter/Dart
+**/.dart_tool/
+**/.flutter-plugins*
+**/.packages
+**/build/
+# Keep Flutter native runner when generated in apps/mobile; never commit signing secrets
+**/key.properties
+**/*.jks
+# Python and scratch
+__pycache__/
+*.pyc
+.tmp/
+.cache/
+.coverage
+# OS/editor
+.DS_Store
+Thumbs.db
