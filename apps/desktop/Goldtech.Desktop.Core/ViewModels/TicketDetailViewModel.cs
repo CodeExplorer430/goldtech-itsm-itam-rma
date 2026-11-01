@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Goldtech.Desktop.Core.Api;
@@ -7,16 +8,21 @@ using Goldtech.Desktop.Core.Models;
 namespace Goldtech.Desktop.Core.ViewModels;
 
 /// <summary>
-/// Diagnosis and resolution for one ticket. Keeps reported symptom, findings, verified diagnosis and resolution as
-/// separate fields; a work log never enables Resolve. The server stays authoritative for every rule.
+/// Ticket workspace. Keeps the original report, preliminary findings, verified diagnosis, work logs and resolution as
+/// separate concepts. Availability flags only shape the UI; the API enforces role, state and diagnosis rules on every write.
 /// </summary>
 public sealed partial class TicketDetailViewModel : ObservableObject
 {
+    private static readonly HashSet<string> Inputs =
+    [
+        nameof(Current), nameof(VerifiedDiagnosis), nameof(Findings), nameof(DiagnosisText), nameof(EvidenceText),
+        nameof(ResolutionText), nameof(NewWorkLog), nameof(IsBusy), nameof(IsReadOnly),
+    ];
+
     private readonly ITicketApi _api;
     private readonly SessionState _session;
-    private string _savedFindings = string.Empty;
-    private string _savedDiagnosis = string.Empty;
-    private string? _workLogKey;
+    private readonly IdempotencyKeys _keys = new();
+    private CancellationTokenSource? _loadCts;
 
     public TicketDetailViewModel(ITicketApi api, SessionState session)
     {
@@ -24,59 +30,38 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         _session = session;
     }
 
-    public ObservableCollection<WorkLogEntry> WorkLogs { get; } = [];
-
     public ObservableCollection<HistoryEntry> History { get; } = [];
 
-    public IReadOnlyList<TicketStatus> AllowedTransitions { get; private set; } = [];
-
-    /// <summary>Server-allowed transitions other than Resolve, which has its own guarded command.</summary>
-    public IEnumerable<TicketStatus> AdvanceTargets => AllowedTransitions.Where(t => t != TicketStatus.Resolved);
+    public ObservableCollection<HistoryEntry> WorkLogs { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEdit), nameof(ResolveBlockedReason))]
-    [NotifyCanExecuteChangedFor(nameof(AddWorkLogCommand), nameof(SaveDiagnosisCommand), nameof(ResolveCommand), nameof(AdvanceCommand))]
-    private string? ticketId;
+    private Ticket? current;
 
     [ObservableProperty]
-    private string title = string.Empty;
+    private Diagnosis? verifiedDiagnosis;
 
     [ObservableProperty]
-    private TicketStatus status;
-
-    [ObservableProperty]
-    private TicketPriority priority;
-
-    [ObservableProperty]
-    private string reportedProblem = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDiagnosisDirty))]
-    [NotifyCanExecuteChangedFor(nameof(SaveDiagnosisCommand))]
     private string findings = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDiagnosisDirty), nameof(ResolveBlockedReason))]
-    [NotifyCanExecuteChangedFor(nameof(SaveDiagnosisCommand), nameof(ResolveCommand))]
-    private string verifiedDiagnosis = string.Empty;
+    private string diagnosisText = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ResolveBlockedReason))]
-    [NotifyCanExecuteChangedFor(nameof(ResolveCommand))]
-    private string resolutionSummary = string.Empty;
+    private string evidenceText = string.Empty;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(AddWorkLogCommand))]
+    private string resolutionText = string.Empty;
+
+    [ObservableProperty]
     private string newWorkLog = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEdit))]
-    [NotifyCanExecuteChangedFor(nameof(AddWorkLogCommand), nameof(SaveDiagnosisCommand), nameof(ResolveCommand), nameof(AdvanceCommand))]
     private bool isBusy;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEdit))]
-    [NotifyCanExecuteChangedFor(nameof(AddWorkLogCommand), nameof(SaveDiagnosisCommand), nameof(ResolveCommand), nameof(AdvanceCommand))]
+    private bool isLoading;
+
+    [ObservableProperty]
     private bool isReadOnly;
 
     [ObservableProperty]
@@ -85,107 +70,209 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     [ObservableProperty]
     private string? errorMessage;
 
-    [ObservableProperty]
-    private string version = string.Empty;
+    public bool HasTicket => Current is not null;
 
-    public bool CanEdit => TicketId is not null && !IsReadOnly && !IsBusy;
+    public string Title => Current?.Title ?? string.Empty;
 
-    public bool IsDiagnosisDirty => Findings != _savedFindings || VerifiedDiagnosis != _savedDiagnosis;
+    public string ReportedProblem => Current?.Description ?? string.Empty;
 
-    /// <summary>Why Resolve is unavailable, or null when it is permitted. Requires a SAVED verified diagnosis.</summary>
+    public string StatusText => Current?.StatusText ?? string.Empty;
+
+    public bool IsAssignedTechnician => _session.User is { IsTechnician: true } user && Current?.TechnicianId == user.Id;
+
+    private bool CanWork => HasTicket && IsAssignedTechnician && !IsReadOnly && !IsBusy;
+
+    public bool CanStart => CanWork && Current!.Status == TicketStatus.Assigned;
+
+    public bool CanDocument => CanWork && Current!.Status == TicketStatus.InProgress;
+
+    public bool IsFindingsDirty => Current is not null && Findings != Current.Findings;
+
+    public string DiagnosisSummary => VerifiedDiagnosis is { } d
+        ? $"Verified {d.At:g} (cycle {d.WorkCycle}): {d.Text}"
+        : "No verified diagnosis saved for this work cycle.";
+
+    /// <summary>Why Resolve is unavailable, or null when it can be attempted. Resolution needs a saved verified diagnosis.</summary>
     public string? ResolveBlockedReason
     {
         get
         {
-            if (!AllowedTransitions.Contains(TicketStatus.Resolved))
+            if (!HasTicket)
             {
-                return "The server does not currently allow resolving this ticket.";
+                return null;
             }
 
-            if (string.IsNullOrWhiteSpace(_savedDiagnosis) || IsDiagnosisDirty)
+            if (!IsAssignedTechnician)
             {
-                return "Save a verified diagnosis before resolving. A work log or findings note alone does not resolve a ticket.";
+                return "Only the assigned technician can resolve this ticket.";
             }
 
-            return string.IsNullOrWhiteSpace(ResolutionSummary) ? "Enter the completed repair/resolution summary." : null;
+            if (Current!.Status != TicketStatus.InProgress)
+            {
+                return "Start work (status In progress) before resolving.";
+            }
+
+            if (VerifiedDiagnosis is null)
+            {
+                return "Save a verified diagnosis with evidence before resolving. Findings or work logs alone do not resolve a ticket.";
+            }
+
+            if (IsFindingsDirty || !string.IsNullOrWhiteSpace(DiagnosisText) || !string.IsNullOrWhiteSpace(EvidenceText))
+            {
+                return "Save or clear your unsaved findings/diagnosis edits first.";
+            }
+
+            return string.IsNullOrWhiteSpace(ResolutionText) ? "Enter the completed repair / resolution summary." : null;
         }
     }
 
-    [RelayCommand]
-    public async Task LoadAsync(string id, CancellationToken ct)
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
-        await RunAsync(() => _api.GetAsync(id, ct), detail => Apply(detail, keepEdits: false)).ConfigureAwait(true);
-    }
-
-    /// <summary>After a conflict: refresh server state (version, logs, history) but keep what the user typed.</summary>
-    [RelayCommand]
-    public async Task ReloadLatestAsync(CancellationToken ct)
-    {
-        if (TicketId is null)
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is null || !Inputs.Contains(e.PropertyName))
         {
             return;
         }
 
-        await RunAsync(() => _api.GetAsync(TicketId, ct), detail => Apply(detail, keepEdits: true)).ConfigureAwait(true);
+        foreach (var name in new[]
+        {
+            nameof(HasTicket), nameof(Title), nameof(ReportedProblem), nameof(StatusText), nameof(IsAssignedTechnician), nameof(CanStart),
+            nameof(CanDocument), nameof(IsFindingsDirty), nameof(DiagnosisSummary), nameof(ResolveBlockedReason),
+        })
+        {
+            OnPropertyChanged(name);
+        }
+
+        StartCommand.NotifyCanExecuteChanged();
+        SaveFindingsCommand.NotifyCanExecuteChanged();
+        SaveDiagnosisCommand.NotifyCanExecuteChanged();
+        AddWorkLogCommand.NotifyCanExecuteChanged();
+        ResolveCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanAddWorkLog() => CanEdit && !string.IsNullOrWhiteSpace(NewWorkLog);
-
-    [RelayCommand(CanExecute = nameof(CanAddWorkLog))]
-    private async Task AddWorkLogAsync(CancellationToken ct)
+    public void Clear()
     {
-        if (!CanAddWorkLog())
+        Current = null;
+        VerifiedDiagnosis = null;
+        History.Clear();
+        WorkLogs.Clear();
+        Findings = DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = string.Empty;
+        ErrorMessage = null;
+        HasConflict = false;
+        IsReadOnly = false;
+        _keys.Reset();
+    }
+
+    /// <summary>Opens a ticket. A newer selection supersedes an in-flight load; the older result is discarded.</summary>
+    [RelayCommand]
+    public async Task LoadAsync(Guid id, CancellationToken ct)
+    {
+        _loadCts?.Cancel();
+        var cts = _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        Clear();
+        IsLoading = true;
+        try
+        {
+            var result = await _api.GetDetailAsync(id, cts.Token).ConfigureAwait(true);
+            if (!cts.IsCancellationRequested)
+            {
+                HandleResult(result, detail => Apply(detail, keepEdits: false));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(_loadCts, cts))
+            {
+                ErrorMessage = "Cancelled.";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_loadCts, cts))
+            {
+                IsLoading = false;
+            }
+        }
+    }
+
+    /// <summary>After a stale-version conflict: refresh server state but keep everything the user typed.</summary>
+    [RelayCommand]
+    private async Task ReloadLatestAsync(CancellationToken ct)
+    {
+        if (Current is null)
         {
             return;
         }
 
-        var key = _workLogKey ??= Guid.NewGuid().ToString("N");
+        await RunAsync(() => _api.GetDetailAsync(Current.Id, ct), detail => Apply(detail, keepEdits: true)).ConfigureAwait(true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStart), AllowConcurrentExecutions = true)]
+    private Task StartAsync() =>
+        !CanStart ? Task.CompletedTask : WriteAsync("start", string.Empty, (etag, key) => _api.StartAsync(Current!.Id, etag, key, default), () => { });
+
+    private bool CanSaveFindings() => CanDocument && IsFindingsDirty && !string.IsNullOrWhiteSpace(Findings);
+
+    [RelayCommand(CanExecute = nameof(CanSaveFindings), AllowConcurrentExecutions = true)]
+    private Task SaveFindingsAsync() =>
+        !CanSaveFindings() ? Task.CompletedTask : WriteAsync("findings", Findings, (etag, key) => _api.SaveFindingsAsync(Current!.Id, Findings, etag, key, default), () => { });
+
+    private bool CanSaveDiagnosis() => CanDocument && !string.IsNullOrWhiteSpace(DiagnosisText) && !string.IsNullOrWhiteSpace(EvidenceText);
+
+    [RelayCommand(CanExecute = nameof(CanSaveDiagnosis), AllowConcurrentExecutions = true)]
+    private Task SaveDiagnosisAsync() =>
+        !CanSaveDiagnosis()
+            ? Task.CompletedTask
+            : WriteAsync("diagnosis", DiagnosisText + "\n" + EvidenceText, (etag, key) => _api.SaveDiagnosisAsync(Current!.Id, DiagnosisText, EvidenceText, etag, key, default), () => DiagnosisText = EvidenceText = string.Empty);
+
+    private bool CanAddWorkLog() => CanDocument && !string.IsNullOrWhiteSpace(NewWorkLog);
+
+    [RelayCommand(CanExecute = nameof(CanAddWorkLog), AllowConcurrentExecutions = true)]
+    private Task AddWorkLogAsync() =>
+        !CanAddWorkLog() ? Task.CompletedTask : WriteAsync("worklogs", NewWorkLog, (etag, key) => _api.AddWorkLogAsync(Current!.Id, NewWorkLog, etag, key, default), () => NewWorkLog = string.Empty);
+
+    private bool CanResolve() => CanDocument && ResolveBlockedReason is null;
+
+    [RelayCommand(CanExecute = nameof(CanResolve), AllowConcurrentExecutions = true)]
+    private Task ResolveAsync() =>
+        !CanResolve() ? Task.CompletedTask : WriteAsync("resolve", ResolutionText, (etag, key) => _api.ResolveAsync(Current!.Id, ResolutionText, etag, key, default), () => ResolutionText = string.Empty);
+
+    /// <summary>
+    /// One guarded write: busy flag blocks duplicate submits; the idempotency key is reused only for an identical retry;
+    /// on success the ticket is re-read (history, diagnosis, new ETag); on any failure the user's input is kept.
+    /// </summary>
+    private async Task WriteAsync(string operation, string payload, Func<string, string, Task<ApiResult<Ticket>>> call, Action clearInput)
+    {
+        var ticket = Current!;
+        var key = _keys.KeyFor(operation, ticket.ETag, payload);
+        var succeeded = false;
         await RunAsync(
-            () => _api.AddWorkLogAsync(TicketId!, NewWorkLog.Trim(), Version, key, ct),
+            async () =>
+            {
+                var written = await call(ticket.ETag, key).ConfigureAwait(true);
+                if (!written.IsSuccess)
+                {
+                    return ApiResult<TicketDetail>.Fail(written.Error!);
+                }
+
+                succeeded = true;
+                _keys.Reset();
+                clearInput();
+                return await _api.GetDetailAsync(ticket.Id, default).ConfigureAwait(true);
+            },
             detail =>
             {
-                _workLogKey = null;
-                NewWorkLog = string.Empty;
-                Apply(detail, keepEdits: true);
+                if (Current?.Id == detail.Ticket.Id)
+                {
+                    Apply(detail, keepEdits: false);
+                }
             }).ConfigureAwait(true);
-    }
-
-    partial void OnNewWorkLogChanged(string value) => _workLogKey = null;
-
-    private bool CanSaveDiagnosis() => CanEdit && IsDiagnosisDirty;
-
-    [RelayCommand(CanExecute = nameof(CanSaveDiagnosis))]
-    private async Task SaveDiagnosisAsync(CancellationToken ct)
-    {
-        if (!CanSaveDiagnosis())
+        if (succeeded && ErrorMessage is not null)
         {
-            return;
+            ErrorMessage = "Saved, but refreshing the ticket failed. Reload to see the latest state. " + ErrorMessage;
         }
-
-        await RunAsync(
-            () => _api.SaveDiagnosisAsync(TicketId!, Findings, VerifiedDiagnosis, Version, ct),
-            detail => Apply(detail, keepEdits: false)).ConfigureAwait(true);
     }
 
-    private bool CanResolve() => CanEdit && ResolveBlockedReason is null;
-
-    [RelayCommand(CanExecute = nameof(CanResolve))]
-    private Task ResolveAsync(CancellationToken ct) => CanResolve() ? TransitionAsync(TicketStatus.Resolved, ResolutionSummary, ct) : Task.CompletedTask;
-
-    private bool CanAdvance(TicketStatus target) => CanEdit && target != TicketStatus.Resolved && AllowedTransitions.Contains(target);
-
-    [RelayCommand(CanExecute = nameof(CanAdvance))]
-    private Task AdvanceAsync(TicketStatus target, CancellationToken ct) => CanAdvance(target) ? TransitionAsync(target, null, ct) : Task.CompletedTask;
-
-    private async Task TransitionAsync(TicketStatus target, string? summary, CancellationToken ct)
-    {
-        var key = Guid.NewGuid().ToString("N");
-        await RunAsync(
-            () => _api.TransitionAsync(TicketId!, target, summary, Version, key, ct),
-            detail => Apply(detail, keepEdits: false)).ConfigureAwait(true);
-    }
-
-    /// <summary>Runs one API call with a busy guard and maps failures to state; unsaved input is never cleared on failure.</summary>
     private async Task RunAsync(Func<Task<ApiResult<TicketDetail>>> call, Action<TicketDetail> onSuccess)
     {
         if (IsBusy)
@@ -196,28 +283,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await call().ConfigureAwait(true);
-            if (result.IsSuccess)
-            {
-                ErrorMessage = null;
-                HasConflict = false;
-                onSuccess(result.Value!);
-                return;
-            }
-
-            ErrorMessage = result.Error!.UserMessage;
-            switch (result.Error.Kind)
-            {
-                case ApiErrorKind.Unauthorized:
-                    _session.ReportExpired();
-                    break;
-                case ApiErrorKind.Forbidden:
-                    IsReadOnly = true;
-                    break;
-                case ApiErrorKind.Conflict:
-                    HasConflict = true;
-                    break;
-            }
+            HandleResult(await call().ConfigureAwait(true), onSuccess);
         }
         catch (OperationCanceledException)
         {
@@ -229,43 +295,43 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         }
     }
 
+    private void HandleResult(ApiResult<TicketDetail> result, Action<TicketDetail> onSuccess)
+    {
+        if (result.IsSuccess)
+        {
+            ErrorMessage = null;
+            HasConflict = false;
+            onSuccess(result.Value!);
+            return;
+        }
+
+        ErrorMessage = result.Error!.UserMessage;
+        switch (result.Error.Kind)
+        {
+            case ApiErrorKind.Unauthorized:
+                _session.ReportExpired();
+                break;
+            case ApiErrorKind.Forbidden:
+                IsReadOnly = true;
+                break;
+            case ApiErrorKind.StaleVersion:
+                HasConflict = true;
+                break;
+        }
+    }
+
     private void Apply(TicketDetail detail, bool keepEdits)
     {
-        var wasFindingsDirty = Findings != _savedFindings;
-        var wasDiagnosisDirty = VerifiedDiagnosis != _savedDiagnosis;
-        TicketId = detail.Id;
-        Title = detail.Title;
-        Status = detail.Status;
-        Priority = detail.Priority;
-        ReportedProblem = detail.ReportedProblem;
-        Version = detail.Version;
-        AllowedTransitions = detail.AllowedTransitions;
-        _savedFindings = detail.Findings;
-        _savedDiagnosis = detail.VerifiedDiagnosis;
-        if (!keepEdits || !wasFindingsDirty)
+        var findingsWereDirty = IsFindingsDirty;
+        Current = detail.Ticket;
+        VerifiedDiagnosis = detail.VerifiedDiagnosis;
+        if (!keepEdits || !findingsWereDirty)
         {
-            Findings = detail.Findings;
+            Findings = detail.Ticket.Findings;
         }
 
-        if (!keepEdits || !wasDiagnosisDirty)
-        {
-            VerifiedDiagnosis = detail.VerifiedDiagnosis;
-        }
-
-        if (!keepEdits)
-        {
-            ResolutionSummary = detail.ResolutionSummary;
-        }
-
-        Replace(WorkLogs, detail.WorkLogs);
         Replace(History, detail.History);
-        OnPropertyChanged(nameof(AllowedTransitions));
-        OnPropertyChanged(nameof(AdvanceTargets));
-        OnPropertyChanged(nameof(IsDiagnosisDirty));
-        OnPropertyChanged(nameof(ResolveBlockedReason));
-        SaveDiagnosisCommand.NotifyCanExecuteChanged();
-        ResolveCommand.NotifyCanExecuteChanged();
-        AdvanceCommand.NotifyCanExecuteChanged();
+        Replace(WorkLogs, detail.History.Where(h => h.IsWorkLog).ToList());
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IReadOnlyList<T> source)

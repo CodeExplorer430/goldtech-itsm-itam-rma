@@ -1,14 +1,54 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Goldtech.Desktop.Core.Models;
 
 namespace Goldtech.Desktop.Core.Api;
 
-/// <summary>Tracks whether the user's session expired (401). Tokens are never held here.</summary>
+/// <summary>
+/// Native session. The opaque bearer token lives only in memory and is never persisted, logged or shown; closing the
+/// app or signing out discards it. A 401 marks the session expired so the shell asks for sign-in again.
+/// </summary>
 public sealed partial class SessionState : ObservableObject
 {
+    private string? _token;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSignedIn))]
+    private CurrentUser? user;
+
+    [ObservableProperty]
+    private DateTimeOffset? expiresAt;
+
     [ObservableProperty]
     private bool isExpired;
 
-    public void ReportExpired() => IsExpired = true;
+    public bool IsSignedIn => User is not null && !IsExpired;
 
-    public void Reset() => IsExpired = false;
+    /// <summary>Read by the HTTP bearer handler only.</summary>
+    public string? AccessToken => _token;
+
+    public void SignIn(LoginResult login, CurrentUser currentUser)
+    {
+        _token = login.AccessToken;
+        ExpiresAt = login.ExpiresAt;
+        User = currentUser;
+        IsExpired = false;
+        OnPropertyChanged(nameof(IsSignedIn));
+    }
+
+    public void SetPendingToken(string token) => _token = token;
+
+    public void ReportExpired()
+    {
+        IsExpired = true;
+        OnPropertyChanged(nameof(IsSignedIn));
+    }
+
+    public void SignOut()
+    {
+        _token = null;
+        ExpiresAt = null;
+        User = null;
+        IsExpired = false;
+        OnPropertyChanged(nameof(IsSignedIn));
+    }
 }

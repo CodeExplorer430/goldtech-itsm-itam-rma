@@ -6,13 +6,19 @@ using Goldtech.Desktop.Core.Models;
 
 namespace Goldtech.Desktop.Core.ViewModels;
 
-public sealed record FilterOption<T>(string Label, T? Value)
-    where T : struct;
+public sealed record StatusOption(string Label, TicketStatus? Value);
 
+/// <summary>
+/// Tickets the server returns for the signed-in user (it enforces visibility). The contract has no search or status
+/// parameters, so search and status filtering apply only to the tickets loaded so far; "Load more" fetches the next page.
+/// </summary>
 public sealed partial class WorkQueueViewModel : ObservableObject
 {
+    private const int PageSize = 50;
     private readonly ITicketApi _api;
     private readonly SessionState _session;
+    private readonly List<Ticket> _loaded = [];
+    private string? _nextCursor;
     private CancellationTokenSource? _current;
 
     public WorkQueueViewModel(ITicketApi api, SessionState session)
@@ -21,15 +27,10 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         _session = session;
     }
 
-    public static IReadOnlyList<FilterOption<TicketStatus>> StatusOptions { get; } =
-        [new("All statuses", null), .. Enum.GetValues<TicketStatus>().Select(s => new FilterOption<TicketStatus>(s.Label(), s))];
+    public static IReadOnlyList<StatusOption> StatusOptions { get; } =
+        [new("All statuses", null), .. Enum.GetValues<TicketStatus>().Where(s => s != TicketStatus.Unknown).Select(s => new StatusOption(s.Label(), s))];
 
-    public static IReadOnlyList<FilterOption<TicketPriority>> PriorityOptions { get; } =
-        [new("All priorities", null), .. Enum.GetValues<TicketPriority>().Select(p => new FilterOption<TicketPriority>(p.ToString(), p))];
-
-    public ObservableCollection<TicketSummary> Tickets { get; } = [];
-
-    public TimeSpan SearchDebounce { get; set; } = TimeSpan.FromMilliseconds(250);
+    public ObservableCollection<Ticket> Tickets { get; } = [];
 
     [ObservableProperty]
     private string searchText = string.Empty;
@@ -38,10 +39,7 @@ public sealed partial class WorkQueueViewModel : ObservableObject
     private TicketStatus? statusFilter;
 
     [ObservableProperty]
-    private TicketPriority? priorityFilter;
-
-    [ObservableProperty]
-    private TicketSummary? selectedTicket;
+    private Ticket? selectedTicket;
 
     [ObservableProperty]
     private bool isLoading;
@@ -49,17 +47,36 @@ public sealed partial class WorkQueueViewModel : ObservableObject
     [ObservableProperty]
     private string? errorMessage;
 
-    partial void OnSearchTextChanged(string value) => _ = ReloadAsync(SearchDebounce);
+    [ObservableProperty]
+    private bool hasMore;
 
-    partial void OnStatusFilterChanged(TicketStatus? value) => _ = ReloadAsync(TimeSpan.Zero);
+    [ObservableProperty]
+    private string summary = string.Empty;
 
-    partial void OnPriorityFilterChanged(TicketPriority? value) => _ = ReloadAsync(TimeSpan.Zero);
+    partial void OnSearchTextChanged(string value) => ApplyFilter();
+
+    partial void OnStatusFilterChanged(TicketStatus? value) => ApplyFilter();
 
     [RelayCommand]
-    public Task RefreshAsync() => ReloadAsync(TimeSpan.Zero);
+    public Task RefreshAsync() => LoadAsync(reset: true);
 
-    /// <summary>Latest request wins; any earlier in-flight request is cancelled and its result discarded.</summary>
-    private async Task ReloadAsync(TimeSpan delay)
+    [RelayCommand]
+    private Task LoadMoreAsync() => HasMore ? LoadAsync(reset: false) : Task.CompletedTask;
+
+    [RelayCommand]
+    private void CancelLoad() => _current?.Cancel();
+
+    public void Clear()
+    {
+        _current?.Cancel();
+        _loaded.Clear();
+        _nextCursor = null;
+        SelectedTicket = null;
+        ApplyFilter();
+    }
+
+    /// <summary>Latest request wins; an earlier in-flight request is cancelled and its result discarded.</summary>
+    private async Task LoadAsync(bool reset)
     {
         _current?.Cancel();
         var cts = _current = new CancellationTokenSource();
@@ -67,12 +84,7 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            if (delay > TimeSpan.Zero)
-            {
-                await Task.Delay(delay, ct).ConfigureAwait(true);
-            }
-
-            var result = await _api.ListAsync(new TicketQuery(SearchText, StatusFilter, PriorityFilter), ct).ConfigureAwait(true);
+            var result = await _api.ListAsync(reset ? null : _nextCursor, PageSize, ct).ConfigureAwait(true);
             if (ct.IsCancellationRequested)
             {
                 return;
@@ -90,14 +102,15 @@ public sealed partial class WorkQueueViewModel : ObservableObject
             }
 
             ErrorMessage = null;
-            var selectedId = SelectedTicket?.Id;
-            Tickets.Clear();
-            foreach (var row in result.Value!)
+            if (reset)
             {
-                Tickets.Add(row);
+                _loaded.Clear();
             }
 
-            SelectedTicket = Tickets.FirstOrDefault(t => t.Id == selectedId);
+            _loaded.AddRange(result.Value!.Items);
+            _nextCursor = result.Value.NextCursor;
+            HasMore = _nextCursor is not null;
+            ApplyFilter();
         }
         catch (OperationCanceledException)
         {
@@ -112,6 +125,23 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private void CancelLoad() => _current?.Cancel();
+    private void ApplyFilter()
+    {
+        var term = SearchText.Trim();
+        var rows = _loaded.Where(t =>
+            (StatusFilter is null || t.Status == StatusFilter)
+            && (term.Length == 0
+                || t.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || t.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                || t.SourceChannel.Contains(term, StringComparison.OrdinalIgnoreCase))).ToList();
+        var selectedId = SelectedTicket?.Id;
+        Tickets.Clear();
+        foreach (var row in rows)
+        {
+            Tickets.Add(row);
+        }
+
+        SelectedTicket = Tickets.FirstOrDefault(t => t.Id == selectedId);
+        Summary = $"{Tickets.Count} of {_loaded.Count} loaded tickets shown" + (HasMore ? " (more available)" : string.Empty);
+    }
 }

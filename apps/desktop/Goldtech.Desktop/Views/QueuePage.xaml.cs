@@ -2,9 +2,9 @@ using System.Windows.Controls;
 
 namespace Goldtech.Desktop.Views;
 
-public partial class WorkQueueView : UserControl
+public partial class QueuePage : UserControl
 {
-    public WorkQueueView() => InitializeComponent();
+    public QueuePage() => InitializeComponent();
 
     public void FocusSearch()
     {

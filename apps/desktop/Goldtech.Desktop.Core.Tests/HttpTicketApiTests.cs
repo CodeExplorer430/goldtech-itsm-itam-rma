@@ -1,0 +1,185 @@
+using System.Net;
+using Goldtech.Desktop.Core.Api;
+using Goldtech.Desktop.Core.Models;
+
+namespace Goldtech.Desktop.Core.Tests;
+
+// Stub HttpMessageHandler responses shaped like docs/api/openapi-v1.json. MOCK: not evidence of backend integration.
+[Trait("Kind", "Mock")]
+public class HttpTicketApiTests
+{
+    private static readonly Guid Id = new("11111111-1111-1111-1111-111111111111");
+
+    private static string TicketJson(string version = "3", string status = "InProgress") =>
+        $$"""
+        {"id":"{{Id}}","requesterId":"{{Id}}","reportedBy":"{{Id}}","technicianId":"{{Id}}","title":"t","description":"d","sourceChannel":"Web",
+         "status":"{{status}}","version":{{version}},"findings":"","workCycle":1,"verifiedDiagnosisId":null,"createdAt":"2026-11-01T10:00:00+00:00"}
+        """;
+
+    [Fact]
+    public async Task List_sends_limit_and_cursor_and_maps_tickets()
+    {
+        var handler = new StubHandler(_ => StubHandler.Json($$"""{"items":[{{TicketJson("\"7\"", "Bogus")}}],"nextCursor":"abc=="}"""));
+        var api = new HttpTicketApi(StubHandler.Client(handler));
+
+        var result = await api.ListAsync("a/b+c=", 25, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("/api/v1/tickets?limit=25&cursor=a%2Fb%2Bc%3D", handler.Requests.Single().PathAndQuery);
+        Assert.Equal(TicketStatus.Unknown, result.Value!.Items.Single().Status);
+        Assert.Equal(7, result.Value.Items.Single().Version);
+        Assert.Equal("abc==", result.Value.NextCursor);
+    }
+
+    [Fact]
+    public async Task Detail_reads_ticket_all_history_pages_and_diagnosis_and_uses_header_etag()
+    {
+        var handler = new StubHandler(r => r.RequestUri!.AbsolutePath switch
+        {
+            var p when p.EndsWith("/diagnosis") => new HttpResponseMessage(HttpStatusCode.NoContent),
+            var p when p.EndsWith("/history") && r.RequestUri.Query.Contains("after=5") =>
+                StubHandler.Json("""{"items":[{"id":6,"actorId":"11111111-1111-1111-1111-111111111111","action":"worklogs","text":"b","at":"2026-11-01T10:02:00+00:00"}],"nextCursor":null}"""),
+            var p when p.EndsWith("/history") =>
+                StubHandler.Json("""{"items":[{"id":5,"actorId":"11111111-1111-1111-1111-111111111111","action":"start","text":null,"at":"2026-11-01T10:01:00+00:00"}],"nextCursor":"5"}"""),
+            _ => StubHandler.Json(TicketJson(), etag: "\"3\""),
+        });
+        var api = new HttpTicketApi(StubHandler.Client(handler));
+
+        var result = await api.GetDetailAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("\"3\"", result.Value!.Ticket.ETag);
+        Assert.Null(result.Value.VerifiedDiagnosis);
+        Assert.Equal([5L, 6L], result.Value.History.Select(h => h.Id));
+        Assert.Equal(4, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Write_sends_if_match_idempotency_key_and_json_body_without_auth_in_adapter()
+    {
+        var handler = new StubHandler(_ => StubHandler.Json(TicketJson("4"), etag: "\"4\""));
+        var api = new HttpTicketApi(StubHandler.Client(handler));
+
+        var result = await api.SaveDiagnosisAsync(Id, "bad RAM", "memtest fail", "\"3\"", "key-1", TestContext.Current.CancellationToken);
+
+        var seen = handler.Requests.Single();
+        Assert.Equal(HttpMethod.Post, seen.Method);
+        Assert.Equal($"/api/v1/tickets/{Id}/diagnosis", seen.PathAndQuery);
+        Assert.Equal("\"3\"", seen.Headers["If-Match"]);
+        Assert.Equal("key-1", seen.Headers["Idempotency-Key"]);
+        Assert.Contains("\"diagnosis\":\"bad RAM\"", seen.Body);
+        Assert.Contains("\"evidence\":\"memtest fail\"", seen.Body);
+        Assert.Equal("\"4\"", result.Value!.ETag);
+    }
+
+    [Theory]
+    [InlineData(401, ApiErrorKind.Unauthorized)]
+    [InlineData(403, ApiErrorKind.Forbidden)]
+    [InlineData(404, ApiErrorKind.NotFound)]
+    [InlineData(409, ApiErrorKind.Rejected)]
+    [InlineData(412, ApiErrorKind.StaleVersion)]
+    [InlineData(400, ApiErrorKind.Validation)]
+    [InlineData(429, ApiErrorKind.RateLimited)]
+    [InlineData(428, ApiErrorKind.Server)]
+    [InlineData(500, ApiErrorKind.Server)]
+    [InlineData(503, ApiErrorKind.Server)]
+    public async Task Http_status_maps_to_error_kind_with_code_and_correlation_but_no_body_text(int status, ApiErrorKind kind)
+    {
+        var body = """{"status":0,"title":"SECRET ticket text","detail":"SECRET detail","code":"some_code","correlationId":"corr-9"}""";
+        var api = new HttpTicketApi(StubHandler.Client(new StubHandler(_ => StubHandler.Json(body, (HttpStatusCode)status))));
+
+        var result = await api.ResolveAsync(Id, "done", "\"3\"", "k", TestContext.Current.CancellationToken);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(kind, result.Error!.Kind);
+        Assert.Equal("some_code", result.Error.Code);
+        Assert.Equal("corr-9", result.Error.CorrelationId);
+        Assert.DoesNotContain("SECRET", result.Error.UserMessage);
+    }
+
+    [Fact]
+    public async Task Non_json_error_body_still_maps_by_status()
+    {
+        var api = new HttpTicketApi(StubHandler.Client(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent("<html>proxy</html>") })));
+
+        var result = await api.GetDetailAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ApiErrorKind.Server, result.Error!.Kind);
+        Assert.Equal("http_502", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Network_failure_timeout_and_bad_json_are_reported_not_thrown()
+    {
+        var network = new HttpTicketApi(StubHandler.Client(new StubHandler(_ => throw new HttpRequestException("down"))));
+        var timeout = new HttpTicketApi(StubHandler.Client(new StubHandler(_ => throw new TaskCanceledException("timeout"))));
+        var garbage = new HttpTicketApi(StubHandler.Client(new StubHandler(_ => StubHandler.Json("{not json"))));
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal(ApiErrorKind.Network, (await network.ListAsync(null, 10, ct)).Error!.Kind);
+        Assert.Equal(ApiErrorKind.Timeout, (await timeout.ListAsync(null, 10, ct)).Error!.Kind);
+        var bad = await garbage.ListAsync(null, 10, ct);
+        Assert.Equal(ApiErrorKind.Server, bad.Error!.Kind);
+        Assert.Equal("invalid_response", bad.Error.Code);
+    }
+
+    [Fact]
+    public async Task User_cancellation_propagates()
+    {
+        var api = new HttpTicketApi(StubHandler.Client(new StubHandler(_ => throw new TaskCanceledException("cancelled"))));
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => api.ListAsync(null, 10, cts.Token));
+    }
+
+    [Fact]
+    public async Task Bearer_handler_attaches_token_only_when_signed_in_and_never_in_url()
+    {
+        var inner = new StubHandler(_ => StubHandler.Json("""{"items":[],"nextCursor":null}"""));
+        var session = new SessionState();
+        var client = new HttpClient(new BearerHandler(session) { InnerHandler = inner }) { BaseAddress = new Uri("https://api.test/") };
+        var api = new HttpTicketApi(client);
+        var ct = TestContext.Current.CancellationToken;
+
+        await api.ListAsync(null, 10, ct);
+        session.SetPendingToken("opaque-secret");
+        await api.ListAsync(null, 10, ct);
+
+        Assert.False(inner.Requests[0].Headers.ContainsKey("Authorization"));
+        Assert.Equal("Bearer opaque-secret", inner.Requests[1].Headers["Authorization"]);
+        Assert.DoesNotContain("opaque-secret", inner.Requests[1].PathAndQuery);
+    }
+
+    [Fact]
+    public async Task Auth_login_logout_and_me_follow_contract()
+    {
+        var handler = new StubHandler(r => r.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/auth/login" => StubHandler.Json("""{"accessToken":"tok","tokenType":"Bearer","expiresAt":"2026-11-02T10:00:00+00:00"}"""),
+            "/api/v1/auth/me" => StubHandler.Json("""{"id":"11111111-1111-1111-1111-111111111111","roles":["Technician"]}"""),
+            _ => new HttpResponseMessage(HttpStatusCode.NoContent),
+        });
+        var auth = new HttpAuthApi(StubHandler.Client(handler));
+        var ct = TestContext.Current.CancellationToken;
+
+        var login = await auth.LoginAsync("tech", "pw", ct);
+        var me = await auth.MeAsync(ct);
+        var logout = await auth.LogoutAsync(ct);
+
+        Assert.Equal("tok", login.Value!.AccessToken);
+        Assert.Contains("\"useCookies\":false", handler.Requests[0].Body);
+        Assert.True(me.Value!.IsTechnician);
+        Assert.True(logout.IsSuccess);
+    }
+
+    [Fact]
+    public async Task Auth_login_without_token_is_a_server_error()
+    {
+        var auth = new HttpAuthApi(StubHandler.Client(new StubHandler(_ => StubHandler.Json("""{"expiresAt":"2026-11-02T10:00:00+00:00"}"""))));
+
+        var login = await auth.LoginAsync("tech", "pw", TestContext.Current.CancellationToken);
+
+        Assert.Equal(ApiErrorKind.Server, login.Error!.Kind);
+    }
+}

@@ -3,19 +3,22 @@ using Goldtech.Desktop.Core.Models;
 namespace Goldtech.Desktop.Core.Api;
 
 /// <summary>
-/// Port to the ASP.NET Core API (the sole policy authority). Shape follows the proposed contract in
-/// docs/api/api-contract.md and apps/desktop/docs/contract-requests.md; replace the implementation with a
-/// client generated from reviewed OpenAPI once published. Write methods take the ticket version (If-Match).
+/// Port to the ticket API (reviewed contract: docs/api/openapi-v1.json). Every write sends the ticket's quoted ETag as
+/// If-Match and an Idempotency-Key; the server decides authorization and lifecycle rules.
 /// </summary>
 public interface ITicketApi
 {
-    Task<ApiResult<IReadOnlyList<TicketSummary>>> ListAsync(TicketQuery query, CancellationToken ct);
+    Task<ApiResult<TicketPage>> ListAsync(string? cursor, int limit, CancellationToken ct);
 
-    Task<ApiResult<TicketDetail>> GetAsync(string id, CancellationToken ct);
+    Task<ApiResult<TicketDetail>> GetDetailAsync(Guid id, CancellationToken ct);
 
-    Task<ApiResult<TicketDetail>> AddWorkLogAsync(string id, string text, string version, string idempotencyKey, CancellationToken ct);
+    Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string idempotencyKey, CancellationToken ct);
 
-    Task<ApiResult<TicketDetail>> SaveDiagnosisAsync(string id, string findings, string verifiedDiagnosis, string version, CancellationToken ct);
+    Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct);
 
-    Task<ApiResult<TicketDetail>> TransitionAsync(string id, TicketStatus target, string? resolutionSummary, string version, string idempotencyKey, CancellationToken ct);
+    Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct);
+
+    Task<ApiResult<Ticket>> SaveDiagnosisAsync(Guid id, string diagnosis, string evidence, string etag, string idempotencyKey, CancellationToken ct);
+
+    Task<ApiResult<Ticket>> ResolveAsync(Guid id, string resolutionText, string etag, string idempotencyKey, CancellationToken ct);
 }

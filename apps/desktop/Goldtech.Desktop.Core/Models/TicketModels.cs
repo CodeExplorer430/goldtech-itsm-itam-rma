@@ -1,75 +1,85 @@
 namespace Goldtech.Desktop.Core.Models;
 
-public enum TicketStatus { New, Assigned, InProgress, Resolved, Closed }
-
-public enum TicketPriority { Low, Medium, High, Urgent }
+/// <summary>Frozen /api/v1 ticket statuses (ADR-0007). Anything else maps to <see cref="Unknown"/> and is shown as text.</summary>
+public enum TicketStatus { Unknown, Open, Assigned, InProgress, Resolved, Closed }
 
 public static class TicketPresentation
 {
-    // Text + glyph so status is never conveyed by color alone (FR-003).
+    public static TicketStatus ParseStatus(string? value) =>
+        Enum.TryParse<TicketStatus>(value, ignoreCase: false, out var status) && Enum.IsDefined(status) ? status : TicketStatus.Unknown;
+
+    // Text + glyph so status is never conveyed by color alone.
     public static string Label(this TicketStatus status) => status switch
     {
-        TicketStatus.New => "New",
+        TicketStatus.Open => "Open",
         TicketStatus.Assigned => "Assigned",
         TicketStatus.InProgress => "In progress",
         TicketStatus.Resolved => "Resolved",
         TicketStatus.Closed => "Closed",
-        _ => status.ToString(),
+        _ => "Unknown",
     };
 
     public static string Glyph(this TicketStatus status) => status switch
     {
-        TicketStatus.New => "○",
+        TicketStatus.Open => "○",
         TicketStatus.Assigned => "◐",
         TicketStatus.InProgress => "▶",
         TicketStatus.Resolved => "✔",
         TicketStatus.Closed => "■",
         _ => "?",
     };
+}
 
-    public static string Glyph(this TicketPriority priority) => priority switch
+/// <summary>Ticket as returned by the API. <see cref="ETag"/> is the quoted version to send back as If-Match.</summary>
+public sealed record Ticket(
+    Guid Id,
+    Guid RequesterId,
+    Guid ReportedBy,
+    Guid? TechnicianId,
+    string Title,
+    string Description,
+    string SourceChannel,
+    TicketStatus Status,
+    long Version,
+    string Findings,
+    int WorkCycle,
+    Guid? VerifiedDiagnosisId,
+    DateTimeOffset CreatedAt,
+    string ETag)
+{
+    public string ShortId => Id.ToString("N")[..8];
+
+    public string StatusText => $"{Status.Glyph()} {Status.Label()}";
+}
+
+public sealed record TicketPage(IReadOnlyList<Ticket> Items, string? NextCursor);
+
+/// <summary>Attributed verified diagnosis for the current work cycle, with its evidence.</summary>
+public sealed record Diagnosis(Guid Id, int WorkCycle, Guid VerifiedBy, string Text, string Evidence, DateTimeOffset At);
+
+/// <summary>Immutable audit entry. Work logs are entries with action <c>worklogs</c>.</summary>
+public sealed record HistoryEntry(long Id, Guid ActorId, string Action, string? Text, DateTimeOffset At)
+{
+    public const string WorkLogAction = "worklogs";
+
+    public bool IsWorkLog => Action == WorkLogAction;
+
+    public string Actor => ActorId.ToString("N")[..8];
+
+    /// <summary>Safe display text: free text only for work logs and findings; other actions show a label (no raw JSON).</summary>
+    public string Summary => Action switch
     {
-        TicketPriority.Low => "▽",
-        TicketPriority.Medium => "◇",
-        TicketPriority.High => "△",
-        TicketPriority.Urgent => "▲",
-        _ => "?",
+        WorkLogAction or "findings" => Text ?? string.Empty,
+        "diagnosis" => "Verified diagnosis recorded",
+        "assign" => "Assigned to technician",
+        "start" => "Work started",
+        "resolve" => "Resolved",
+        "close" => "Closed by requester",
+        "reopen" => "Reopened by requester",
+        "create" => "Ticket created",
+        _ => Action,
     };
 }
 
-public sealed record TicketQuery(string? Search = null, TicketStatus? Status = null, TicketPriority? Priority = null);
-
-public sealed record TicketSummary(
-    string Id,
-    string Title,
-    TicketStatus Status,
-    TicketPriority Priority,
-    string? Assignee,
-    DateTimeOffset UpdatedAt)
-{
-    public string StatusText => $"{Status.Glyph()} {Status.Label()}";
-
-    public string PriorityText => $"{Priority.Glyph()} {Priority}";
-}
-
-public sealed record WorkLogEntry(string Id, string Author, DateTimeOffset At, string Text);
-
-public sealed record HistoryEntry(DateTimeOffset At, string Actor, string Action);
-
-/// <summary>
-/// Server representation of a ticket. <see cref="ReportedProblem"/> is the original employee narrative and is never edited by the client.
-/// <see cref="Version"/> is the opaque concurrency token (ETag) sent back as If-Match.
-/// </summary>
-public sealed record TicketDetail(
-    string Id,
-    string Title,
-    TicketStatus Status,
-    TicketPriority Priority,
-    string ReportedProblem,
-    string Findings,
-    string VerifiedDiagnosis,
-    string ResolutionSummary,
-    string Version,
-    IReadOnlyList<TicketStatus> AllowedTransitions,
-    IReadOnlyList<WorkLogEntry> WorkLogs,
-    IReadOnlyList<HistoryEntry> History);
+/// <summary>Everything the workspace needs for one ticket, read consistently by the API adapter.</summary>
+public sealed record TicketDetail(Ticket Ticket, Diagnosis? VerifiedDiagnosis, IReadOnlyList<HistoryEntry> History);

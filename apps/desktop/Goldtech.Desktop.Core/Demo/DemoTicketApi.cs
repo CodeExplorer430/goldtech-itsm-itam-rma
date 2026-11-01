@@ -1,0 +1,178 @@
+using Goldtech.Desktop.Core.Api;
+using Goldtech.Desktop.Core.Models;
+
+namespace Goldtech.Desktop.Core.Demo;
+
+/// <summary>
+/// DEMO / TEST ONLY. In-memory API with synthetic data that mimics the documented contract rules (ETag 412, idempotent
+/// replay, lifecycle and diagnosis gate). It is NOT evidence of backend integration. Set <see cref="NextError"/> to
+/// inject one failure, <see cref="Gate"/> to simulate a slow server, <see cref="BumpVersion"/> to simulate another editor.
+/// </summary>
+public sealed class DemoTicketApi : ITicketApi
+{
+    public static readonly Guid TechnicianId = new("00000000-0000-0000-0000-0000000000a1");
+    public static readonly Guid AssignedTicketId = new("00000000-0000-0000-0000-000000000001");
+    public static readonly Guid InProgressTicketId = new("00000000-0000-0000-0000-000000000002");
+    public static readonly Guid ResolvedTicketId = new("00000000-0000-0000-0000-000000000003");
+
+    private static readonly Guid Requester = new("00000000-0000-0000-0000-0000000000b1");
+    private readonly object _gate = new();
+    private readonly Dictionary<Guid, Ticket> _tickets = [];
+    private readonly Dictionary<Guid, List<HistoryEntry>> _history = [];
+    private readonly Dictionary<Guid, Diagnosis> _diagnoses = [];
+    private readonly Dictionary<string, (string Signature, Ticket Result)> _replay = [];
+    private long _eventId;
+
+    public DemoTicketApi()
+    {
+        Seed(AssignedTicketId, "Laptop will not boot", TicketStatus.Assigned, "Device shows a black screen after the logo.", 3);
+        Seed(InProgressTicketId, "Printer offline on 2nd floor", TicketStatus.InProgress, "Shared printer shows offline since morning.", 2);
+        Seed(ResolvedTicketId, "Monitor flicker", TicketStatus.Resolved, "Flickers at 60Hz.", 1);
+    }
+
+    public ApiError? NextError { get; set; }
+
+    public int WriteCount { get; private set; }
+
+    public Task? Gate { get; set; }
+
+    public void BumpVersion(Guid id)
+    {
+        lock (_gate)
+        {
+            var t = _tickets[id];
+            _tickets[id] = t with { Version = t.Version + 1, ETag = $"\"{t.Version + 1}\"" };
+        }
+    }
+
+    public Task<ApiResult<TicketPage>> ListAsync(string? cursor, int limit, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (TakeError() is { } error)
+            {
+                return Task.FromResult(ApiResult<TicketPage>.Fail(error));
+            }
+
+            var rows = _tickets.Values.Where(t => t.TechnicianId == TechnicianId).OrderByDescending(t => t.CreatedAt).ToList();
+            var skip = cursor is null ? 0 : int.Parse(cursor, System.Globalization.CultureInfo.InvariantCulture);
+            var page = rows.Skip(skip).Take(limit).ToList();
+            var next = skip + limit < rows.Count ? (skip + limit).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+            return Task.FromResult(ApiResult<TicketPage>.Ok(new TicketPage(page, next)));
+        }
+    }
+
+    public Task<ApiResult<TicketDetail>> GetDetailAsync(Guid id, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (TakeError() is { } error)
+            {
+                return Task.FromResult(ApiResult<TicketDetail>.Fail(error));
+            }
+
+            if (!_tickets.TryGetValue(id, out var ticket))
+            {
+                return Task.FromResult(ApiResult<TicketDetail>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found")));
+            }
+
+            _diagnoses.TryGetValue(id, out var diagnosis);
+            return Task.FromResult(ApiResult<TicketDetail>.Ok(new TicketDetail(ticket, diagnosis, [.. _history[id]])));
+        }
+    }
+
+    public Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string key, CancellationToken ct) =>
+        Write(id, "start", string.Empty, etag, key, t => t.Status == TicketStatus.Assigned, t => t with { Status = TicketStatus.InProgress }, null, ct);
+
+    public Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string key, CancellationToken ct) =>
+        Write(id, HistoryEntry.WorkLogAction, text, etag, key, t => t.Status == TicketStatus.InProgress && !string.IsNullOrWhiteSpace(text), t => t, text, ct);
+
+    public Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string key, CancellationToken ct) =>
+        Write(id, "findings", text, etag, key, t => t.Status == TicketStatus.InProgress && !string.IsNullOrWhiteSpace(text), t =>
+        {
+            _diagnoses.Remove(id); // new findings clear the active verification (ADR-0007)
+            return t with { Findings = text, VerifiedDiagnosisId = null };
+        }, text, ct);
+
+    public Task<ApiResult<Ticket>> SaveDiagnosisAsync(Guid id, string diagnosis, string evidence, string etag, string key, CancellationToken ct) =>
+        Write(id, "diagnosis", diagnosis + "\n" + evidence, etag, key, t => t.Status == TicketStatus.InProgress && !string.IsNullOrWhiteSpace(diagnosis) && !string.IsNullOrWhiteSpace(evidence), t =>
+        {
+            var d = new Diagnosis(Guid.NewGuid(), t.WorkCycle, TechnicianId, diagnosis, evidence, DateTimeOffset.UtcNow);
+            _diagnoses[id] = d;
+            return t with { VerifiedDiagnosisId = d.Id };
+        }, null, ct);
+
+    public Task<ApiResult<Ticket>> ResolveAsync(Guid id, string text, string etag, string key, CancellationToken ct) =>
+        Write(id, "resolve", text, etag, key, t => t.Status == TicketStatus.InProgress && !string.IsNullOrWhiteSpace(text), t => t with { Status = TicketStatus.Resolved }, text, ct, requireDiagnosis: true);
+
+    private async Task<ApiResult<Ticket>> Write(
+        Guid id, string op, string payload, string etag, string key, Func<Ticket, bool> allowed, Func<Ticket, Ticket> change, string? auditText,
+        CancellationToken ct, bool requireDiagnosis = false)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (Gate is { } gate)
+        {
+            await gate.ConfigureAwait(false);
+        }
+
+        lock (_gate)
+        {
+            if (TakeError() is { } error)
+            {
+                return ApiResult<Ticket>.Fail(error);
+            }
+
+            if (!_tickets.TryGetValue(id, out var ticket) || ticket.TechnicianId != TechnicianId)
+            {
+                return ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found"));
+            }
+
+            var signature = $"{op}|{id}|{etag}|{payload}";
+            if (_replay.TryGetValue(key, out var prior))
+            {
+                return prior.Signature == signature
+                    ? ApiResult<Ticket>.Ok(prior.Result)
+                    : ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.Rejected, Code: "idempotency_conflict"));
+            }
+
+            if (etag != ticket.ETag)
+            {
+                return ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.StaleVersion, Code: "stale_version"));
+            }
+
+            if (!allowed(ticket))
+            {
+                return ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.Rejected, Code: "invalid_transition"));
+            }
+
+            if (requireDiagnosis && !_diagnoses.ContainsKey(id))
+            {
+                return ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.Rejected, Code: "diagnosis_required"));
+            }
+
+            WriteCount++;
+            var changed = change(ticket);
+            var updated = changed with { Version = ticket.Version + 1, ETag = $"\"{ticket.Version + 1}\"" };
+            _tickets[id] = updated;
+            _history[id].Add(new HistoryEntry(++_eventId, TechnicianId, op, auditText, DateTimeOffset.UtcNow));
+            _replay[key] = (signature, updated);
+            return ApiResult<Ticket>.Ok(updated);
+        }
+    }
+
+    private ApiError? TakeError()
+    {
+        var error = NextError;
+        NextError = null;
+        return error;
+    }
+
+    private void Seed(Guid id, string title, TicketStatus status, string problem, int ageHours)
+    {
+        _tickets[id] = new Ticket(id, Requester, Requester, TechnicianId, title, problem, "Web", status, 1, string.Empty, 1, null,
+            DateTimeOffset.UtcNow.AddHours(-ageHours), "\"1\"");
+        _history[id] = [new HistoryEntry(++_eventId, Requester, "create", null, DateTimeOffset.UtcNow.AddHours(-ageHours))];
+    }
+}
