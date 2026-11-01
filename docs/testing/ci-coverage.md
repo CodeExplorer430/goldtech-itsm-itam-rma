@@ -1,0 +1,84 @@
+# CI coverage and candidate integration architecture
+
+**Design baseline:** backend `50c4a2947bebe32da190522cdf9207241f345d9f`. This document distinguishes normal event-tree verification from manually selected candidate integration. It does not assert that a new workflow has run or passed; attach actual workflow run URLs, checkout SHAs and result counts after execution. Neither mode changes client source ownership or authorizes merging PR1.
+
+## Trees and reproducibility
+
+| Mode | Source selection | Meaning |
+|---|---|---|
+| Normal pull request / main push | The workflow's event checkout (PR merge tree for pull_request; pushed revision for push) | Verify code actually included in that event. Record `git rev-parse HEAD` and the event/base/head identifiers in logs. Do not silently substitute a candidate client branch. |
+| Explicit candidate validation | Backend event tree plus client paths extracted from the full selected immutable commit IDs below | Demonstrate compatibility of a deliberately composed candidate. The composition is CI scratch state, not a merge, branch update, accepted contract, or verification of all content in the source client commits. |
+
+Approved candidate inputs for this architecture:
+
+- Desktop: `418ad03ad0d5da8b19d68bf8d4f1f05695d2f6e8` — only `apps/desktop/` content.
+- Web/mobile: `21ce76d892e4997aeab339e3b6cf1824c45cc488` — only `apps/web/` and `apps/mobile/` content.
+
+Use exact immutable commit IDs, never an implicit moving branch tip. Fetch and verify the requested objects before extracting only the owned client paths. Keep backend code, API contract, migrations and root policy from the workflow's backend tree. Log the backend and candidate SHAs; upload bounded verification artifacts sufficient to identify the composition. Do not copy root workflows or policy from a client candidate. Empty candidate selection must retain the ordinary event tree.
+
+A missing project, lockfile, native runner or integration capability must be reported as a gate limitation or failure; it must never produce a successful claim that an absent gate executed. PR checks certify only the tree and selected gates shown in their logs. Candidate success does not make the client's older-base PR CI successful; the owner must rebase after backend acceptance and rerun normal checks.
+
+## Gates by platform
+
+| Gate | Host / pinned toolchain | Checks and limits |
+|---|---|---|
+| Bootstrap / confidentiality | Linux | Structure/config checks and content secret scan; no compilation or end-to-end claim. |
+| Backend | Linux, pinned .NET SDK and PostgreSQL 18 | Locked restore, formatting, warning-free Release build, real database tests, OpenAPI comparison, dependency audit and same-origin HTTPS proxy smoke. |
+| Desktop unit and native build | Native Windows runner, pinned .NET SDK | Build the WPF target natively; run Core tests with `--filter "Kind!=Integration"`. Unit/mock tests do not prove backend connectivity; Windows compilation does not prove UI runtime behavior. |
+| Desktop real-backend integration | Linux, pinned .NET SDK, PostgreSQL and real HTTPS API | Run Core tests with `--filter "Kind=Integration"` using provisioned synthetic accounts and explicit certificate pinning. Require exactly 9 discovered/executed integration tests, all passed and zero skipped. No Linux execution is a native WPF UI test. |
+| Web | Linux, Node **26.11.1**, npm lockfile | `npm ci`, type/build check and configured tests. Browser/production smoke is separate; component/mock tests are not live backend acceptance. |
+| Mobile | Linux, Flutter **3.47.5**, committed pubspec lockfile and Android host | Dependency restore, analysis, tests and configured Android build. A successful APK compile does not imply device, QR, backend field-task or deployment acceptance. |
+
+Every job needs read-only default permissions, pinned action commits, explicit timeouts and bounded artifact retention. Keep secrets out of reports. CI synthetic passwords are not company credentials; actual pilot secrets stay in approved secret injection.
+
+## Real desktop integration execution
+
+At the pinned desktop candidate, `IntegrationTests` carries `Kind=Integration` and skips unless all three fixture variables exist:
+
+- `GOLDTECH_API_URL`: real running HTTPS API base URL.
+- `GOLDTECH_IT_PASSWORD`: password for synthetic `it-requester`, `it-supervisor`, `it-technician` accounts.
+- `GOLDTECH_IT_TLS_CERT`: certificate file used for explicit pinning by the fixture.
+
+Provision those users against a fresh isolated `_test` database, apply backend migrations explicitly and wait for readiness. Use a per-run localhost certificate rather than globally disabling TLS verification. Start the backend from the actual backend candidate under test. Capture its logs safely; do not publish credentials or tokens. Stop only this job's processes and clean only its scratch TLS resources.
+
+Run:
+
+```bash
+dotnet test apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj \
+  --configuration Release --filter 'Kind=Integration' \
+  --logger 'trx;LogFileName=desktop-integration.trx'
+```
+
+Parse the TRX and fail for nonzero failures, any skipped/not-executed results, a discovery count other than **9**, or fewer than **9 passed**. A process exit code of zero is insufficient because this suite intentionally skips when fixture configuration is absent. If a future reviewed candidate changes test count, explicitly revise the expected count together with the candidate and explain the added/removed scenarios; do not weaken the guard to accept zero tests.
+
+The nine named candidate scenarios are:
+
+1. `Login_identity_wrong_password_and_logout_revocation`
+2. `Technician_queue_lists_only_assigned_tickets_with_paging`
+3. `Full_workflow_through_the_real_view_models_and_adapter`
+4. `Stale_etag_is_rejected_with_stale_version_and_does_not_apply`
+5. `Repeated_idempotency_key_replays_instead_of_writing_twice`
+6. `Resolve_without_a_saved_diagnosis_is_rejected_by_the_server`
+7. `Supervisor_and_requester_cannot_perform_technician_actions`
+8. `Revoked_session_marks_the_shell_expired_and_keeps_unsaved_input`
+9. `Disconnected_backend_is_reported_as_a_network_error`
+
+Source: [candidate IntegrationTests.cs](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/blob/418ad03ad0d5da8b19d68bf8d4f1f05695d2f6e8/apps/desktop/Goldtech.Desktop.Core.Tests/IntegrationTests.cs), [candidate BackendFixture.cs](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/blob/418ad03ad0d5da8b19d68bf8d4f1f05695d2f6e8/apps/desktop/Goldtech.Desktop.Core.Tests/BackendFixture.cs).
+
+## Evidence and acceptance boundaries
+
+Backend candidate `50c4a29` has successful [backend/Windows verification](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/41348702531) and [bootstrap verification](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/41348702656). Those historic jobs did not execute this proposed composed candidate architecture; do not cite them as desktop candidate, web/mobile candidate or nine-test integration proof.
+
+For each new run, record workflow commit, normal/candidate mode, backend SHA, selected client SHAs, runner/tool versions, commands, counts including skipped tests, artifacts and run URL. Report failures and missing gates explicitly. Native Windows UI smoke, real browser UI flow, Android device/QR acceptance, production proxy/least-privilege deployment and restore testing remain separate evidence requirements. Human authentication/schema approval for PR1 is still absent; no new asset/repair/field/RMA/AI domains begin before PR1 acceptance and separate specifications.
+
+## Local implementation evidence — 2026-11-02
+
+On disposable archives of the pinned candidates, before pushing CI:
+
+- PowerShell desktop unit verifier on Linux:78 passed0 failed0 skipped; TRX validated. This is not native Windows execution.
+- Linux desktop/API integration harness against this branch's backend and isolated PostgreSQL18:9 passed0 failed0 skipped; HTTPS certificate checked and TRX validated. Backend process stopped in finally.
+- Node26.11.1:npmci,type/build check,Vitest8 passed; Flutter3.47.5:enforced lock restore,analyzer clean,7 real tests passed; no skipped tests and mobile lock unchanged.
+- `actionlint` for both modified workflows:PASS. Python compilation and `git diff --check`:PASS.
+- Backend matrix tests exact PR head and proposed merge commit; post-merge pushes test the actual main commit. Candidate checkout summaries identify which client projects are unmerged. No interactive UI/device acceptance is claimed.
+
+Desktop restore currently has no committed dependency lock. The verifier deliberately reports this limitation and does not create locks in client-owned paths. The WPF owner must provide reviewed locks before claiming reproducible desktop dependency resolution. Node/npm and Flutter jobs require existing committed locks. CI remote results are recorded on the separate CI PR; these local results are not substitutes for Windows CI.
