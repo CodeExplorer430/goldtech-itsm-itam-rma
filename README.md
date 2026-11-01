@@ -9,7 +9,7 @@ An integrated IT support, internal asset lifecycle, and external product service
 | Web | Employee requests; IT-authorized asset administration; external product intake/return; administrative reporting | React / TypeScript / Vite / Tailwind CSS / shadcn/ui |
 | Windows | Technician workbench: triage, repair, component records, RMA technical assessment, document drafting | .NET 10 / WPF / WPF UI / CommunityToolkit.Mvvm |
 | Android | Field assignments, QR asset lookup, site inspection notes | Flutter / Dart / Material 3 |
-| Shared backend | Auth, permissions, lifecycle transitions, audit, persistence, AI orchestration | ASP.NET Core 10 / PostgreSQL (EF Core 10 planned) |
+| Shared backend | Auth, permissions, lifecycle transitions, audit, persistence, AI orchestration | ASP.NET Core 10 / PostgreSQL / EF Core 10 |
 | Local AI | Human-reviewed writing assistance only; never automatically changes records | Backend-controlled Ollama adapter (implementation planned) |
 
 ## Read first
@@ -23,11 +23,11 @@ An integrated IT support, internal asset lifecycle, and external product service
 
 ## Bootstrapped, not claimed complete
 
-- API: a minimal ASP.NET Core 10 HTTPS development service with health and development OpenAPI endpoints; no production identity/data routes.
+- API: pilot local accounts, revocable sessions, resource-scoped tickets, lifecycle commands, ETags, retries and immutable audit. See [backend runbook](docs/operations/pilot-backend.md) and [published contract](docs/api/openapi-v1.json). Human auth/schema review and client integration remain pending.
 - Web: React/TypeScript/Tailwind starter and a small API health check; shadcn configured but components not generated yet.
 - Windows: minimal WPF window with WPF UI theme resources and MVVM view model; compile/test only on Windows.
 - Mobile: Flutter Dart starter + test source; Android native project files must be generated with the Flutter SDK.
-- Data: development PostgreSQL Compose service, **not** a working EF data layer or migration.
+- Data: PostgreSQL 18 with explicit EF Core migrations and PostgreSQL-backed integration tests.
 - AI: contract, security and acceptance requirements; no model integrated or downloaded.
 - Specs, architecture decisions, agent instructions, review templates and reproducible checks.
 

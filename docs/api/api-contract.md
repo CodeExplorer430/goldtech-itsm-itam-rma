@@ -1,18 +1,57 @@
-# API contract baseline (proposed)
+# API integration contract — academic pilot v1
 
-Base path `/api/v1`, JSON over HTTPS, standard Problem Details errors, correlation IDs, no cross-client database connections. Development health endpoint is currently the only implemented route.
+**Status:** User-approved development behavior; implementation and verification evidence must be checked in the active PR. This document does not claim client acceptance or cross-platform completion. OpenAPI generated from the API is the machine-readable contract; compare generated output in CI before releasing changes to client owners.
 
-| Capability | Proposed endpoint | Owner |
-|---|---|---|
-| Create ticket | `POST /api/v1/tickets` | Web |
-| Assign/resolve ticket | `POST /api/v1/tickets/{id}/assign`, `/resolve` | WPF |
-| Asset registration | `POST /api/v1/assets` | Web/IT-only |
-| QR lookup | `GET /api/v1/assets/qr/{opaqueToken}` | Flutter |
-| Field note | `POST /api/v1/assets/{id}/inspections` | Flutter |
-| Component repair | `POST /api/v1/repairs/{id}/component-changes` | WPF |
-| RMA intake | `POST /api/v1/product-service-cases` | Web |
-| RMA assessment | `POST /api/v1/product-service-cases/{id}/assessment` | WPF |
-| Release/return | `POST /api/v1/product-service-cases/{id}/release` | Web |
-| Draft narrative | `POST /api/v1/ai/document-drafts` | Web/WPF |
+Base path `/api/v1`; JSON over authenticated HTTPS. UUIDs identify resources; timestamps are UTC. Web owns intake/history; WPF owns technician work; the API owns permissions and transitions. Client identity is not authorization. Flutter has no write responsibility in this slice. Never connect clients to PostgreSQL.
 
-**All endpoints above are proposed, not implemented.** Resolve auth/session (web vs native), stable IDs, permission rules, state transitions, request validation, idempotency and conflict semantics before implementation. Generate typed clients from reviewed OpenAPI; never hand-maintain mismatched DTOs in three clients.
+## Identity/session contract
+
+| Method and route | Behavior |
+|---|---|
+| `POST /api/v1/auth/login` | `{username,password,useCookies}`; fixed eight-hour web cookie or revocable opaque native token |
+| `GET /api/v1/auth/csrf` | Obtain anti-forgery token for browser requests |
+| `GET /api/v1/auth/me` | Current authenticated identity and pilot roles |
+| `POST /api/v1/auth/logout` | Revoke current session; expire browser cookie |
+
+No public registration or role administration exists. Accounts are provisioned by an operator. Cookie login requires an `Origin` header exactly matching the API scheme and host. Successful cookie login sets `__Host-Goldtech` (Secure, HttpOnly, SameSite=Strict, Path=/) and returns `{expiresAt}`. Then retrieve `/auth/csrf` with that authenticated cookie; its `{token}` response and anti-forgery cookie are required for subsequent mutations through `X-CSRF-TOKEN`. Browser integration uses same-origin HTTPS. Native login returns `{accessToken,tokenType:"Bearer",expiresAt}`. Native clients send `Authorization: Bearer <opaque-token>`, store tokens using platform-protected storage and log in again on expiry. Logout, disabled accounts and password/security-stamp changes invalidate session access. `/auth/me` returns `{id,roles}`; logout returns 204. Login is limited to ten attempts per minute per remote address and Identity locks accounts after five failed password checks. Username is nonblank and at most 256 characters; password input is nonempty and at most 1,024. Do not log credentials or tokens.
+
+## Ticket operations
+
+| Method and route | Actor and behavior |
+|---|---|
+| `POST /api/v1/tickets` | Requester creates own ticket; supervisor may record manual intake for another requester |
+| `GET /api/v1/tickets` | Resource-scoped, bounded paginated queue/history |
+| `GET /api/v1/tickets/{id}` | Owner, assigned technician or supervisor; returns current ETag |
+| `GET /api/v1/tickets/{id}/history` | Same resource scope; actor-attributed retained history |
+| `POST /api/v1/tickets/{id}/assign` | Supervisor assigns eligible technician in Open or Assigned |
+| `POST /api/v1/tickets/{id}/start` | Assigned technician: Assigned → InProgress |
+| `POST /api/v1/tickets/{id}/worklogs` | Assigned technician appends technical text |
+| `POST /api/v1/tickets/{id}/resolve` | Assigned technician: InProgress → Resolved; narrative required |
+| `POST /api/v1/tickets/{id}/close` | Requester owner: Resolved → Closed |
+| `POST /api/v1/tickets/{id}/reopen` | Requester owner: Resolved → Assigned; technician retained |
+
+Creation accepts nonblank `title` (at most 200 characters), nonblank `description` (at most 10,000), `sourceChannel` (default `Web`; allowed `Web`, `Phone`, `Viber`, `WalkIn`), and optional `requesterId` for authorized manual intake. Non-Web channels or a different requester require Supervisor. The API derives `reportedBy` from authentication. Assignment accepts `technicianId`; work-log and resolution commands accept nonblank `text` (at most 10,000). Start, close and reopen accept `{}`. Work logs are permitted only in InProgress.
+
+Create returns 201; other successful ticket commands return 200. Both return a ticket and its current ETag. Ticket shape is `{id,requesterId,reportedBy,technicianId,title,description,sourceChannel,status,version,createdAt}`; title is trimmed, description preserved. Detail returns the same shape and ETag. History returns `{items:[event],nextCursor:number|null}` with events shaped `{id,ticketId,actorId,action,text,at}` ordered by increasing event ID. Consult generated OpenAPI for the machine-readable contract. Original descriptions and append-only work logs/history are retained; no generic status setter, deletion or AI-triggered mutation exists.
+
+## Pagination
+
+`GET /api/v1/tickets?limit=25&cursor=...` returns `{items:[ticket],nextCursor:string|null}`. Default limit is 25; valid range is 1–100. Ordering is creation timestamp descending, then UUID ascending. Treat cursors as opaque and URL-encode them. The implementation encodes UTF-8 `timestamp-in-O-format|Guid` as Base64; cursors select records after that composite position. Invalid limits/cursors return 400. No total count or stable snapshot across concurrent inserts is promised.
+
+History uses `GET /api/v1/tickets/{id}/history?after=0&limit=25`: `after` defaults to zero and must be nonnegative; limit defaults to 25 and must be 1–100. Pass the numeric `nextCursor` as the next request’s `after`. A null next cursor means no additional page was observed.
+
+## Concurrency, retries and errors
+
+Existing-ticket mutations require `If-Match` containing the quoted numeric version from the latest ticket ETag. Missing precondition returns 428, stale version 412, and invalid transition 409. Clients must retrieve the current record and ask the user to reconcile stale edits; never blindly overwrite.
+
+Ticket commands require an `Idempotency-Key`. Keys must be nonblank and at most 128 characters. Keys are scoped by actor and operation (including ticket ID) and retained for 24 hours. Retry the same request with the same key after a network failure; an identical committed request replays its result without duplicate writes. Reusing a key with changed payload or a changed `If-Match` returns 409. Preserve the original ETag on retries of the original command. Ticket/version/history/audit/idempotency writes share one transaction. Login/logout security events commit alongside session creation/removal. Ticket audit and security-event records reject update/delete through both application checks and PostgreSQL immutability triggers.
+
+Errors use Problem Details with a stable machine-readable code and correlation identifier. Unauthenticated requests return 401; inaccessible ticket IDs return 404; forbidden actions on visible resources return 403. Validation errors return 400. Ticket codes are `invalid_page`, `invalid_cursor`, `invalid_ticket`, `invalid_requester`, `invalid_text`, `invalid_technician`, `idempotency_key_required` (400); `manual_intake_forbidden`, `assignment_forbidden`, `technician_required`, `requester_required` (403); `not_found` (404); `invalid_transition`, `idempotency_mismatch`, `conflict` (409); `stale_version` (412); and `precondition_required` (428). Generic framework/authentication errors use `http_<status>` as code; cookie anti-forgery failures return 400. Every response carries `X-Correlation-ID`; Problem Details includes `correlationId`. Clients must not parse human error text. Never include confidential record contents or infrastructure details in errors.
+
+## Health and future slices
+
+`GET /health/live` reports process availability; `GET /health/ready` checks PostgreSQL connectivity/schema readiness. These are operational probes, not authorization or cross-platform acceptance evidence.
+
+Assets/QR/inspections, component repair, customer-product RMA and `/api/v1/ai/document-drafts` remain subsequent slices. They require reviewed specifications/contracts before client implementation. AI is human-reviewed drafting only; it cannot write authoritative state. No endpoint listed as future is claimed implemented.
+
+All provisioned pilot roles may self-report tickets as employees. Supervisor permission is required for reporting on behalf of another user or using a manual source channel. Assignment audit text is structured JSON retaining previousTechnicianId, technicianId and optional note. HTTP requests to /api paths are rejected; trusted HTTPS proxy configuration requires separate review.

@@ -1,0 +1,87 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace Goldtech.Api.Data;
+
+public sealed class User : IdentityUser<Guid> { public bool Enabled { get; set; } = true; }
+public sealed class Session
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string SecurityStamp { get; set; } = "";
+    public string TokenHash { get; set; } = "";
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+public sealed class Ticket
+{
+    public Guid Id { get; set; }
+    public Guid RequesterId { get; set; }
+    public Guid ReportedBy { get; set; }
+    public Guid? TechnicianId { get; set; }
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string SourceChannel { get; set; } = "Web";
+    public string Status { get; set; } = "Open";
+    public long Version { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; }
+}
+public sealed class AuditEvent
+{
+    public long Id { get; set; }
+    public Guid TicketId { get; set; }
+    public Guid ActorId { get; set; }
+    public string Action { get; set; } = "";
+    public string? Text { get; set; }
+    public DateTimeOffset At { get; set; }
+}
+public sealed class SecurityEvent
+{
+    public long Id { get; set; }
+    public Guid ActorId { get; set; }
+    public string Action { get; set; } = "";
+    public DateTimeOffset At { get; set; }
+}
+public sealed class CommandResult
+{
+    public long Id { get; set; }
+    public Guid ActorId { get; set; }
+    public string Operation { get; set; } = "";
+    public string Key { get; set; } = "";
+    public string RequestHash { get; set; } = "";
+    public string Response { get; set; } = "";
+    public long Version { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+public sealed class Database(DbContextOptions<Database> options) : IdentityDbContext<User, IdentityRole<Guid>, Guid>(options)
+{
+    public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
+    public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<AuditEvent> Events => Set<AuditEvent>();
+    public DbSet<CommandResult> Commands => Set<CommandResult>();
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        base.OnModelCreating(b);
+        b.Entity<Session>().HasIndex(x => x.TokenHash).IsUnique();
+        b.Entity<Session>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Ticket>().Property(x => x.Version).IsConcurrencyToken();
+        b.Entity<Ticket>().Property(x => x.Title).HasMaxLength(200);
+        b.Entity<Ticket>().Property(x => x.Description).HasMaxLength(10000);
+        b.Entity<Ticket>().HasIndex(x => x.CreatedAt);
+        b.Entity<Ticket>().HasOne<User>().WithMany().HasForeignKey(x => x.RequesterId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Ticket>().HasOne<User>().WithMany().HasForeignKey(x => x.ReportedBy).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Ticket>().HasOne<User>().WithMany().HasForeignKey(x => x.TechnicianId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<AuditEvent>().HasOne<Ticket>().WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<AuditEvent>().HasOne<User>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<CommandResult>().HasIndex(x => new { x.ActorId, x.Operation, x.Key }).IsUnique();
+    }
+    public override Task<int> SaveChangesAsync(CancellationToken ct = default)
+    {
+        if (ChangeTracker.Entries<SecurityEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Security history is append-only.");
+        if (ChangeTracker.Entries<AuditEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Audit history is append-only.");
+        return base.SaveChangesAsync(ct);
+    }
+}
