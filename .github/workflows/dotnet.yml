@@ -34,6 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
       - name: Record tested backend revision
         run: git rev-parse HEAD
@@ -42,6 +43,8 @@ jobs:
           global-json-file: global.json
       - name: Restore locked dependencies
         run: dotnet restore tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --locked-mode
+      - name: CI evidence negative tests
+        run: python3 -m unittest discover -s tests/ci -v
       - name: Verify formatting
         run: dotnet format tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --verify-no-changes --no-restore
       - name: Build and test backend with PostgreSQL
@@ -59,3 +62,12 @@ jobs:
           if findings:
               raise SystemExit('Dependency vulnerabilities found; inspect audit output locally.')
           PY
+  api-gate:
+    name: api
+    if: always()
+    needs: [api]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.api.result }}

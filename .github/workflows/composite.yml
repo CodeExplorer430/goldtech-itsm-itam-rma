@@ -1,0 +1,218 @@
+name: Explicit frozen composite verification
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: composite-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
+    name: Composite | Windows desktop unit tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: selection
+        run: python scripts/select-ci-ref.py desktop --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.selection.outputs.ref }}
+          path: .ci/desktop
+          persist-credentials: false
+          sparse-checkout: apps/desktop
+          sparse-checkout-cone-mode: false
+      - name: Install backend-owned root configuration and contract
+        shell: bash
+        run: |
+          cp global.json Directory.Build.props .ci/desktop/
+          mkdir -p .ci/desktop/docs/api
+          cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - name: Unit tests with execution evidence
+        shell: pwsh
+        run: ./scripts/verify-desktop.ps1 -Root .ci/desktop
+  wpf:
+    if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
+    name: Composite | Windows WPF compilation (no UI test)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: selection
+        run: python scripts/select-ci-ref.py desktop --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.selection.outputs.ref }}
+          path: .ci/desktop
+          persist-credentials: false
+          sparse-checkout: apps/desktop
+          sparse-checkout-cone-mode: false
+      - name: Install backend-owned root configuration and contract
+        shell: bash
+        run: |
+          cp global.json Directory.Build.props .ci/desktop/
+          mkdir -p .ci/desktop/docs/api
+          cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - run: dotnet build .ci/desktop/apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj -c Release
+  desktop-integration:
+    if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
+    name: Composite | Linux desktop API PostgreSQL integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: goldtech_desktop_test
+          POSTGRES_USER: goldtech
+          POSTGRES_PASSWORD: synthetic-ci-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ConnectionStrings__Database: Host=localhost;Database=goldtech_desktop_test;Username=goldtech;Password=synthetic-ci-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: selection
+        run: python scripts/select-ci-ref.py desktop --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.selection.outputs.ref }}
+          path: .ci/desktop
+          persist-credentials: false
+          sparse-checkout: apps/desktop
+          sparse-checkout-cone-mode: false
+      - name: Install backend-owned root configuration and contract
+        shell: bash
+        run: |
+          cp global.json Directory.Build.props .ci/desktop/
+          mkdir -p .ci/desktop/docs/api
+          cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - run: python3 scripts/verify-desktop-integration.py .ci/desktop
+  web:
+    if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
+    name: Composite | React TypeScript build and Vitest unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: selection
+        run: python scripts/select-ci-ref.py web --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.selection.outputs.ref }}
+          path: .ci/web
+          persist-credentials: false
+          sparse-checkout: apps/web
+          sparse-checkout-cone-mode: false
+      - name: Install backend-owned root configuration and contract
+        shell: bash
+        run: |
+          cp global.json Directory.Build.props .ci/web/
+          mkdir -p .ci/web/docs/api
+          cp docs/api/openapi-v1.json .ci/web/docs/api/
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26.11.1
+      - run: python3 scripts/verify-web-mobile.py web --root .ci/web
+  mobile:
+    if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
+    name: Composite | Flutter analyzer and widget tests (no device test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: selection
+        run: python scripts/select-ci-ref.py mobile --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.selection.outputs.ref }}
+          path: .ci/mobile
+          persist-credentials: false
+          sparse-checkout: apps/mobile
+          sparse-checkout-cone-mode: false
+      - name: Install backend-owned root configuration and contract
+        shell: bash
+        run: |
+          cp global.json Directory.Build.props .ci/mobile/
+          mkdir -p .ci/mobile/docs/api
+          cp docs/api/openapi-v1.json .ci/mobile/docs/api/
+      - name: Install verified official Flutter revision
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 3.47.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6a19cca56475dbfba1478ee68d7bd0c2ef891da1
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Bootstrap Flutter tool before machine-readable validation
+        run: flutter --version
+      - run: python3 scripts/verify-web-mobile.py mobile --root .ci/mobile
+  desktop-smoke:
+    name: Composite | Automated Windows smoke (not interactive acceptance)
+    if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: selection
+        run: python scripts/select-ci-ref.py desktop --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.selection.outputs.ref }}
+          path: .ci/desktop
+          persist-credentials: false
+          sparse-checkout: apps/desktop
+          sparse-checkout-cone-mode: false
+      - name: Install backend-owned root configuration and contract
+        shell: bash
+        run: |
+          cp global.json Directory.Build.props .ci/desktop/
+          mkdir -p .ci/desktop/docs/api
+          cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - shell: pwsh
+        run: ./scripts/verify-desktop-smoke.ps1 -Root .ci/desktop
+      - name: Retain synthetic smoke evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Composite | composite-windows-smoke
+          path: .tmp/desktop-smoke
+          retention-days: 3
+          if-no-files-found: error

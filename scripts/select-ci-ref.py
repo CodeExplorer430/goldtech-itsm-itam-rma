@@ -1,23 +1,26 @@
-"""Select event-tree coverage when available, otherwise explicit candidate coverage."""
+"""Explicit composite selection only; ordinary jobs never invoke this selector."""
+import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
-import sys
 
-kind = sys.argv[1]
-required = {
-    'desktop': 'apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj',
-    'web': 'apps/web/package-lock.json',
-    'mobile': 'apps/mobile/pubspec.lock',
-}[kind]
+p = argparse.ArgumentParser()
+p.add_argument('kind', choices=['desktop', 'web', 'mobile'])
+p.add_argument('--candidate', action='store_true', required=True)
+a = p.parse_args()
+manifest = json.loads(Path('infra/ci/candidates.json').read_text())
+sha = manifest[a.kind]
+if not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{40}', sha):
+    raise SystemExit('Candidate must be an immutable full SHA')
+pr = '4' if a.kind == 'desktop' else '2'
+current = subprocess.check_output(['gh', 'pr', 'view', pr, '--json', 'headRefOid', '--jq', '.headRefOid'], text=True).strip()
+if current != sha:
+    raise SystemExit(f'Frozen candidate {sha} differs from PR{pr} head {current}; select and review a fresh manifest explicitly')
 head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-present = Path(required).is_file()
-candidate = json.loads(Path('infra/ci/candidates.json').read_text())['desktop' if kind == 'desktop' else 'web']
-selected = head if present else candidate
-label = 'event tree' if present else 'UNMERGED CANDIDATE; not merged-tree acceptance'
-print(f'{kind}: {selected} ({label}); backend/event={head}')
-with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-    output.write(f'ref={selected}\n')
-with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-    summary.write(f'### {kind}\nBackend/event `{head}`; client `{selected}`. **{label}**.\n')
+print(f'EXPLICIT COMPOSITE {a.kind}={sha}; backend={head}; not event-tree acceptance')
+with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+    f.write(f'ref={sha}\n')
+with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+    f.write(f'EXPLICIT COMPOSITE: backend `{head}`, {a.kind} `{sha}`. Not ordinary PR-head validation.\n')

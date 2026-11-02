@@ -21,10 +21,10 @@ $checker = Join-Path $PSScriptRoot 'check-trx.py'
 
 # Client checkout dependencies are owned by the desktop team. Do not generate or
 # alter their tracked dependency locks from this integration gate.
-Write-Warning 'Desktop restore uses existing project version references; this gate does not claim lock-file reproducibility.'
+if (-not (Test-Path (Join-Path (Split-Path $project) 'packages.lock.json'))) { throw 'Reviewed desktop dependency lock required' }
 Push-Location $clientRoot
 try {
-    & dotnet restore $project '-p:RestorePackagesWithLockFile=false'
+    & dotnet restore $project '--locked-mode'
     if ($LASTEXITCODE -ne 0) { throw "Desktop restore failed with exit $LASTEXITCODE" }
 
     & dotnet test $project -c Release --no-restore --filter 'Kind!=Integration' --logger 'trx;LogFileName=desktop-unit.trx' --results-directory $results
