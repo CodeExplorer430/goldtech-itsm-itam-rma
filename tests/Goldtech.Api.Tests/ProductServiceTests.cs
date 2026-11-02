@@ -14,7 +14,7 @@ using Xunit;
 namespace Goldtech.Api.Tests;
 
 [Collection("PostgreSQL")]
-public sealed class ProductServiceTests(PilotFixture f)
+public sealed partial class ProductServiceTests(PilotFixture f)
 {
     private static Task<HttpResponseMessage> Post(HttpClient client, string path, object body, string? version = null, string? key = null)
     {

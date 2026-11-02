@@ -22,6 +22,7 @@ public static class Endpoints
         var g = app.MapGroup("/api/v1/product-service-cases").WithTags("Product Service").RequireAuthorization();
         g.MapGet("", async (HttpContext c, Database db, long? after, int? limit) =>
         {
+            await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
             int count = limit ?? 25;
             if (count is < 1 or > 100 || after < 0) return Error(400, "invalid_page");
             var rows = await Visible(db, c).Where(x => x.Number > (after ?? 0)).OrderBy(x => x.Number).Take(count + 1).ToListAsync(c.RequestAborted);
@@ -31,6 +32,7 @@ public static class Endpoints
         }).Produces<CasePage>();
         g.MapGet("/{id:guid}", async (Guid id, HttpContext c, Database db) =>
         {
+            await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
             var record = await Visible(db, c).SingleOrDefaultAsync(x => x.Id == id, c.RequestAborted);
             if (record is null) return Error(404, "not_found");
             c.Response.Headers.ETag = $"\"{record.Version}\"";
@@ -38,6 +40,7 @@ public static class Endpoints
         }).Produces<CaseDto>();
         g.MapGet("/{id:guid}/history", async (Guid id, HttpContext c, Database db, long? after, int? limit) =>
         {
+            await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
             if (!await Visible(db, c).AnyAsync(x => x.Id == id, c.RequestAborted)) return Error(404, "not_found");
             int count = limit ?? 25;
             if (count is < 1 or > 100 || after < 0) return Error(400, "invalid_page");
@@ -46,6 +49,7 @@ public static class Endpoints
         }).Produces<ServiceHistoryPage>();
         g.MapGet("/{id:guid}/report", async (Guid id, HttpContext c, Database db) =>
         {
+            await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
             var record = await Visible(db, c).SingleOrDefaultAsync(x => x.Id == id, c.RequestAborted);
             if (record is null) return Error(404, "not_found");
             return Results.Ok(new ServiceReport(await Dto(db, record, c.RequestAborted), "", "", record.Status is not ("Assessed" or "Released")));
