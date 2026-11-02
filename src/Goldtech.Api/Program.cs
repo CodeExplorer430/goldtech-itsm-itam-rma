@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Goldtech.Api;
+using Goldtech.Api.Ai;
 using Goldtech.Api.Data;
 using Goldtech.Api.Helpdesk;
 using Goldtech.Api.Identity;
@@ -18,6 +19,7 @@ builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.S
 builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429; o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c => { c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier; c.ProblemDetails.Extensions.TryAdd("code", $"http_{c.ProblemDetails.Status}"); });
 builder.Services.AddPilotOpenApi();
+builder.Services.AddDrafting();
 var app = builder.Build();
 if (args.Contains("--migrate"))
 {
@@ -86,5 +88,6 @@ app.MapGet("/health/ready", async (Database db, CancellationToken ct) =>
 app.MapOpenApi();
 app.MapIdentityEndpoints();
 app.MapTicketEndpoints();
+app.MapDrafts();
 app.Run();
 public partial class Program { }
