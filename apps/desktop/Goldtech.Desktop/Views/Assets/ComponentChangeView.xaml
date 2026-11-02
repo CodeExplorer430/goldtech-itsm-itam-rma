@@ -1,0 +1,92 @@
+<UserControl x:Class="Goldtech.Desktop.Views.Assets.ComponentChangeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:assets="clr-namespace:Goldtech.Desktop.Core.Assets;assembly=Goldtech.Desktop.Core">
+  <!-- One component change: removal and installation submitted together. No signatures, no auto-ticked checks, no camera. -->
+  <UserControl.InputBindings>
+    <KeyBinding Modifiers="Control" Key="Enter" Command="{Binding SubmitCommand}" />
+  </UserControl.InputBindings>
+  <Border Style="{StaticResource Card}">
+    <StackPanel>
+      <TextBlock Text="Record component change" Style="{StaticResource CardTitle}" />
+      <TextBlock Text="{Binding Header}" FontFamily="{StaticResource Font.Mono}" Foreground="{StaticResource Brush.Primary}" AutomationProperties.Name="Repair record" />
+      <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,8"
+                 Text="The removed and installed parts are recorded together or not at all. The server checks part uniqueness, ownership and repair state." />
+
+      <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.Name="Component change error" />
+      <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource Brush.Success}" TextWrapping="Wrap" AutomationProperties.Name="Component change status" />
+      <Button Content="Reload latest (keeps your input)" Command="{Binding ReloadLatestCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+              Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Reload latest repair version" />
+
+      <Label Content="Pre-fill removed part from installed _components" Target="{Binding ElementName=InstalledPicker}" Margin="0,8,0,0" />
+      <ComboBox x:Name="InstalledPicker" ItemsSource="{Binding InstalledComponents}" SelectedItem="{Binding SelectedInstalledComponent}"
+                DisplayMemberPath="Display" IsEnabled="{Binding CanEdit}" Margin="0,0,0,8" AutomationProperties.Name="Installed component to remove" />
+
+      <Grid IsEnabled="{Binding CanEdit}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+          <TextBlock Text="Removed part" FontWeight="SemiBold" />
+          <Label Content="Category" Target="{Binding ElementName=RemovedCategoryBox}" />
+          <TextBox x:Name="RemovedCategoryBox" Text="{Binding RemovedCategory, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Removed part category" />
+          <Label Content="Re_moved serial" Target="{Binding ElementName=RemovedSerialBox}" />
+          <TextBox x:Name="RemovedSerialBox" Text="{Binding RemovedSerial, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Font.Mono}"
+                   AutomationProperties.Name="Removed part serial" />
+          <Label Content="Condition or reason for removal" Target="{Binding ElementName=ConditionBox}" />
+          <TextBox x:Name="ConditionBox" Text="{Binding RemovedCondition, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Removed part condition or reason" />
+        </StackPanel>
+        <StackPanel Grid.Column="1">
+          <TextBlock Text="Installed part" FontWeight="SemiBold" />
+          <Label Content="Category" Target="{Binding ElementName=InstalledCategoryBox}" />
+          <TextBox x:Name="InstalledCategoryBox" Text="{Binding InstalledCategory, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Installed part category" />
+          <Label Content="_Installed serial (Alt+I, then scan with a keyboard-wedge scanner)" Target="{Binding ElementName=InstalledSerialBox}" />
+          <TextBox x:Name="InstalledSerialBox" Text="{Binding InstalledSerial, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Font.Mono}"
+                   AutomationProperties.Name="Installed part serial" />
+          <Label Content="Slot or location in the asset" Target="{Binding ElementName=SlotBox}" />
+          <TextBox x:Name="SlotBox" Text="{Binding Slot, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Slot or location" />
+        </StackPanel>
+      </Grid>
+
+      <Label Content="Notes" Target="{Binding ElementName=NotesBox}" />
+      <TextBox x:Name="NotesBox" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" IsEnabled="{Binding CanEdit}"
+               AutomationProperties.Name="Component change notes" />
+
+      <TextBlock Text="Post-installation verification" FontWeight="SemiBold" Margin="0,8,0,0" />
+      <TextBlock Style="{StaticResource Hint}"
+                 Text="Enter only checks you performed: what you checked, the result you observed and the evidence. Nothing is ticked for you; blank rows are not sent." />
+      <ItemsControl ItemsSource="{Binding Verification}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Verification entries">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Background="{StaticResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,6">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="2*" />
+                  <ColumnDefinition Width="140" />
+                  <ColumnDefinition Width="3*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0" Text="{Binding Check, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" AutomationProperties.Name="Verification check" />
+                <ComboBox Grid.Column="1" ItemsSource="{x:Static assets:VerificationEntryViewModel.ResultOptions}" SelectedItem="{Binding Result}"
+                          Margin="0,0,8,0" AutomationProperties.Name="Verification result" />
+                <TextBox Grid.Column="2" Text="{Binding Evidence, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" AutomationProperties.Name="Verification evidence" />
+                <Button Grid.Column="3" Content="Remove" CommandParameter="{Binding}"
+                        Command="{Binding DataContext.RemoveVerificationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        AutomationProperties.Name="Remove verification entry" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button Content="Add verification entry" Command="{Binding AddVerificationCommand}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Left"
+              Margin="0,0,0,8" AutomationProperties.Name="Add verification entry" />
+
+      <TextBlock Text="{Binding CategoryHint}" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" AutomationProperties.Name="Non-authoritative hint" />
+      <TextBlock Text="{Binding BlockedReason}" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8"
+                 AutomationProperties.Name="Why the change cannot be submitted" />
+      <Button Content="Commit component change (Ctrl+Enter)" Command="{Binding SubmitCommand}" HorizontalAlignment="Left"
+              AutomationProperties.Name="Commit component change" />
+    </StackPanel>
+  </Border>
+</UserControl>
