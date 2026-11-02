@@ -33,9 +33,20 @@ export const ExecutiveSummary: React.FC = () => {
   const phoneCount = tickets.filter((t) => t.sourceChannel === "Phone").length;
   const viberCount = tickets.filter((t) => t.sourceChannel === "Viber").length;
   const walkInCount = tickets.filter((t) => t.sourceChannel === "WalkIn").length;
+  const voipCount = tickets.filter((t) => t.sourceChannel === "VoIP").length;
 
   return (
     <div className="space-y-4">
+      {/* Print-Only Official Document Header */}
+      <div className="hidden print:block border-b-2 border-black pb-3 text-center space-y-1">
+        <h1 className="text-sm font-black uppercase tracking-widest text-black">
+          Goldtech International Distributors, Inc.
+        </h1>
+        <p className="text-3xs uppercase tracking-wider text-black">
+          Helpdesk & IT Service Operational Metrics Report &bull; Generated: {new Date().toLocaleString()}
+        </p>
+      </div>
+
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
         <div>
           <div className="flex items-center gap-2">
@@ -102,7 +113,7 @@ export const ExecutiveSummary: React.FC = () => {
         <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
           Intake Source Channel Distribution
         </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
           <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
             <span className="text-3xs uppercase font-semibold text-text-secondary block">Web Portal</span>
             <span className="text-lg font-bold text-text-primary mt-1 block">{webCount}</span>
@@ -118,6 +129,10 @@ export const ExecutiveSummary: React.FC = () => {
           <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
             <span className="text-3xs uppercase font-semibold text-text-secondary block">Walk-In</span>
             <span className="text-lg font-bold text-text-primary mt-1 block">{walkInCount}</span>
+          </div>
+          <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">VoIP Telephony</span>
+            <span className="text-lg font-bold text-text-primary mt-1 block">{voipCount}</span>
           </div>
         </div>
       </div>

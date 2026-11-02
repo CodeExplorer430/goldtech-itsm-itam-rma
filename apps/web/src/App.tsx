@@ -7,6 +7,7 @@ import { TicketDetail } from "./routes/EmployeePortal/TicketDetail";
 import { ManualIntakeForm } from "./routes/ManualIntake/ManualIntakeForm";
 import { AssetList } from "./routes/AssetAdmin/AssetList";
 import { AssetCreate } from "./routes/AssetAdmin/AssetCreate";
+import { AssetDetail } from "./routes/AssetAdmin/AssetDetail";
 import { QrLabelPrint } from "./routes/AssetAdmin/QrLabelPrint";
 import { RmaList } from "./routes/RmaPortal/RmaList";
 import { RmaIntake } from "./routes/RmaPortal/RmaIntake";
@@ -25,6 +26,7 @@ export default function App() {
             <Route path="manual-intake" element={<ManualIntakeForm />} />
             <Route path="assets" element={<AssetList />} />
             <Route path="assets/new" element={<AssetCreate />} />
+            <Route path="assets/:id" element={<AssetDetail />} />
             <Route path="assets/labels" element={<QrLabelPrint />} />
             <Route path="rma" element={<RmaList />} />
             <Route path="rma/new" element={<RmaIntake />} />

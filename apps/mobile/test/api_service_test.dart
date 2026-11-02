@@ -185,5 +185,90 @@ void main() {
       expect(tasks.first.id, 'task_001');
       expect(tasks.first.title, 'Routine Hardware Audit');
     });
+
+    test('Authenticates native session with useCookies=false and caches Bearer token', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/login');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['username'], 'mark.technician');
+        expect(body['password'], 'Password123!');
+        expect(body['useCookies'], false);
+
+        return http.Response(
+          jsonEncode({
+            'accessToken': 'opaque_test_bearer_token',
+            'tokenType': 'Bearer',
+            'expiresAt': '2026-11-03T04:00:00Z',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = MobileApiService(client: mockClient);
+      final res = await api.login('mark.technician', 'Password123!');
+
+      expect(res['accessToken'], 'opaque_test_bearer_token');
+      expect(api.isAuthenticated, true);
+      expect(api.authToken, 'opaque_test_bearer_token');
+      expect(api.currentUsername, 'mark.technician');
+    });
+
+    test('Throws ApiException on invalid credentials (401)', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response('{"title":"Unauthorized"}', 401, headers: {'content-type': 'application/json'});
+      });
+
+      final api = MobileApiService(client: mockClient);
+      expect(
+        () => api.login('wrong.user', 'badpass'),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'statusCode', 401)),
+      );
+      expect(api.isAuthenticated, false);
+    });
+
+    test('Retrieves technician identity via getMe()', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/me');
+        expect(request.headers['authorization'], 'Bearer opaque_test_bearer_token');
+
+        return http.Response(
+          jsonEncode({
+            'id': 'e8e5ef0a-3a27-4a0b-9993-e40ffc2b3e8e',
+            'roles': ['Technician'],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = MobileApiService(
+        authToken: 'opaque_test_bearer_token',
+        client: mockClient,
+      );
+
+      final me = await api.getMe();
+      expect(me['id'], 'e8e5ef0a-3a27-4a0b-9993-e40ffc2b3e8e');
+      expect((me['roles'] as List<dynamic>).contains('Technician'), true);
+    });
+
+    test('Revokes session and clears stored token on logout()', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/logout');
+        return http.Response('', 204);
+      });
+
+      final api = MobileApiService(
+        authToken: 'opaque_test_bearer_token',
+        username: 'mark.technician',
+        client: mockClient,
+      );
+
+      expect(api.isAuthenticated, true);
+      await api.logout();
+      expect(api.isAuthenticated, false);
+      expect(api.authToken, isNull);
+      expect(api.currentUsername, isNull);
+    });
   });
 }

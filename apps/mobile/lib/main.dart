@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'services/api_service.dart';
+import 'screens/login_screen.dart';
 import 'screens/task_list_screen.dart';
 import 'screens/qr_scanner_screen.dart';
 
@@ -8,10 +9,23 @@ void main() {
   runApp(const GoldtechFieldApp());
 }
 
-class GoldtechFieldApp extends StatelessWidget {
+class GoldtechFieldApp extends StatefulWidget {
   final MobileApiService? apiService;
 
   const GoldtechFieldApp({super.key, this.apiService});
+
+  @override
+  State<GoldtechFieldApp> createState() => _GoldtechFieldAppState();
+}
+
+class _GoldtechFieldAppState extends State<GoldtechFieldApp> {
+  late final MobileApiService _apiService;
+
+  @override
+  void initState() {
+    super.initState();
+    _apiService = widget.apiService ?? MobileApiService();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +38,7 @@ class GoldtechFieldApp extends StatelessWidget {
           brightness: Brightness.light,
           primary: Color(0xFF13548F), // Calm Blue-First Enterprise
           onPrimary: Colors.white,
-          secondary: Color(0xFFBD9B48), // Gold Accent
+          secondary: Color(0xFFBD9B48), // Gold Distinction
           onSecondary: Colors.white,
           error: Color(0xFFB63C45),
           onError: Colors.white,
@@ -45,15 +59,53 @@ class GoldtechFieldApp extends StatelessWidget {
           ),
         ),
       ),
-      home: MainFieldNavigation(apiService: apiService ?? MobileApiService()),
+      home: AuthGate(apiService: _apiService),
+    );
+  }
+}
+
+class AuthGate extends StatefulWidget {
+  final MobileApiService apiService;
+
+  const AuthGate({super.key, required this.apiService});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  void _onAuthStateChanged() {
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.apiService.isAuthenticated) {
+      return LoginScreen(
+        apiService: widget.apiService,
+        onLoginSuccess: _onAuthStateChanged,
+      );
+    }
+
+    return MainFieldNavigation(
+      apiService: widget.apiService,
+      onLogout: () async {
+        await widget.apiService.logout();
+        _onAuthStateChanged();
+      },
     );
   }
 }
 
 class MainFieldNavigation extends StatefulWidget {
   final MobileApiService apiService;
+  final VoidCallback onLogout;
 
-  const MainFieldNavigation({super.key, required this.apiService});
+  const MainFieldNavigation({
+    super.key,
+    required this.apiService,
+    required this.onLogout,
+  });
 
   @override
   State<MainFieldNavigation> createState() => _MainFieldNavigationState();
@@ -61,6 +113,36 @@ class MainFieldNavigation extends StatefulWidget {
 
 class _MainFieldNavigationState extends State<MainFieldNavigation> {
   int _currentIndex = 0;
+
+  void _confirmLogout() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sign Out of Terminal', style: TextStyle(fontSize: 16)),
+        content: const Text(
+          'Are you sure you want to revoke this field session and return to the login screen?',
+          style: TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              widget.onLogout();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFB63C45),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +154,31 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
       QrScannerScreen(apiService: widget.apiService),
     ];
 
+    final username = widget.apiService.currentUsername ?? 'Technician';
+
     return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Goldtech Field Terminal',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              'Active Operator: $username',
+              style: const TextStyle(fontSize: 11, color: Color(0xFF596A7E)),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout, size: 20),
+            tooltip: 'Sign Out',
+            onPressed: _confirmLogout,
+          ),
+        ],
+      ),
       body: IndexedStack(
         index: _currentIndex,
         children: screens,
