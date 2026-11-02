@@ -153,14 +153,14 @@ public class HttpTicketApiTests
 
     [Theory]
     [InlineData("https://evil.test/api/v1/tickets")]
-    [InlineData("http://api.test/api/v1/tickets")]
-    [InlineData("https://api.test:8443/api/v1/tickets")]
+    [InlineData("http://desk.test/api/v1/tickets")]
+    [InlineData("https://desk.test:8443/api/v1/tickets")]
     public async Task Bearer_handler_never_sends_the_token_to_another_origin(string url)
     {
         var inner = new StubHandler(_ => StubHandler.Json("{}"));
         var session = new SessionState();
         session.SetPendingToken("opaque-secret");
-        using var client = new HttpClient(new BearerHandler(session, new Uri("https://api.test/")) { InnerHandler = inner });
+        using var client = new HttpClient(new BearerHandler(session, new Uri("https://desk.test/")) { InnerHandler = inner });
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer caller-supplied");
