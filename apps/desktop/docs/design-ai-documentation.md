@@ -29,6 +29,6 @@ The "AI suggested wording" adds facts absent from the technician's original note
 | Save Local Emergency Draft (Ctrl+S) | none by default | Open privacy question (SPEC-005 Q3): memory only unless approved |
 | Discard Entry (Esc), Accept Manual Note and Append (Ctrl+Enter) | same explicit commands (Accept, Discard) | Implemented |
 
-Reused patterns: card style and tokens, ETag/idempotency from SPEC-002. The AI editor is a contextual panel in the workspace, not a chat window. Dark variant deferred.
+Reused patterns: card style and tokens, ETag and idempotency from SPEC-002. The AI editor is a contextual panel in the workspace, not a chat window. Dark variant deferred.
 
 Evidence: Linux cross-target build and Core.Tests (Mock) only. The view is not hosted in the workspace yet and has not been run on Windows (`NATIVE_WINDOWS_UI_UNVERIFIED`). The draft endpoint is PROPOSED (issue #10); only the `--demo` adapter exists.
