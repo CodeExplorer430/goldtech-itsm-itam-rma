@@ -1,8 +1,10 @@
 # Protected-main and autonomous integration policy (proposed)
 Date: 2026-11-02. Applies to the private repository `CodeExplorer430/goldtech-itsm-itam-rma`.
 
-## Current technical limitation
-The connected GitHub integration can read repository rulesets, but cannot create or edit them. An authenticated repository administrator must apply the ruleset via GitHub Settings > Rules > Rulesets or an authorized admin CLI/API session, then independently read back its actual enabled rules and verify behavior.
+## Verified administration state
+The authenticated CLI reports repository admin access. On 2026-11-02 the repository API returned active ruleset `main-quality-gates` (ID26365779), targeting the default branch, with no bypass actors, deletion/force-push protection, required PRs and strict required GitHub Actions contexts repository/api/windows. Conversation resolution was enabled and read back. This is actual API state, not a promise that a connector can administer it. Same-account agent comments are advisory; sensitive risk acceptance remains a separate human decision.
+
+The current Dependabot options reference supports every configured ecosystem, including `docker-compose` and `dotnet-sdk`; do not remove those based on older documentation. Required manifests are present on the reviewed backend base. Extend NuGet coverage to backend tests and the desktop directory once its manifests are integrated. Never suppress a vulnerability to make an old-base build pass. This governance PR is stacked on the reviewed backend rather than importing its vulnerable seed into main.
 
 ## Recommended 'main' branch ruleset
 - Name: `main-quality-gates`; enforcement: **Active**; target: branch `main` only; bypass actors: **none** (where supported).

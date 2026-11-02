@@ -13,7 +13,9 @@ updates:
     open-pull-requests-limit: 2
 
   - package-ecosystem: "nuget"
-    directory: "/src/Goldtech.Api"
+    directories:
+      - "/src/Goldtech.Api"
+      - "/tests/Goldtech.Api.Tests"
     schedule:
       interval: "weekly"
       day: "friday"
