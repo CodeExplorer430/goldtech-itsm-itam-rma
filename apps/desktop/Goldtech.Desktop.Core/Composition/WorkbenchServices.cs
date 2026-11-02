@@ -52,7 +52,7 @@ public static class WorkbenchServices
                 return new WorkbenchBuild(null, false, problem);
             }
 
-            services.AddSingleton(sp => new HttpClient(new BearerHandler(sp.GetRequiredService<SessionState>())
+            services.AddSingleton(sp => new HttpClient(new BearerHandler(sp.GetRequiredService<SessionState>(), options.BaseAddress)
             {
                 InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = false },
             })

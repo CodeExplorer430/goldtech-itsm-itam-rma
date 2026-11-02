@@ -138,7 +138,7 @@ public class HttpTicketApiTests
     {
         var inner = new StubHandler(_ => StubHandler.Json("""{"items":[],"nextCursor":null}"""));
         var session = new SessionState();
-        var client = new HttpClient(new BearerHandler(session) { InnerHandler = inner }) { BaseAddress = new Uri("https://api.test/") };
+        var client = new HttpClient(new BearerHandler(session, new Uri("https://api.test/")) { InnerHandler = inner }) { BaseAddress = new Uri("https://api.test/") };
         var api = new HttpTicketApi(client);
         var ct = TestContext.Current.CancellationToken;
 
@@ -149,6 +149,45 @@ public class HttpTicketApiTests
         Assert.False(inner.Requests[0].Headers.ContainsKey("Authorization"));
         Assert.Equal("Bearer opaque-secret", inner.Requests[1].Headers["Authorization"]);
         Assert.DoesNotContain("opaque-secret", inner.Requests[1].PathAndQuery);
+    }
+
+    [Theory]
+    [InlineData("https://evil.test/api/v1/tickets")]
+    [InlineData("http://api.test/api/v1/tickets")]
+    [InlineData("https://api.test:8443/api/v1/tickets")]
+    public async Task Bearer_handler_never_sends_the_token_to_another_origin(string url)
+    {
+        var inner = new StubHandler(_ => StubHandler.Json("{}"));
+        var session = new SessionState();
+        session.SetPendingToken("opaque-secret");
+        using var client = new HttpClient(new BearerHandler(session, new Uri("https://api.test/")) { InnerHandler = inner });
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer caller-supplied");
+        await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.False(inner.Requests.Single().Headers.ContainsKey("Authorization"));
+    }
+
+    [Fact]
+    public async Task Error_messages_and_problem_details_never_echo_the_token_or_server_text()
+    {
+        const string secret = "opaque-secret";
+        var inner = new StubHandler(_ => StubHandler.Json(
+            $$"""{"title":"leak {{secret}}","detail":"Bearer {{secret}}","code":"forbidden","correlationId":"c-1"}""",
+            HttpStatusCode.Forbidden));
+        var session = new SessionState();
+        session.SetPendingToken(secret);
+        using var client = new HttpClient(new BearerHandler(session, new Uri("https://api.test/")) { InnerHandler = inner }) { BaseAddress = new Uri("https://api.test/") };
+        var api = new HttpTicketApi(client);
+
+        var result = await api.ListAsync(null, 10, TestContext.Current.CancellationToken);
+
+        Assert.False(result.IsSuccess);
+        var shown = $"{result.Error} {result.Error!.UserMessage}";
+        Assert.DoesNotContain(secret, shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("leak", shown, StringComparison.Ordinal);
+        Assert.Contains("c-1", result.Error.UserMessage, StringComparison.Ordinal);
     }
 
     [Fact]
