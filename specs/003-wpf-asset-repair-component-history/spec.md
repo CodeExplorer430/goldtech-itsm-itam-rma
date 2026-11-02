@@ -1,6 +1,6 @@
 # SPEC-003 — WPF internal asset repair and component history
 
-**Status:** Draft (spec only, no code). **Evidence classification:** proposed design from SPEC-000 FR-003/FR-006, ADR-0002/0003, `docs/api/api-contract.md` (proposed) and Stitch screen D-T5.
+**Status:** Draft. Application layer + demo fixtures; HTTP adapter blocked on issue #8 (no asset/repair routes in `docs/api/openapi-v1.json`). **Evidence classification:** proposed design from SPEC-000 FR-003/FR-006, ADR-0002/0003, `docs/api/api-contract.md` (proposed) and Stitch screen D-T5.
 **Owner:** TBD (assign a named human). Depends on backend contracts that **do not exist** in `docs/api/openapi-v1.json` @ `50c4a29`.
 
 ## Context, problem and goals
@@ -39,6 +39,20 @@ Part-uniqueness (a part cannot be installed in two places), asset ownership chec
 - AC-D Given the server rejects a part (already installed elsewhere), Then the reason is shown and nothing is recorded.
 - AC-E Given a customer product identifier, Then it cannot be selected as the asset (separate type).
 - AC-F Given a 403, Then the form is read-only.
+
+### Verification status (honest)
+All evidence below is **mock**: view-model tests against `DemoAssetRepairApi`, which implements the PROPOSED (issue #8) contract with synthetic data. None of it is backend, contract or Windows evidence.
+
+| AC | Mock-tested (Core.Tests `Assets*.cs`) | Unverified |
+|---|---|---|
+| AC-A | identity, installed components, component/maintenance/repair histories shown; lookup is read-only | real API shape; WPF rendering (`NATIVE_WINDOWS_UI_UNVERIFIED`) |
+| AC-B | one request per commit; new entry carries server actor/time and repair id | server atomicity and audit |
+| AC-C | 412 keeps input, reload offered, retry uses a new key; double-click sends one request; network retry reuses the key | real ETag/Idempotency-Key semantics |
+| AC-D | "already installed elsewhere" reason shown, history and components unchanged | real rejection codes (proposed: `part_already_installed`, `removed_part_not_installed`) |
+| AC-E | `InternalAssetKey` is the only asset key in the port and records; demo server rejects a customer product identifier (`not_internal_asset`) | server-side type separation |
+| AC-F | 403 makes the form (and the open action) read-only, input kept | real role rules for repair records (open question 5) |
+
+Also mock-tested: latest-wins asset loads and post-write refresh, cancellable load, verification entries start "NotRecorded" and only complete technician-entered facts are sent, category-mismatch hint never blocks. FR-009 (printable sheet) is not built.
 
 ## Failure, concurrency, audit and privacy behavior
 Server records the audit trail. No customer or employee personal data in fixtures; synthetic identifiers only. Logs and error text never include record content, only correlation ids.
