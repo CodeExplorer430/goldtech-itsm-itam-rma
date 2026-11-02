@@ -1,10 +1,12 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Goldtech.Desktop.Core.Api;
+using Goldtech.Desktop.Core.Capabilities;
+using Goldtech.Desktop.Core.Modules;
 
 namespace Goldtech.Desktop.Core.ViewModels;
 
-public enum WorkbenchSection { Queue, Workspace }
+public enum WorkbenchSection { Queue, Workspace, Module }
 
 /// <summary>Root view model: session gate, queue-to-workspace wiring, sign-out.</summary>
 public sealed partial class ShellViewModel : ObservableObject
@@ -13,8 +15,9 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly IAuthApi _auth;
     private Guid? _lastUserId;
 
-    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel)
+    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null)
     {
+        Modules = modules ?? [];
         Queue = queue;
         Detail = detail;
         Login = login;
@@ -53,6 +56,9 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public WorkQueueViewModel Queue { get; }
 
+    /// <summary>Navigation entries for areas beyond the ticket workflow. Unavailable ones stay visible and say why.</summary>
+    public IReadOnlyList<WorkbenchModule> Modules { get; }
+
     public TicketDetailViewModel Detail { get; }
 
     public LoginViewModel Login { get; }
@@ -70,10 +76,30 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public bool ShowWorkspace => Section == WorkbenchSection.Workspace;
 
+    public bool ShowModule => Section == WorkbenchSection.Module && ActiveModule is not null;
+
+    [ObservableProperty]
+    private WorkbenchModule? activeModule;
+
     partial void OnSectionChanged(WorkbenchSection value)
     {
         OnPropertyChanged(nameof(ShowQueue));
         OnPropertyChanged(nameof(ShowWorkspace));
+        OnPropertyChanged(nameof(ShowModule));
+    }
+
+    partial void OnActiveModuleChanged(WorkbenchModule? value) => OnPropertyChanged(nameof(ShowModule));
+
+    [RelayCommand]
+    private void OpenModule(WorkbenchModule? module)
+    {
+        if (module is null || !Modules.Contains(module))
+        {
+            return;
+        }
+
+        ActiveModule = module;
+        Section = WorkbenchSection.Module;
     }
 
     [RelayCommand]
@@ -112,6 +138,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _lastUserId = null;
         Queue.Clear();
         Detail.Clear();
+        ActiveModule = null;
         Section = WorkbenchSection.Queue;
     }
 }
