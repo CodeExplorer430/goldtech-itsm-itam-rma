@@ -151,7 +151,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         foreach (var name in new[]
         {
             nameof(HasTicket), nameof(Title), nameof(ReportedProblem), nameof(StatusText), nameof(IsAssignedTechnician), nameof(CanStart),
-            nameof(CanDocument), nameof(IsFindingsDirty), nameof(DiagnosisSummary), nameof(ResolveBlockedReason),
+            nameof(CanDocument), nameof(IsWorkLogEditable), nameof(IsFindingsDirty), nameof(DiagnosisSummary), nameof(ResolveBlockedReason),
         })
         {
             OnPropertyChanged(name);
@@ -241,7 +241,10 @@ public sealed partial class TicketDetailViewModel : ObservableObject
             ? Task.CompletedTask
             : WriteAsync("diagnosis", DiagnosisText + "\n" + EvidenceText, (etag, key) => _api.SaveDiagnosisAsync(Current!.Id, DiagnosisText, EvidenceText, etag, key, default), () => DiagnosisText = EvidenceText = string.Empty);
 
-    private bool CanAddWorkLog() => CanDocument && !string.IsNullOrWhiteSpace(NewWorkLog);
+    private bool CanAddWorkLog() => CanDocument && AiEditor is null && !string.IsNullOrWhiteSpace(NewWorkLog);
+
+    /// <summary>The note box is locked while the AI editor holds a snapshot of it, so the note cannot be saved twice.</summary>
+    public bool IsWorkLogEditable => CanDocument && AiEditor is null;
 
     [RelayCommand(CanExecute = nameof(CanAddWorkLog), AllowConcurrentExecutions = true)]
     private Task AddWorkLogAsync() =>
@@ -281,7 +284,12 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         }
     }
 
-    partial void OnAiEditorChanged(AiDraftEditorViewModel? value) => OpenAiEditorCommand.NotifyCanExecuteChanged();
+    partial void OnAiEditorChanged(AiDraftEditorViewModel? value)
+    {
+        OpenAiEditorCommand.NotifyCanExecuteChanged();
+        AddWorkLogCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(IsWorkLogEditable));
+    }
 
     /// <summary>
     /// The accepted text is saved through the same authorized work-log command as a typed note: current ETag, idempotency key

@@ -102,7 +102,7 @@ public class SessionAndShellTests
         await shell.Queue.RefreshCommand.ExecuteAsync(null);
 
         shell.Queue.SelectedTicket = shell.Queue.Tickets.First(t => t.Id == DemoTicketApi.InProgressTicketId);
-        await Task.Delay(50, TestContext.Current.CancellationToken);
+        await shell.Detail.LoadCommand.ExecutionTask!;
 
         Assert.Equal(DemoTicketApi.InProgressTicketId, shell.Detail.Current?.Id);
     }

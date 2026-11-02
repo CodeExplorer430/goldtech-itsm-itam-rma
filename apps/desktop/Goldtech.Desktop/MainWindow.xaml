@@ -11,8 +11,8 @@
                  WindowStartupLocation="CenterScreen">
   <Window.InputBindings>
     <KeyBinding Key="F5" Command="{Binding Queue.RefreshCommand}" />
-    <KeyBinding Key="S" Modifiers="Ctrl" Command="{Binding Detail.SaveFindingsCommand}" />
-    <KeyBinding Key="Enter" Modifiers="Ctrl" Command="{Binding Detail.AddWorkLogCommand}" />
+    <KeyBinding Key="S" Modifiers="Ctrl" Command="{Binding SaveFindingsShortcutCommand}" />
+    <KeyBinding Key="Enter" Modifiers="Ctrl" Command="{Binding AddWorkLogShortcutCommand}" />
     <KeyBinding Key="F2" Command="{Binding OpenWorkspaceCommand}" />
     <KeyBinding Key="Q" Modifiers="Alt" Command="{Binding ShowQueueSectionCommand}" />
   </Window.InputBindings>
@@ -47,10 +47,10 @@
         </Style>
       </Border.Style>
       <TextBlock Text="{Binding DataSourceNotice}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"
-                 TextWrapping="Wrap" AutomationProperties.Name="Data source notice" />
+                 TextWrapping="Wrap" />
     </Border>
 
-    <Border Grid.Row="2" Background="{StaticResource Brush.Surface}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1" Padding="8,6">
+    <Border Grid.Row="2" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{StaticResource Brush.Surface}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1" Padding="8,6">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock Text="{Binding UserLabel}" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="0,0,12,0"
@@ -60,13 +60,13 @@
         <StackPanel Orientation="Horizontal">
           <Button Content="Refresh (F5)" Command="{Binding Queue.RefreshCommand}" Margin="0,0,8,0" AutomationProperties.Name="Refresh queue" />
           <Button Content="Open workspace (F2)" Command="{Binding OpenWorkspaceCommand}" Margin="0,0,8,0" AutomationProperties.Name="Open ticket workspace" />
-          <Button Content="Save findings (Ctrl+S)" Command="{Binding Detail.SaveFindingsCommand}" Margin="0,0,8,0" AutomationProperties.Name="Save findings" />
+          <Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsShortcutCommand}" Margin="0,0,8,0" AutomationProperties.Name="Save findings" />
           <Button Content="Queue (Alt+Q)" Command="{Binding ShowQueueSectionCommand}" AutomationProperties.Name="Show queue" />
         </StackPanel>
       </DockPanel>
     </Border>
 
-    <Grid Grid.Row="3">
+    <Grid Grid.Row="3" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="190" />
         <ColumnDefinition Width="*" />
@@ -102,7 +102,7 @@
       </Grid>
     </Grid>
 
-    <Border Grid.Row="4" Background="{StaticResource Brush.SurfaceSecondary}" Padding="12,4">
+    <Border Grid.Row="4" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{StaticResource Brush.SurfaceSecondary}" Padding="12,4">
       <TextBlock Text="{Binding Queue.Summary}" Foreground="{StaticResource Brush.TextSecondary}" AutomationProperties.Name="Queue summary" />
     </Border>
 

@@ -27,7 +27,7 @@
             <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextPrimary}" />
             <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0"
                          Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
-            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.Name="Ticket error" />
+            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" />
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
                         Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}">
               <Button Content="Reload latest (keeps your input)" Command="{Binding ReloadLatestCommand}" AutomationProperties.Name="Reload latest ticket version" />
@@ -117,7 +117,7 @@
                 </ItemsControl>
                 <Label Content="Record new work action note" Target="{Binding ElementName=WorkLogBox}" />
                 <TextBox x:Name="WorkLogBox" Text="{Binding NewWorkLog, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding CanDocument}" AutomationProperties.Name="New work log entry" />
+                         IsEnabled="{Binding IsWorkLogEditable}" AutomationProperties.Name="New work log entry" />
                 <StackPanel Orientation="Horizontal">
                   <Button Content="Add to audit history (Ctrl+Enter)" Command="{Binding AddWorkLogCommand}" HorizontalAlignment="Left" />
                   <Button Content="Review wording with AI..." Command="{Binding OpenAiEditorCommand}" Margin="8,0,0,0"

@@ -154,6 +154,8 @@ internal sealed class SmokeRunner(System.Windows.Application app, SmokeReport re
         shell.Queue.SelectedTicket = inProgress;
         await WaitUntilAsync(() => shell.Detail.HasTicket && shell.Detail.CanDocument);
         shell.Detail.Findings = "Synthetic smoke finding";
+        Execute(Binding(Key.F2, ModifierKeys.None));
+        await WaitUntilAsync(() => shell.ShowWorkspace);
         Execute(ctrlS);
         var saved = await WaitUntilAsync(() => !shell.Detail.IsFindingsDirty && shell.Detail.History.Any(h => h.Action == "findings"));
         Check("P7.ctrl-s", "Ctrl+S command saves findings through the adapter", saved, $"dirty={shell.Detail.IsFindingsDirty}");

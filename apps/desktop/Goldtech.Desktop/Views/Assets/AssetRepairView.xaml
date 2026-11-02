@@ -101,7 +101,7 @@
                     <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
                   <TextBlock Grid.Row="0" Text="Description" Foreground="{StaticResource Brush.TextSecondary}" />
-                  <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Asset.Description}" TextWrapping="Wrap" AutomationProperties.Name="Asset description" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Asset.Description}" TextWrapping="Wrap" />
                   <TextBlock Grid.Row="1" Text="Specifications" Foreground="{StaticResource Brush.TextSecondary}" />
                   <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Asset.Specifications}" TextWrapping="Wrap" AutomationProperties.Name="Asset specifications" />
                   <TextBlock Grid.Row="2" Text="Assigned user" Foreground="{StaticResource Brush.TextSecondary}" />

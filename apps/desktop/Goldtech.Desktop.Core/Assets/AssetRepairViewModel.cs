@@ -12,7 +12,7 @@ namespace Goldtech.Desktop.Core.Assets;
 /// type and key. Asset loads are cancellable and latest-wins: a late answer for an earlier selection is discarded.
 /// It never registers assets, issues tags, transfers custody or holds stock.
 /// </summary>
-public sealed partial class AssetRepairViewModel : ObservableObject
+public sealed partial class AssetRepairViewModel : ObservableObject, Goldtech.Desktop.Core.Modules.IModuleReset
 {
     private readonly IAssetRepairApi _api;
     private readonly SessionState? _session;
@@ -219,6 +219,18 @@ public sealed partial class AssetRepairViewModel : ObservableObject
         Replace(ComponentHistory, [.. detail.ComponentHistory.OrderByDescending(h => h.At)]);
         Replace(MaintenanceHistory, [.. detail.MaintenanceHistory.OrderByDescending(h => h.At)]);
         Replace(Repairs, detail.Repairs);
+    }
+
+    /// <summary>Drops every record and unsaved input and cancels an in-flight load (sign-out, or a different user signs in).</summary>
+    public void Reset()
+    {
+        _loadCts?.Cancel();
+        ClearAsset();
+        Change = null;
+        ActiveWork = null;
+        ServiceTagQuery = string.Empty;
+        ErrorMessage = null;
+        IsReadOnly = false;
     }
 
     private void ClearAsset()

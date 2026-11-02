@@ -9,7 +9,7 @@ namespace Goldtech.Desktop.Core.Rma;
 /// Root view model of the RMA module: read-only lookup of registered customer product service cases plus the assessment of
 /// the opened case. WPF never registers, receives or releases products; Web owns intake and return.
 /// </summary>
-public sealed partial class RmaWorkbenchViewModel : ObservableObject
+public sealed partial class RmaWorkbenchViewModel : ObservableObject, Goldtech.Desktop.Core.Modules.IModuleReset
 {
     public const string BoundaryNotice =
         "Customer or retailer product under RMA. Not Goldtech IT infrastructure: no internal asset tag, custody or asset history. "
@@ -108,11 +108,41 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject
     private Task OpenCaseAsync(RmaCaseSummary? summary) =>
         summary is null ? Task.CompletedTask : Assessment.LoadCommand.ExecuteAsync(summary.CaseId);
 
-    partial void OnSelectedResultChanged(RmaCaseSummary? value)
+    private bool _reverting;
+
+    /// <summary>
+    /// Moving through the result list must not silently discard unsaved work: with a dirty draft the selection snaps back and
+    /// the user is told to save or discard first.
+    /// </summary>
+    partial void OnSelectedResultChanged(RmaCaseSummary? oldValue, RmaCaseSummary? newValue)
     {
-        if (value is not null)
+        if (_reverting || newValue is null)
         {
-            OpenCaseCommand.Execute(value);
+            return;
         }
+
+        if (Assessment.IsDraftDirty)
+        {
+            SearchMessage = "Save or discard the open case draft before opening another case.";
+            _reverting = true;
+            SelectedResult = oldValue;
+            _reverting = false;
+            return;
+        }
+
+        OpenCaseCommand.Execute(newValue);
+    }
+
+    /// <summary>Drops results, the open case and any unsaved draft; cancels in-flight work (sign-out or user switch).</summary>
+    public void Reset()
+    {
+        _searchCts?.Cancel();
+        _reverting = true;
+        SelectedResult = null;
+        _reverting = false;
+        Results.Clear();
+        Query = string.Empty;
+        SearchMessage = null;
+        Assessment.Reset();
     }
 }

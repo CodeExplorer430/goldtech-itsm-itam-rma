@@ -180,6 +180,13 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         }
     }
 
+    /// <summary>Cancels a load in flight, then clears like <see cref="Clear"/>, so a late result cannot reappear.</summary>
+    public void Reset()
+    {
+        _loadCts?.Cancel();
+        Clear();
+    }
+
     public void Clear()
     {
         Current = null;

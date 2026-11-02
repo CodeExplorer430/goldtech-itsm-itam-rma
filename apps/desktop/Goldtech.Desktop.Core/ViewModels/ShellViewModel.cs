@@ -108,6 +108,24 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanOpenWorkspace))]
     private void OpenWorkspace() => Section = WorkbenchSection.Workspace;
 
+    /// <summary>Ctrl+S and the toolbar button: acts on the ticket only while the ticket workspace is what the user sees.</summary>
+    [RelayCommand]
+    private Task SaveFindingsShortcut() =>
+        ShowWorkspace && Detail.SaveFindingsCommand.CanExecute(null) ? Detail.SaveFindingsCommand.ExecuteAsync(null) : Task.CompletedTask;
+
+    /// <summary>Ctrl+Enter: adds the work log only while the ticket workspace is visible.</summary>
+    [RelayCommand]
+    private Task AddWorkLogShortcut() =>
+        ShowWorkspace && Detail.AddWorkLogCommand.CanExecute(null) ? Detail.AddWorkLogCommand.ExecuteAsync(null) : Task.CompletedTask;
+
+    private void ResetModules()
+    {
+        foreach (var module in Modules)
+        {
+            (module.Content as Goldtech.Desktop.Core.Modules.IModuleReset)?.Reset();
+        }
+    }
+
     private bool CanOpenWorkspace() => Queue.SelectedTicket is not null;
 
     public bool ShowLogin => !_session.IsSignedIn;
@@ -124,6 +142,7 @@ public sealed partial class ShellViewModel : ObservableObject
             // A different person signed in: never carry over the previous user's tickets or unsaved input.
             Queue.Clear();
             Detail.Clear();
+            ResetModules();
         }
 
         _lastUserId = user.Id;
@@ -138,6 +157,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _lastUserId = null;
         Queue.Clear();
         Detail.Clear();
+        ResetModules();
         ActiveModule = null;
         Section = WorkbenchSection.Queue;
     }

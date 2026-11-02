@@ -80,7 +80,7 @@
         </StackPanel>
       </Grid>
 
-      <TextBlock Text="{Binding StatusText}" Style="{StaticResource Hint}" Margin="0,8,0,4" AutomationProperties.Name="Editor status"
+      <TextBlock Text="{Binding StatusText}" Style="{StaticResource Hint}" Margin="0,8,0,4"
                  AutomationProperties.LiveSetting="Polite" />
       <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8"
                    Visibility="{Binding IsRequesting, Converter={StaticResource BoolToVisibility}}" />
