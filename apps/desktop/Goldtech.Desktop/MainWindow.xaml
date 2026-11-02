@@ -17,6 +17,14 @@
     <KeyBinding Key="Q" Modifiers="Alt" Command="{Binding ShowQueueSectionCommand}" />
   </Window.InputBindings>
 
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Views/ModuleTemplates.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+
   <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
@@ -70,7 +78,18 @@
           <Button Content="Work queue" Command="{Binding ShowQueueSectionCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                   Margin="0,0,0,4" AutomationProperties.Name="Navigate to work queue" />
           <Button Content="Ticket workspace" Command="{Binding OpenWorkspaceCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                  AutomationProperties.Name="Navigate to ticket workspace" />
+                  Margin="0,0,0,4" AutomationProperties.Name="Navigate to ticket workspace" />
+          <TextBlock Text="OTHER AREAS" Style="{StaticResource Hint}" FontWeight="SemiBold" Margin="8,12,0,8" />
+          <ItemsControl ItemsSource="{Binding Modules}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Content="{Binding Title}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,4"
+                        Command="{Binding DataContext.OpenModuleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                        CommandParameter="{Binding}" ToolTip="{Binding Capability.Reason}"
+                        AutomationProperties.Name="{Binding Title, StringFormat=Navigate to {0}}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
       </Border>
 
@@ -78,6 +97,8 @@
         <views:QueuePage x:Name="QueuePage" Visibility="{Binding ShowQueue, Converter={StaticResource BoolToVisibility}}" />
         <views:WorkspacePage DataContext="{Binding Detail}"
                              Visibility="{Binding DataContext.ShowWorkspace, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+        <ContentControl Content="{Binding ActiveModule.Content}" IsTabStop="False"
+                        Visibility="{Binding ShowModule, Converter={StaticResource BoolToVisibility}}" />
       </Grid>
     </Grid>
 

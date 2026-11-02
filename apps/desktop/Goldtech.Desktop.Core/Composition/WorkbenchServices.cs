@@ -1,4 +1,6 @@
 using Goldtech.Desktop.Core.Api;
+using Goldtech.Desktop.Core.Capabilities;
+using Goldtech.Desktop.Core.Modules;
 using Goldtech.Desktop.Core.Demo;
 using Goldtech.Desktop.Core.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,6 +68,20 @@ public static class WorkbenchServices
             server = options.BaseAddress.Authority;
         }
 
+        // One line per module. A module registers a real adapter or demo content only when its API exists (or --demo is explicit);
+        // otherwise it is unavailable and the shell says so. Nothing here ever falls back from real to demo.
+        AddUnavailable(services, ModuleKind.Assets, "Internal asset repair", "The backend has not published asset or repair endpoints yet (contract request: issue 8).");
+        AddUnavailable(services, ModuleKind.Rma, "RMA technical assessment", "The backend has not published RMA assessment endpoints yet (contract request: issue 9).");
+        services.AddSingleton(sp =>
+        {
+            var catalog = new CapabilityCatalog();
+            foreach (var module in sp.GetServices<WorkbenchModule>())
+            {
+                catalog.Set(module.Kind, module.Capability);
+            }
+
+            return catalog.Set(ModuleKind.AiDraft, ModuleCapability.Unavailable("The backend has not published the AI draft endpoint yet (contract request: issue 10). Manual editing is unaffected."));
+        });
         services.AddSingleton<WorkQueueViewModel>();
         services.AddSingleton<TicketDetailViewModel>();
         services.AddSingleton<LoginViewModel>();
@@ -76,7 +92,11 @@ public static class WorkbenchServices
             sp.GetRequiredService<SessionState>(),
             sp.GetRequiredService<IAuthApi>(),
             notice,
-            server));
+            server,
+            sp.GetServices<WorkbenchModule>().ToList()));
         return new WorkbenchBuild(services.BuildServiceProvider(), demo, null);
     }
+
+    private static void AddUnavailable(IServiceCollection services, ModuleKind kind, string title, string reason) =>
+        services.AddSingleton(WorkbenchModule.Unavailable(kind, title, reason));
 }
