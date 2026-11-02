@@ -1,38 +1,70 @@
-import { useState } from "react";
-import { checkApiHealth } from "./lib/api";
+import type { ReactNode } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AppShell } from "./app/AppShell";
+import { FoundationHome } from "./app/FoundationHome";
+import { LoginPage } from "./app/LoginPage";
+import { RequireAuth, RequirePersona } from "./app/ProtectedRoutes";
+import type { PersonaId } from "./app/personas";
+import { AuthProvider } from "./auth/AuthContext";
+import { AssetDetailsPage } from "./features/assets/AssetDetailsPage";
+import { AssetRegistryPage } from "./features/assets/AssetRegistryPage";
+import { RegisterAssetPage } from "./features/assets/RegisterAssetPage";
+import { ProductIntakePage } from "./features/productService/ProductIntakePage";
+import { ProductReturnPage } from "./features/productService/ProductReturnPage";
+import { NewSupportRequestPage } from "./features/support/NewSupportRequestPage";
+import { SupportListPage } from "./features/support/SupportListPage";
+import { TicketDetailsPage } from "./features/support/TicketDetailsPage";
+
+function protectedScreen(persona: PersonaId, screen: ReactNode) {
+  return <RequirePersona persona={persona}>{screen}</RequirePersona>;
+}
 
 export default function App() {
-  const [health, setHealth] = useState("Not checked");
-  const [pending, setPending] = useState(false);
-
-  async function checkHealth() {
-    setPending(true);
-    try {
-      const result = await checkApiHealth();
-      setHealth(`${result.service}: ${result.status} (${result.phase})`);
-    } catch {
-      setHealth("API not reachable. Check your development certificate and API URL.");
-    } finally {
-      setPending(false);
-    }
-  }
-
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-16 text-slate-900">
-      <section className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="mb-3 text-sm font-semibold tracking-widest text-slate-600 uppercase">Goldtech ITSM · ITAM · RMA</p>
-        <h1 className="text-3xl font-semibold">Service Portal — engineering bootstrap</h1>
-        <p className="mt-4 text-slate-600">
-          Employee ticket intake and IT-restricted asset/RMA administration will be implemented from approved specifications.
-          This screen has no authentication or business features yet.
-        </p>
-        <div className="mt-8 flex flex-wrap items-center gap-4">
-          <button className="rounded-lg bg-slate-900 px-5 py-3 text-white disabled:opacity-50" onClick={checkHealth} disabled={pending} type="button">
-            {pending ? "Checking…" : "Check local API health"}
-          </button>
-          <span role="status" aria-live="polite" className="text-sm text-slate-600">{health}</span>
-        </div>
-      </section>
-    </main>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="login" element={<LoginPage />} />
+          <Route element={<RequireAuth />}>
+            <Route element={<AppShell />}>
+              <Route index element={<FoundationHome />} />
+              <Route
+                path="support"
+                element={protectedScreen("employee", <SupportListPage />)}
+              />
+              <Route
+                path="support/new"
+                element={protectedScreen("employee", <NewSupportRequestPage />)}
+              />
+              <Route
+                path="support/:ticketId"
+                element={protectedScreen("employee", <TicketDetailsPage />)}
+              />
+              <Route
+                path="assets"
+                element={protectedScreen("asset-admin", <AssetRegistryPage />)}
+              />
+              <Route
+                path="assets/new"
+                element={protectedScreen("asset-admin", <RegisterAssetPage />)}
+              />
+              <Route
+                path="assets/:assetId"
+                element={protectedScreen("asset-admin", <AssetDetailsPage />)}
+              />
+              <Route
+                path="product-service/new"
+                element={protectedScreen("product-service", <ProductIntakePage />)}
+              />
+              <Route
+                path="product-service/:caseId/return"
+                element={protectedScreen("product-service", <ProductReturnPage />)}
+              />
+              <Route path="*" element={<Navigate replace to="/" />} />
+            </Route>
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
