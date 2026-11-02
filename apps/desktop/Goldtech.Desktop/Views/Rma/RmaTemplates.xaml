@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:core="clr-namespace:Goldtech.Desktop.Core.Rma;assembly=Goldtech.Desktop.Core"
+                    xmlns:rma="clr-namespace:Goldtech.Desktop.Views.Rma">
+  <!-- RMA module root (SPEC-004). Only reached when the module is usable, i.e. the explicit demo flag until issue 9 is published. -->
+  <DataTemplate DataType="{x:Type core:RmaWorkbenchViewModel}">
+    <rma:RmaAssessmentView />
+  </DataTemplate>
+</ResourceDictionary>
