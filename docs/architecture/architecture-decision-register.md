@@ -6,4 +6,7 @@
 - [ADR-0004](../adr/0004-ai-drafting.md) — Human-approved local AI drafting.
 - [ADR-0005](../adr/0005-wpf-fluent.md) — WPF UI/Fluent desktop shell.
 
+- [ADR-0006](../adr/0006-pilot-identity.md) — Local pilot identity and revocable sessions.
+- [ADR-0007](../adr/0007-pilot-contract-freeze.md) — Canonical ticket contract and current-cycle diagnosis invariant.
+
 Changes in business ownership or trust boundaries require human review and an ADR update.

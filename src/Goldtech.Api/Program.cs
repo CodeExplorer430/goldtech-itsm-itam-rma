@@ -1,35 +1,90 @@
+using System.Threading.RateLimiting;
+using Goldtech.Api;
+using Goldtech.Api.Data;
+using Goldtech.Api.Helpdesk;
+using Goldtech.Api.Identity;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
 var builder = WebApplication.CreateBuilder(args);
-
-// Bootstrap-only endpoint: production resource policies are NOT implemented yet.
-builder.Services.AddOpenApi();
-if (builder.Environment.IsDevelopment())
-{
-    builder.Services.AddCors(options => options.AddPolicy("LocalWeb", policy => policy
-        .WithOrigins("http://localhost:5173")
-        .WithMethods("GET")
-        .AllowAnyHeader()));
-}
-
+builder.Services.AddDbContext<Database>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Database") ?? throw new InvalidOperationException("Database connection is required.")));
+builder.Services.AddIdentityCore<User>(o => { o.Password.RequiredLength = 12; o.Lockout.MaxFailedAccessAttempts = 5; })
+    .AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<Database>().AddSignInManager();
+builder.Services.AddAuthentication(SessionAuth.SchemeName).AddScheme<AuthenticationSchemeOptions, SessionAuth>(SessionAuth.SchemeName, _ => { });
+builder.Services.AddAuthorization();
+builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
+builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429; o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c => { c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier; c.ProblemDetails.Extensions.TryAdd("code", $"http_{c.ProblemDetails.Status}"); });
+builder.Services.AddPilotOpenApi();
 var app = builder.Build();
-if (app.Environment.IsDevelopment())
+if (args.Contains("--migrate"))
 {
-    app.MapOpenApi();
-    app.UseCors("LocalWeb");
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<Database>().Database.MigrateAsync();
+    return;
 }
-else
+if (args.Contains("--provision"))
 {
-    // Hosting behind a trusted HTTPS reverse proxy requires reviewed configuration.
-    app.UseHttpsRedirection();
+    using var scope = app.Services.CreateScope();
+    var database = scope.ServiceProvider.GetRequiredService<Database>();
+    await using var provisionTransaction = await database.Database.BeginTransactionAsync();
+    var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+    var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+    foreach (var role in new[] { "Requester", "Technician", "Supervisor" })
+        if (!await roles.RoleExistsAsync(role))
+        {
+            var roleResult = await roles.CreateAsync(new IdentityRole<Guid>(role));
+            if (!roleResult.Succeeded) throw new InvalidOperationException("Role provisioning failed");
+        }
+    var name = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_USERNAME") ?? throw new InvalidOperationException("Provision username required");
+    var password = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_PASSWORD") ?? throw new InvalidOperationException("Provision password required");
+    var assignedRole = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_ROLE") ?? "Requester";
+    if (!new[] { "Requester", "Technician", "Supervisor" }.Contains(assignedRole)) throw new InvalidOperationException("Invalid role");
+    var user = new User { Id = Guid.NewGuid(), UserName = name };
+    var result = await users.CreateAsync(user, password);
+    if (!result.Succeeded) throw new InvalidOperationException(string.Join(",", result.Errors.Select(e => e.Code)));
+    result = await users.AddToRoleAsync(user, assignedRole);
+    if (!result.Succeeded) throw new InvalidOperationException("Role provisioning failed");
+    database.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, Action = "provision", At = DateTimeOffset.UtcNow });
+    await database.SaveChangesAsync();
+    await provisionTransaction.CommitAsync();
+    return;
 }
-
-app.MapGet("/health/live", () => Results.Ok(new
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.Use(async (ctx, next) => { ctx.Response.Headers["X-Correlation-ID"] = ctx.TraceIdentifier; ctx.Response.Headers.CacheControl = "no-store"; await next(); });
+app.UseHttpsRedirection();
+app.Use(async (ctx, next) =>
 {
-    service = "goldtech-api",
-    status = "up",
-    phase = "bootstrap"
-})).WithName("HealthLive").WithTags("System");
-
+    if (ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.IsHttps)
+    {
+        await Results.Problem(statusCode: 400, title: "HTTPS required", extensions: new Dictionary<string, object?> { ["code"] = "https_required" }).ExecuteAsync(ctx);
+        return;
+    }
+    await next();
+});
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Cookies.ContainsKey("__Host-Goldtech") && !ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && ctx.Request.Method is not ("GET" or "HEAD" or "OPTIONS"))
+    {
+        try { await ctx.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(ctx); }
+        catch (AntiforgeryValidationException) { await Results.Problem(statusCode: 400, title: "csrf_validation_failed").ExecuteAsync(ctx); return; }
+    }
+    await next();
+});
+app.MapGet("/health/live", () => Results.Ok(new { status = "up" }));
+app.MapGet("/health/ready", async (Database db, CancellationToken ct) =>
+{
+    try { return await db.Database.CanConnectAsync(ct) && !(await db.Database.GetPendingMigrationsAsync(ct)).Any() ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503); }
+    catch (Exception) { return Results.StatusCode(503); }
+});
+app.MapOpenApi();
+app.MapIdentityEndpoints();
+app.MapTicketEndpoints();
 app.Run();
-
-// Allows future WebApplicationFactory integration tests.
 public partial class Program { }

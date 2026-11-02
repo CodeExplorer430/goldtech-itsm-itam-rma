@@ -1,4 +1,4 @@
-name: .NET scaffold build
+name: Backend and Windows verification
 on:
   pull_request:
   push:
@@ -10,22 +10,53 @@ concurrency:
   cancel-in-progress: true
 jobs:
   api:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: goldtech_test
+          POSTGRES_USER: goldtech
+          POSTGRES_PASSWORD: synthetic-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U goldtech -d goldtech_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ConnectionStrings__Database: Host=localhost;Port=5432;Database=goldtech_test;Username=goldtech;Password=synthetic-ci-only
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
-          dotnet-version: 10.0.x
-      - name: Build API
-        run: dotnet build src/Goldtech.Api/Goldtech.Api.csproj --configuration Release
+          global-json-file: global.json
+      - name: Restore locked dependencies
+        run: dotnet restore tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --locked-mode
+      - name: Verify formatting
+        run: dotnet format tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --verify-no-changes --no-restore
+      - name: Build and test backend with PostgreSQL
+        run: python3 scripts/verify.py --scope api
+      - name: Same-origin HTTPS proxy integration
+        run: node scripts/smoke-same-origin.mjs
+      - name: Dependency vulnerability audit
+        shell: bash
+        run: |
+          dotnet list tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj package --vulnerable --include-transitive --format json > vulnerability-report.json
+          python3 - <<'PY'
+          import json
+          report = json.load(open('vulnerability-report.json'))
+          findings = [package for project in report.get('projects', []) for framework in project.get('frameworks', []) for key in ('topLevelPackages', 'transitivePackages') for package in framework.get(key, []) if package.get('vulnerabilities')]
+          if findings:
+              raise SystemExit('Dependency vulnerabilities found; inspect audit output locally.')
+          PY
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
       - name: Build WPF Windows target
         run: dotnet build apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj --configuration Release
