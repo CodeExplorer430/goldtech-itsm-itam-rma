@@ -43,3 +43,17 @@ User approved revised pilot invariant: separately saved technician verification 
 - Runtime-role separation documented for operator review; existing synthetic test credentials are not evidence of production least-privilege deployment. No production upgrade, restore, or deployment acceptance is claimed.
 
 Final-head remote checks and contract handoff links will be recorded on PR1. Merge remains gated on explicit independent human review of the final auth/schema changes. Next asset, field inspection, RMA and AI branches start after PR1 acceptance.
+
+## Asset registry slice — 2026-11-02
+
+Branch feat/asset-registry, stacked on backend50c4a29. User-approved development defaults, pending human auth/schema risk acceptance. Contract/spec fixtures committed before code. No client or production changes.
+
+- Bootstrap PASS. Locked restore and Release build0warnings/errors.
+- Real isolated PostgreSQL18: `python3 scripts/verify.py --scope api` PASS39tests0failed0skipped (23s). Includes7asset regression tests, existing migration-preservation/model checks and strict published OpenAPI equality.
+- Asset tests cover roles, server-issued tag rejection/uniqueness, QR entropy format and scope, unknown QR404, token minimization, custody history/revocation, Supervisor technical assignment, invalid target, missing/stale ETags, competing writes, identical/changed retries, immutable DB audit and bounded scoped pagination.
+- `dotnet format tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --no-restore` completed; `git diff --cached --check` clean.
+- Dependency audit reported no vulnerable packages. Pinned Gitleaks8.30.0 scan of indexed source reported no leaks.
+- Original migration files preserved; additive AssetRegistry creates InternalAssets, AssetHistory and tag sequence plus UPDATE/DELETE trigger. Down migration removes these new tables and is destructive; not an automatic rollback. No production restore/deployment or UI acceptance claimed.
+- Inspections, component replacement, asset metadata editing, QR rotation/revocation, printable labels and cross-client UI integration remain separate slices. No endpoint is claimed beyond the published contract.
+
+Remote CI and peer-review evidence are attached to this slice's PR. Human authentication/schema review is required before merge, including AssetAdmin provisioning and runtime database privileges.
