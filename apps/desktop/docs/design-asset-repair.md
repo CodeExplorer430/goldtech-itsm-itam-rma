@@ -19,6 +19,6 @@ Treated as approved on the user's instruction (no approval record in Stitch). Sa
 | Historical ledger (timestamp, operation, subsystem, removed/installed serial, authorized by, cryptographic digest) | read-only data grid | Built without the digest column (no such field; "cryptographic immutability" is an unverified claim). Server audit attribution only |
 | Export lifecycle XML, disposition routing to a defective bin | none | Out of scope |
 
-Reused patterns: `Border` card style, `Brush.*` tokens, ETag/idempotency view-model behavior from SPEC-002. Dark variant deferred with the rest of theming.
+Reused patterns: `Border` card style, `Brush.*` tokens, ETag and idempotency view-model behavior from SPEC-002. Dark variant deferred with the rest of theming.
 
 All built rows are demo-only (`--demo`) against the PROPOSED issue #8 contract and have not been run on Windows (`NATIVE_WINDOWS_UI_UNVERIFIED`).
