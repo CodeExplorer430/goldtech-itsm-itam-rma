@@ -77,6 +77,11 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.HasSequence<long>("product_service_number");
+        b.ApplyConfiguration(new Goldtech.Api.ProductService.ProductConfiguration());
+        b.ApplyConfiguration(new Goldtech.Api.ProductService.CaseConfiguration());
+        b.ApplyConfiguration(new Goldtech.Api.ProductService.RmaConfiguration());
+        b.ApplyConfiguration(new Goldtech.Api.ProductService.EventConfiguration());
         b.Entity<Diagnosis>().HasOne<Ticket>().WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().HasOne<User>().WithMany().HasForeignKey(x => x.VerifiedBy).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().Property(x => x.Text).HasMaxLength(10000);
@@ -99,6 +104,8 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
     }
     public override Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
+        if (ChangeTracker.Entries<Goldtech.Api.ProductService.ProductServiceEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Product service history is append-only.");
         if (ChangeTracker.Entries<Diagnosis>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Diagnosis history is append-only.");
         if (ChangeTracker.Entries<SecurityEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))

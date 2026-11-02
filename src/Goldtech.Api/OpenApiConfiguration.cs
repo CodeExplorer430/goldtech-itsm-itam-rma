@@ -42,7 +42,7 @@ public static class OpenApiConfiguration
                         AddProblem(operation, document, "403", "Actor lacks permission for this operation.");
                         if (write) AddHeader(operation, "X-CSRF-TOKEN", false, "Required when using cookie authentication. Obtain from GET /api/v1/auth/csrf.");
                     }
-                    if (path.StartsWith("/api/v1/tickets", StringComparison.Ordinal))
+                    if (path.StartsWith("/api/v1/tickets", StringComparison.Ordinal) || path.StartsWith("/api/v1/product-service-cases", StringComparison.Ordinal))
                     {
                         AddProblem(operation, document, "400", "Invalid input, cursor or missing idempotency key.");
                         if (path.Contains("{id}", StringComparison.Ordinal)) AddProblem(operation, document, "404", "Record absent or outside actor's resource scope.");
@@ -50,7 +50,7 @@ public static class OpenApiConfiguration
                         {
                             AddHeader(operation, "Idempotency-Key", true, "Nonblank key, maximum 128 characters. Scoped to actor and operation; identical requests replay for 24 hours, changed payload/precondition returns 409.");
                             AddProblem(operation, document, "409", "Invalid lifecycle transition, conflicting retry or conflicting data.");
-                            if (path != "/api/v1/tickets")
+                            if (path.Contains("{id}", StringComparison.Ordinal))
                             {
                                 AddHeader(operation, "If-Match", true, "Quoted ticket version ETag from the last read. Missing returns 428; stale returns 412.");
                                 AddProblem(operation, document, "412", "Ticket version changed; reload before retrying.");
@@ -67,7 +67,7 @@ public static class OpenApiConfiguration
                         AddProblem(operation, document, "429", "Login request limit exceeded.");
                     }
                     if (path.StartsWith("/api/v1/auth/", StringComparison.Ordinal)) AddAuthResponse(operation, path);
-                    if (path.StartsWith("/api/v1/tickets", StringComparison.Ordinal) && (write || path.EndsWith("/{id}", StringComparison.Ordinal)))
+                    if ((path.StartsWith("/api/v1/tickets", StringComparison.Ordinal) || path.StartsWith("/api/v1/product-service-cases", StringComparison.Ordinal)) && (write || path.EndsWith("/{id}", StringComparison.Ordinal)))
                     {
                         foreach (var (status, response) in operation.Responses)
                             if (status.StartsWith('2') && response is OpenApiResponse success)
@@ -91,6 +91,9 @@ public static class OpenApiConfiguration
     private static void ApplyTicketSchemas(OpenApiDocument document)
     {
         var schemas = document.Components!.Schemas!;
+        schemas["ProductServiceStatus"] = StringEnum("Received", "Assigned", "Assessing", "Assessed", "Released");
+        if (schemas.TryGetValue("ProductServiceCase", out var serviceCase) && serviceCase.Properties is { } caseProperties)
+            caseProperties["status"] = new OpenApiSchemaReference("ProductServiceStatus", document);
         schemas["TicketStatus"] = StringEnum("Open", "Assigned", "InProgress", "Resolved", "Closed");
         schemas["TicketSource"] = StringEnum("Web", "Phone", "Viber", "WalkIn", "VoIP");
         if (schemas.TryGetValue("Ticket", out var ticket) && ticket.Properties is { } ticketProperties)
