@@ -40,6 +40,7 @@ internal sealed class SmokeRunner(System.Windows.Application app, SmokeReport re
         await CheckQueueAndNavigationAsync();
         await CheckWorkspaceAsync();
         await CheckShortcutsAsync();
+        await CheckModulesAsync();
         await CheckResizeAndFocusAsync();
         CheckScale();
     }
@@ -161,6 +162,27 @@ internal sealed class SmokeRunner(System.Windows.Application app, SmokeReport re
         Execute(ctrlEnter);
         var added = await WaitUntilAsync(() => shell.Detail.WorkLogs.Count == before + 1);
         Check("P7.ctrl-enter", "Ctrl+Enter command adds a work log entry", added, $"workLogs={shell.Detail.WorkLogs.Count}");
+    }
+
+    private async Task CheckModulesAsync()
+    {
+        var shell = _window.Shell;
+        var assets = shell.Modules.FirstOrDefault(m => m.Kind == Goldtech.Desktop.Core.Capabilities.ModuleKind.Assets);
+        Check("P8.modules-listed", "Unpublished modules stay listed in the navigation with a reason", assets is { Capability.IsUsable: false }, $"modules={shell.Modules.Count}");
+        if (assets is null)
+        {
+            return;
+        }
+
+        shell.OpenModuleCommand.Execute(assets);
+        await FlushAsync();
+        var reason = Descendants<System.Windows.Controls.TextBlock>(_window).FirstOrDefault(t => AutomationProperties.GetName(t) == "Why this module is unavailable");
+        Check("P8.unavailable-template", "Opening an unavailable module renders its reason and no data", shell.ShowModule && reason is { IsVisible: true } && !string.IsNullOrWhiteSpace(reason.Text),
+            $"showModule={shell.ShowModule} reasonLen={reason?.Text?.Length}");
+        Capture("04-module-unavailable");
+
+        Execute(Binding(Key.Q, ModifierKeys.Alt));
+        Check("P8.back", "Alt+Q leaves the module and returns to the queue", await WaitUntilAsync(() => shell.ShowQueue && !shell.ShowModule), $"showQueue={shell.ShowQueue}");
     }
 
     private async Task CheckResizeAndFocusAsync()

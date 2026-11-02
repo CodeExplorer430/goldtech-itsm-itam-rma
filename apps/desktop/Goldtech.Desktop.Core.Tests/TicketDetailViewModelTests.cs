@@ -274,6 +274,24 @@ public class TicketDetailViewModelTests
     }
 
     [Fact]
+    public async Task Late_write_result_never_overwrites_the_ticket_opened_meanwhile()
+    {
+        var vm = await OpenAsync(DemoTicketApi.InProgressTicketId);
+        vm.NewWorkLog = "Reseated RAM";
+        var release = new TaskCompletionSource();
+        _demo.Gate = release.Task;
+        var write = vm.AddWorkLogCommand.ExecuteAsync(null); // in flight
+
+        await vm.LoadCommand.ExecuteAsync(DemoTicketApi.AssignedTicketId); // user opens another ticket
+        release.SetResult();
+        await write;
+
+        Assert.Equal(DemoTicketApi.AssignedTicketId, vm.Current?.Id);
+        Assert.Empty(vm.WorkLogs);
+        Assert.Null(vm.ErrorMessage);
+    }
+
+    [Fact]
     public async Task Cancelled_load_does_not_throw()
     {
         var vm = new TicketDetailViewModel(_demo, _session);
