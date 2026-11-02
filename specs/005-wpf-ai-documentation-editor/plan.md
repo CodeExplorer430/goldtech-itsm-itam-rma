@@ -1,7 +1,7 @@
 # SPEC-005 — Technical plan
 
 ## Architecture and relevant ADRs
-ADR-0004 (AI drafting), ADR-0002, ADR-0005. Port `IAiDraftApi` and models in `Goldtech.Desktop.Core`; `AiDraftEditorViewModel` as an explicit state machine (Idle, Requesting, Suggested, Editing, Accepted, Discarded, Failed); a deterministic `FactPreservationHints` helper; XAML dual-pane view. The host record's existing save path (for example the work-log command) is injected as a delegate, so AI code can never persist anything itself.
+ADR-0004 (AI drafting), ADR-0002, ADR-0005. Port `IAiDraftApi` and models in `Goldtech.Desktop.Core/AiDraft` (PROPOSED, issue #10); `AiDraftEditorViewModel` as an explicit state machine (Idle, Requesting, Suggested, NeedsClarification, Editing, Accepted, Discarded, Failed); a deterministic `FactPreservation` analyzer; `DemoAiDraftApi` (word-preserving clean-up, `--demo` only); XAML dual-pane view in `Goldtech.Desktop/Views/AiDraft`. The host record's existing save path (for example the work-log command) is injected as a delegate, so AI code can never persist anything itself.
 
 ## API contract / schema / data ownership
 **Blocked until published.** Needed: the draft endpoint, bounded input/output lengths, error codes (AI-specific vs general), `needs_clarification`, warnings. The client sends only text and a record id; the backend loads permitted context.

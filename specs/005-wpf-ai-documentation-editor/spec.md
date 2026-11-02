@@ -1,6 +1,6 @@
 # SPEC-005 — WPF contextual AI-assisted documentation editor
 
-**Status:** Draft (spec only, no code). **Evidence classification:** proposed design from SPEC-000 FR-010, ADR-0004, `docs/ai/ai-documentation-assistant.md` (proposed) and Stitch screens D-T3 / D-T3-ERR.
+**Status:** Draft, partially implemented: application layer + demo fixtures (proposed port, state machine, fact-preservation aid, WPF view); HTTP adapter blocked on issue #10. Not integrated into the ticket workspace yet; no backend or Windows runtime verification. **Evidence classification:** proposed design from SPEC-000 FR-010, ADR-0004, `docs/ai/ai-documentation-assistant.md` (proposed) and Stitch screens D-T3 / D-T3-ERR.
 **Owner:** TBD (assign a named human). Depends on `POST /api/v1/ai/document-drafts`, which is **not** in `docs/api/openapi-v1.json` @ `50c4a29`.
 
 ## Context, problem and goals
@@ -28,7 +28,7 @@ Technician with access to the target ticket or case. The server authorizes the r
 - FR-010 Suggestion text is rendered as plain text only; it is data, never markup or instructions.
 
 ## Business rules and state transitions
-Editor states: Idle, Requesting, Suggested, Editing, Accepted, Discarded, Failed(manual). Accepted content is stored only by the record's own save API; whether the original is retained server-side is a backend decision (the original must remain retrievable per `docs/ai`).
+Editor states: Idle, Requesting, Suggested, NeedsClarification, Editing, Accepted, Discarded, Failed(manual). Cancelling a request is reported as Failed(manual) with an AI-specific message. Any change to the editable text clears the confirmation. A result for a cancelled, discarded or superseded request is dropped (latest wins). Text longer than the proposed client bound (4000 characters, to be replaced by the published limit) is never sent. Accepted content is stored only by the record's own save API; whether the original is retained server-side is a backend decision (the original must remain retrievable per `docs/ai`).
 
 ## Acceptance criteria (Given / When / Then)
 - AC-A Given original text, When the user requests a suggestion, Then the original is unchanged and the suggestion appears beside it for review.
