@@ -3,6 +3,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Permit Linux dependency-graph restore of Windows targets; native UI gates remain Windows-only. -->
+    <EnableWindowsTargeting Condition="'$(OS)' != 'Windows_NT'">true</EnableWindowsTargeting>
     <AnalysisLevel>latest</AnalysisLevel>
   </PropertyGroup>
 </Project>
