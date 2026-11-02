@@ -100,7 +100,7 @@ if [ "$SKIP_PUBLISH" = 0 ]; then
   for proj in Goldtech.Desktop Goldtech.Desktop.SmokeTests; do
     target=$([ "$proj" = Goldtech.Desktop ] && echo app || echo smoke)
     log "publish $proj -> $PUB/$target"
-    if ! timeout 600 dotnet publish "$DESK/$proj/$proj.csproj" -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true \
+    if ! timeout 600 dotnet publish "$DESK/$proj/$proj.csproj" -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true -p:RestoreLockedMode=true \
          -o "$PUB/$target" > "$OUT/publish-$target.log" 2>&1; then
       log "ERROR_PUBLISH for $proj (see publish-$target.log)"; STATUS="ERROR_PUBLISH"; REASON="dotnet publish failed for $proj"; break
     fi

@@ -59,7 +59,7 @@ public sealed class BackendFixture : IAsyncLifetime
     public string Password => _password!;
 
     public HttpClient NewClient(SessionState session, Uri? baseAddress = null) => new(
-        new BearerHandler(session)
+        new BearerHandler(session, baseAddress ?? _base!)
         {
             InnerHandler = new SocketsHttpHandler
             {
