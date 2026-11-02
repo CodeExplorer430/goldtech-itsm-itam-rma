@@ -36,3 +36,5 @@ The current Dependabot options reference supports every configured ecosystem, in
 
 ## Review checklist
 Each PR must attach: spec/acceptance IDs, changed paths, exact head SHA and base, code review findings, tests actually executed (not skipped), dependency and secret audit, migration/up/down/backups as relevant, screenshots/runtimes for UI, remaining limitations, and a rollback plan. High-fidelity Stitch screens are visual references, not authorization or domain contracts.
+
+Dependency-submission failure41448549406 was traced to NETSDK1100: its Linux-managed restore enumerates the WPF project. Root SDK configuration now permits Windows-target dependency restore on non-Windows hosts. This does not count as native Windows compilation or UI testing; scripts/verify.py still requires native Windows for the desktop gate. No dependency audit was disabled.
