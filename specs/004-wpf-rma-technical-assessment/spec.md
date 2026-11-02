@@ -1,6 +1,6 @@
 # SPEC-004 — WPF external product RMA technical assessment
 
-**Status:** Draft (spec only, no code). **Evidence classification:** proposed design from SPEC-000 FR-008/FR-009, ADR-0002/0003, `docs/api/api-contract.md` (proposed) and Stitch screen D-T4.
+**Status:** Draft. Application layer + demo fixtures implemented against a PROPOSED port (issue #9); HTTP adapter blocked on issue #9 (no RMA paths in the published OpenAPI). Real mode reports the module Unavailable; synthetic content only with `--demo`. No backend, Windows runtime or print-layout verification yet. **Evidence classification:** proposed design from SPEC-000 FR-008/FR-009, ADR-0002/0003, `docs/api/api-contract.md` (proposed) and Stitch screen D-T4.
 **Owner:** TBD (assign a named human). Depends on RMA/product-service-case contracts that **do not exist** in `docs/api/openapi-v1.json` @ `50c4a29`.
 
 ## Context, problem and goals
@@ -39,6 +39,20 @@ RMA lifecycle is distinct from the ticket lifecycle and is server-defined (not y
 
 ## Failure, concurrency, audit and privacy behavior
 Server audit. Customer and retailer data are personal/commercial data: synthetic values only in fixtures, no content in logs or error text, safe attachment handling is required before any photo support.
+
+## Implementation status (client side)
+| Item | State |
+|---|---|
+| FR-001 lookup by reference/serial (read-only) | Done in view model + demo fixtures |
+| FR-002 intake read-only, labelled customer product | Done; separate `Goldtech.Desktop.Core.Rma` types, no asset fields |
+| FR-003 findings (area, observation, result), measurements typed | Done; result vocabulary is a design assumption |
+| FR-004 repair actions append-only, server attribution | Done (demo attribution only) |
+| FR-005 disposition recommendation from vocabulary + notes | Done; vocabulary and 500-char limit are design assumptions |
+| FR-006 save draft / complete as separate steps; completed read-only | Done |
+| FR-007 technical status history | Done (read-only list) |
+| FR-008 printable report, blank signatures, draft watermark | Pure builder done and unit-tested; FlowDocument preview + print command built but **not verified on Windows** |
+| FR-009 ETag, idempotency, duplicate guard, 412/403/409 mapping, cancellation, retained input | Done against the demo port |
+| HTTP adapter, real-backend tests | **Blocked on issue #9** |
 
 ## Unanswered questions / explicit assumptions
 1. RMA endpoints, lifecycle and disposition vocabulary (proposed: `POST /api/v1/product-service-cases/{id}/assessment`).
