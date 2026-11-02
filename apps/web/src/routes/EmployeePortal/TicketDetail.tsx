@@ -79,6 +79,8 @@ export const TicketDetail: React.FC = () => {
       if (err instanceof ApiError) {
         if (err.status === 412) {
           setErrorMsg("Record concurrency conflict: The ticket was modified elsewhere. Please refresh and review.");
+        } else if (err.code === "diagnosis_required" || (err.status === 409 && err.code === "diagnosis_required")) {
+          setErrorMsg("Verified diagnosis required: Technical fault assessment and diagnosis verification must be recorded via the WPF Service Workbench before completing resolution (ADR-0007).");
         } else {
           setErrorMsg(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);
         }
@@ -291,6 +293,11 @@ export const TicketDetail: React.FC = () => {
                     Log Note
                   </Button>
                 </div>
+              </div>
+
+              <div className="rounded-lg bg-surface-alt border border-border-default p-3 text-3xs text-text-secondary">
+                <span className="font-semibold text-text-primary block mb-0.5">Workbench Policy Note (ADR-0007 / Platform Ownership):</span>
+                Component fault diagnosis, continuity logs, and technical bench verification are performed in the WPF Technician Workbench. Ticket resolution requires a saved verified diagnosis.
               </div>
 
               <div className="pt-2 border-t border-border-default">

@@ -68,7 +68,7 @@ export const INITIAL_ASSETS: InternalAsset[] = [
   {
     id: "ast_001",
     serviceTag: "GT-AST-2026-0001",
-    opaqueToken: "gtq_v1_8f9e0a2b",
+    opaqueToken: "gtq_v1_00000000-0000-0000-0000-000000000001",
     assetType: "Laptop",
     makeModel: "Dell Latitude 5440",
     serialNumber: "DL-882910-PH",
@@ -88,7 +88,7 @@ export const INITIAL_ASSETS: InternalAsset[] = [
   {
     id: "ast_002",
     serviceTag: "GT-AST-2026-0002",
-    opaqueToken: "gtq_v1_9c1b3f7a",
+    opaqueToken: "gtq_v1_00000000-0000-0000-0000-000000000002",
     assetType: "Desktop",
     makeModel: "HP ProDesk 400 G9",
     serialNumber: "HP-304912-MNL",

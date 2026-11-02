@@ -18,12 +18,12 @@ void main() {
 
     test('Resolves valid asset token when server returns 200 OK', () async {
       final mockClient = MockClient((request) async {
-        expect(request.url.path, '/api/v1/assets/qr/gtq_v1_8f9e0a2b');
+        expect(request.url.path, '/api/v1/assets/qr/gtq_v1_00000000-0000-0000-0000-000000000001');
         return http.Response(
           jsonEncode({
             'id': 'ast_001',
             'serviceTag': 'GT-AST-2026-0001',
-            'opaqueToken': 'gtq_v1_8f9e0a2b',
+            'opaqueToken': 'gtq_v1_00000000-0000-0000-0000-000000000001',
             'assetType': 'Laptop',
             'makeModel': 'Dell Latitude 5440',
             'serialNumber': 'DL-882910-PH',
@@ -38,7 +38,7 @@ void main() {
       });
 
       final api = MobileApiService(client: mockClient);
-      final asset = await api.lookupAssetByQrToken('gtq://asset/gtq_v1_8f9e0a2b');
+      final asset = await api.lookupAssetByQrToken('gtq://asset/gtq_v1_00000000-0000-0000-0000-000000000001');
 
       expect(asset.serviceTag, 'GT-AST-2026-0001');
       expect(asset.makeModel, 'Dell Latitude 5440');

@@ -45,7 +45,7 @@ class MobileApiService {
     return headers;
   }
 
-  /// Resolves an opaque QR token (e.g. gtq_v1_8f9e0a2b) through backend GET /api/v1/assets/qr/{token}.
+  /// Resolves an opaque QR token (e.g. gtq_v1_00000000-0000-0000-0000-000000000001) through backend GET /api/v1/assets/qr/{token}.
   /// Fails closed: Never returns fabricated data on network failure.
   Future<AssetModel> lookupAssetByQrToken(String token) async {
     final cleanToken = token.startsWith('gtq://asset/') ? token.replaceFirst('gtq://asset/', '') : token;

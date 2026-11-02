@@ -96,7 +96,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   }
 
   void _showManualEntryDialog() {
-    final textController = TextEditingController(text: 'gtq_v1_8f9e0a2b');
+    final textController = TextEditingController(text: 'gtq_v1_00000000-0000-0000-0000-000000000001');
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -115,7 +115,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
               decoration: const InputDecoration(
                 labelText: 'Opaque QR Token',
                 border: OutlineInputBorder(),
-                hintText: 'e.g. gtq_v1_8f9e0a2b',
+                hintText: 'e.g. gtq_v1_00000000-0000-0000-0000-000000000001',
               ),
             ),
           ],

@@ -15,14 +15,14 @@ interface SampleAsset {
 const SAMPLE_ASSETS: SampleAsset[] = [
   {
     serviceTag: "GT-AST-2026-0001",
-    opaqueToken: "gtq_v1_8f9e0a2b",
+    opaqueToken: "gtq_v1_00000000-0000-0000-0000-000000000001",
     makeModel: "Dell Latitude 5440",
     serialNumber: "DL-882910-PH",
     department: "Logistics",
   },
   {
     serviceTag: "GT-AST-2026-0002",
-    opaqueToken: "gtq_v1_9c1b3f7a",
+    opaqueToken: "gtq_v1_00000000-0000-0000-0000-000000000002",
     makeModel: "HP ProDesk 400 G9",
     serialNumber: "HP-304912-MNL",
     department: "Accounting",
