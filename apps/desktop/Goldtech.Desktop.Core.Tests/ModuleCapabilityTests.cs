@@ -30,12 +30,24 @@ public class ModuleCapabilityTests
     }
 
     [Fact]
-    public void Demo_flag_does_not_make_an_unpublished_module_usable_by_itself()
+    public void Demo_flag_makes_modules_usable_only_as_labelled_demo_never_available()
     {
         using var build = WorkbenchServices.Build(["--demo"], NoEnv);
+        var catalog = build.Services!.GetRequiredService<CapabilityCatalog>();
 
-        // Until a module ships its own explicit demo content, --demo must not invent availability.
+        Assert.All(build.Shell.Modules, m => Assert.Equal(CapabilityState.Demo, m.Capability.State));
+        Assert.Equal(CapabilityState.Demo, catalog.Get(ModuleKind.AiDraft).State);
+        Assert.StartsWith("DEMO", catalog.Get(ModuleKind.Assets).Reason);
+    }
+
+    [Fact]
+    public void Real_composition_exposes_no_module_content_and_an_unavailable_ai_editor()
+    {
+        using var build = WorkbenchServices.Build([], NoEnv);
+
         Assert.All(build.Shell.Modules, m => Assert.IsType<UnavailableModuleViewModel>(m.Content));
+        Assert.IsType<Goldtech.Desktop.Core.AiDraft.UnavailableAiDraftApi>(build.Services!.GetRequiredService<Goldtech.Desktop.Core.AiDraft.AiDraftServices>().Api);
+        Assert.NotEmpty(build.Shell.Detail.AiNotice);
     }
 
     [Fact]
@@ -58,16 +70,18 @@ public class ModuleCapabilityTests
     [Fact]
     public async Task Opening_an_unavailable_module_shows_the_reason_and_no_data_then_sign_out_resets()
     {
-        using var build = WorkbenchServices.Build("--demo".Split(' '), NoEnv);
-        var shell = build.Shell;
-        var assets = shell.Modules.Single(m => m.Kind == ModuleKind.Assets);
+        var session = new SessionState();
+        var tickets = new DemoTicketApi();
+        var auth = new DemoAuthApi();
+        var assets = WorkbenchModule.Unavailable(ModuleKind.Assets, "Assets", "no api yet");
+        var shell = new ShellViewModel(new WorkQueueViewModel(tickets, session), new TicketDetailViewModel(tickets, session), new LoginViewModel(auth, session), session, auth, string.Empty, "t", [assets]);
 
         shell.OpenModuleCommand.Execute(assets);
 
         Assert.True(shell.ShowModule);
         Assert.False(shell.ShowQueue);
         Assert.False(shell.ShowWorkspace);
-        Assert.Equal(assets.Capability.Reason, Assert.IsType<UnavailableModuleViewModel>(shell.ActiveModule!.Content).Reason);
+        Assert.Equal("no api yet", Assert.IsType<UnavailableModuleViewModel>(shell.ActiveModule!.Content).Reason);
 
         await shell.SignOutCommand.ExecuteAsync(null);
 

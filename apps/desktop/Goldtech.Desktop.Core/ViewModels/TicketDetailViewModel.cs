@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Models;
 
@@ -24,11 +25,24 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     private readonly IdempotencyKeys _keys = new();
     private CancellationTokenSource? _loadCts;
 
-    public TicketDetailViewModel(ITicketApi api, SessionState session)
+    private readonly AiDraftServices? _ai;
+
+    /// <param name="ai">AI editor port and capability. Null hides the entry point (tests, or hosts that do not offer it).</param>
+    public TicketDetailViewModel(ITicketApi api, SessionState session, AiDraftServices? ai = null)
     {
         _api = api;
         _session = session;
+        _ai = ai;
     }
+
+    /// <summary>The open AI editor for the work-log note, or null. Always closed when another ticket is opened.</summary>
+    [ObservableProperty]
+    private AiDraftEditorViewModel? aiEditor;
+
+    public bool OffersAiEditor => _ai is not null;
+
+    /// <summary>Why AI help is unavailable, shown next to the entry point. Empty when it is usable.</summary>
+    public string AiNotice => _ai is { Capability.IsUsable: false } ai ? ai.Capability.Reason : string.Empty;
 
     public ObservableCollection<HistoryEntry> History { get; } = [];
 
@@ -147,6 +161,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         SaveFindingsCommand.NotifyCanExecuteChanged();
         SaveDiagnosisCommand.NotifyCanExecuteChanged();
         AddWorkLogCommand.NotifyCanExecuteChanged();
+        OpenAiEditorCommand.NotifyCanExecuteChanged();
         ResolveCommand.NotifyCanExecuteChanged();
     }
 
@@ -157,6 +172,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         History.Clear();
         WorkLogs.Clear();
         Findings = DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = string.Empty;
+        CloseAiEditor();
         ErrorMessage = null;
         HasConflict = false;
         IsReadOnly = false;
@@ -230,6 +246,79 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanAddWorkLog), AllowConcurrentExecutions = true)]
     private Task AddWorkLogAsync() =>
         !CanAddWorkLog() ? Task.CompletedTask : WriteAsync("worklogs", NewWorkLog, (etag, key) => _api.AddWorkLogAsync(Current!.Id, NewWorkLog, etag, key, default), () => NewWorkLog = string.Empty);
+
+    private bool CanOpenAiEditor() => _ai is not null && CanDocument && AiEditor is null && !string.IsNullOrWhiteSpace(NewWorkLog);
+
+    /// <summary>Opens the review editor for the current work-log note. Nothing is generated until the user asks.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenAiEditor))]
+    private void OpenAiEditor()
+    {
+        if (!CanOpenAiEditor() || Current is not { } ticket)
+        {
+            return;
+        }
+
+        var editor = new AiDraftEditorViewModel(_ai!.Api, _ai.Capability, AiDraftContext.Worklog(ticket.Id, NewWorkLog), SaveAcceptedWorkLogAsync);
+        editor.Finished += OnAiEditorFinished;
+        AiEditor = editor;
+    }
+
+    private void OnAiEditorFinished(object? sender, AiDraftOutcome outcome)
+    {
+        if (ReferenceEquals(sender, AiEditor))
+        {
+            CloseAiEditor();
+        }
+    }
+
+    private void CloseAiEditor()
+    {
+        if (AiEditor is { } editor)
+        {
+            editor.Finished -= OnAiEditorFinished;
+            editor.CancelRequestCommand.Execute(null);
+            AiEditor = null;
+        }
+    }
+
+    partial void OnAiEditorChanged(AiDraftEditorViewModel? value) => OpenAiEditorCommand.NotifyCanExecuteChanged();
+
+    /// <summary>
+    /// The accepted text is saved through the same authorized work-log command as a typed note: current ETag, idempotency key
+    /// reused only for an identical retry, busy guard against a concurrent write. Returns null when saved.
+    /// </summary>
+    private async Task<ApiError?> SaveAcceptedWorkLogAsync(string text, CancellationToken ct)
+    {
+        if (Current is not { } ticket || !CanDocument || IsBusy)
+        {
+            return new ApiError(ApiErrorKind.Rejected, Code: "not_documentable");
+        }
+
+        ApiError? error = null;
+        var key = _keys.KeyFor("worklogs", ticket.ETag, text);
+        await RunAsync(
+            async () =>
+            {
+                var written = await _api.AddWorkLogAsync(ticket.Id, text, ticket.ETag, key, ct).ConfigureAwait(true);
+                if (!written.IsSuccess)
+                {
+                    error = written.Error;
+                    return ApiResult<TicketDetail>.Fail(written.Error!);
+                }
+
+                _keys.Reset();
+                NewWorkLog = string.Empty;
+                return await _api.GetDetailAsync(ticket.Id, default).ConfigureAwait(true);
+            },
+            detail =>
+            {
+                if (Current?.Id == detail.Ticket.Id)
+                {
+                    Apply(detail, keepEdits: false);
+                }
+            }).ConfigureAwait(true);
+        return error;
+    }
 
     private bool CanResolve() => CanDocument && ResolveBlockedReason is null;
 

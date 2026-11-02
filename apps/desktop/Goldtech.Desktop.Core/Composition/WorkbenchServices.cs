@@ -1,6 +1,9 @@
+using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Api;
+using Goldtech.Desktop.Core.Assets;
 using Goldtech.Desktop.Core.Capabilities;
 using Goldtech.Desktop.Core.Modules;
+using Goldtech.Desktop.Core.Rma;
 using Goldtech.Desktop.Core.Demo;
 using Goldtech.Desktop.Core.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,10 +71,11 @@ public static class WorkbenchServices
             server = options.BaseAddress.Authority;
         }
 
-        // One line per module. A module registers a real adapter or demo content only when its API exists (or --demo is explicit);
-        // otherwise it is unavailable and the shell says so. Nothing here ever falls back from real to demo.
-        AddUnavailable(services, ModuleKind.Assets, "Internal asset repair", "The backend has not published asset or repair endpoints yet (contract request: issue 8).");
-        AddUnavailable(services, ModuleKind.Rma, "RMA technical assessment", "The backend has not published RMA assessment endpoints yet (contract request: issue 9).");
+        // Each module is a real adapter or demo content only when its API exists (or --demo is explicit); otherwise it is
+        // unavailable and the shell says so. Nothing here ever falls back from real to demo.
+        services.AddSingleton(sp => AssetRepairModule.Create(demo, sp.GetRequiredService<SessionState>()));
+        services.AddSingleton(sp => RmaAssessmentModule.Create(demo, sp.GetRequiredService<SessionState>()));
+        services.AddSingleton(AiDraftServices.Create(demo));
         services.AddSingleton(sp =>
         {
             var catalog = new CapabilityCatalog();
@@ -80,10 +84,10 @@ public static class WorkbenchServices
                 catalog.Set(module.Kind, module.Capability);
             }
 
-            return catalog.Set(ModuleKind.AiDraft, ModuleCapability.Unavailable("The backend has not published the AI draft endpoint yet (contract request: issue 10). Manual editing is unaffected."));
+            return catalog.Set(ModuleKind.AiDraft, sp.GetRequiredService<AiDraftServices>().Capability);
         });
         services.AddSingleton<WorkQueueViewModel>();
-        services.AddSingleton<TicketDetailViewModel>();
+        services.AddSingleton(sp => new TicketDetailViewModel(sp.GetRequiredService<ITicketApi>(), sp.GetRequiredService<SessionState>(), sp.GetRequiredService<AiDraftServices>()));
         services.AddSingleton<LoginViewModel>();
         services.AddSingleton(sp => new ShellViewModel(
             sp.GetRequiredService<WorkQueueViewModel>(),
@@ -96,7 +100,4 @@ public static class WorkbenchServices
             sp.GetServices<WorkbenchModule>().ToList()));
         return new WorkbenchBuild(services.BuildServiceProvider(), demo, null);
     }
-
-    private static void AddUnavailable(IServiceCollection services, ModuleKind kind, string title, string reason) =>
-        services.AddSingleton(WorkbenchModule.Unavailable(kind, title, reason));
 }

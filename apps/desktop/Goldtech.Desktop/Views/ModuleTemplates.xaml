@@ -1,6 +1,12 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:mod="clr-namespace:Goldtech.Desktop.Core.Modules;assembly=Goldtech.Desktop.Core">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Assets/AssetsTemplates.xaml" />
+    <ResourceDictionary Source="Rma/RmaTemplates.xaml" />
+    <ResourceDictionary Source="AiDraft/AiDraftTemplates.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
   <!-- One implicit DataTemplate per module root view model. A module work package adds its own dictionary below. -->
 
   <DataTemplate DataType="{x:Type mod:UnavailableModuleViewModel}">

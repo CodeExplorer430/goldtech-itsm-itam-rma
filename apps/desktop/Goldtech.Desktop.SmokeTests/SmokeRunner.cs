@@ -168,19 +168,17 @@ internal sealed class SmokeRunner(System.Windows.Application app, SmokeReport re
     private async Task CheckModulesAsync()
     {
         var shell = _window.Shell;
-        var assets = shell.Modules.FirstOrDefault(m => m.Kind == Goldtech.Desktop.Core.Capabilities.ModuleKind.Assets);
-        Check("P8.modules-listed", "Unpublished modules stay listed in the navigation with a reason", assets is { Capability.IsUsable: false }, $"modules={shell.Modules.Count}");
-        if (assets is null)
+        Check("P8.modules-listed", "Asset repair and RMA modules are listed in the navigation", shell.Modules.Count == 2, $"modules={shell.Modules.Count}");
+        foreach (var module in shell.Modules)
         {
-            return;
+            shell.OpenModuleCommand.Execute(module);
+            await FlushAsync();
+            var host = Descendants<System.Windows.Controls.ContentPresenter>(_window).FirstOrDefault(p => ReferenceEquals(p.Content, module.Content));
+            var rendered = host is not null && Descendants<System.Windows.Controls.Control>(host).Any(c => c.IsVisible);
+            Check($"P8.module-{module.Kind}", $"{module.Title} renders its template (capability {module.Capability.State})", shell.ShowModule && module.Capability.State == Goldtech.Desktop.Core.Capabilities.CapabilityState.Demo && rendered,
+                $"showModule={shell.ShowModule} contentType={module.Content.GetType().Name} templateRendered={rendered}");
+            Capture($"04-module-{module.Kind}");
         }
-
-        shell.OpenModuleCommand.Execute(assets);
-        await FlushAsync();
-        var reason = Descendants<System.Windows.Controls.TextBlock>(_window).FirstOrDefault(t => AutomationProperties.GetName(t) == "Why this module is unavailable");
-        Check("P8.unavailable-template", "Opening an unavailable module renders its reason and no data", shell.ShowModule && reason is { IsVisible: true } && !string.IsNullOrWhiteSpace(reason.Text),
-            $"showModule={shell.ShowModule} reasonLen={reason?.Text?.Length}");
-        Capture("04-module-unavailable");
 
         Execute(Binding(Key.Q, ModifierKeys.Alt));
         Check("P8.back", "Alt+Q leaves the module and returns to the queue", await WaitUntilAsync(() => shell.ShowQueue && !shell.ShowModule), $"showQueue={shell.ShowQueue}");
