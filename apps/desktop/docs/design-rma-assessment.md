@@ -20,6 +20,6 @@ Treated as approved on the user's instruction. Sample serials, names and codes a
 | "Record will be signed cryptographically upon freeze" | none | **Rejected**: contradicts paper approvals and no digital signatures |
 | Authority level "L2 Technical Assessment" chip, station chips | none | No role or station concept in the contract |
 
-Reused patterns: card style and tokens from SPEC-002, ETag/idempotency behavior. Dark variant deferred.
+Reused patterns: card style and tokens from SPEC-002, ETag and idempotency behavior. Dark variant deferred.
 
 Implementation note: Linux build only (`EnableWindowsTargeting`); no Windows runtime, UI automation or print verification has been performed (`NATIVE_WINDOWS_UI_UNVERIFIED`).
