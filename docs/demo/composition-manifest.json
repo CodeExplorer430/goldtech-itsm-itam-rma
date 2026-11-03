@@ -1,0 +1,36 @@
+{
+  "kind": "frozen-local-academic-composition",
+  "module_commits": {
+    "backend": "e7d190eeae9be8f6985e88ab73af4b217eb4f541",
+    "asset_registry": "5021bac9447e4b719bc79c99771570c4ad8461ce",
+    "product_service": "f8e9a1c316c254052f10b93288b9fcc3f02fc607",
+    "ai_drafting": "f84178a46df9e3005d3107ded6c2fd405d955b2d",
+    "rma_ai_seam_declaration": "cccf9ba76297816ad7f24d6ea81a6a751dc91c52"
+  },
+  "status": "frozen baseline verified: 68 PostgreSQL tests, zero failed/skipped; Release build zero warnings/errors",
+  "schema": "Original module migration files unchanged; model snapshot regenerated for union; temporary empty-check migration discarded after proving empty Up/Down",
+  "openapi": "docs/api/openapi-v1.json",
+  "module_migration_sha256": {
+    "20261102125235_ProductService.Designer.cs": "c2161633a9de4099533c128941dd54b1715223862053b227628abf53e17de9e5",
+    "20261101204204_VerifiedDiagnosis.Designer.cs": "1819e101fe132a3f263d7ed6c0d9789e81704e7ebeb55090a53b36d5f93d42d0",
+    "20261102125255_AssetRegistry.Designer.cs": "8f27eea77d4d1bdd48ef3d1e11845aeca79d6e9b65376daf178e00ba506fddfa",
+    "20261101120408_InitialPilot.Designer.cs": "fef1d5e4d6831bb504841002ae84cb1de47315c544704bddb518a309ef563f79",
+    "20261102125235_ProductService.cs": "df25ba391eb67ad0dc46f3e63cf45333d2f1f8685d8fa7defa116c2e1f1e3deb",
+    "20261101204204_VerifiedDiagnosis.cs": "e3da0656ffef63ab60e47315cf56f46a2f0b011a244b2df22ac0c8278024ceed",
+    "20261101120408_InitialPilot.cs": "7e170cdf84ed0c1d9e6a246e94021d9da04a0a09c159e512730d38dd7909f04a",
+    "20261102125255_AssetRegistry.cs": "4476312b46cd3948fe12034dfaecd79b5d305764cf9ad61d76b382d2b2f5712d"
+  },
+  "limitations": [
+    "RMA AI context reader is declaration only; report drafting still handles ticket context only",
+    "No production deployment, human risk acceptance, client UI or native interactive Windows acceptance is implied",
+    "Registry pin is historical frozen source; inspections/component-history extension will be a separate composition revision"
+  ],
+  "proof": {
+    "openapi_paths": 33,
+    "tests_passed": 68,
+    "test_seconds": 20,
+    "empty_migration_check": true,
+    "pending_model_changes": false,
+    "publish": "framework-dependent .tmp/composition/publish; UseAppHost=false"
+  }
+}
