@@ -9,3 +9,11 @@ Asset identity/specifications/condition/location/custody and technician assignme
 TechnicianSignature, requesterSignature and approval are empty strings. Approval/signature collection remains outside the app. No PDF, signature forgery, warranty outcome, AI narrative generation, inferred diagnosis/condition or ticket resolution is introduced. Inspection conditionObserved stays separate from authoritative asset condition.
 
 Acceptance: unrelated/anonymous denied without data; persisted identity/component/history preserved; all signature/approval fields blank; limits/after validated and nextCursor indicates truncation; stale If-Match412; observation never changes reported authoritative condition. A deterministic concurrent-write probe pauses after the first asset SELECT, commits a new inspection/version through the real API, resumes reporting and proves old asset version plus old inspection snapshot are returned together (not mixed states).
+
+## Traceability
+
+| Requirement | Regression |
+|---|---|
+| RP-01 Persisted values, blank physical fields, explicit per-section bounds/cursors | ReportContainsPersistedValuesBlankPhysicalFieldsAndExplicitBoundedPages |
+| RP-02 Same resource scope, input limits and source version precondition | ReportEnforcesResourceScopeInputBoundsAndSourceVersion |
+| RP-03 Consistent old-version/old-history snapshot during concurrent valid write | ReportSnapshotDoesNotMixOldVersionWithConcurrentNewInspection |

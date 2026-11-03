@@ -433,6 +433,195 @@
         ]
       }
     },
+    "/api/v1/assets/{id}/technical-report": {
+      "get": {
+        "tags": [
+          "Asset technical reports"
+        ],
+        "operationId": "get_api_v1_assets_id_technical-report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "componentAfter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "inspectionAfter",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "changeAfter",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Optional quoted source asset version; changed source returns 412 when paging report sections.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetTechnicalReport"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Source asset changed; restart report paging from a fresh snapshot.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session expired/revoked.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor lacks permission for this operation.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, cursor or missing idempotency key.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record absent or outside actor's resource scope.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/tickets": {
       "get": {
         "tags": [
@@ -4857,6 +5046,51 @@
           }
         }
       },
+      "AssetTechnicalReport": {
+        "required": [
+          "asset",
+          "sourceAssetVersion",
+          "generatedAt",
+          "coverage",
+          "currentComponents",
+          "inspections",
+          "componentChanges",
+          "physicalFields"
+        ],
+        "type": "object",
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/ReportAsset"
+          },
+          "sourceAssetVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ReportCoverage"
+          },
+          "currentComponents": {
+            "$ref": "#/components/schemas/ComponentPage"
+          },
+          "inspections": {
+            "$ref": "#/components/schemas/InspectionPage"
+          },
+          "componentChanges": {
+            "$ref": "#/components/schemas/ComponentChangePage"
+          },
+          "physicalFields": {
+            "$ref": "#/components/schemas/PhysicalReportFields"
+          }
+        }
+      },
       "AssetView": {
         "required": [
           "id",
@@ -5390,6 +5624,25 @@
         },
         "additionalProperties": false
       },
+      "PhysicalReportFields": {
+        "required": [
+          "technicianSignature",
+          "requesterSignature",
+          "approval"
+        ],
+        "type": "object",
+        "properties": {
+          "technicianSignature": {
+            "type": "string"
+          },
+          "requesterSignature": {
+            "type": "string"
+          },
+          "approval": {
+            "type": "string"
+          }
+        }
+      },
       "PilotProblem": {
         "required": [
           "status",
@@ -5456,6 +5709,100 @@
           }
         },
         "additionalProperties": false
+      },
+      "ReportAsset": {
+        "required": [
+          "id",
+          "serviceTag",
+          "description",
+          "specifications",
+          "condition",
+          "location",
+          "custodianId",
+          "technicianId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serviceTag": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "specifications": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "custodianId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "technicianId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ReportCoverage": {
+        "required": [
+          "mode",
+          "limit",
+          "componentAfter",
+          "inspectionAfter",
+          "changeAfter"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "limit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "componentAfter": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "inspectionAfter": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "changeAfter": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
       },
       "Ticket": {
         "type": "object",
@@ -5628,6 +5975,9 @@
   "tags": [
     {
       "name": "Goldtech.Api"
+    },
+    {
+      "name": "Asset technical reports"
     },
     {
       "name": "Tickets"
