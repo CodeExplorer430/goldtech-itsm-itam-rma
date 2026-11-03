@@ -24,7 +24,7 @@ export function AppShell() {
   const navigation = (
     <>
       <div className="border-b border-line px-5 py-5">
-        <NavLink to="/" className="block rounded-lg" aria-label="Goldtech portal foundation">
+        <NavLink to="/workspace" className="block rounded-lg" aria-label="Goldtech portal workspace">
           <BrandLogo variant="sidebar" />
         </NavLink>
         <p className="mt-2 text-xs font-semibold tracking-[0.14em] text-brand uppercase">Goldtech service portal</p>

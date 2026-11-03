@@ -3,7 +3,7 @@
 **Status:** Approved for frontend prototype implementation on 2026-11-02; production integration blockers remain  
 **Evidence classification:** Proposed design derived from the approved project boundaries and the supplied `reqs/` design briefs  
 **Owner:** Gabriel / frontend web track  
-**Human review:** Approved by the repository owner in the Codex task on 2026-11-02
+**Human review:** Approved by the repository owner in the Codex task on 2026-11-02; public landing-page extension requested on 2026-11-03
 
 ## Context and problem
 
@@ -14,6 +14,7 @@ This specification authorizes frontend presentation and interaction work only. I
 ## Goals
 
 - Establish the Goldtech Enterprise Fluent visual system in the React application.
+- Provide a public product landing page that explains the client boundaries and routes users to the web portal.
 - Implement the eight web screens identified in `reqs/screen_plan.md`.
 - Keep employee support, internal company assets, and external customer products visually and semantically distinct.
 - Provide responsive, accessible loading, empty, validation, error, unavailable, and unauthorized states.
@@ -56,6 +57,8 @@ The API remains responsible for authenticating actors and authorizing every reso
 - **WEB-FR-004:** Use only synthetic demonstration data and clearly identify prototype/demo behavior where persistence is unavailable.
 - **WEB-FR-005:** Until backend identity is available, provide a clearly labeled prototype login using synthetic hardcoded accounts. Authentication state is memory-only, credentials are not real secrets, refresh signs out, and the UI must not claim this provides production security.
 - **WEB-FR-006:** After prototype login, show only the navigation owned by the account's synthetic role and provide logout. Client-side route guards are presentation behavior only; the API must eventually authorize every request and resource.
+- **WEB-FR-007:** `/` provides a responsive public landing page using the established visual system, a clear sign-in path, and factual descriptions of the Web, WPF, and Android client responsibilities.
+- **WEB-FR-008:** The landing page shows APK, MSI, and EXE download actions as disabled placeholders until reviewed signed release artifacts exist. It must not fabricate files, versions, checksums, compatibility, or release status.
 
 ### Employee support
 
@@ -120,6 +123,10 @@ Given supported desktop and mobile browser widths, when a keyboard or touch user
 ### WEB-AC-07 — Prototype login boundary
 
 Given a signed-out visitor, when invalid synthetic credentials are submitted, then a generic accessible error is displayed without entering the application. When a listed prototype account signs in, only that role's navigation is shown; logout clears the in-memory session. The screen must state that backend identity and authorization are not implemented.
+
+### WEB-AC-08 — Public landing and release placeholders
+
+Given a public visitor on desktop or mobile, when the landing page loads, then the visitor can understand the three-client ownership model, reach the prototype login, switch theme, and find disabled APK, MSI, and EXE placeholders that do not initiate a download or imply an approved release.
 
 ## Privacy and data handling
 

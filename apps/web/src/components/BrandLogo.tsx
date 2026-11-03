@@ -1,6 +1,6 @@
 import { cn } from "../lib/cn";
 
-type BrandLogoVariant = "auth" | "sidebar";
+type BrandLogoVariant = "auth" | "sidebar" | "landing";
 
 const variants: Record<BrandLogoVariant, { frame: string; image: string }> = {
   auth: {
@@ -10,6 +10,10 @@ const variants: Record<BrandLogoVariant, { frame: string; image: string }> = {
   sidebar: {
     frame: "h-[112px] w-full bg-transparent",
     image: "size-[196px]",
+  },
+  landing: {
+    frame: "h-[76px] w-[200px] bg-transparent",
+    image: "size-[148px]",
   },
 };
 

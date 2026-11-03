@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./app/AppShell";
 import { FoundationHome } from "./app/FoundationHome";
+import { LandingPage } from "./app/LandingPage";
 import { LoginPage } from "./app/LoginPage";
 import { RequireAuth, RequirePersona } from "./app/ProtectedRoutes";
 import type { PersonaId } from "./app/personas";
@@ -24,10 +25,11 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route index element={<LandingPage />} />
           <Route path="login" element={<LoginPage />} />
           <Route element={<RequireAuth />}>
             <Route element={<AppShell />}>
-              <Route index element={<FoundationHome />} />
+              <Route path="workspace" element={<FoundationHome />} />
               <Route
                 path="support"
                 element={protectedScreen("employee", <SupportListPage />)}
