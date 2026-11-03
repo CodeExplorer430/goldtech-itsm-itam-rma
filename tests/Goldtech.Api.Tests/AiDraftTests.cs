@@ -38,6 +38,7 @@ public sealed class AiDraftTests(PilotFixture f)
         return client;
     }
     [Theory]
+    [InlineData("Measured 1,5 V.", "Measured 1;5 V.", false)]
     [InlineData("Measured 5 mA and 10 Pa.", "Measured 5 MA and 10 pA.", false)]
     [InlineData("hindi pa tested ang PC-004 possible cable fault", "hindi pa tested ang PC-004, possible cable fault.", true)]
     [InlineData("Measured <5 V; limit 10 V.", "Measured 5 V; limit <10 V.", false)]
