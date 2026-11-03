@@ -89,5 +89,6 @@ app.MapIdentityEndpoints();
 app.MapTicketEndpoints();
 app.MapAssetEndpoints();
 app.MapAssetTechnicalEndpoints();
+app.MapAssetTechnicalReport();
 app.Run();
 public partial class Program { }

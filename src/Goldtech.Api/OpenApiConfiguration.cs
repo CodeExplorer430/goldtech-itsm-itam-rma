@@ -32,6 +32,11 @@ public static class OpenApiConfiguration
                     var write = method == HttpMethod.Post;
                     operation.OperationId ??= method.Method.ToLowerInvariant() + "_" + path.Trim('/').Replace('/', '_').Replace("{", "").Replace("}", "");
                     operation.Responses ??= new OpenApiResponses();
+                    if (path.EndsWith("/technical-report", StringComparison.Ordinal))
+                    {
+                        AddHeader(operation, "If-Match", false, "Optional quoted source asset version; changed source returns 412 when paging report sections.");
+                        AddProblem(operation, document, "412", "Source asset changed; restart report paging from a fresh snapshot.");
+                    }
                     if (authenticated)
                     {
                         operation.Security =
