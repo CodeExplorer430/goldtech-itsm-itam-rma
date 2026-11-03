@@ -212,7 +212,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Composite | composite-windows-smoke
+          name: composite-windows-smoke
           path: .tmp/desktop-smoke
           retention-days: 3
           if-no-files-found: error
