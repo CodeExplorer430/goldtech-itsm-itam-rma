@@ -6236,8 +6236,7 @@
       },
       "DraftRequest": {
         "required": [
-          "task",
-          "sourceText"
+          "task"
         ],
         "type": "object",
         "properties": {
@@ -6245,7 +6244,10 @@
             "type": "string"
           },
           "sourceText": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "recordId": {
             "type": [
@@ -6266,6 +6268,10 @@
           "language": {
             "type": "string",
             "default": "en"
+          },
+          "recordKind": {
+            "type": "string",
+            "default": "ticket"
           }
         }
       },

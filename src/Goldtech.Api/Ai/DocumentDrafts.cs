@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Goldtech.Api.Ai;
 
-public record DraftRequest(string Task, string SourceText, Guid? RecordId = null, long? SourceVersion = null, string Language = "en");
+public record DraftRequest(string Task, string? SourceText = null, Guid? RecordId = null, long? SourceVersion = null, string Language = "en", string RecordKind = "ticket");
 public record DraftResponse(string Status, string? Suggestion, string[] Warnings, bool RequiresUserReview, string SourceText, long? SourceVersion);
 public record DraftInput(string Task, string SourceText, string Language);
 public record ModelDraft(string Status, string? Suggestion);

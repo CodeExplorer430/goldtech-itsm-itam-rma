@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Goldtech.Api.Data;
+using Goldtech.Api.ProductService;
 using Microsoft.EntityFrameworkCore;
 
 namespace Goldtech.Api.Ai;
@@ -11,18 +12,36 @@ public static class DraftEndpoints
         services.AddHttpClient<IAiDocumentDraftService, OllamaDraftService>(h => h.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddSingleton(new DraftCapacity());
+        services.AddScoped<IRmaNarrativeContextReader, RmaNarrativeContextReader>();
     }
     public static void MapDrafts(this WebApplication app)
     {
-        app.MapPost("/api/v1/ai/document-drafts", async (DraftRequest input, HttpContext ctx, Database db, IAiDocumentDraftService service, DraftCapacity capacity) =>
+        app.MapPost("/api/v1/ai/document-drafts", async (DraftRequest input, HttpContext ctx, Database db, IAiDocumentDraftService service, DraftCapacity capacity, IRmaNarrativeContextReader rmaReader) =>
         {
             IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
-            if (input.Task is not ("refine_ticket" or "refine_worklog" or "draft_report_narrative") || input.Language is not ("en" or "fil" or "taglish") || string.IsNullOrWhiteSpace(input.SourceText) || input.SourceText.Length > 4000)
+            if (input.Task is not ("refine_ticket" or "refine_worklog" or "draft_report_narrative") || input.Language is not ("en" or "fil" or "taglish") || input.RecordKind is not ("ticket" or "product_service_case") || (input.Task != "draft_report_narrative" && (string.IsNullOrWhiteSpace(input.SourceText) || input.SourceText.Length > 4000)))
                 return Error(400, "ai_invalid_input");
-            var source = input.SourceText;
+            var source = input.SourceText ?? "";
             var actor = Guid.Parse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            if (input.RecordId.HasValue)
+            if (input.RecordKind == "product_service_case")
             {
+                if (input.Task != "draft_report_narrative") return Error(400, "ai_invalid_input");
+                if (!input.RecordId.HasValue) return Error(403, "ai_context_required");
+                var result = await rmaReader.ReadAsync(ctx.User, input.RecordId.Value, input.SourceVersion, ctx.RequestAborted);
+                if (result.Status != RmaContextStatus.Ready)
+                    return result.Status switch
+                    {
+                        RmaContextStatus.VersionRequired => Error(428, "source_version_required"),
+                        RmaContextStatus.StaleVersion => Error(412, "stale_source_version"),
+                        RmaContextStatus.ContextTooLarge => Error(413, "ai_context_too_large"),
+                        _ => Error(404, "not_found")
+                    };
+                source = result.Context!.SourceText; // LockedFacts deliberately never enter DraftInput or model output.
+                if (string.IsNullOrWhiteSpace(source)) return Error(400, "ai_invalid_input");
+            }
+            else if (input.RecordId.HasValue)
+            {
+                await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ctx.RequestAborted);
                 var ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(t => t.Id == input.RecordId, ctx.RequestAborted);
                 if (ticket is null) return Error(404, "not_found");
                 var permitted = input.Task == "refine_ticket" ? ticket.RequesterId == actor : ctx.User.IsInRole("Technician") && ticket.TechnicianId == actor;

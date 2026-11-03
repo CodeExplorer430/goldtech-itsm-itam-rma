@@ -9,3 +9,7 @@ Shared composition glue unifies ServiceStaff/AssetAdmin provisioning, module con
 The original AI module handles ticket report context. The typed RMA reader declaration alone is not working integration. Any subsequent RMA AI wiring must be a separately identified composition commit, explicit recordKind, authorized persisted source, version checks and focused negative tests. Locked report facts never become generated values.
 
 Reproduce with .NET SDK pinned by global.json, PostgreSQL18 and a new synthetic `_test` database. Set ConnectionStrings__Database via local secret injection, then run `python3 scripts/verify.py --scope api`. Never point the test/migration commands at a shared or production database. Start the API only over trusted HTTPS for client operations; /openapi/v1.json is the authoritative composition contract. Seed identities only with operator environment variables, not tracked default passwords.
+
+## RMA drafting composition extension
+
+The follow-up RMA reader and explicit `recordKind` wiring now pass five focused PostgreSQL/API scenarios, including the deterministic snapshot race. The complete composition passes 73 tests with no failures or skips and a warning-free Release build. The generated contract matches the running API. This is synthetic development evidence for this composition, not approval of the pending module PRs or current client UI behavior. See `docs/api/rma-drafting-composition.md`.
