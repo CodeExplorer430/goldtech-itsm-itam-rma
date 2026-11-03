@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Goldtech.Api.Data;
 using Goldtech.Api.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -9,10 +10,10 @@ namespace Goldtech.Api.Helpdesk;
 
 public record TicketPage(List<Ticket> Items, string? NextCursor);
 public record HistoryPage(List<AuditEvent> Items, long? NextCursor);
-public record CreateTicket(string Title, string Description, string SourceChannel = "Web", Guid? RequesterId = null);
+public record CreateTicket(string Title, string Description, string SourceChannel = "Web", Guid? RequesterId = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DraftOriginInput? DraftOrigin = null);
 public record DiagnosisRequest(string Diagnosis, string Evidence);
 public record FindingsRequest(string Text);
-public record TicketCommand(Guid? TechnicianId = null, string? Text = null);
+public record TicketCommand(Guid? TechnicianId = null, string? Text = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DraftOriginInput? DraftOrigin = null);
 public static class TicketEndpoints
 {
     private static Guid Actor(HttpContext c) => Guid.Parse(c.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -58,9 +59,18 @@ public static class TicketEndpoints
             var events = await db.Events.Where(e => e.TicketId == id && e.Id > (after ?? 0)).OrderBy(e => e.Id).Take(size + 1).ToListAsync(c.RequestAborted);
             return Results.Ok(new HistoryPage(events.Take(size).ToList(), events.Count > size ? (long?)events[size - 1].Id : null));
         }).Produces<HistoryPage>();
+        g.MapGet("/{id:guid}/draft-origins", async (Guid id, HttpContext c, Database db, Guid? after, int? limit) =>
+        {
+            if (!await Visible(db, c).AnyAsync(t => t.Id == id, c.RequestAborted)) return Error(404, "not_found");
+            var size = limit ?? 25;
+            if (size is < 1 or > 100) return Error(400, "invalid_page");
+            var rows = await db.DraftOrigins.AsNoTracking().Where(x => x.TicketId == id && (!after.HasValue || x.Id.CompareTo(after.Value) > 0)).OrderBy(x => x.Id).Take(size + 1).ToListAsync(c.RequestAborted);
+            return Results.Ok(new DraftOriginPage(rows.Take(size).ToList(), rows.Count > size ? rows[size - 1].Id : null));
+        }).Produces<DraftOriginPage>();
         g.MapPost("", async (CreateTicket input, HttpContext c, Database db) =>
         {
             var actor = Actor(c);
+            if (!ValidOrigin(input.DraftOrigin)) return Error(400, "invalid_draft_origin");
             if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 200 || string.IsNullOrWhiteSpace(input.Description) || input.Description.Length > 10000 || !new[] { "Web", "Phone", "Viber", "WalkIn", "VoIP" }.Contains(input.SourceChannel)) return Error(400, "invalid_ticket");
             var requester = input.RequesterId ?? actor;
             if ((requester != actor || input.SourceChannel != "Web") && !CanIntake(c)) return Error(403, "manual_intake_forbidden");
@@ -70,6 +80,7 @@ public static class TicketEndpoints
                 var ticket = new Ticket { Id = Guid.NewGuid(), RequesterId = requester, ReportedBy = actor, Title = input.Title.Trim(), Description = input.Description, SourceChannel = input.SourceChannel, CreatedAt = DateTimeOffset.UtcNow };
                 db.Tickets.Add(ticket);
                 AddEvent(db, ticket.Id, actor, "create", input.Description);
+                PreserveOrigin(db, ticket, actor, "ticket_description", input.Description, input.DraftOrigin);
                 await Task.CompletedTask;
                 return ticket;
             });
@@ -114,6 +125,7 @@ public static class TicketEndpoints
             var op = operation;
             g.MapPost("/{id:guid}/" + op, async (Guid id, TicketCommand input, HttpContext c, Database db) =>
             {
+                if (input.DraftOrigin is not null && (op != "worklogs" || !ValidOrigin(input.DraftOrigin))) return Error(400, "invalid_draft_origin");
                 if (input.Text?.Length > 10000) return Error(400, "invalid_text");
                 return await Execute(c, db, $"{id}/{op}", input, async () =>
                 {
@@ -152,10 +164,16 @@ public static class TicketEndpoints
                     }
                     ticket.Version++;
                     AddEvent(db, id, actor, op, auditText);
+                    if (op == "worklogs") PreserveOrigin(db, ticket, actor, "worklog", input.Text!, input.DraftOrigin);
                     return ticket;
                 });
             }).Produces<Ticket>();
         }
+    }
+    private static bool ValidOrigin(DraftOriginInput? origin) => origin is null || (origin.ReviewAccepted && !string.IsNullOrWhiteSpace(origin.SourceText) && origin.SourceText.Length <= 4000);
+    private static void PreserveOrigin(Database db, Ticket ticket, Guid actor, string operation, string accepted, DraftOriginInput? origin)
+    {
+        if (origin is not null) db.DraftOrigins.Add(new AcceptedDraftOrigin { Id = Guid.CreateVersion7(), TicketId = ticket.Id, ActorId = actor, Operation = operation, SourceText = origin.SourceText, AcceptedText = accepted, AcceptedTicketVersion = ticket.Version, At = DateTimeOffset.UtcNow });
     }
     private static bool CanIntake(HttpContext c) => c.User.IsInRole("Supervisor") || c.User.IsInRole("Technician");
     private static async Task<Ticket> TechnicalTicket(Guid id, HttpContext c, Database db)
