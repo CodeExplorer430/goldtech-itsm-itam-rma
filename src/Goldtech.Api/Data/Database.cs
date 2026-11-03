@@ -101,6 +101,8 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
     }
     public override Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
+        if (ChangeTracker.Entries<Goldtech.Api.Assets.AssetInspection>().Any(x => x.State is EntityState.Modified or EntityState.Deleted) || ChangeTracker.Entries<Goldtech.Api.Assets.ComponentChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Technical history is append-only.");
         if (ChangeTracker.Entries<Goldtech.Api.Assets.AssetHistory>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Asset history is append-only.");
         if (ChangeTracker.Entries<Diagnosis>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))

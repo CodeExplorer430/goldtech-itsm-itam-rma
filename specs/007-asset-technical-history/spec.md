@@ -13,3 +13,13 @@ A component UUID may have at most one active installation globally. An asset slo
 GET components returns current installations; GET component-changes exposes immutable history, both paginated. Existing ETag/If-Match, 24hour retry keys, transaction rollback and correlation/error conventions apply. Technical commands always recheck current assigned role before replay; lost assignment does not grant retained write receipt visibility.
 
 Acceptance: assigned technician appends observation; unrelated user404 and other roles403; stale writes412 without rows; original condition unchanged. Replacement preserves removed part, current installed part and repair actor/history. Invalid removal/wrongasset rejected; failure installing into occupied slot rolls back removal and audit. Same component cannot be active twice even with concurrent assignments. Same retry produces one observation/change; altered payload conflicts. Server-issued component UUIDs and descriptive serial distinction are explicit in fixtures and reports.
+
+## Traceability
+
+| Requirement | Regression evidence |
+|---|---|
+| AT-01 Scoped immutable observations, no diagnosis/status inference | InspectionsAreScopedImmutableAndDoNotInferAuthoritativeCondition |
+| AT-02 Preserved installation/removal and repair actor/history | ReplacementRetainsOldComponentAndAttributedRepairHistory |
+| AT-03 Validation/concurrency/active-slot protection | InvalidChangesLeaveCurrentInstallationsAndAssetVersionIntact |
+| AT-04 Single active component identity globally; idempotency and source scope | ComponentIdentityCannotBeInstalledInTwoAssetsAndRetryDoesNotDuplicate |
+| AT-05 Atomic failure rollback, including audit failure after removal flush | AuditFailureRollsBackRemovalReplacementAndRepairActivity |
