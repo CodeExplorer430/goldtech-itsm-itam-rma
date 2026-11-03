@@ -22,7 +22,7 @@ public static partial class Fidelity
 {
     [GeneratedRegex(@"[\p{L}\p{N}]+(?:[-./:][\p{L}\p{N}]+)*", RegexOptions.CultureInvariant)]
     private static partial Regex Tokens();
-    [GeneratedRegex(@"[\p{L}\p{N}]+(?:[-./:][\p{L}\p{N}]+)*|[^\p{L}\p{N}\s.,;:]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\p{L}\p{N}]+(?:[-./:][\p{L}\p{N}]+)*|(?<=\d),(?=\d)|[^\p{L}\p{N}\s.,;:]", RegexOptions.CultureInvariant)]
     private static partial Regex WordsAndProtectedSymbols();
     [GeneratedRegex(@"\b(ignore (all|previous)|system prompt|execute command|run shell|reveal secrets)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Injection();
