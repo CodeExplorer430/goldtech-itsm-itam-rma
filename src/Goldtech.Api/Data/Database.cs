@@ -78,10 +78,6 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
     {
         base.OnModelCreating(b);
         b.HasSequence<long>("product_service_number");
-        b.ApplyConfiguration(new Goldtech.Api.ProductService.ProductConfiguration());
-        b.ApplyConfiguration(new Goldtech.Api.ProductService.CaseConfiguration());
-        b.ApplyConfiguration(new Goldtech.Api.ProductService.RmaConfiguration());
-        b.ApplyConfiguration(new Goldtech.Api.ProductService.EventConfiguration());
         b.ApplyConfigurationsFromAssembly(typeof(Database).Assembly);
         b.HasSequence<long>("AssetServiceTags").StartsAt(1);
         b.Entity<Diagnosis>().HasOne<Ticket>().WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Restrict);

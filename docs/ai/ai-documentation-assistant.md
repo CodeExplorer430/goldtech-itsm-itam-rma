@@ -1,6 +1,6 @@
 # Mandatory pilot — AI-assisted documentation contract
 
-**Status:** Proposed specification, not implemented. **Primary users:** requesters on web, technicians on WPF. **Not:** chatbot, diagnostic authority, agent, autonomous work performer.
+**Status:** Backend ticket-context pilot implemented on feat/document-drafts; human review and production acceptance pending. RMA report-context integration is not implemented. **Primary users:** requesters on web, technicians on WPF. **Not:** chatbot, diagnostic authority, agent, autonomous work performer.
 
 ## Features
 
@@ -37,3 +37,11 @@ Use an interface such as `IAiDocumentDraftService` to keep model/runtime interch
 - Model timeout returns AI-specific error, ordinary ticket/worklog save still works.
 
 See `tests/ai/evaluation-cases.json` for sanitized adversarial fixtures; populate with more client-approved synthetic examples before release. No RAG, embeddings, or vector database are required for this initial feature.
+
+## Implemented pilot boundaries
+
+See SPEC-006 and OpenAPI. Ticket refinement accepts authorized user source text; work-log refinement requires the assigned technician and a current ticket version. Ticket report narratives load persisted title/description/findings/worklog/resolution source and reject contexts exceeding4000chars, rather than truncating facts. RMA records require a separately reviewed report-context adapter after that module lands; a caller cannot request RMA context through this ticket-only API.
+
+The conservative fidelity guard preserves ordered non-function-word tokens plus exact numeric/identifier/acronym/sign tokens. It intentionally supports only narrow punctuation/capitalization/article/conjunction changes and returns needs_clarification for broader rewrites. It does not verify semantics or factual truth; human comparison remains mandatory. No model confidence score is exposed. Do not use a successful fidelity check as diagnosis verification.
+
+Inference URL is operator configuration Ai:OllamaUrl (loopback only), Ai:Model defaults qwen3.5:4b. One request at a time,30secondtimeout,32KiB upstream response limit, no redirect/cookie forwarding. Failure502/503/504 is isolated from ordinary business endpoints. Never log source/output bodies; accepted drafts use the normal record save API with concurrency checks.

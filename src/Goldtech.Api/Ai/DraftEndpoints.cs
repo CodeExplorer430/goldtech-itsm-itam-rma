@@ -1,0 +1,60 @@
+using System.Security.Claims;
+using Goldtech.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Goldtech.Api.Ai;
+
+public static class DraftEndpoints
+{
+    public static void AddDrafting(this IServiceCollection services)
+    {
+        services.AddHttpClient<IAiDocumentDraftService, OllamaDraftService>(h => h.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddSingleton(new DraftCapacity());
+    }
+    public static void MapDrafts(this WebApplication app)
+    {
+        app.MapPost("/api/v1/ai/document-drafts", async (DraftRequest input, HttpContext ctx, Database db, IAiDocumentDraftService service, DraftCapacity capacity) =>
+        {
+            IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
+            if (input.Task is not ("refine_ticket" or "refine_worklog" or "draft_report_narrative") || input.Language is not ("en" or "fil" or "taglish") || string.IsNullOrWhiteSpace(input.SourceText) || input.SourceText.Length > 4000)
+                return Error(400, "ai_invalid_input");
+            var source = input.SourceText;
+            var actor = Guid.Parse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            if (input.RecordId.HasValue)
+            {
+                var ticket = await db.Tickets.AsNoTracking().SingleOrDefaultAsync(t => t.Id == input.RecordId, ctx.RequestAborted);
+                if (ticket is null) return Error(404, "not_found");
+                var permitted = input.Task == "refine_ticket" ? ticket.RequesterId == actor : ctx.User.IsInRole("Technician") && ticket.TechnicianId == actor;
+                if (!permitted) return Error(404, "not_found");
+                if (!input.SourceVersion.HasValue) return Error(428, "source_version_required");
+                if (input.SourceVersion != ticket.Version) return Error(412, "stale_source_version");
+                if (input.Task == "draft_report_narrative")
+                {
+                    var notes = await db.Events.AsNoTracking().Where(e => e.TicketId == ticket.Id && (e.Action == "worklogs" || e.Action == "resolve")).OrderBy(e => e.Id).Select(e => e.Text).ToListAsync(ctx.RequestAborted);
+                    source = string.Join("\n", new[] { ticket.Title, ticket.Description, ticket.Findings }.Concat(notes).Where(x => !string.IsNullOrWhiteSpace(x)));
+                    if (source.Length > 4000) return Error(413, "ai_context_too_large");
+                }
+                // No identities, customer records, credentials or unrelated history sent to the model.
+            }
+            else if (input.Task != "refine_ticket" || !ctx.User.IsInRole("Requester")) return Error(403, "ai_context_required");
+            if (Fidelity.HasCredentials(source)) return Results.Ok(new DraftResponse("needs_clarification", null, ["remove_sensitive_input"], true, source, input.SourceVersion));
+            if (Fidelity.Suspicious(source)) return Results.Ok(new DraftResponse("needs_clarification", null, ["instruction_like_source"], true, source, input.SourceVersion));
+            if (!await capacity.Gate.WaitAsync(0, ctx.RequestAborted)) return Error(429, "ai_busy");
+            try
+            {
+                var draft = await service.DraftAsync(new DraftInput(input.Task, source, input.Language), ctx.RequestAborted);
+                if (draft.Status == "needs_clarification" || !Fidelity.Preserves(source, draft.Suggestion ?? ""))
+                    return Results.Ok(new DraftResponse("needs_clarification", null, ["fidelity_review_required"], true, source, input.SourceVersion));
+                return Results.Ok(new DraftResponse("suggested", draft.Suggestion, [], true, source, input.SourceVersion));
+            }
+            catch (AiDraftFailure failure) { return Error(failure.Status, failure.Code); }
+            finally { capacity.Gate.Release(); }
+        }).RequireAuthorization().WithTags("AI documentation").Produces<DraftResponse>().ProducesProblem(400).ProducesProblem(403).ProducesProblem(404).ProducesProblem(412).ProducesProblem(413).ProducesProblem(428).ProducesProblem(429).ProducesProblem(502).ProducesProblem(503).ProducesProblem(504);
+    }
+}
+public sealed class DraftCapacity : IDisposable
+{
+    public SemaphoreSlim Gate { get; } = new(1, 1);
+    public void Dispose() => Gate.Dispose();
+}
