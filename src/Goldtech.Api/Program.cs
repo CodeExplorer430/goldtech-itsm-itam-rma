@@ -3,6 +3,7 @@ using Goldtech.Api;
 using Goldtech.Api.Data;
 using Goldtech.Api.Helpdesk;
 using Goldtech.Api.Identity;
+using Goldtech.Api.ProductService;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -32,7 +33,7 @@ if (args.Contains("--provision"))
     await using var provisionTransaction = await database.Database.BeginTransactionAsync();
     var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
     var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-    foreach (var role in new[] { "Requester", "Technician", "Supervisor" })
+    foreach (var role in new[] { "Requester", "Technician", "Supervisor", "ServiceStaff" })
         if (!await roles.RoleExistsAsync(role))
         {
             var roleResult = await roles.CreateAsync(new IdentityRole<Guid>(role));
@@ -41,7 +42,7 @@ if (args.Contains("--provision"))
     var name = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_USERNAME") ?? throw new InvalidOperationException("Provision username required");
     var password = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_PASSWORD") ?? throw new InvalidOperationException("Provision password required");
     var assignedRole = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_ROLE") ?? "Requester";
-    if (!new[] { "Requester", "Technician", "Supervisor" }.Contains(assignedRole)) throw new InvalidOperationException("Invalid role");
+    if (!new[] { "Requester", "Technician", "Supervisor", "ServiceStaff" }.Contains(assignedRole)) throw new InvalidOperationException("Invalid role");
     var user = new User { Id = Guid.NewGuid(), UserName = name };
     var result = await users.CreateAsync(user, password);
     if (!result.Succeeded) throw new InvalidOperationException(string.Join(",", result.Errors.Select(e => e.Code)));
@@ -86,5 +87,6 @@ app.MapGet("/health/ready", async (Database db, CancellationToken ct) =>
 app.MapOpenApi();
 app.MapIdentityEndpoints();
 app.MapTicketEndpoints();
+app.MapProductService();
 app.Run();
 public partial class Program { }

@@ -43,3 +43,18 @@ User approved revised pilot invariant: separately saved technician verification 
 - Runtime-role separation documented for operator review; existing synthetic test credentials are not evidence of production least-privilege deployment. No production upgrade, restore, or deployment acceptance is claimed.
 
 Final-head remote checks and contract handoff links will be recorded on PR1. Merge remains gated on explicit independent human review of the final auth/schema changes. Next asset, field inspection, RMA and AI branches start after PR1 acceptance.
+
+## Product service / RMA slice — 2026-11-02
+
+Branch feat/product-service, isolated worktree goldtech-rma-sprint; user-approved development spec SPEC-008 (not Goldtech operational acceptance). No client source or production services touched.
+
+- `python3 scripts/verify.py --scope bootstrap`:PASS.
+- `ConnectionStrings__Database=<isolated goldtech_rma_test> python3 scripts/verify.py --scope api`:locked restore PASS; Release build0warnings/errors;37 PostgreSQL tests passed0failed0skipped (28s), including five RMA tests and strict generated OpenAPI equality.
+- RMA coverage: full intake/assignment/start/draft/complete/release; original product/intake data retained; blank report signature fields; forbidden role/resource access; stale/missing versions; completion without findings; missing external release references; technician release denied; postcompletion edit denied; concurrent retry and assignment; distinct server refs; retry payload mismatch; invalid input/page bounds; PostgreSQL immutable-history trigger rejection.
+- Migration-preservation suite also applies ProductService after initial ticket data, retains original title/narrative/status/version/audit and reports no pending migrations/model differences.
+- `dotnet format tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --verify-no-changes --no-restore`:PASS; `git diff --check`:PASS.
+- Dependency audit:current sources report no vulnerable packages. Tracked-source pinned Gitleaks scan is recorded with the PR. Human authorization/schema review required before merge. Windows/client UI and production restore/deployment are not verified by these tests.
+
+Peer-review follow-up: AI module owner independently identified a multi-query report consistency race. All product-service GETs now use a repeatable-read snapshot. A deterministic regression pauses the report after its case query, completes a concurrent authorized release, then asserts the report retains both the old case status and old RMA facet while a fresh GET shows the committed release. Six RMA tests passed before the final full-suite run. Initial head5c067a0 remote API/Windows/bootstrap checks passed; final-head results are recorded on PR18.
+
+Final local product-service follow-up gate: locked restore PASS, Release build0warnings/errors,38 tests passed0failed0skipped (14s), full formatter completed and indexed-source pinned secret scan reports no leaks. Deterministic report/release race regression is included; original ticket migration preservation and strict OpenAPI equality remain passing.
