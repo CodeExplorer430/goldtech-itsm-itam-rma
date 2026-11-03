@@ -22,3 +22,15 @@ Benchmark uses synthetic source strings, CPU-only Ryzen5 3500U,2inference thread
 | taglish | 35.164s | 0.002s | 31 | False |
 
 Memory measurement correction: the original 100ms sampler captured only the Ollama main process (36.5MiB), because the runner was spawned from another Go thread. That number is NOT valid model/whole-process-tree peak RSS. A post-benchmark process snapshot recorded runner RSS3707624KiB and main RSS21800KiB, totaling3729424KiB (3642.0MiB); model API reported size3077528615bytes and size_vram0. These are a point-in-time RSS snapshot and runtime-reported allocation, not an observed peak. The original raw benchmark JSON is retained locally for traceability; no valid peak-memory claim is made. All3 replies changed content words (added tense, conjugation, or translation); conservative validation would reject them. Qwen3.5:4b on this constrained shared CPU configuration does not meet the30second API budget and is **not selected as a usable pilot model**. Core operations remain available, and AI failure is explicitly surfaced. Benchmarking a smaller model or better isolated hardware remains follow-up work.
+
+## Bounded smaller-model experiment
+
+Official registry qwen3.5:0.8b digest de63045f29755d4721c09d54c9b45c2dadb644f4fd7d604d4cac90d96049971c; size1322069277bytes; 752.39M Q8_0. Same3 synthetic inputs, source language, CPU2threads,2048context,64output limit and prompt as the4b experiment; one loaded model only.
+
+| Request | Wall latency | Model load | Output tokens | Under30s |
+|---|---:|---:|---:|---|
+| en | 15.761s | 7.158s | 32 | True |
+| fil | 9.406s | 0.002s | 46 | True |
+| taglish | 5.411s | 0.001s | 27 | True |
+
+Corrected process-tree sampler enumerating all parent thread children observed 1836642304bytes sampled peak RSS (1751.6MiB); approximate100ms sampling, not guaranteed true peak/VRAM. English explicitly requested clarification; Filipino and Taglish replies were garbled/invented and failed the conservative fidelity contract. Thus faster latency alone is insufficient: **0.8b is also not selected as a usable pilot model**. A tested compatible model/prompt combination remains an unresolved pilot acceptance dependency. No unsafe fallback or fake-output mode is enabled.
