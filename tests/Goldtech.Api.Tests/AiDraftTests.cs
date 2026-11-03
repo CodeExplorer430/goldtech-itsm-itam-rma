@@ -38,6 +38,8 @@ public sealed class AiDraftTests(PilotFixture f)
         return client;
     }
     [Theory]
+    [InlineData("Hindi pa nasubukan ang PC-004.", "PC-004 ay isang malinaw na identifikasyon para sa hindi pa nasa ubos.", false)]
+    [InlineData("Possible SSD-01 fault, hindi pa tested.", "Hindi test kiya hai", false)]
     [InlineData("Measured -2 V on PC-004.", "Measured 2 V on PC-004.", false)]
     [InlineData("PC-004 not tested; possible SSD fault, 2 units.", "PC-005 tested; confirmed SSD fault, 3 units.", false)]
     [InlineData("Hindi pa tested ang PC-004.", "Tested ang PC-004.", false)]
