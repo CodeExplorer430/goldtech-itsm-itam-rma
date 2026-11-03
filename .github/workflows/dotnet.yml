@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: dotnet-${{ github.workflow }}-${{ github.ref }}
+  group: dotnet-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 jobs:
   api:

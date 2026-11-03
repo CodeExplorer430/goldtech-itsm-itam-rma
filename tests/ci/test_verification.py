@@ -1,4 +1,8 @@
 import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -22,6 +26,33 @@ class EvidenceTests(unittest.TestCase):
                            'Host=localhost;Database="foo_test"']:
             with self.subTest(connection=connection), self.assertRaises(ValueError):
                 validate(connection)
+        # Exercise the real JS entry point: invalid targets must stop before either
+        # provisioning or TLS/process startup and must never echo credentials.
+        with tempfile.TemporaryDirectory(prefix='goldtech-preflight-test-') as scratch:
+            marker = Path(scratch) / 'mutation'
+            for command in ('dotnet', 'openssl'):
+                stub = Path(scratch) / command
+                stub.write_text('#!/bin/sh\nprintf attempted >> "$MUTATION_MARKER"\nexit 99\n')
+                stub.chmod(0o700)
+            control = subprocess.run([str(Path(scratch) / 'openssl')],
+                                     env={**os.environ, 'MUTATION_MARKER': str(marker)})
+            self.assertEqual(control.returncode, 99)
+            self.assertTrue(marker.exists())
+            marker.unlink()
+            for target in ('Host=localhost;Database=isolated_test;Database=production',
+                           'Host=remote.invalid;Database=isolated_test'):
+                secret = 'DoNotEchoSyntheticCredential'
+                environment = {**os.environ, 'PATH': scratch + os.pathsep + os.environ['PATH'],
+                               'MUTATION_MARKER': str(marker),
+                               'ConnectionStrings__Database': target + ';Password=' + secret}
+                for command in ([sys.executable, str(SCRIPTS / 'ci_safety.py')],
+                                ['node', str(SCRIPTS / 'smoke-same-origin.mjs')]):
+                    result = subprocess.run(command, env=environment, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('preflight', result.stderr)
+                    self.assertNotIn(secret, result.stdout + result.stderr)
+                    self.assertNotIn(target, result.stdout + result.stderr)
+                self.assertFalse(marker.exists(), 'Invalid target reached a mutation command')
 
     def test_trx_rejects_missing_empty_failure_skip_and_wrong_count(self):
         checker = module('check-trx')

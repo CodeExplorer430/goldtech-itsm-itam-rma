@@ -14,3 +14,19 @@ def validate_test_database(connection: str) -> None:
         raise ValueError('Explicit loopback host and disposable _test database required')
     if 'port' in pairs and not (pairs['port'].isdigit() and 1 <= int(pairs['port']) <= 65535):
         raise ValueError('Invalid integration port')
+
+
+def main() -> int:
+    import os
+    import sys
+    try:
+        validate_test_database(os.environ.get('ConnectionStrings__Database', ''))
+    except ValueError:
+        # Do not print the connection or parser input: it can contain credentials.
+        print('Disposable database preflight rejected the configured target.', file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
