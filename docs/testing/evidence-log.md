@@ -84,3 +84,13 @@ Branch feat/asset-technical-history, stacked on asset registry PR17. Contract co
 - No Windows UI/device, production leastprivilege/restore, generic repair workflow, stock inventory, ticket-to-asset linking or deployment is claimed. Component changes are immutable attributed repair-activity records; they do not resolve tickets or infer diagnosis. Runtime grants and destructive down-migration boundary documented.
 
 Remote current-head CI and peer-review evidence are recorded on the focused technical-history PR. The asset test container is isolated and synthetic; its retained database is not a production migration/backup proof.
+
+## Asset technical report data — 2026-11-03
+
+Branch feat/asset-technical-report stacked after PR22. No new role/schema/migration and no client code. JSON-only source data, no PDF/UI claim. Contract committed before implementation.
+
+- Own isolated PostgreSQL18 database goldtech_asset_reports_test on task container port55439; not shared with AI/composition databases.
+- `python3 scripts/verify.py --scope api`: PASS47tests0failed0skipped (10s); locked restore/Release build0warnings/errors, strict generated OpenAPI equality and inherited migration-preservation checks.
+-3report tests prove persisted asset/component/history values, blank physical signature/approval fields, no QR secret or inferred diagnosis/condition, bounded independent pages with cursors, foreign/anonymous denial, invalid bounds and stale source precondition.
+- Deterministic SQL-interceptor race pauses after the first report asset SELECT, commits a new inspection/version by real authorized API, resumes and asserts report oldversion+oldhistory while actual latest state has the new inspection. One read-only RepeatableRead transaction covers each report; pagination across requests is explicitly not a frozen unlimited export.
+- Formatting completed; diff hygiene clean; dependency audit no vulnerabilities; indexed-source pinned Gitleaks8.30.0 scan PASS (no leaks). No production restore/deployment/native UI/device acceptance is implied. Runtime role and schema approval gate is inherited from the stacked asset branches.
