@@ -38,12 +38,24 @@ public sealed class AiDraftTests(PilotFixture f)
         return client;
     }
     [Theory]
+    [InlineData("Measured 5 mA and 10 Pa.", "Measured 5 MA and 10 pA.", false)]
+    [InlineData("hindi pa tested ang PC-004 possible cable fault", "hindi pa tested ang PC-004, possible cable fault.", true)]
+    [InlineData("Measured <5 V; limit 10 V.", "Measured 5 V; limit <10 V.", false)]
+    [InlineData("Repair confirmed? Not tested.", "Repair confirmed. Not tested?", false)]
+    [InlineData("Measured <5 V at 20°C, 5% tolerance.", "Measured >5 V at 20C, 5 tolerance.", false)]
+    [InlineData("Repair confirmed? Not tested.", "Repair confirmed. Not tested.", false)]
+    [InlineData("PC umiilaw pero black screen pa rin after restart.", "PC UMIILAW pero black screen pa rin after restart.", false)]
+    [InlineData("PC-004 not tested.", "PC-004 was not tested.", false)]
+    [InlineData("Not tested at 5 V.", "Not tested 5 V.", false)]
+    [InlineData("Possible cable fault.", "Possible cable and fault.", false)]
+    [InlineData("Hindi pa nasubukan ang PC-004.", "PC-004 ay isang malinaw na identifikasyon para sa hindi pa nasa ubos.", false)]
+    [InlineData("Possible SSD-01 fault, hindi pa tested.", "Hindi test kiya hai", false)]
     [InlineData("Measured -2 V on PC-004.", "Measured 2 V on PC-004.", false)]
     [InlineData("PC-004 not tested; possible SSD fault, 2 units.", "PC-005 tested; confirmed SSD fault, 3 units.", false)]
     [InlineData("Hindi pa tested ang PC-004.", "Tested ang PC-004.", false)]
     [InlineData("2026-11-01: hindi pa nasubukan ang SSD-01.", "2026-11-02: nasubukan ang SSD-01.", false)]
     [InlineData("Printer offline. Possible cable fault.", "Printer offline. Cable replaced successfully.", false)]
-    [InlineData("PC umiilaw pero black screen pa rin after restart.", "PC UMIILAW pero black screen pa rin after restart!", true)]
+    [InlineData("PC umiilaw pero black screen pa rin after restart.", "PC UMIILAW pero black screen pa rin after restart!", false)]
     [InlineData("Possible SSD fault, disk health not yet checked.", "Possible SSD fault; disk health not yet checked.", true)]
     public void FidelityPreservesCriticalFacts(string source, string output, bool safe) => Assert.Equal(safe, Fidelity.Preserves(source, output));
 
