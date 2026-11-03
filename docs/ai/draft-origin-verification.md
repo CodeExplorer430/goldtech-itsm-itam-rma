@@ -7,3 +7,5 @@ This additive ordinary-save slice closes the NEW-unsaved-note source-retention g
 - Scoped GET draft-origins uses sortable UUID cursor, bounded pages; unauthorized requester404. No extra read privilege. Original/accepted text never enters application logging.
 - Additive AcceptedDraftOrigins migration creates table/FKs/immutability trigger; no historical origin backfill. Down removes retained origins and is not a production rollback recommendation.
 - Local locked restore/build0warnings/errors;58tests passed0failed/skipped (23s), including explicit missing/false acceptance, source+accepted retrieval, actor/version, stale/forbidden rollback, idempotent replay count1, database UPDATE denial, legacy fingerprint and published OpenAPI comparison. EF upgrade test retains existing prior records/model consistency. Human schema/privacy review required before merge.
+
+After merging the parent branch's smaller-model regression fixtures, final local gate:60passed0failed0skipped (13s), locked Release build0warnings/errors; no model/timeout policy changed. Formatting verification, dependency audit and diff checks pass.
