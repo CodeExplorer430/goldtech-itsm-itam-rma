@@ -12,4 +12,4 @@ Reproduce with .NET SDK pinned by global.json, PostgreSQL18 and a new synthetic 
 
 ## RMA drafting composition extension
 
-The follow-up RMA reader and explicit `recordKind` wiring now pass five focused PostgreSQL/API scenarios, including the deterministic snapshot race. The complete composition passes 73 tests with no failures or skips and a warning-free Release build. The generated contract matches the running API. This is synthetic development evidence for this composition, not approval of the pending module PRs or current client UI behavior. See `docs/api/rma-drafting-composition.md`.
+The follow-up RMA reader and explicit `recordKind` wiring now pass five focused PostgreSQL/API scenarios, including the deterministic snapshot race. The complete composition passes 86 tests after syncing the final numeric-comma fidelity guard from PR #20 with no failures or skips and a warning-free Release build. The generated contract matches the running API. This is synthetic development evidence for this composition, not approval of the pending module PRs or current client UI behavior. See `docs/api/rma-drafting-composition.md`.
