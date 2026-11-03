@@ -26,6 +26,7 @@ public sealed class PilotFixture : WebApplicationFactory<Program>, IAsyncLifetim
     public Guid TechnicianId { get; private set; }
     public Guid OtherId { get; private set; }
     public Guid SupervisorId { get; private set; }
+    public Guid AssetAdminId { get; private set; }
     public string LoginName { get; private set; } = "";
     private readonly Dictionary<Guid, string> _tokens = [];
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -43,12 +44,13 @@ public sealed class PilotFixture : WebApplicationFactory<Program>, IAsyncLifetim
         var db = scope.ServiceProvider.GetRequiredService<Database>();
         await db.Database.MigrateAsync();
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-        foreach (var role in new[] { "Requester", "Technician", "Supervisor" })
+        foreach (var role in new[] { "Requester", "Technician", "Supervisor", "AssetAdmin" })
             if (!await roles.RoleExistsAsync(role)) Assert.True((await roles.CreateAsync(new IdentityRole<Guid>(role))).Succeeded);
         RequesterId = await AddUser(scope.ServiceProvider, "Requester");
         TechnicianId = await AddUser(scope.ServiceProvider, "Technician");
         OtherId = await AddUser(scope.ServiceProvider, "Requester");
         SupervisorId = await AddUser(scope.ServiceProvider, "Supervisor");
+        AssetAdminId = await AddUser(scope.ServiceProvider, "AssetAdmin");
         LoginName = (await scope.ServiceProvider.GetRequiredService<UserManager<User>>().FindByIdAsync(OtherId.ToString()))!.UserName!;
     }
     private async Task<Guid> AddUser(IServiceProvider services, string role)
