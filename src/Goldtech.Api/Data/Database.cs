@@ -68,6 +68,7 @@ public sealed class CommandResult
 }
 public sealed class Database(DbContextOptions<Database> options) : IdentityDbContext<User, IdentityRole<Guid>, Guid>(options)
 {
+    public DbSet<AcceptedDraftOrigin> DraftOrigins => Set<AcceptedDraftOrigin>();
     public DbSet<Diagnosis> Diagnoses => Set<Diagnosis>();
     public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
     public DbSet<Session> Sessions => Set<Session>();
@@ -77,6 +78,11 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.Entity<AcceptedDraftOrigin>().HasOne<Ticket>().WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<AcceptedDraftOrigin>().HasOne<User>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<AcceptedDraftOrigin>().Property(x => x.Operation).HasMaxLength(40);
+        b.Entity<AcceptedDraftOrigin>().Property(x => x.SourceText).HasMaxLength(4000);
+        b.Entity<AcceptedDraftOrigin>().Property(x => x.AcceptedText).HasMaxLength(10000);
         b.Entity<Diagnosis>().HasOne<Ticket>().WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().HasOne<User>().WithMany().HasForeignKey(x => x.VerifiedBy).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().Property(x => x.Text).HasMaxLength(10000);
@@ -99,6 +105,8 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
     }
     public override Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
+        if (ChangeTracker.Entries<AcceptedDraftOrigin>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Draft origin history is append-only.");
         if (ChangeTracker.Entries<Diagnosis>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Diagnosis history is append-only.");
         if (ChangeTracker.Entries<SecurityEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
