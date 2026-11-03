@@ -24,12 +24,12 @@ public record AssetHistoryPage(List<AssetHistory> Items, long? NextCursor);
 public static class AssetEndpoints
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static Guid Actor(HttpContext c) => Guid.Parse(c.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    private static IQueryable<InternalAsset> Visible(Database db, HttpContext c) => c.User.IsInRole("AssetAdmin") || c.User.IsInRole("Supervisor")
+    internal static Guid Actor(HttpContext c) => Guid.Parse(c.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    internal static IQueryable<InternalAsset> Visible(Database db, HttpContext c) => c.User.IsInRole("AssetAdmin") || c.User.IsInRole("Supervisor")
         ? db.Set<InternalAsset>() : db.Set<InternalAsset>().Where(x => x.CustodianId == Actor(c) || (c.User.IsInRole("Technician") && x.TechnicianId == Actor(c)));
     private static AssetView View(InternalAsset a, HttpContext c) => new(a.Id, a.ServiceTag, a.Description, a.Specifications,
         a.Condition, a.Location, a.CustodianId, a.TechnicianId, a.Version, a.CreatedAt, c.User.IsInRole("AssetAdmin") ? a.QrToken : null);
-    private static IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
+    internal static IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
     public static void MapAssetEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/v1/assets").WithTags("Internal assets").RequireAuthorization();
@@ -96,16 +96,16 @@ public static class AssetEndpoints
         if (asset is null) return Error(404, "not_found");
         c.Response.Headers.ETag = $"\"{asset.Version}\""; return Results.Ok(View(asset, c));
     }
-    private static async Task<InternalAsset> Editable(Database db, HttpContext c, Guid id)
+    internal static async Task<InternalAsset> Editable(Database db, HttpContext c, Guid id)
     {
         var asset = await Visible(db, c).SingleOrDefaultAsync(a => a.Id == id, c.RequestAborted) ?? throw new AssetError(404, "not_found");
         if (!c.Request.Headers.ContainsKey("If-Match")) throw new AssetError(428, "precondition_required");
         if (c.Request.Headers.IfMatch != $"\"{asset.Version}\"") throw new AssetError(412, "stale_version");
         return asset;
     }
-    private static void History(Database db, HttpContext c, InternalAsset a, string action, Guid? previous, Guid? next, string? note) => db.Add(new AssetHistory { AssetId = a.Id, ActorId = Actor(c), Action = action, PreviousUserId = previous, NewUserId = next, Note = note, Version = a.Version, At = DateTimeOffset.UtcNow });
-    private sealed class AssetError(int status, string code) : Exception(code) { public int Status { get; } = status; }
-    private static async Task<IResult> Execute(Database db, HttpContext c, string operation, object input, Guid? id, Func<Task<InternalAsset>> mutate)
+    internal static void History(Database db, HttpContext c, InternalAsset a, string action, Guid? previous, Guid? next, string? note) => db.Add(new AssetHistory { AssetId = a.Id, ActorId = Actor(c), Action = action, PreviousUserId = previous, NewUserId = next, Note = note, Version = a.Version, At = DateTimeOffset.UtcNow });
+    internal sealed class AssetError(int status, string code) : Exception(code) { public int Status { get; } = status; }
+    internal static async Task<IResult> Execute(Database db, HttpContext c, string operation, object input, Guid? id, Func<Task<InternalAsset>> mutate)
     {
         var key = c.Request.Headers["Idempotency-Key"].ToString();
         if (string.IsNullOrWhiteSpace(key) || key.Length > 128) return Error(400, "idempotency_key_required");

@@ -93,5 +93,4 @@ app.MapTicketEndpoints();
 app.MapProductService();
 app.MapAssetEndpoints();
 app.MapDrafts();
-app.Run();
-public partial class Program { }
+app.MapAssetTechnicalEndpoints();

@@ -104,14 +104,5 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
     {
         if (ChangeTracker.Entries<Goldtech.Api.ProductService.ProductServiceEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Product service history is append-only.");
-        if (ChangeTracker.Entries<Goldtech.Api.Assets.AssetHistory>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Asset history is append-only.");
-        if (ChangeTracker.Entries<Diagnosis>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Diagnosis history is append-only.");
-        if (ChangeTracker.Entries<SecurityEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Security history is append-only.");
-        if (ChangeTracker.Entries<AuditEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Audit history is append-only.");
-        return base.SaveChangesAsync(ct);
-    }
-}
+        if (ChangeTracker.Entries<Goldtech.Api.Assets.AssetInspection>().Any(x => x.State is EntityState.Modified or EntityState.Deleted) || ChangeTracker.Entries<Goldtech.Api.Assets.ComponentChange>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Technical history is append-only.");

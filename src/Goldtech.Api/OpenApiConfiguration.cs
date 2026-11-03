@@ -131,15 +131,15 @@ public static class OpenApiConfiguration
     private static void ApplyAssetSchemas(OpenApiDocument document)
     {
         var schemas = document.Components!.Schemas!;
-        foreach (var name in new[] { "RegisterAsset", "AssetView" })
+        foreach (var name in new[] { "RegisterAsset", "AssetView", "InspectAsset", "ChangeComponent", "NewComponent" })
         {
             if (!schemas.TryGetValue(name, out var schema) || schema.Properties is not { } properties) continue;
             schema.Required?.Remove("qrToken");
-            foreach (var field in new[] { "description", "condition", "location", "specifications" })
+            foreach (var field in new[] { "description", "condition", "location", "specifications", "observation", "conditionObserved", "notes", "category", "serialNumber", "slot" })
             {
                 if (!properties.TryGetValue(field, out var candidate) || candidate is not OpenApiSchema value) continue;
-                value.MaxLength = field == "specifications" ? 10000 : field == "condition" ? 100 : 200;
-                if (field != "specifications") { value.MinLength = 1; value.Pattern = @"\S"; }
+                value.MaxLength = field switch { "specifications" => 10000, "observation" => 4000, "notes" => 2000, "condition" or "conditionObserved" or "category" or "slot" => 100, _ => 200 };
+                if (field is not ("specifications" or "serialNumber")) { value.MinLength = 1; value.Pattern = @"\S"; }
             }
         }
         foreach (var name in new[] { "TransferCustody", "AssignAssetTechnician" })

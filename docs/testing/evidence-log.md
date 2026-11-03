@@ -71,3 +71,16 @@ Branch feat/asset-registry, stacked on backend50c4a29. User-approved development
 - Inspections, component replacement, asset metadata editing, QR rotation/revocation, printable labels and cross-client UI integration remain separate slices. No endpoint is claimed beyond the published contract.
 
 Remote CI and peer-review evidence are attached to this slice's PR. Human authentication/schema review is required before merge, including AssetAdmin provisioning and runtime database privileges.
+
+## Assigned asset inspections and component repair history — 2026-11-03
+
+Branch feat/asset-technical-history, stacked on asset registry PR17. Contract committed before implementation; fixtures and OpenAPI publish the actual asset-context operations. Human authorization/schema risk acceptance remains required; no client source or production infrastructure touched.
+
+- Bootstrap PASS; locked restore and Release build0warnings/errors. `python3 scripts/verify.py --scope api` against project-owned synthetic PostgreSQL18:44passed0failed0skipped (10s), including strict OpenAPI and original migration preservation/model checks.
+-5technical regression scenarios verify scoped observations without condition/diagnosis inference; old/current component and actor retention; invalid changes/occupied slots; identical retry and global active-component race (one winner); known componentUUID cannot bypass sourceasset scope; and a forced DB audit-insert failure after removal flush leaves assetversion/oldinstallation/componentcount/repairactivity unchanged.
+- UPDATE inspection and DELETE component-change rows rejected by PostgreSQL triggers. Active-component and active-slot uniqueness enforced by filtered indexes. Descriptive serials deliberately are not claimed globally unique; authoritative componentUUIDs must be reused for known parts.
+- Formatting completed, diff hygiene clean, dependency audit no vulnerabilities, pinned Gitleaks8.30.0 indexed-source scan no leaks.
+- Initial query-ordering translation regression was found by integration tests and corrected by ordering the joined source before typed projection; no test weakened.
+- No Windows UI/device, production leastprivilege/restore, generic repair workflow, stock inventory, ticket-to-asset linking or deployment is claimed. Component changes are immutable attributed repair-activity records; they do not resolve tickets or infer diagnosis. Runtime grants and destructive down-migration boundary documented.
+
+Remote current-head CI and peer-review evidence are recorded on the focused technical-history PR. The asset test container is isolated and synthetic; its retained database is not a production migration/backup proof.
