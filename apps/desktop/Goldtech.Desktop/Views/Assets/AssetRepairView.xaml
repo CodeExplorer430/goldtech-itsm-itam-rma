@@ -1,75 +1,84 @@
 <UserControl x:Class="Goldtech.Desktop.Views.Assets.AssetRepairView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- SPEC-003 / Stitch D-T5 mapping (apps/desktop/docs/design-asset-repair.md). Asset data is read-only; the API decides. -->
-  <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="12">
+  <!-- SPEC-003 / Stitch D-T5 mapping (apps/desktop/docs/design-asset-repair.md) on the published asset contract. Asset data is read-only
+       here; the unit of work is the asset and its ETag. The API decides who may read or write. -->
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="12">
     <StackPanel>
       <!-- Header -->
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="Internal asset repair and component history" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
+          <TextBlock Text="Internal assets and component changes" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" />
           <TextBlock Style="{StaticResource Hint}"
-                     Text="Goldtech-owned internal assets only. Customer products are RMA work. Asset registration, service tags and custody stay in the Web app." />
+                     Text="Goldtech-owned internal assets only. Customer products are RMA work. Asset registration, service tags, custody, assignment and inspections stay in the Web and field apps." />
           <StackPanel Orientation="Horizontal" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
             <ProgressBar IsIndeterminate="True" Width="160" Height="3" VerticalAlignment="Center" />
-            <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" Margin="12,0,0,0" AutomationProperties.Name="Cancel loading the asset" />
+            <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" Margin="12,0,0,0" />
           </StackPanel>
-          <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.Name="Asset repair error" />
-          <TextBlock Text="Read-only: the server refused repair work for your account." Style="{StaticResource ErrorText}"
-                     Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}" />
+          <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Assertive" />
+          <Border Background="{DynamicResource Brush.WarningSoft}" CornerRadius="6" Padding="10" Margin="0,8,0,0"
+                  Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Brush.Warning}" AutomationProperties.LiveSetting="Polite">
+              <Run Text="Read-only: " FontWeight="SemiBold" /><Run Text="{Binding ReadOnlyReason, Mode=OneWay}" />
+            </TextBlock>
+          </Border>
         </StackPanel>
       </Border>
 
       <Grid>
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="300" />
-          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" MinWidth="220" />
+          <ColumnDefinition Width="2.2*" MinWidth="380" />
         </Grid.ColumnDefinitions>
 
-        <!-- Entry points: my hardware work, or a read-only lookup -->
+        <!-- Entry points: the assets the server scopes to me, or a lookup by service tag / QR code -->
         <StackPanel Grid.Column="0" Margin="0,0,12,0">
           <Border Style="{StaticResource Card}">
             <StackPanel>
-              <TextBlock Text="My hardware work" Style="{StaticResource CardTitle}" />
-              <TextBlock Text="Tickets assigned to you that name an internal asset." Style="{StaticResource Hint}" />
-              <Button Content="Load my hardware work" Command="{Binding LoadWorkCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,8"
-                      AutomationProperties.Name="Load my hardware work" />
-              <ItemsControl ItemsSource="{Binding WorkItems}" AutomationProperties.Name="Hardware work items">
+              <TextBlock Text="My assets" Style="{StaticResource CardTitle}" />
+              <TextBlock Text="Assets assigned to you can be changed. Assets in your custody are read-only. The server decides what is listed." Style="{StaticResource Hint}" />
+              <Button Content="Load my assets" Command="{Binding LoadAssetsCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,8" />
+              <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8" Visibility="{Binding IsListLoading, Converter={StaticResource BoolToVisibility}}" />
+              <TextBlock Text="No assets are assigned to you or in your custody." Style="{StaticResource Hint}"
+                         Visibility="{Binding ShowEmptyList, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+              <ItemsControl ItemsSource="{Binding Assets}" AutomationProperties.Name="Assets you can access">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6"
-                            Command="{Binding DataContext.OpenWorkItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding TicketTitle, StringFormat=Open asset for ticket {0}}">
+                            Command="{Binding DataContext.OpenAssetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Asset.ServiceTag, StringFormat=Open asset {0}}">
                       <StackPanel>
-                        <TextBlock FontFamily="{StaticResource Font.Mono}" Foreground="{StaticResource Brush.Primary}">
-                          <Run Text="{Binding TicketShortId, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Asset, Mode=OneWay}" />
-                        </TextBlock>
-                        <TextBlock Text="{Binding TicketTitle}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Asset.ServiceTag}" FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Primary}" />
+                        <TextBlock Text="{Binding Asset.Description}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Access}" Style="{StaticResource Hint}" Margin="0" />
                       </StackPanel>
                     </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <Button Content="Load more assets" Command="{Binding LoadMoreAssetsCommand}" HorizontalAlignment="Left"
+                      Visibility="{Binding HasMoreAssets, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
           </Border>
 
           <Border Style="{StaticResource Card}">
             <StackPanel>
-              <TextBlock Text="Look up an asset (read-only)" Style="{StaticResource CardTitle}" />
-              <Label Content="_Service tag (type or scan)" Target="{Binding ElementName=ServiceTagBox}" />
+              <TextBlock Text="Look up an asset" Style="{StaticResource CardTitle}" />
+              <Label Content="_Service tag or QR code (type or scan)" Target="{Binding ElementName=ServiceTagBox}" />
               <TextBox x:Name="ServiceTagBox" Text="{Binding ServiceTagQuery, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Font.Mono}"
-                       Margin="0,0,0,8" AutomationProperties.Name="Service tag to look up">
+                       Margin="0,0,0,4" AutomationProperties.Name="Service tag or QR code to look up">
                 <TextBox.InputBindings>
                   <KeyBinding Key="Enter" Command="{Binding LookUpCommand}" />
                 </TextBox.InputBindings>
               </TextBox>
-              <Button Content="Look up" Command="{Binding LookUpCommand}" HorizontalAlignment="Left" AutomationProperties.Name="Look up asset by service tag" />
+              <TextBlock Text="A service tag is matched among the assets you can access. A scanned QR code is resolved by the server and cleared from this box." Style="{StaticResource Hint}" />
+              <Button Content="Look up" Command="{Binding LookUpCommand}" HorizontalAlignment="Left" />
             </StackPanel>
           </Border>
         </StackPanel>
 
         <StackPanel Grid.Column="1">
-          <TextBlock Text="Select hardware work or look up a service tag." FontSize="14">
+          <TextBlock Text="Select one of your assets or look up a service tag." FontSize="14">
             <TextBlock.Style>
               <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
                 <Setter Property="Visibility" Value="Collapsed" />
@@ -86,12 +95,11 @@
             <!-- Identity (read-only) -->
             <Border Style="{StaticResource Card}">
               <StackPanel>
-                <TextBlock Text="{Binding Asset.Key, StringFormat=Internal asset {0}}" Style="{StaticResource CardTitle}" FontFamily="{StaticResource Font.Mono}"
-                           AutomationProperties.Name="Internal asset service tag" />
-                <TextBlock Text="Read-only. Changes to identity, assignment or location are made in the Web app." Style="{StaticResource Hint}" />
+                <TextBlock Text="{Binding Asset.ServiceTag, StringFormat=Internal asset {0}}" Style="{StaticResource CardTitle}" FontFamily="{StaticResource Font.Mono}" />
+                <TextBlock Text="Read-only. Identity, custody, assignment and location are changed in the Web app." Style="{StaticResource Hint}" />
                 <Grid>
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="Auto" MinWidth="110" />
                     <ColumnDefinition Width="*" />
                   </Grid.ColumnDefinitions>
                   <Grid.RowDefinitions>
@@ -99,75 +107,95 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
-                  <TextBlock Grid.Row="0" Text="Description" Foreground="{StaticResource Brush.TextSecondary}" />
+                  <TextBlock Grid.Row="0" Text="Description" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,12,0" />
                   <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Asset.Description}" TextWrapping="Wrap" />
-                  <TextBlock Grid.Row="1" Text="Specifications" Foreground="{StaticResource Brush.TextSecondary}" />
-                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Asset.Specifications}" TextWrapping="Wrap" AutomationProperties.Name="Asset specifications" />
-                  <TextBlock Grid.Row="2" Text="Assigned user" Foreground="{StaticResource Brush.TextSecondary}" />
-                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Asset.AssignedUserLabel}" AutomationProperties.Name="Assigned user" />
-                  <TextBlock Grid.Row="3" Text="Location" Foreground="{StaticResource Brush.TextSecondary}" />
-                  <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Asset.Location}" AutomationProperties.Name="Asset location" />
+                  <TextBlock Grid.Row="1" Text="Specifications" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,12,0" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Asset.Specifications}" TextWrapping="Wrap" />
+                  <TextBlock Grid.Row="2" Text="Condition" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,12,0" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Asset.Condition}" TextWrapping="Wrap" />
+                  <TextBlock Grid.Row="3" Text="Location" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,12,0" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Asset.Location}" TextWrapping="Wrap" />
+                  <TextBlock Grid.Row="4" Text="Custodian" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,12,0" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Asset.Custodian}" FontFamily="{StaticResource Font.Mono}" />
+                  <TextBlock Grid.Row="5" Text="Assigned technician" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,12,0" />
+                  <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Asset.AssignedTechnician}" FontFamily="{StaticResource Font.Mono}" />
                 </Grid>
                 <TextBlock Text="Installed components" FontWeight="SemiBold" Margin="0,12,0,4" />
+                <TextBlock Text="No components are recorded as installed.">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Components.Count}" Value="0">
+                          <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
                 <ItemsControl ItemsSource="{Binding Components}" AutomationProperties.Name="Installed components">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <TextBlock Text="{Binding Display}" FontFamily="{StaticResource Font.Mono}" Margin="0,2,0,0" />
+                      <TextBlock Text="{Binding Display}" FontFamily="{StaticResource Font.Mono}" TextWrapping="Wrap" Margin="0,2,0,0" />
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Border Background="{StaticResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,12,0,0">
-                  <StackPanel>
-                    <TextBlock Text="{Binding OpenRepairHint}" TextWrapping="Wrap" AutomationProperties.Name="Repair context" />
-                    <Button Content="Open repair record" Command="{Binding OpenRepairCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
-                            AutomationProperties.Name="Open repair record for this ticket and asset" />
-                  </StackPanel>
-                </Border>
+                <Button Content="Refresh asset" Command="{Binding RefreshAssetCommand}" HorizontalAlignment="Left" Margin="0,12,0,0" />
               </StackPanel>
             </Border>
 
-            <!-- Component change form (ComponentChangeViewModel template) -->
+            <!-- Component change form (ComponentChangeViewModel template); absent unless the asset is assigned to the user -->
             <ContentControl Content="{Binding Change}" IsTabStop="False" />
 
-            <!-- Histories (append-only, server-attributed) -->
+            <!-- Append-only, server-attributed records -->
             <Border Style="{StaticResource Card}">
               <StackPanel>
-                <TextBlock Text="Component history" Style="{StaticResource CardTitle}" />
-                <TextBlock Text="Append-only. Actor and time are set by the server." Style="{StaticResource Hint}" />
-                <DataGrid ItemsSource="{Binding ComponentHistory}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
-                          CanUserAddRows="False" CanUserDeleteRows="False" AutomationProperties.Name="Component history">
-                  <DataGrid.Columns>
-                    <DataGridTextColumn Header="When" Binding="{Binding At, StringFormat=g}" />
-                    <DataGridTextColumn Header="Operation" Binding="{Binding Operation}" />
-                    <DataGridTextColumn Header="Slot" Binding="{Binding Slot}" />
-                    <DataGridTextColumn Header="Removed serial" Binding="{Binding RemovedSerial}" />
-                    <DataGridTextColumn Header="Installed serial" Binding="{Binding InstalledSerial}" />
-                    <DataGridTextColumn Header="By" Binding="{Binding Actor}" />
-                  </DataGrid.Columns>
-                </DataGrid>
+                <TextBlock Text="Component changes" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="Append-only. Actor and time are set by the server, newest first. The note is the readable record of the change." Style="{StaticResource Hint}" />
+                <ItemsControl ItemsSource="{Binding ComponentChanges}" AutomationProperties.Name="Component changes">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,6">
+                        <StackPanel>
+                          <TextBlock TextWrapping="Wrap">
+                            <Run Text="{Binding At, Mode=OneWay, StringFormat=g}" /><Run Text="  ·  " /><Run Text="{Binding Kind, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding Actor, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" />
+                          </TextBlock>
+                          <TextBlock Text="{Binding Notes}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" Margin="0,4,0,0" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
-                <TextBlock Text="Maintenance history" FontWeight="SemiBold" Margin="0,12,0,4" />
-                <ItemsControl ItemsSource="{Binding MaintenanceHistory}" AutomationProperties.Name="Maintenance history">
+                <TextBlock Text="Asset history" FontWeight="SemiBold" Margin="0,12,0,4" />
+                <ItemsControl ItemsSource="{Binding AssetHistory}" AutomationProperties.Name="Asset history">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
                       <TextBlock TextWrapping="Wrap" Margin="0,2,0,0">
-                        <Run Text="{Binding At, Mode=OneWay, StringFormat=g}" /><Run Text="  ·  " /><Run Text="{Binding Actor, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" /><Run Text="  ·  " /><Run Text="{Binding Summary, Mode=OneWay}" />
+                        <Run Text="{Binding At, Mode=OneWay, StringFormat=g}" /><Run Text="  ·  " /><Run Text="{Binding Actor, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" /><Run Text="  ·  " /><Run Text="{Binding Action, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Note, Mode=OneWay}" />
                       </TextBlock>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBlock Text="Related repair records" FontWeight="SemiBold" Margin="0,12,0,4" />
-                <ItemsControl ItemsSource="{Binding Repairs}" AutomationProperties.Name="Related repair records">
+                <TextBlock Text="Inspections (read-only)" FontWeight="SemiBold" Margin="0,12,0,4" />
+                <TextBlock Text="Recorded in the field app. Condition observed is an observation, not a diagnosis." Style="{StaticResource Hint}" />
+                <ItemsControl ItemsSource="{Binding Inspections}" AutomationProperties.Name="Inspections">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <TextBlock FontFamily="{StaticResource Font.Mono}" Margin="0,2,0,0">
-                        <Run Text="{Binding ShortId, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Status, Mode=OneWay}" />
+                      <TextBlock TextWrapping="Wrap" Margin="0,2,0,0">
+                        <Run Text="{Binding At, Mode=OneWay, StringFormat=g}" /><Run Text="  ·  " /><Run Text="{Binding Actor, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" /><Run Text="  ·  " /><Run Text="{Binding ConditionObserved, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Observation, Mode=OneWay}" />
                       </TextBlock>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <TextBlock Style="{StaticResource Hint}" Foreground="{DynamicResource Brush.Warning}" Margin="0,12,0,0"
+                           Text="Some lists were cut at the page limit and show the oldest entries first; newer entries are not loaded here."
+                           Visibility="{Binding ListsTruncated, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
             </Border>
           </StackPanel>

@@ -1,9 +1,9 @@
 # SPEC-003 — Release checklist
 
 - [ ] Spec, permissions and acceptance reviewed (human)
-- [ ] API contract published and reviewed (asset, repair, component change, history)
-- [ ] Success, invalid, unauthorized and concurrency tests (mock done against the PROPOSED contract; real backend blocked on issue #8)
-- [ ] Internal asset vs customer product separation verified (ADR-0003) (client type separation mock-tested; server unverified)
+- [ ] API contract reviewed and merged by the backend owner (asset registry, technical history, technical report are still the unreviewed candidate `383d2df`)
+- [x] Success, invalid, unauthorized and concurrency tests (contract-checked adapter tests, view-model tests, composed-API integration tests for this candidate; see the work-package report for counts)
+- [x] Internal asset vs customer product separation (client: `InternalAssetId` is the only asset key; server: asset routes have no product concept)
 - [ ] CI pass with evidence and no unresolved warnings
 - [ ] Windows runtime/UI validation (`NATIVE_WINDOWS_UI_UNVERIFIED` until performed)
 - [ ] Docs and design mapping updated; human review; cleanup

@@ -4,21 +4,21 @@ using Goldtech.Desktop.Core.Demo;
 
 namespace Goldtech.Desktop.Core.Tests;
 
-// SPEC-003 component-change command against the DEMO adapter (PROPOSED issue #8 contract). Not backend evidence.
+// SPEC-003 component-change command against the DEMO adapter (imitates the PUBLISHED contract with synthetic data). Not backend evidence.
 [Trait("Kind", "Mock")]
-public class AssetComponentChangeTests
+public partial class AssetComponentChangeTests
 {
     private readonly DemoAssetRepairApi _demo = new();
     private readonly SessionState _session = TestSupport.SignedInTechnician();
 
-    private async Task<(AssetRepairViewModel Root, ComponentChangeViewModel Form)> OpenRepairAsync(IAssetRepairApi? api = null)
+    /// <summary>Opens the laptop and fills a valid replacement of its SSD.</summary>
+    private async Task<(AssetRepairViewModel Root, ComponentChangeViewModel Form)> OpenReplacementAsync(IAssetRepairApi? api = null)
     {
         var root = new AssetRepairViewModel(api ?? _demo, _session);
-        await root.LoadWorkCommand.ExecuteAsync(null);
-        await root.OpenWorkItemCommand.ExecuteAsync(root.WorkItems[0]);
-        await root.OpenRepairCommand.ExecuteAsync(null);
+        await root.LoadAssetsCommand.ExecuteAsync(null);
+        await root.OpenAssetCommand.ExecuteAsync(root.Assets.Single(a => a.Asset.Id == DemoAssetRepairApi.LaptopId));
         var form = root.Change!;
-        form.SelectedInstalledComponent = form.InstalledComponents.Single(c => c.Category == "SSD");
+        form.SelectedRemoval = form.InstalledComponents.Single(c => c.Category == "SSD");
         form.RemovedCondition = "Fails SMART self-test";
         form.InstalledCategory = "SSD";
         form.InstalledSerial = DemoAssetRepairApi.SpareSsdSerial;
@@ -26,32 +26,100 @@ public class AssetComponentChangeTests
     }
 
     [Fact]
-    public async Task Valid_change_sends_one_request_and_server_attributed_history_appears()
+    public async Task Valid_replacement_sends_one_request_and_server_attributed_records_appear()
     {
-        var (root, form) = await OpenRepairAsync();
-        Assert.Equal("M.2 slot 1", form.Slot);
-        Assert.Equal(DemoAssetRepairApi.LaptopSsdSerial, form.RemovedSerial);
-        var before = root.ComponentHistory.Count;
+        var recorder = new RecordingAssetApi(_demo);
+        var (root, form) = await OpenReplacementAsync(recorder);
+        Assert.Equal("M.2-1", form.Slot);
+        var before = root.ComponentChanges.Count;
+        var removedInstallation = form.SelectedRemoval!.InstallationId;
 
         await form.SubmitCommand.ExecuteAsync(null);
 
         Assert.Null(form.ErrorMessage);
         Assert.Equal(1, _demo.ComponentChangeCalls);
-        Assert.Equal(before + 1, root.ComponentHistory.Count);
-        var entry = root.ComponentHistory[0];
-        Assert.Equal(DemoTicketApi.TechnicianId, entry.ActorId);
-        Assert.Equal(DemoAssetRepairApi.LaptopSsdSerial, entry.RemovedSerial);
-        Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, entry.InstalledSerial);
-        Assert.Equal(form.Repair.Id, entry.RepairId);
-        Assert.Contains(root.Components, c => c.Serial == DemoAssetRepairApi.SpareSsdSerial);
+        var sent = Assert.Single(recorder.Changes);
+        Assert.Equal(removedInstallation, sent.RemovedInstallationId);
+        Assert.Equal(new NewComponentPart("SSD", DemoAssetRepairApi.SpareSsdSerial), sent.NewComponent);
+        Assert.Equal("M.2-1", sent.Slot);
+        Assert.Equal(before + 1, root.ComponentChanges.Count);
+        var record = root.ComponentChanges[0];
+        Assert.Equal(DemoTicketApi.TechnicianId, record.ActorId);
+        Assert.Equal(ComponentChangeKind.Replacement, record.Kind);
+        Assert.Equal(removedInstallation, record.RemovedInstallationId);
+        Assert.Contains($"serial {DemoAssetRepairApi.LaptopSsdSerial}", record.Notes);
+        Assert.Contains(root.Components, c => c.SerialNumber == DemoAssetRepairApi.SpareSsdSerial);
+        Assert.DoesNotContain(root.Components, c => c.SerialNumber == DemoAssetRepairApi.LaptopSsdSerial);
+        Assert.Equal("\"2\"", root.Asset!.ETag);
+        Assert.Equal("\"2\"", form.Asset.ETag);
         Assert.Equal(string.Empty, form.InstalledSerial);
+        Assert.Null(form.SelectedRemoval);
         Assert.NotNull(form.StatusMessage);
+    }
+
+    [Fact]
+    public async Task The_note_that_is_sent_is_exactly_the_previewed_note()
+    {
+        var recorder = new RecordingAssetApi(_demo);
+        var (_, form) = await OpenReplacementAsync(recorder);
+        form.Notes = "Swapped at the bench.";
+        form.AddVerificationCommand.Execute(null);
+        form.Verification[0].Check = "Drive detected";
+        form.Verification[0].Result = VerificationResult.Passed;
+        form.Verification[0].Evidence = "Listed in firmware";
+        var preview = form.NotesPreview;
+
+        await form.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Equal(preview, Assert.Single(recorder.Changes).Notes);
+        Assert.Contains("- Drive detected: Passed; evidence: Listed in firmware", preview);
+        Assert.Contains("Removed part condition or reason: Fails SMART self-test", preview);
+    }
+
+    [Fact]
+    public async Task Install_only_into_an_empty_slot_sends_no_removal()
+    {
+        var recorder = new RecordingAssetApi(_demo);
+        var root = new AssetRepairViewModel(recorder, _session);
+        await root.LoadAssetsCommand.ExecuteAsync(null);
+        await root.OpenAssetCommand.ExecuteAsync(root.Assets.Single(a => a.Asset.Id == DemoAssetRepairApi.LaptopId));
+        var form = root.Change!;
+        form.InstalledCategory = "Network card";
+        form.Slot = "pcie-1";
+
+        await form.SubmitCommand.ExecuteAsync(null);
+
+        var sent = Assert.Single(recorder.Changes);
+        Assert.Null(sent.RemovedInstallationId);
+        Assert.Equal(new NewComponentPart("Network card", null), sent.NewComponent);
+        Assert.Equal("pcie-1", sent.Slot);
+        Assert.Contains(root.Components, c => c.Slot == "PCIE-1"); // the server normalizes slots to upper case
+        Assert.Equal(ComponentChangeKind.Installation, root.ComponentChanges[0].Kind);
+    }
+
+    [Fact]
+    public async Task Removal_only_sends_no_new_component_and_no_slot()
+    {
+        var recorder = new RecordingAssetApi(_demo);
+        var (root, form) = await OpenReplacementAsync(recorder);
+        form.InstalledCategory = string.Empty;
+        form.InstalledSerial = string.Empty;
+        form.Slot = string.Empty;
+
+        await form.SubmitCommand.ExecuteAsync(null);
+
+        var sent = Assert.Single(recorder.Changes);
+        Assert.NotNull(sent.RemovedInstallationId);
+        Assert.Null(sent.NewComponent);
+        Assert.Null(sent.Slot);
+        Assert.DoesNotContain(root.Components, c => c.SerialNumber == DemoAssetRepairApi.LaptopSsdSerial);
+        Assert.Equal(ComponentChangeKind.Removal, root.ComponentChanges[0].Kind);
     }
 
     [Fact]
     public async Task Duplicate_submit_while_in_flight_sends_nothing_more()
     {
-        var (_, form) = await OpenRepairAsync();
+        var (_, form) = await OpenReplacementAsync();
         var release = new TaskCompletionSource();
         _demo.Gate = release.Task;
 
@@ -61,76 +129,130 @@ public class AssetComponentChangeTests
         await Task.WhenAll(first, second);
 
         Assert.Equal(1, _demo.ComponentChangeCalls);
+        Assert.Equal(1, _demo.WriteCount);
         Assert.Null(form.ErrorMessage);
     }
 
     [Fact]
-    public async Task Stale_version_keeps_input_offers_reload_and_retry_uses_a_new_key()
+    public async Task Stale_version_keeps_input_offers_reload_and_retry_uses_the_new_etag_and_a_new_key()
     {
         var recorder = new RecordingAssetApi(_demo);
-        var (root, form) = await OpenRepairAsync(recorder);
-        var historyBefore = root.ComponentHistory.Count;
-        _demo.BumpVersion(form.Repair.Id);
+        var (root, form) = await OpenReplacementAsync(recorder);
+        var changesBefore = root.ComponentChanges.Count;
+        _demo.BumpVersion(DemoAssetRepairApi.LaptopId);
 
         await form.SubmitCommand.ExecuteAsync(null);
 
         Assert.True(form.HasConflict);
         Assert.Contains("Reload", form.ErrorMessage);
         Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, form.InstalledSerial);
-        Assert.Equal(historyBefore, root.ComponentHistory.Count);
+        Assert.Equal("Fails SMART self-test", form.RemovedCondition);
+        Assert.Equal(changesBefore, root.ComponentChanges.Count);
+        Assert.Equal(0, _demo.WriteCount);
 
         await form.ReloadLatestCommand.ExecuteAsync(null);
         Assert.False(form.HasConflict);
-        Assert.Equal("\"2\"", form.Repair.ETag);
+        Assert.Equal("\"2\"", form.Asset.ETag);
         Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, form.InstalledSerial);
+        Assert.NotNull(form.SelectedRemoval); // the removal choice survives the list refresh
 
         await form.SubmitCommand.ExecuteAsync(null);
 
         Assert.Null(form.ErrorMessage);
         Assert.Equal(["\"1\"", "\"2\""], recorder.ETags);
         Assert.NotEqual(recorder.Keys[0], recorder.Keys[1]);
-        Assert.Equal(historyBefore + 1, root.ComponentHistory.Count);
+        Assert.Equal(changesBefore + 1, root.ComponentChanges.Count);
+        Assert.Equal(1, _demo.WriteCount);
     }
 
     [Fact]
-    public async Task Retry_after_network_failure_reuses_the_idempotency_key()
+    public async Task Retry_after_network_failure_reuses_the_idempotency_key_and_records_once()
     {
         var recorder = new RecordingAssetApi(_demo);
-        var (_, form) = await OpenRepairAsync(recorder);
+        var (root, form) = await OpenReplacementAsync(recorder);
         _demo.NextError = new ApiError(ApiErrorKind.Network);
 
         await form.SubmitCommand.ExecuteAsync(null);
+        Assert.Contains("may or may not be recorded", form.ErrorMessage);
         Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, form.InstalledSerial);
         await form.SubmitCommand.ExecuteAsync(null);
 
         Assert.Equal(2, recorder.Keys.Count);
         Assert.Equal(recorder.Keys[0], recorder.Keys[1]);
-        Assert.Equal(2, _demo.WriteCount); // open repair + one recorded change
+        Assert.Equal(recorder.ETags[0], recorder.ETags[1]);
+        Assert.Equal(1, _demo.WriteCount);
+        Assert.Single(root.ComponentChanges);
     }
 
     [Fact]
-    public async Task Part_already_installed_elsewhere_is_rejected_with_reason_and_nothing_is_recorded()
+    public async Task Server_replay_of_an_identical_request_does_not_record_a_second_change()
     {
-        var (root, form) = await OpenRepairAsync();
-        form.InstalledSerial = DemoAssetRepairApi.DesktopSsdSerial;
-        var historyBefore = root.ComponentHistory.Count;
+        var (_, form) = await OpenReplacementAsync();
+        var change = new ComponentChange(form.SelectedRemoval!.InstallationId, new NewComponentPart("SSD", "REPLAY-1"), "M.2-1", "note");
+
+        var first = await _demo.RecordComponentChangeAsync(DemoAssetRepairApi.LaptopId, change, "\"1\"", "key-1", TestContext.Current.CancellationToken);
+        var second = await _demo.RecordComponentChangeAsync(DemoAssetRepairApi.LaptopId, change, "\"1\"", "key-1", TestContext.Current.CancellationToken);
+        var different = await _demo.RecordComponentChangeAsync(DemoAssetRepairApi.LaptopId, change with { Notes = "other" }, "\"1\"", "key-1", TestContext.Current.CancellationToken);
+
+        Assert.True(first.IsSuccess);
+        Assert.True(second.IsSuccess);
+        Assert.Equal(first.Value!.ETag, second.Value!.ETag);
+        Assert.Equal(1, _demo.WriteCount);
+        Assert.Equal("idempotency_mismatch", different.Error!.Code);
+    }
+
+    [Fact]
+    public async Task Occupied_slot_is_rejected_with_the_reason_and_nothing_is_recorded()
+    {
+        var (root, form) = await OpenReplacementAsync();
+        form.SelectedRemoval = null; // keep the SSD installed, so its slot is occupied
+        form.RemovedCondition = string.Empty;
+        form.Slot = "M.2-1";
+        var changesBefore = root.ComponentChanges.Count;
 
         await form.SubmitCommand.ExecuteAsync(null);
 
-        Assert.Contains("already recorded in another asset", form.ErrorMessage);
-        Assert.False(form.HasConflict);
+        Assert.Contains("already holds an installed part", form.ErrorMessage);
+        Assert.True(form.HasConflict); // a fresh read helps the user see the occupant
         Assert.False(form.IsReadOnly);
-        Assert.Equal(1, _demo.WriteCount); // only the repair open
-        Assert.Equal(historyBefore, root.ComponentHistory.Count);
-        Assert.Contains(root.Components, c => c.Serial == DemoAssetRepairApi.LaptopSsdSerial);
-        Assert.Equal(DemoAssetRepairApi.DesktopSsdSerial, form.InstalledSerial);
+        Assert.Equal(0, _demo.WriteCount);
+        Assert.Equal(changesBefore, root.ComponentChanges.Count);
+        Assert.Contains(root.Components, c => c.SerialNumber == DemoAssetRepairApi.LaptopSsdSerial);
+        Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, form.InstalledSerial);
+    }
+
+    [Fact]
+    public async Task Component_already_installed_is_rejected_without_a_conflict_state()
+    {
+        var (_, form) = await OpenReplacementAsync();
+        _demo.NextError = new ApiError(ApiErrorKind.Rejected, Code: "component_already_installed");
+
+        await form.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Contains("already installed", form.ErrorMessage);
+        Assert.False(form.HasConflict);
+        Assert.Equal(0, _demo.WriteCount);
+    }
+
+    [Fact]
+    public async Task Removed_installation_that_is_gone_asks_for_a_reload_and_keeps_the_input()
+    {
+        var (_, form) = await OpenReplacementAsync();
+        _demo.NextError = new ApiError(ApiErrorKind.NotFound, Code: "installation_not_found");
+
+        await form.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(form.HasConflict);
+        Assert.Contains("no longer installed", form.ErrorMessage);
+        Assert.False(form.IsReadOnly);
+        Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, form.InstalledSerial);
     }
 
     [Fact]
     public async Task Forbidden_makes_the_form_read_only_and_keeps_input()
     {
-        var (_, form) = await OpenRepairAsync();
-        _demo.NextError = new ApiError(ApiErrorKind.Forbidden);
+        var (root, form) = await OpenReplacementAsync();
+        _demo.NextError = new ApiError(ApiErrorKind.Forbidden, Code: "technician_required");
 
         await form.SubmitCommand.ExecuteAsync(null);
 
@@ -138,15 +260,30 @@ public class AssetComponentChangeTests
         Assert.False(form.CanEdit);
         Assert.False(form.SubmitCommand.CanExecute(null));
         Assert.Contains("Read-only", form.BlockedReason);
+        Assert.Contains("Only the technician assigned", form.ErrorMessage);
+        Assert.True(root.IsReadOnly);
         form.AddVerificationCommand.Execute(null);
         Assert.Empty(form.Verification);
         Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, form.InstalledSerial);
     }
 
     [Fact]
+    public async Task Not_found_on_write_means_the_asset_is_gone_and_the_form_turns_read_only()
+    {
+        var (_, form) = await OpenReplacementAsync();
+        _demo.NextError = new ApiError(ApiErrorKind.NotFound, Code: "technician_required");
+
+        await form.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(form.IsReadOnly);
+        Assert.Contains("not available to you", form.BlockedReason);
+        Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, form.InstalledSerial);
+    }
+
+    [Fact]
     public async Task Unauthorized_on_submit_marks_the_session_expired_and_keeps_input()
     {
-        var (_, form) = await OpenRepairAsync();
+        var (_, form) = await OpenReplacementAsync();
         _demo.NextError = new ApiError(ApiErrorKind.Unauthorized);
 
         await form.SubmitCommand.ExecuteAsync(null);
@@ -156,79 +293,32 @@ public class AssetComponentChangeTests
     }
 
     [Fact]
-    public async Task Verification_entries_start_unrecorded_and_partial_entries_block_submission()
+    public async Task Precondition_required_is_reported_as_a_client_defect_and_nothing_is_recorded()
     {
-        var (_, form) = await OpenRepairAsync();
-        form.AddVerificationCommand.Execute(null);
-        var row = form.Verification.Single();
-
-        Assert.Equal(VerificationResult.NotRecorded, row.Result);
-        Assert.True(form.SubmitCommand.CanExecute(null)); // a blank row is ignored
-
-        row.Check = "Boots to OS";
-        Assert.False(form.SubmitCommand.CanExecute(null));
-        Assert.Contains("verification entry 1", form.BlockedReason);
-
-        row.Result = VerificationResult.Passed;
-        row.Evidence = "Reached sign-in screen twice";
-        Assert.True(form.SubmitCommand.CanExecute(null));
-    }
-
-    [Fact]
-    public async Task Only_the_technician_entered_verification_facts_are_sent()
-    {
-        var recorder = new RecordingAssetApi(_demo);
-        var (_, form) = await OpenRepairAsync(recorder);
-        form.AddVerificationCommand.Execute(null);
-        form.AddVerificationCommand.Execute(null); // left blank: not sent, not ticked
-        form.Verification[0].Check = "Drive detected";
-        form.Verification[0].Result = VerificationResult.Failed;
-        form.Verification[0].Evidence = "Not listed on first boot";
+        var (_, form) = await OpenReplacementAsync();
+        _demo.NextError = new ApiError(ApiErrorKind.Server, Code: "precondition_required");
 
         await form.SubmitCommand.ExecuteAsync(null);
 
-        var sent = Assert.Single(recorder.Changes).Verification;
-        Assert.Equal([new VerificationFact("Drive detected", VerificationResult.Failed, "Not listed on first boot")], sent);
-    }
-
-    [Fact]
-    public async Task Category_mismatch_is_a_hint_that_never_blocks()
-    {
-        var (_, form) = await OpenRepairAsync();
-        form.InstalledCategory = "HDD";
-
-        Assert.NotNull(form.CategoryHint);
-        Assert.Null(form.BlockedReason);
-        Assert.True(form.SubmitCommand.CanExecute(null));
-    }
-
-    [Fact]
-    public async Task Missing_part_fields_block_submission_and_send_nothing()
-    {
-        var (_, form) = await OpenRepairAsync();
-        form.InstalledSerial = "  ";
-
-        await form.SubmitCommand.ExecuteAsync(null);
-
-        Assert.NotNull(form.BlockedReason);
-        Assert.Equal(0, _demo.ComponentChangeCalls);
+        Assert.Contains("no version precondition", form.ErrorMessage);
+        Assert.Equal(0, _demo.WriteCount);
     }
 
     [Fact]
     public async Task Late_write_refresh_never_overwrites_an_asset_opened_meanwhile()
     {
-        var (root, form) = await OpenRepairAsync();
+        var (root, form) = await OpenReplacementAsync();
         var release = new TaskCompletionSource();
         _demo.Gate = release.Task;
         var write = form.SubmitCommand.ExecuteAsync(null);
 
-        await root.OpenWorkItemCommand.ExecuteAsync(root.WorkItems[1]);
+        await root.OpenAssetCommand.ExecuteAsync(root.Assets.Single(a => a.Asset.Id == DemoAssetRepairApi.DesktopId));
         release.SetResult();
         await write;
 
-        Assert.Equal(DemoAssetRepairApi.DesktopTag, root.Asset!.Key);
-        Assert.DoesNotContain(root.Components, c => c.Serial == DemoAssetRepairApi.SpareSsdSerial);
-        Assert.Empty(root.ComponentHistory);
+        Assert.Equal(DemoAssetRepairApi.DesktopId, root.Asset!.Id);
+        Assert.DoesNotContain(root.Components, c => c.SerialNumber == DemoAssetRepairApi.SpareSsdSerial);
+        Assert.Empty(root.ComponentChanges);
     }
 }
 
@@ -241,20 +331,19 @@ internal sealed class RecordingAssetApi(DemoAssetRepairApi inner) : IAssetRepair
 
     public List<ComponentChange> Changes { get; } = [];
 
-    public Task<ApiResult<IReadOnlyList<RepairWorkItem>>> ListRepairWorkAsync(CancellationToken ct) => inner.ListRepairWorkAsync(ct);
+    public Task<ApiResult<AssetListPage>> ListAssetsAsync(Guid? after, int limit, CancellationToken ct) => inner.ListAssetsAsync(after, limit, ct);
 
-    public Task<ApiResult<InternalAssetDetail>> GetAssetAsync(InternalAssetKey asset, CancellationToken ct) => inner.GetAssetAsync(asset, ct);
+    public Task<ApiResult<InternalAsset>> GetAssetAsync(InternalAssetId id, CancellationToken ct) => inner.GetAssetAsync(id, ct);
 
-    public Task<ApiResult<RepairRecord>> OpenRepairAsync(Guid ticketId, InternalAssetKey asset, string idempotencyKey, CancellationToken ct) =>
-        inner.OpenRepairAsync(ticketId, asset, idempotencyKey, ct);
+    public Task<ApiResult<InternalAsset>> FindByQrTokenAsync(string token, CancellationToken ct) => inner.FindByQrTokenAsync(token, ct);
 
-    public Task<ApiResult<RepairRecord>> GetRepairAsync(Guid repairId, CancellationToken ct) => inner.GetRepairAsync(repairId, ct);
+    public Task<ApiResult<AssetRecords>> GetRecordsAsync(InternalAssetId id, CancellationToken ct) => inner.GetRecordsAsync(id, ct);
 
-    public Task<ApiResult<RepairRecord>> RecordComponentChangeAsync(Guid repairId, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct)
+    public Task<ApiResult<InternalAsset>> RecordComponentChangeAsync(InternalAssetId id, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct)
     {
         Keys.Add(idempotencyKey);
         ETags.Add(etag);
         Changes.Add(change);
-        return inner.RecordComponentChangeAsync(repairId, change, etag, idempotencyKey, ct);
+        return inner.RecordComponentChangeAsync(id, change, etag, idempotencyKey, ct);
     }
 }

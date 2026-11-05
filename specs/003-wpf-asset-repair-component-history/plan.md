@@ -1,22 +1,38 @@
 # SPEC-003 — Technical plan
 
 ## Architecture and relevant ADRs
-ADR-0002 (ownership), ADR-0003 (internal asset vs product), ADR-0005 (WPF Fluent). Same layering as SPEC-002: models and ports in `Goldtech.Desktop.Core`, view models with CommunityToolkit.Mvvm, XAML views in `Goldtech.Desktop`. New navigation entry "Component trace" beside Work queue.
+ADR-0002 (ownership), ADR-0003 (internal asset vs product), ADR-0005 (WPF Fluent). Same layering as SPEC-002: models and ports in `Goldtech.Desktop.Core`, view models with CommunityToolkit.Mvvm, XAML views in `Goldtech.Desktop`. Navigation entry "Internal asset repair" beside the work queue.
 
 ## API contract / schema / data ownership
-**HTTP adapter blocked until published.** The application layer is written against a PROPOSED port (`Assets/IAssetRepairApi.cs`, issue #8) with an explicit demo adapter; real mode reports the module Unavailable and never falls back to demo. Needed: asset read by ticket/service tag, repair record create/read, component-change command, history read. Proposed in `docs/api/api-contract.md`: `POST /api/v1/repairs/{id}/component-changes`. The client will be written against the published OpenAPI only, with a drift test like `OpenApiContractTests`.
+**Published, development candidate `383d2df` (unreviewed).** `Assets/IAssetRepairApi.cs` is the port; `Assets/HttpAssetRepairApi.cs` is the production adapter; `Assets/DemoAssetRepairApi.cs` imitates the same contract for `--demo` only. Routes used:
+
+| Use | Route |
+|---|---|
+| Scoped list | `GET /api/v1/assets?limit&after=<uuid>` |
+| Asset and ETag | `GET /api/v1/assets/{id}` |
+| QR lookup | `GET /api/v1/assets/qr/{token}` |
+| Installed components | `GET /api/v1/assets/{id}/components?limit&after=<uuid>` |
+| Component changes | `GET /api/v1/assets/{id}/component-changes?limit&after=<n>` |
+| Asset history | `GET /api/v1/assets/{id}/history?limit&after=<n>` |
+| Inspections (read-only) | `GET /api/v1/assets/{id}/inspections?limit&after=<n>` |
+| Record a change | `POST /api/v1/assets/{id}/component-changes` with `If-Match` and `Idempotency-Key` |
+
+Not used: registration, custody, assignment, inspection writes (other roles), the technical report (later work package). The pinned machine-readable contract is `apps/desktop/Goldtech.Desktop.Core.Tests/Contract/openapi-383d2df.json`; adapter tests run every request and canned response through it.
 
 ## Authorization, validation, concurrency and audit
-Server authoritative. Client: ETag/`If-Match`, `Idempotency-Key` reuse rules from `IdempotencyKeys`, Problem Details mapping from `ApiCall`.
+Server authoritative. Client: ETag from the response header (else the quoted version) as `If-Match`; `IdempotencyKeys` reuse rules; Problem Details mapped by `ApiCall` (409 Rejected, 412 StaleVersion, 428 reported as a client defect). Client-side validation is input completeness and the documented length limits only. The note is composed deterministically (`ComponentChangeNotes`) and previewed before commit.
 
 ## Dependencies and infrastructure
-No new packages expected. WPF UI controls already in use.
+No new packages. WPF UI controls already in use. Real adapter uses the shared `HttpClient` and bearer handler; the adapter never sees the token.
 
 ## Tests and observable evidence
-View-model state tests (mock port), HTTP adapter stub tests, real-backend integration tests once an endpoint exists, smoke-harness phase for the new view.
+Contract-checked adapter tests (`HttpAssetRepairApiTests`), view-model tests (`AssetRepairViewModelTests`, `AssetComponentChangeTests`, `AssetComponentChangeInputTests`, `AssetNotesComposerTests`), opt-in integration tests against the composed API (`AssetRepairIntegrationTests`, setup in `AssetSetup.cs`), smoke-harness phase for the view (lead). Commands and counts are recorded in the work-package report, not asserted here.
 
 ## Rollout/rollback, migrations and operational impact
 Client only. Rollback = revert.
 
 ## Alternative designs and trade-offs
-Reusing the ticket workspace for component changes (rejected: separate technical record and history). Building an HTTP adapter against the proposed endpoint now (rejected: invented API). The view models and demo adapter use the proposal only behind `--demo`, so publishing the contract changes the adapter and models, not the workflow.
+- Keep a local "repair record" per ticket: rejected, it would pretend to be server state; the contract has none.
+- A separate server field for verification checks: not in the contract; they travel inside `notes` with a previewed, fixed format.
+- Offering `installedComponentId` (reuse a known component): rejected, the client has no inventory and the server limits reuse to components previously installed within the caller's scope.
+- Search route for tags: none exists; bounded client-side matching over the user's own scoped list, with an honest "not found in the first N" outcome.

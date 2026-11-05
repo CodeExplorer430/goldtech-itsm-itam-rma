@@ -4,54 +4,62 @@ using Goldtech.Desktop.Core.Demo;
 namespace Goldtech.Desktop.Core.Assets;
 
 /// <summary>
-/// DEMO / TEST ONLY, for the PROPOSED (issue #8) contract. In-memory synthetic data that mimics the rules the client expects
-/// the server to enforce (ETag 412, idempotent replay, part uniqueness, removed part must be installed, internal asset vs
-/// customer product). It is NOT evidence of backend behavior. Hooks: <see cref="NextError"/> injects one failure,
-/// <see cref="Gate"/> holds writes, <see cref="ReadGate"/> holds asset reads (ignoring cancellation, like a slow server),
-/// <see cref="BumpVersion"/> simulates another editor.
+/// DEMO / TEST ONLY. In-memory synthetic data that imitates the rules the published asset contract documents: a scoped list
+/// (assigned or custody assets only), 404 for an inaccessible asset, 403 <c>technician_required</c> for a visible asset that is
+/// not assigned, validation before authorization, idempotent replay before the version check, 412/428, installation and slot
+/// uniqueness. It is NOT evidence of backend behavior. Hooks: <see cref="NextError"/> injects one failure, <see cref="Gate"/> holds
+/// writes, <see cref="ReadGate"/> holds asset reads (ignoring cancellation, like a slow server), <see cref="BumpVersion"/>
+/// simulates another editor.
 /// </summary>
 public sealed class DemoAssetRepairApi : IAssetRepairApi
 {
-    public static readonly InternalAssetKey LaptopTag = new("GT-DEMO-0001");
-    public static readonly InternalAssetKey DesktopTag = new("GT-DEMO-0002");
+    public static readonly InternalAssetId LaptopId = new(new Guid("0d000000-0000-4000-8000-000000000001"));
+    public static readonly InternalAssetId DesktopId = new(new Guid("0d000000-0000-4000-8000-000000000002"));
 
-    /// <summary>A customer product identifier known to the demo server. It is never an internal asset (ADR-0003).</summary>
-    public const string CustomerProductSerial = "CP-DEMO-7001";
+    /// <summary>Visible to the demo user as custodian, but assigned to another technician: read-only.</summary>
+    public static readonly InternalAssetId CustodyId = new(new Guid("0d000000-0000-4000-8000-000000000003"));
 
-    /// <summary>Spare part not installed anywhere.</summary>
-    public const string SpareSsdSerial = "DEMO-SSD-0900";
+    /// <summary>Assigned to another technician only: the scoped server answers 404 to the demo user.</summary>
+    public static readonly InternalAssetId HiddenId = new(new Guid("0d000000-0000-4000-8000-000000000004"));
 
-    /// <summary>Part already installed in <see cref="DesktopTag"/>; installing it elsewhere must be rejected.</summary>
-    public const string DesktopSsdSerial = "DEMO-SSD-0200";
+    public const string LaptopTag = "GT-DEMO-0001";
+    public const string DesktopTag = "GT-DEMO-0002";
+    public const string CustodyTag = "GT-DEMO-0003";
+    public const string HiddenTag = "GT-DEMO-0004";
+
+    /// <summary>Synthetic QR token for <see cref="LaptopId"/> (64 hexadecimal characters, like the real format). Built at run time, not a literal.</summary>
+    public static readonly string LaptopQrToken = string.Concat(Enumerable.Repeat("0123456789ABCDEF", 4));
 
     public const string LaptopSsdSerial = "DEMO-SSD-0100";
+    public const string DesktopSsdSerial = "DEMO-SSD-0200";
+    public const string SpareSsdSerial = "DEMO-SSD-0900";
 
     private static readonly Guid Admin = new("00000000-0000-0000-0000-0000000000c1");
+    private static readonly Guid OtherTechnician = new("00000000-0000-0000-0000-0000000000d2");
+    private static readonly Guid Me = DemoTicketApi.TechnicianId;
+
     private readonly object _lock = new();
-    private readonly Dictionary<string, AssetState> _assets = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<Guid, RepairRecord> _repairs = [];
-    private readonly Dictionary<string, (string Signature, RepairRecord Result)> _replay = [];
-    private readonly List<RepairWorkItem> _work = [];
+    private readonly Dictionary<Guid, AssetState> _assets = [];
+    private readonly Dictionary<string, (string Signature, InternalAsset Result)> _replay = [];
     private long _eventId;
 
     public DemoAssetRepairApi()
     {
-        var laptop = Seed(LaptopTag, "Synthetic demo laptop", "14 inch, 16 GB RAM, 512 GB SSD", "Demo user A", "Demo office, floor 1");
-        laptop.Components["M.2 slot 1"] = new InstalledComponent("M.2 slot 1", "SSD", LaptopSsdSerial);
-        laptop.Components["SO-DIMM 1"] = new InstalledComponent("SO-DIMM 1", "RAM", "DEMO-RAM-0101");
-        laptop.Maintenance.Add(new MaintenanceEntry(++_eventId, DateTimeOffset.UtcNow.AddDays(-40), Admin, "Fan cleaned"));
-        laptop.History.Add(new ComponentHistoryEntry(++_eventId, DateTimeOffset.UtcNow.AddDays(-90), Admin, "install", "M.2 slot 1", null, LaptopSsdSerial, null));
+        var laptop = Seed(LaptopId, LaptopTag, "Synthetic demo laptop", "14 inch, 16 GB RAM, 512 GB SSD", Me, Me);
+        laptop.Install("M.2-1", "SSD", LaptopSsdSerial, Admin);
+        laptop.Install("DIMM1", "RAM", "DEMO-RAM-0101", Admin);
+        laptop.History.Add(new AssetHistoryEntry(++_eventId, DateTimeOffset.UtcNow.AddDays(-90), Admin, "register", null, null, null, 1));
 
-        var desktop = Seed(DesktopTag, "Synthetic demo desktop", "Tower, 32 GB RAM, 1 TB SSD", "Demo user B", "Demo office, floor 2");
-        desktop.Components["M.2 slot 1"] = new InstalledComponent("M.2 slot 1", "SSD", DesktopSsdSerial);
+        var desktop = Seed(DesktopId, DesktopTag, "Synthetic demo desktop", "Tower, 32 GB RAM, 1 TB SSD", null, Me);
+        desktop.Install("M.2-1", "SSD", DesktopSsdSerial, Admin);
 
-        _work.Add(new RepairWorkItem(DemoTicketApi.AssignedTicketId, "Laptop will not boot", LaptopTag));
-        _work.Add(new RepairWorkItem(DemoTicketApi.InProgressTicketId, "Desktop storage replacement", DesktopTag));
+        Seed(CustodyId, CustodyTag, "Synthetic demo monitor workstation", "24 inch display", Me, OtherTechnician);
+        Seed(HiddenId, HiddenTag, "Synthetic demo server", "Rack unit", null, OtherTechnician);
     }
 
     public ApiError? NextError { get; set; }
 
-    /// <summary>Number of writes that changed state (opened repairs and recorded component changes). Replays do not count.</summary>
+    /// <summary>Number of component changes that changed state. Replays and rejections do not count.</summary>
     public int WriteCount { get; private set; }
 
     /// <summary>Number of component-change calls received, including rejected ones.</summary>
@@ -61,27 +69,31 @@ public sealed class DemoAssetRepairApi : IAssetRepairApi
 
     public Task? ReadGate { get; set; }
 
-    public void BumpVersion(Guid repairId)
+    public void BumpVersion(InternalAssetId id)
     {
         lock (_lock)
         {
-            var r = _repairs[repairId];
-            _repairs[repairId] = r with { Version = r.Version + 1, ETag = $"\"{r.Version + 1}\"" };
+            _assets[id.Value].Version++;
         }
     }
 
-    public Task<ApiResult<IReadOnlyList<RepairWorkItem>>> ListRepairWorkAsync(CancellationToken ct)
+    public Task<ApiResult<AssetListPage>> ListAssetsAsync(Guid? after, int limit, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         lock (_lock)
         {
-            return Task.FromResult(TakeError() is { } error
-                ? ApiResult<IReadOnlyList<RepairWorkItem>>.Fail(error)
-                : ApiResult<IReadOnlyList<RepairWorkItem>>.Ok([.. _work]));
+            if (TakeError() is { } error)
+            {
+                return Task.FromResult(ApiResult<AssetListPage>.Fail(error));
+            }
+
+            var rows = _assets.Values.Where(Visible).OrderBy(a => a.Id).Where(a => after is null || a.Id.CompareTo(after.Value) > 0).Take(limit + 1).ToList();
+            var items = rows.Take(limit).Select(View).ToList();
+            return Task.FromResult(ApiResult<AssetListPage>.Ok(new AssetListPage(items, rows.Count > limit ? rows[limit - 1].Id : null)));
         }
     }
 
-    public async Task<ApiResult<InternalAssetDetail>> GetAssetAsync(InternalAssetKey asset, CancellationToken ct)
+    public async Task<ApiResult<InternalAsset>> GetAssetAsync(InternalAssetId id, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (ReadGate is { } gate)
@@ -91,162 +103,174 @@ public sealed class DemoAssetRepairApi : IAssetRepairApi
 
         lock (_lock)
         {
-            if (TakeError() is { } error)
-            {
-                return ApiResult<InternalAssetDetail>.Fail(error);
-            }
-
-            if (string.Equals(asset.ServiceTag, CustomerProductSerial, StringComparison.OrdinalIgnoreCase))
-            {
-                return ApiResult<InternalAssetDetail>.Fail(new ApiError(ApiErrorKind.Rejected, Code: "not_internal_asset"));
-            }
-
-            return _assets.TryGetValue(asset.ServiceTag, out var state)
-                ? ApiResult<InternalAssetDetail>.Ok(Snapshot(state))
-                : ApiResult<InternalAssetDetail>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found"));
+            return TakeError() is { } error ? ApiResult<InternalAsset>.Fail(error) : Visible(id) is { } state ? ApiResult<InternalAsset>.Ok(View(state)) : NotFound();
         }
     }
 
-    public async Task<ApiResult<RepairRecord>> OpenRepairAsync(Guid ticketId, InternalAssetKey asset, string idempotencyKey, CancellationToken ct)
-    {
-        await WaitGateAsync(ct).ConfigureAwait(false);
-        lock (_lock)
-        {
-            if (TakeError() is { } error)
-            {
-                return ApiResult<RepairRecord>.Fail(error);
-            }
-
-            var signature = $"open|{ticketId}|{asset.ServiceTag}";
-            if (Replay(idempotencyKey, signature) is { } replayed)
-            {
-                return replayed;
-            }
-
-            if (!_work.Any(w => w.TicketId == ticketId && w.Asset == asset))
-            {
-                return ApiResult<RepairRecord>.Fail(new ApiError(ApiErrorKind.Rejected, Code: "asset_not_linked_to_ticket"));
-            }
-
-            var repair = _repairs.Values.FirstOrDefault(r => r.TicketId == ticketId && r.Asset == asset && r.Status == RepairStatus.Open);
-            if (repair is null)
-            {
-                WriteCount++;
-                repair = new RepairRecord(Guid.NewGuid(), ticketId, asset, RepairStatus.Open, 1, "\"1\"");
-                _repairs[repair.Id] = repair;
-            }
-
-            _replay[idempotencyKey] = (signature, repair);
-            return ApiResult<RepairRecord>.Ok(repair);
-        }
-    }
-
-    public Task<ApiResult<RepairRecord>> GetRepairAsync(Guid repairId, CancellationToken ct)
+    public Task<ApiResult<InternalAsset>> FindByQrTokenAsync(string token, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         lock (_lock)
         {
             if (TakeError() is { } error)
             {
-                return Task.FromResult(ApiResult<RepairRecord>.Fail(error));
+                return Task.FromResult(ApiResult<InternalAsset>.Fail(error));
             }
 
-            return Task.FromResult(_repairs.TryGetValue(repairId, out var repair)
-                ? ApiResult<RepairRecord>.Ok(repair)
-                : ApiResult<RepairRecord>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found")));
+            var state = _assets.Values.FirstOrDefault(a => a.QrToken is not null && string.Equals(a.QrToken, token, StringComparison.OrdinalIgnoreCase));
+            return Task.FromResult(state is not null && Visible(state) ? ApiResult<InternalAsset>.Ok(View(state)) : NotFound());
         }
     }
 
-    public async Task<ApiResult<RepairRecord>> RecordComponentChangeAsync(
-        Guid repairId, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct)
+    public async Task<ApiResult<AssetRecords>> GetRecordsAsync(InternalAssetId id, CancellationToken ct)
     {
-        await WaitGateAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (ReadGate is { } gate)
+        {
+            await gate.ConfigureAwait(false);
+        }
+
         lock (_lock)
         {
-            ComponentChangeCalls++;
             if (TakeError() is { } error)
             {
-                return ApiResult<RepairRecord>.Fail(error);
+                return ApiResult<AssetRecords>.Fail(error);
             }
 
-            if (!_repairs.TryGetValue(repairId, out var repair))
-            {
-                return ApiResult<RepairRecord>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found"));
-            }
-
-            var signature = $"component|{repairId}|{etag}|{change.Signature}";
-            if (Replay(idempotencyKey, signature) is { } replayed)
-            {
-                return replayed;
-            }
-
-            if (etag != repair.ETag)
-            {
-                return ApiResult<RepairRecord>.Fail(new ApiError(ApiErrorKind.StaleVersion, Code: "stale_version"));
-            }
-
-            if (Validate(_assets[repair.Asset.ServiceTag], repair, change) is { } rejection)
-            {
-                return ApiResult<RepairRecord>.Fail(rejection);
-            }
-
-            // Atomic: removal and installation are written together inside the lock, or not at all.
-            var state = _assets[repair.Asset.ServiceTag];
-            state.Components[change.Slot] = new InstalledComponent(change.Slot, change.Installed.Category, change.Installed.Serial);
-            state.History.Add(new ComponentHistoryEntry(
-                ++_eventId, DateTimeOffset.UtcNow, DemoTicketApi.TechnicianId, "replace", change.Slot, change.Removed.Serial, change.Installed.Serial, repairId));
-            WriteCount++;
-            var updated = repair with { Version = repair.Version + 1, ETag = $"\"{repair.Version + 1}\"" };
-            _repairs[repairId] = updated;
-            _replay[idempotencyKey] = (signature, updated);
-            return ApiResult<RepairRecord>.Ok(updated);
+            return Visible(id) is { } s
+                ? ApiResult<AssetRecords>.Ok(new AssetRecords([.. s.Active.Values], [.. s.Changes], [.. s.History], [.. s.Inspections], false))
+                : NotFound<AssetRecords>();
         }
     }
 
-    private ApiError? Validate(AssetState state, RepairRecord repair, ComponentChange change)
-    {
-        if (repair.Status != RepairStatus.Open)
-        {
-            return new ApiError(ApiErrorKind.Rejected, Code: "invalid_transition");
-        }
-
-        string[] required = [change.Slot, change.Removed.Category, change.Removed.Serial, change.Removed.Condition, change.Installed.Category, change.Installed.Serial];
-        if (required.Any(string.IsNullOrWhiteSpace)
-            || change.Verification.Any(v => v.Result == VerificationResult.NotRecorded || string.IsNullOrWhiteSpace(v.Check) || string.IsNullOrWhiteSpace(v.Evidence)))
-        {
-            return new ApiError(ApiErrorKind.Validation, Code: "invalid_component_change");
-        }
-
-        if (!state.Components.TryGetValue(change.Slot, out var current) || !string.Equals(current.Serial, change.Removed.Serial, StringComparison.OrdinalIgnoreCase))
-        {
-            return new ApiError(ApiErrorKind.Rejected, Code: "removed_part_not_installed");
-        }
-
-        var installedAnywhere = _assets.Values.SelectMany(a => a.Components.Values)
-            .Any(c => string.Equals(c.Serial, change.Installed.Serial, StringComparison.OrdinalIgnoreCase));
-        return installedAnywhere ? new ApiError(ApiErrorKind.Rejected, Code: "part_already_installed") : null;
-    }
-
-    private ApiResult<RepairRecord>? Replay(string key, string signature) =>
-        !_replay.TryGetValue(key, out var prior) ? null
-        : prior.Signature == signature ? ApiResult<RepairRecord>.Ok(prior.Result)
-        : ApiResult<RepairRecord>.Fail(new ApiError(ApiErrorKind.Rejected, Code: "idempotency_conflict"));
-
-    private async Task WaitGateAsync(CancellationToken ct)
+    public async Task<ApiResult<InternalAsset>> RecordComponentChangeAsync(
+        InternalAssetId id, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (Gate is { } gate)
         {
             await gate.ConfigureAwait(false);
         }
+
+        lock (_lock)
+        {
+            ComponentChangeCalls++;
+            if (TakeError() is { } error)
+            {
+                return ApiResult<InternalAsset>.Fail(error);
+            }
+
+            if (Validate(change) is { } invalid)
+            {
+                return ApiResult<InternalAsset>.Fail(invalid); // the server validates before it authorizes
+            }
+
+            var state = Visible(id);
+            if (state is null)
+            {
+                return NotFound();
+            }
+
+            if (state.TechnicianId != Me)
+            {
+                return ApiResult<InternalAsset>.Fail(new ApiError(ApiErrorKind.Forbidden, Code: "technician_required"));
+            }
+
+            var signature = $"{id}|{etag}|{change.Signature}";
+            if (_replay.TryGetValue(idempotencyKey, out var prior))
+            {
+                return prior.Signature == signature
+                    ? ApiResult<InternalAsset>.Ok(prior.Result)
+                    : ApiResult<InternalAsset>.Fail(new ApiError(ApiErrorKind.Rejected, Code: "idempotency_mismatch"));
+            }
+
+            if (string.IsNullOrWhiteSpace(etag))
+            {
+                return ApiResult<InternalAsset>.Fail(new ApiError(ApiErrorKind.Server, Code: "precondition_required"));
+            }
+
+            if (etag != $"\"{state.Version}\"")
+            {
+                return ApiResult<InternalAsset>.Fail(new ApiError(ApiErrorKind.StaleVersion, Code: "stale_version"));
+            }
+
+            if (Apply(state, change) is { } rejection)
+            {
+                return ApiResult<InternalAsset>.Fail(rejection); // atomic: nothing is written on a rejection
+            }
+
+            WriteCount++;
+            var updated = View(state);
+            _replay[idempotencyKey] = (signature, updated);
+            return ApiResult<InternalAsset>.Ok(updated);
+        }
     }
 
-    private InternalAssetDetail Snapshot(AssetState state) => new(
-        state.Asset,
-        [.. state.Components.Values.OrderBy(c => c.Slot, StringComparer.Ordinal)],
-        [.. state.History],
-        [.. state.Maintenance],
-        [.. _repairs.Values.Where(r => r.Asset == state.Asset.Key)]);
+    private static ApiError? Validate(ComponentChange c)
+    {
+        var installs = c.NewComponent is not null;
+        var invalid = string.IsNullOrWhiteSpace(c.Notes) || c.Notes.Length > ComponentChangeNotes.MaxLength
+            || (c.RemovedInstallationId is null && !installs)
+            || (installs && (string.IsNullOrWhiteSpace(c.Slot) || c.Slot.Length > 100 || string.IsNullOrWhiteSpace(c.NewComponent!.Category)
+                || c.NewComponent.Category.Length > 100 || c.NewComponent.SerialNumber?.Length > 200));
+        return invalid ? new ApiError(ApiErrorKind.Validation, Code: "invalid_component_change") : null;
+    }
+
+    private ApiError? Apply(AssetState state, ComponentChange change)
+    {
+        Guid? removedId = null;
+        if (change.RemovedInstallationId is { } installationId)
+        {
+            if (!state.Active.ContainsKey(installationId))
+            {
+                return new ApiError(ApiErrorKind.NotFound, Code: "installation_not_found");
+            }
+
+            removedId = installationId;
+        }
+
+        Guid? addedId = null;
+        InstalledComponent? added = null;
+        if (change.NewComponent is { } part)
+        {
+            var slot = change.Slot!.Trim().ToUpperInvariant();
+            if (state.Active.Values.Any(c => c.Slot == slot && c.InstallationId != removedId))
+            {
+                return new ApiError(ApiErrorKind.Rejected, Code: "occupied_slot");
+            }
+
+            added = new InstalledComponent(Guid.NewGuid(), Guid.NewGuid(), part.Category, part.SerialNumber, slot, Me, DateTimeOffset.UtcNow);
+            addedId = added.InstallationId;
+        }
+
+        if (removedId is { } gone)
+        {
+            state.Active.Remove(gone);
+        }
+
+        if (added is not null)
+        {
+            state.Active[added.InstallationId] = added;
+        }
+
+        state.Version++;
+        var change0 = new ComponentChangeRecord(++_eventId, DateTimeOffset.UtcNow, Me, removedId, addedId, change.Notes);
+        state.Changes.Add(change0);
+        state.History.Add(new AssetHistoryEntry(++_eventId, change0.At, Me, "component_change", null, null, $"component_change:{change0.Id}", state.Version));
+        return null;
+    }
+
+    private bool Visible(AssetState s) => s.TechnicianId == Me || s.CustodianId == Me;
+
+    private AssetState? Visible(InternalAssetId id) => _assets.TryGetValue(id.Value, out var s) && Visible(s) ? s : null;
+
+    private static InternalAsset View(AssetState s) => new(
+        new InternalAssetId(s.Id), s.ServiceTag, s.Description, s.Specifications, "Observed functional", "Demo office",
+        s.CustodianId, s.TechnicianId, s.Version, s.CreatedAt, $"\"{s.Version}\"");
+
+    private static ApiResult<InternalAsset> NotFound() => NotFound<InternalAsset>();
+
+    private static ApiResult<T> NotFound<T>() => ApiResult<T>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found"));
 
     private ApiError? TakeError()
     {
@@ -255,21 +279,45 @@ public sealed class DemoAssetRepairApi : IAssetRepairApi
         return error;
     }
 
-    private AssetState Seed(InternalAssetKey key, string description, string specs, string user, string location)
+    private AssetState Seed(InternalAssetId id, string tag, string description, string specs, Guid? custodian, Guid? technician)
     {
-        var state = new AssetState(new InternalAsset(key, description, specs, user, location));
-        _assets[key.ServiceTag] = state;
+        var state = new AssetState(id.Value, tag, description, specs, custodian, technician, id == LaptopId ? LaptopQrToken : null);
+        _assets[id.Value] = state;
         return state;
     }
 
-    private sealed class AssetState(InternalAsset asset)
+    private sealed class AssetState(Guid id, string tag, string description, string specs, Guid? custodian, Guid? technician, string? qr)
     {
-        public InternalAsset Asset { get; } = asset;
+        public Guid Id { get; } = id;
 
-        public Dictionary<string, InstalledComponent> Components { get; } = new(StringComparer.Ordinal);
+        public string ServiceTag { get; } = tag;
 
-        public List<ComponentHistoryEntry> History { get; } = [];
+        public string Description { get; } = description;
 
-        public List<MaintenanceEntry> Maintenance { get; } = [];
+        public string Specifications { get; } = specs;
+
+        public Guid? CustodianId { get; } = custodian;
+
+        public Guid? TechnicianId { get; } = technician;
+
+        public string? QrToken { get; } = qr;
+
+        public long Version { get; set; } = 1;
+
+        public DateTimeOffset CreatedAt { get; } = DateTimeOffset.UtcNow.AddDays(-90);
+
+        public Dictionary<Guid, InstalledComponent> Active { get; } = [];
+
+        public List<ComponentChangeRecord> Changes { get; } = [];
+
+        public List<AssetHistoryEntry> History { get; } = [];
+
+        public List<InspectionEntry> Inspections { get; } = [];
+
+        public void Install(string slot, string category, string serial, Guid by)
+        {
+            var part = new InstalledComponent(Guid.NewGuid(), Guid.NewGuid(), category, serial, slot, by, DateTimeOffset.UtcNow.AddDays(-90));
+            Active[part.InstallationId] = part;
+        }
     }
 }
