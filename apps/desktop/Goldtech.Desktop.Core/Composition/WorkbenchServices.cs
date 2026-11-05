@@ -73,7 +73,7 @@ public static class WorkbenchServices
 
         // Each module is a real adapter or demo content only when its API exists (or --demo is explicit); otherwise it is
         // unavailable and the shell says so. Nothing here ever falls back from real to demo.
-        services.AddSingleton(sp => AssetRepairModule.Create(demo, sp.GetRequiredService<SessionState>()));
+        services.AddSingleton(sp => AssetRepairModule.Create(demo, sp.GetRequiredService<SessionState>(), demo ? null : sp.GetRequiredService<HttpClient>()));
         services.AddSingleton(sp => RmaAssessmentModule.Create(demo, sp.GetRequiredService<SessionState>()));
         services.AddSingleton(sp => AiDraftServices.Create(demo, demo ? null : sp.GetRequiredService<HttpClient>()));
         services.AddSingleton(sp =>

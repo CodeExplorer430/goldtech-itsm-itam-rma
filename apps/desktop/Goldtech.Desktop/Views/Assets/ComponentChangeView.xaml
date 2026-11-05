@@ -15,7 +15,7 @@
                  Text="The removal and the installation are recorded together or not at all. The server checks the slot, the part and your assignment; nothing is recorded until it accepts." />
 
       <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Assertive" />
-      <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource Brush.Success}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding StatusMessage}" Foreground="{DynamicResource Brush.Success}" TextWrapping="Wrap" />
       <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}">
         <Button Content="Reload latest" Command="{Binding ReloadLatestCommand}" AutomationProperties.Name="Reload latest asset version" />
         <TextBlock Text="Reads the latest asset version and keeps everything you typed." Style="{StaticResource Hint}" Margin="12,0,0,0" VerticalAlignment="Center" />
@@ -86,7 +86,7 @@
       <TextBox x:Name="PreviewBox" Text="{Binding NotesPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="90"
                MaxHeight="260" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Font.Mono}" Background="{DynamicResource Brush.SurfaceSecondary}"
                AutomationProperties.Name="Recorded note preview" />
-      <TextBlock Text="{Binding NotesCounter}" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite">
+      <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding NotesCounter}" Margin="0,4,0,0">
         <TextBlock.Style>
           <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
             <Style.Triggers>
@@ -103,7 +103,7 @@
 
       <TextBlock Text="{Binding CategoryHint}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding SlotHint}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding BlockedReason}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding BlockedReason}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
       <Button Content="Commit component change" Command="{Binding SubmitCommand}" HorizontalAlignment="Left" />
       <TextBlock Text="Shortcut: Ctrl+Enter" Style="{StaticResource Hint}" Margin="0,4,0,0" />
     </StackPanel>

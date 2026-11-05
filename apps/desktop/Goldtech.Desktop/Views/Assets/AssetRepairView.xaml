@@ -18,7 +18,7 @@
           <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Assertive" />
           <Border Background="{DynamicResource Brush.WarningSoft}" CornerRadius="6" Padding="10" Margin="0,8,0,0"
                   Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Brush.Warning}" AutomationProperties.LiveSetting="Polite">
+            <TextBlock Style="{StaticResource LiveStatus}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Warning}">
               <Run Text="Read-only: " FontWeight="SemiBold" /><Run Text="{Binding ReadOnlyReason, Mode=OneWay}" />
             </TextBlock>
           </Border>
@@ -39,8 +39,8 @@
               <TextBlock Text="Assets assigned to you can be changed. Assets in your custody are read-only. The server decides what is listed." Style="{StaticResource Hint}" />
               <Button Content="Load my assets" Command="{Binding LoadAssetsCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,8" />
               <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8" Visibility="{Binding IsListLoading, Converter={StaticResource BoolToVisibility}}" />
-              <TextBlock Text="No assets are assigned to you or in your custody." Style="{StaticResource Hint}"
-                         Visibility="{Binding ShowEmptyList, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock Text="No assets are assigned to you or in your custody." Style="{StaticResource LiveStatus}"
+                         Visibility="{Binding ShowEmptyList, Converter={StaticResource BoolToVisibility}}" />
               <ItemsControl ItemsSource="{Binding Assets}" AutomationProperties.Name="Assets you can access">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
@@ -193,9 +193,9 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBlock Style="{StaticResource Hint}" Foreground="{DynamicResource Brush.Warning}" Margin="0,12,0,0"
+                <TextBlock Style="{StaticResource LiveStatus}" Foreground="{DynamicResource Brush.Warning}" Margin="0,12,0,0"
                            Text="Some lists were cut at the page limit and show the oldest entries first; newer entries are not loaded here."
-                           Visibility="{Binding ListsTruncated, Converter={StaticResource BoolToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+                           Visibility="{Binding ListsTruncated, Converter={StaticResource BoolToVisibility}}" />
               </StackPanel>
             </Border>
           </StackPanel>

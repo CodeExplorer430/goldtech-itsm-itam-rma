@@ -101,7 +101,7 @@ public class WorkbenchSafetyTests
         await shell.SignOutCommand.ExecuteAsync(null);
 
         Assert.Null(assetVm.Asset);
-        Assert.Empty(assetVm.ComponentHistory);
+        Assert.Empty(assetVm.ComponentChanges);
         Assert.Equal(string.Empty, assetVm.ServiceTagQuery);
         Assert.Empty(rmaVm.Results);
         Assert.False(rmaVm.Assessment.HasCase);
