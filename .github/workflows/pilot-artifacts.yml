@@ -156,6 +156,7 @@ jobs:
       - name: Verify actual APK requirements and signature
         shell: bash
         run: |
+          mkdir -p .tmp
           APK="$CLIENT_ROOT/apps/mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
           SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$SIGNER" verify --verbose --print-certs "$APK" > .tmp/android-signature.txt
