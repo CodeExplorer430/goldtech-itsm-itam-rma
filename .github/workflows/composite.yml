@@ -2,6 +2,11 @@ name: Explicit frozen composite verification
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+# Preserve canonical Git bytes for pinned JSON snapshots on Windows too.
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
 permissions:
   contents: read
   pull-requests: read
@@ -29,12 +34,26 @@ jobs:
           persist-credentials: false
           sparse-checkout: apps/desktop
           sparse-checkout-cone-mode: false
+      - id: contract_selection
+        run: python scripts/select-ci-ref.py backend --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.contract_selection.outputs.ref }}
+          path: .ci/backend-contract
+          sparse-checkout: |
+            /docs/api/
+            /global.json
+            /Directory.Build.props
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Install backend-owned root configuration and contract
         shell: bash
         run: |
-          cp global.json Directory.Build.props .ci/desktop/
+          cp .ci/backend-contract/global.json .ci/backend-contract/Directory.Build.props .ci/desktop/
           mkdir -p .ci/desktop/docs/api
-          cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+          cp .ci/backend-contract/docs/api/openapi-v1.json .ci/desktop/docs/api/
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
           global-json-file: global.json
@@ -72,12 +91,26 @@ jobs:
           persist-credentials: false
           sparse-checkout: apps/desktop
           sparse-checkout-cone-mode: false
+      - id: contract_selection
+        run: python scripts/select-ci-ref.py backend --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.contract_selection.outputs.ref }}
+          path: .ci/backend-contract
+          sparse-checkout: |
+            /docs/api/
+            /global.json
+            /Directory.Build.props
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Install backend-owned root configuration and contract
         shell: bash
         run: |
-          cp global.json Directory.Build.props .ci/desktop/
+          cp .ci/backend-contract/global.json .ci/backend-contract/Directory.Build.props .ci/desktop/
           mkdir -p .ci/desktop/docs/api
-          cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+          cp .ci/backend-contract/docs/api/openapi-v1.json .ci/desktop/docs/api/
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
           global-json-file: global.json
@@ -97,7 +130,7 @@ jobs:
           if-no-files-found: error
   desktop-integration:
     if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
-    name: Composite | Linux desktop API PostgreSQL integration
+    name: Composite | Linux desktop API PostgreSQL integration (synthetic model)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -119,6 +152,21 @@ jobs:
         run: python scripts/select-ci-ref.py desktop --candidate
         env:
           GH_TOKEN: ${{ github.token }}
+      - id: backend_selection
+        run: python scripts/select-ci-ref.py backend --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.backend_selection.outputs.ref }}
+          path: .ci/backend
+          persist-credentials: false
+          sparse-checkout: |
+            /src/
+            /docs/api/
+            /global.json
+            /Directory.Build.props
+          sparse-checkout-cone-mode: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ steps.selection.outputs.ref }}
@@ -129,13 +177,13 @@ jobs:
       - name: Install backend-owned root configuration and contract
         shell: bash
         run: |
-          cp global.json Directory.Build.props .ci/desktop/
+          cp .ci/backend/global.json .ci/backend/Directory.Build.props .ci/desktop/
           mkdir -p .ci/desktop/docs/api
-          cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+          cp .ci/backend/docs/api/openapi-v1.json .ci/desktop/docs/api/
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
-          global-json-file: global.json
-      - run: python3 scripts/verify-desktop-integration.py .ci/desktop
+          global-json-file: .ci/backend/global.json
+      - run: python3 scripts/verify-desktop-integration.py .ci/desktop --backend .ci/backend
       - name: Record immutable source provenance
         if: success()
         run: python scripts/artifact-ci-provenance.py desktop --root .ci/desktop --mode candidate
@@ -167,12 +215,26 @@ jobs:
           persist-credentials: false
           sparse-checkout: apps/web
           sparse-checkout-cone-mode: false
+      - id: contract_selection
+        run: python scripts/select-ci-ref.py backend --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.contract_selection.outputs.ref }}
+          path: .ci/backend-contract
+          sparse-checkout: |
+            /docs/api/
+            /global.json
+            /Directory.Build.props
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Install backend-owned root configuration and contract
         shell: bash
         run: |
-          cp global.json Directory.Build.props .ci/web/
+          cp .ci/backend-contract/global.json .ci/backend-contract/Directory.Build.props .ci/web/
           mkdir -p .ci/web/docs/api
-          cp docs/api/openapi-v1.json .ci/web/docs/api/
+          cp .ci/backend-contract/docs/api/openapi-v1.json .ci/web/docs/api/
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 26.11.1
@@ -208,12 +270,26 @@ jobs:
           persist-credentials: false
           sparse-checkout: apps/mobile
           sparse-checkout-cone-mode: false
+      - id: contract_selection
+        run: python scripts/select-ci-ref.py backend --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.contract_selection.outputs.ref }}
+          path: .ci/backend-contract
+          sparse-checkout: |
+            /docs/api/
+            /global.json
+            /Directory.Build.props
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Install backend-owned root configuration and contract
         shell: bash
         run: |
-          cp global.json Directory.Build.props .ci/mobile/
+          cp .ci/backend-contract/global.json .ci/backend-contract/Directory.Build.props .ci/mobile/
           mkdir -p .ci/mobile/docs/api
-          cp docs/api/openapi-v1.json .ci/mobile/docs/api/
+          cp .ci/backend-contract/docs/api/openapi-v1.json .ci/mobile/docs/api/
       - name: Install verified official Flutter revision
         shell: bash
         run: |
@@ -254,12 +330,26 @@ jobs:
           persist-credentials: false
           sparse-checkout: apps/desktop
           sparse-checkout-cone-mode: false
+      - id: contract_selection
+        run: python scripts/select-ci-ref.py backend --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.contract_selection.outputs.ref }}
+          path: .ci/backend-contract
+          sparse-checkout: |
+            /docs/api/
+            /global.json
+            /Directory.Build.props
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Install backend-owned root configuration and contract
         shell: bash
         run: |
-          cp global.json Directory.Build.props .ci/desktop/
+          cp .ci/backend-contract/global.json .ci/backend-contract/Directory.Build.props .ci/desktop/
           mkdir -p .ci/desktop/docs/api
-          cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+          cp .ci/backend-contract/docs/api/openapi-v1.json .ci/desktop/docs/api/
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
           global-json-file: global.json
