@@ -35,6 +35,7 @@ entry = {
     'minimum_platform': 'Windows 11 24H2 x64' if a.platform == 'windows' else 'Android 7 / API 24',
     'artifact': artifact.name, 'bytes': artifact.stat().st_size, 'sha256': sha,
     'signature': proof, 'source': provenance,
+    'integration_findings': ['PR2 client QR fallback identity requires correction before operational acceptance.'] if a.platform == 'android' else [],
     'run_url': f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}",
     'acceptance_boundary': 'Build/test artifact only; interactive Windows and Android device acceptance remain unverified. Desktop asset/RMA/AI modules use demo adapters.'
 }
