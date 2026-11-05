@@ -21,5 +21,6 @@ class MainReleaseTests(unittest.TestCase):
         spoofed = copy.deepcopy(checks); spoofed[1]['app']['id'] = 1
         candidates = copy.deepcopy(runs)
         for run in candidates: run['event'] = 'pull_request'
-        for current, rows, jobs, ref in [('b' * 40, checks, runs, 'refs/heads/main'), (sha, checks[:-1], runs, 'refs/heads/main'), (sha, spoofed, runs, 'refs/heads/main'), (sha, checks, candidates, 'refs/heads/main'), (sha, checks, runs, 'refs/heads/feature')]:
+        failed_extra = copy.deepcopy(runs) + [{'name':'Backend supplemental evidence','id':999,'conclusion':'failure','head_sha':sha,'event':'push','head_branch':'main'}]
+        for current, rows, jobs, ref in [('b' * 40, checks, runs, 'refs/heads/main'), (sha, checks[:-1], runs, 'refs/heads/main'), (sha, spoofed, runs, 'refs/heads/main'), (sha, checks, candidates, 'refs/heads/main'), (sha, checks, failed_extra, 'refs/heads/main'), (sha, checks, runs, 'refs/heads/feature')]:
             with self.subTest(current=current, ref=ref), self.assertRaises(ValueError): evaluate(current, rows, jobs, ref)

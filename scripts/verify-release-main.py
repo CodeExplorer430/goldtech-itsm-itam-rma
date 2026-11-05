@@ -2,6 +2,7 @@
 import json
 import os
 import re
+from pathlib import Path
 import subprocess
 
 def api(path):
@@ -17,7 +18,17 @@ def verify(sha, ref, event_sha, repo, fetch=api):
         if not matches or max(matches, key=lambda x: x['id'])['conclusion'] != 'success':
             raise ValueError(f'Current main required check is not successful: {name}')
     runs = fetch(f'repos/{repo}/actions/runs?head_sha={sha}&event=push&per_page=100')['workflow_runs']
-    for name in ('Bootstrap integrity', 'Backend compilation and integration', 'Event-tree client verification'):
+    actual = [row for row in runs if row.get('head_sha') == sha and row.get('event') == 'push' and row.get('head_branch') == 'main']
+    latest = {}
+    for row in actual:
+        key = row.get('workflow_id', row['name'])
+        if key not in latest or row['id'] > latest[key]['id']: latest[key] = row
+    if any(row['conclusion'] != 'success' for row in latest.values()):
+        raise ValueError('A current main push workflow is failed, missing or pending')
+    required = ['Bootstrap integrity', 'Backend compilation and integration', 'Event-tree client verification']
+    if (Path(__file__).resolve().parents[1] / '.github/workflows/backend-evidence.yml').is_file():
+        required.append('Backend supplemental evidence')
+    for name in required:
         matches = [x for x in runs if x['name'] == name and x.get('head_sha') == sha and x.get('event') == 'push' and x.get('head_branch') == 'main']
         if not matches or max(matches, key=lambda x: x['id'])['conclusion'] != 'success':
             raise ValueError(f'Actual main push workflow is not successful: {name}')
