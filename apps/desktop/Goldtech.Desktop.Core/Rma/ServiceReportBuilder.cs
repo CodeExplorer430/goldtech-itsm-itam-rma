@@ -52,8 +52,10 @@ public sealed record ServiceReport(string Title, string? Watermark, IReadOnlyLis
 }
 
 /// <summary>
-/// Deterministic, pure report builder over the STORED assessment (never unsaved edits). It reads no clock, invents no value
-/// ("Not recorded" when absent), adds no AI text, pre-fills no signature and states that the disposition is a recommendation.
+/// Deterministic, pure report builder over the server's report data (the persisted case; never unsaved edits). It reads no
+/// clock, invents no value ("Not recorded" when absent), adds no AI text, pre-fills no signature (signature fields from the
+/// server, if any, are ignored: signing happens on paper) and states that the disposition is a recommendation. The watermark
+/// follows the server's <c>isDraft</c>.
 /// </summary>
 public static class ServiceReportBuilder
 {
@@ -61,49 +63,41 @@ public static class ServiceReportBuilder
     public const string DraftWatermark = "DRAFT - technical evaluation not completed - not a final record";
     public const string SignatureHeading = "Paper signatures (completed by hand, outside the application)";
     public const string RecommendationNotice =
-        "Technician recommendation only. Approval, release, return, refund or replacement are decided outside this application by the Web RMA custodian.";
+        "Technician recommendation only. Approval, release, return, refund or replacement are decided outside this application by Web staff.";
 
-    public static ServiceReport Build(RmaAssessment assessment)
+    public static ServiceReport Build(RmaReportData data)
     {
-        ArgumentNullException.ThrowIfNull(assessment);
-        var p = assessment.Product;
+        ArgumentNullException.ThrowIfNull(data);
+        var c = data.Record;
+        var p = c.Product;
         var sections = new List<ReportSection>
         {
             new("Service case", [
-                new("RMA reference", Value(assessment.Reference)),
-                new("Stage", assessment.Stage.Label()),
-                new("Record version", assessment.Version.ToString(CultureInfo.InvariantCulture)),
+                new("RMA reference", Value(c.Reference)),
+                new("Case number", c.Number.ToString(CultureInfo.InvariantCulture)),
+                new("Stage", c.Stage.Label()),
+                new("Record version", c.Version.ToString(CultureInfo.InvariantCulture)),
+                new("Received", Date(c.ReceivedAt)),
+                new("Assigned technician", c.TechnicianId is { } t ? Actor(t) : NotRecorded),
             ]),
             new("Customer product (externally owned; not a Goldtech asset)", [
-                new("Customer / retailer reference", Value(p.CustomerOrRetailerReference)),
-                new("Product model", Value(p.ProductModel)),
+                new("Customer / retailer reference", Value(p.CustomerReference)),
+                new("Product model", Value(p.Model)),
                 new("Serial number", Value(p.SerialNumber)),
-                new("Intake date", Date(p.IntakeDate)),
-                new("Package contents", p.PackageContents.Count == 0 ? NotRecorded : string.Join(", ", p.PackageContents)),
-                new("Customer-reported defect (verbatim)", Value(p.ReportedDefect)),
+                new("Customer-reported issue (verbatim)", Value(c.ReportedIssue)),
+                new("Condition at intake (verbatim)", Value(c.IntakeCondition)),
             ]),
-            new("Bench inspection findings", assessment.Findings.Count == 0
-                ? [new("Findings", NotRecorded)]
-                : assessment.Findings.Select((f, i) => new ReportLine($"{i + 1}. {f.Area}", $"{f.Observation} - {f.Result.Label()}")).ToList()),
-            new("Diagnosis", [new("Technician diagnosis", Value(assessment.Diagnosis))]),
-            new("Repair and diagnostic actions", assessment.RepairActions.Count == 0
-                ? [new("Actions", NotRecorded)]
-                : assessment.RepairActions.Select(a => new ReportLine(
-                    $"{Date(a.At)} by {Actor(a.Actor)}",
-                    $"{a.Description}; parts: {Value(a.PartsUsed)}; minutes: {(a.MinutesSpent is { } m ? m.ToString(CultureInfo.InvariantCulture) : NotRecorded)}")).ToList()),
-            new("Disposition recommendation", assessment.Recommendation is { } r
-                ? [
-                    new("Recommended disposition", r.Disposition.Label()),
-                    new("Notes", Value(r.Notes)),
-                    new("Recorded", $"{Date(r.RecordedAt)} by {Actor(r.RecommendedBy)}"),
-                    new("Status", RecommendationNotice),
-                ]
-                : [new("Recommended disposition", NotRecorded), new("Status", RecommendationNotice)]),
+            new("Technician findings (as saved)", [new("Findings", Value(c.Findings))]),
+            new("Repair and diagnostic evidence (as saved)", [new("Evidence", Value(c.Evidence))]),
+            new("Disposition recommendation", [
+                new("Recommended disposition", Value(c.Disposition)),
+                new("Status", RecommendationNotice),
+            ]),
         };
 
         return new ServiceReport(
             "Technical service report - customer product RMA",
-            assessment.IsCompleted ? null : DraftWatermark,
+            data.IsDraft ? DraftWatermark : null,
             sections,
             [new SignatureField("Technician"), new SignatureField("RMA custodian / approver")]);
     }

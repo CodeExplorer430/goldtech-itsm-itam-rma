@@ -14,10 +14,12 @@ public static partial class RmaErrorText
         var text = error.Kind switch
         {
             ApiErrorKind.StaleVersion => "The service case was changed by someone else. Reload the latest version; your input is kept.",
-            ApiErrorKind.Forbidden => "You do not have permission to edit this service case. The assessment is shown read-only.",
-            ApiErrorKind.NotFound => "The service case was not found or is no longer accessible.",
-            ApiErrorKind.Validation => "The server rejected the input. Check the required fields and the notes length.",
+            ApiErrorKind.Forbidden => ForbiddenText(error.Code),
+            ApiErrorKind.NotFound => "The service case was not found or is not assigned to you.",
+            ApiErrorKind.Validation => ValidationText(error.Code),
             ApiErrorKind.Rejected => RejectedText(error.Code),
+            ApiErrorKind.Server when error.Code == "precondition_required" => "The server did not receive the case version. Reload the case, then try again.",
+            ApiErrorKind.Server when error.Code == "invalid_response" => "The server answered in an unexpected format. Nothing was changed on screen; retry later.",
             _ => null,
         };
 
@@ -29,12 +31,28 @@ public static partial class RmaErrorText
         return error.CorrelationId is null ? text : $"{text} (ref {error.CorrelationId})";
     }
 
+    private static string ForbiddenText(string? code) => code switch
+    {
+        "assigned_technician_required" => "Only the technician assigned to this case can change the assessment. It is shown read-only.",
+        "service_staff_required" or "supervisor_required" => "That action belongs to Web staff and is not available in this app.",
+        _ => "You do not have permission for this service case. The assessment is shown read-only.",
+    };
+
+    private static string ValidationText(string? code) => code switch
+    {
+        "invalid_assessment" => "The server requires findings, a recommended disposition (at most 200 characters) and repair or diagnostic evidence, none blank.",
+        "invalid_command" => "A text is longer than the server allows (findings and evidence 10000 characters, disposition 200).",
+        "invalid_page" => "The server refused the page request. Refresh the list.",
+        "idempotency_key_required" => "The request had no retry key. Try again.",
+        _ => "The server rejected the input. Check the findings, disposition and evidence.",
+    };
+
     private static string RejectedText(string? code) => code switch
     {
-        "evaluation_completed" => "The technical evaluation is already completed; the record is read-only.",
-        "assessment_incomplete" => "The server requires findings, a diagnosis and a recommended disposition before completion.",
-        "invalid_transition" => "That action is not allowed in the service case's current stage.",
-        "idempotency_conflict" => "This request key was already used for different content. Review and submit again.",
+        "invalid_transition" => "That action is not allowed in the service case's current stage. Reload the case.",
+        "assessment_required" => "The server requires saved findings, a disposition and evidence before the assessment can be completed.",
+        "idempotency_mismatch" => "This request key was already used for different content. Review and submit again.",
+        "conflict" => "The server reported a conflicting record. Reload the case, then try again.",
         _ when code is not null && SafeCode().IsMatch(code) => $"The server rejected this action (code {code}).",
         _ => "The server rejected this action because of the service case's current stage.",
     };

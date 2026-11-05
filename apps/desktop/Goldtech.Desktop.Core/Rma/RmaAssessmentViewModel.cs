@@ -10,34 +10,40 @@ using Goldtech.Desktop.Core.ViewModels;
 namespace Goldtech.Desktop.Core.Rma;
 
 /// <summary>
-/// Technical assessment of one registered customer product (SPEC-004). Intake data is read-only; the technician edits findings,
-/// diagnosis and a disposition RECOMMENDATION, appends repair actions and completes the technical evaluation. Availability
-/// flags only shape the UI: the server decides every rule. There is no approve, release, refund or replace command.
+/// Technical assessment of one customer product service case (SPEC-004). Intake data is read-only. Only the assigned
+/// technician can start the assessment, and only while it is in progress can the technician edit findings, the disposition
+/// RECOMMENDATION and repair/diagnostic actions; one save writes all three server fields. Availability flags only shape the UI:
+/// the server decides every rule. There is no assign, release, return or approval command.
 /// </summary>
 public sealed partial class RmaAssessmentViewModel : ObservableObject
 {
     private static readonly HashSet<string> Inputs =
     [
-        nameof(Current), nameof(DiagnosisText), nameof(SelectedDisposition), nameof(RecommendationNotes), nameof(RepairDescription),
-        nameof(RepairParts), nameof(RepairMinutesText), nameof(IsBusy), nameof(IsReadOnly),
+        nameof(Current), nameof(DiagnosisText), nameof(SelectedDisposition), nameof(RecommendationNotes), nameof(RawFindings),
+        nameof(RawDisposition), nameof(FindingsIsRaw), nameof(DispositionIsRaw), nameof(EvidenceIsRaw), nameof(SavedActions),
+        nameof(RepairDescription), nameof(RepairParts), nameof(RepairMinutesText), nameof(IsBusy), nameof(IsReadOnly),
     ];
 
     private static readonly string[] Derived =
     [
-        nameof(HasCase), nameof(IsCompleted), nameof(CanEdit), nameof(IsDraftDirty), nameof(DraftProblem), nameof(CompleteBlockedReason),
-        nameof(RepairProblem), nameof(Report), nameof(Product), nameof(StageText), nameof(SelectedDispositionOption), nameof(NotesCounter),
+        nameof(HasCase), nameof(Stage), nameof(StageText), nameof(IsAssessing), nameof(ShowStart), nameof(CanStart), nameof(CanEdit), nameof(IsDraftDirty),
+        nameof(DraftProblem), nameof(CompleteBlockedReason), nameof(ReadOnlyReason), nameof(RepairProblem), nameof(NotesCounter),
+        nameof(FindingsCounter), nameof(EvidenceCounter), nameof(Product), nameof(SelectedDispositionOption), nameof(ReleasedText),
+        nameof(ShowStructuredFindings), nameof(ShowStructuredDisposition), nameof(HasPendingActions), nameof(RawNotice),
     ];
 
     private readonly IRmaAssessmentApi _api;
     private readonly SessionState? _session;
     private readonly IdempotencyKeys _keys = new();
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _auxCts;
 
     public RmaAssessmentViewModel(IRmaAssessmentApi api, SessionState? session = null)
     {
         _api = api;
         _session = session;
         FindingRows.CollectionChanged += OnRowsChanged;
+        PendingActions.CollectionChanged += (_, _) => Refresh();
     }
 
     public static IReadOnlyList<ChoiceOption<RecommendedDisposition>> DispositionOptions { get; } =
@@ -45,26 +51,23 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
 
     public ObservableCollection<FindingRowViewModel> FindingRows { get; } = [];
 
-    [ObservableProperty]
-    private RmaAssessment? current;
+    /// <summary>New repair/diagnostic action lines not saved yet. Saved lines are read-only and never edited by the client.</summary>
+    public ObservableCollection<string> PendingActions { get; } = [];
 
     [ObservableProperty]
-    private string diagnosisText = string.Empty;
+    private RmaCase? current;
 
     [ObservableProperty]
-    private RecommendedDisposition? selectedDisposition;
+    private IReadOnlyList<ServiceHistoryEntry> history = [];
 
     [ObservableProperty]
-    private string recommendationNotes = string.Empty;
+    private string? historyMessage;
 
     [ObservableProperty]
-    private string repairDescription = string.Empty;
+    private ServiceReport? report;
 
     [ObservableProperty]
-    private string repairParts = string.Empty;
-
-    [ObservableProperty]
-    private string repairMinutesText = string.Empty;
+    private string? reportMessage;
 
     [ObservableProperty]
     private bool isBusy;
@@ -83,121 +86,35 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
 
     public bool HasCase => Current is not null;
 
-    public bool IsCompleted => Current?.IsCompleted == true;
+    public CaseStage Stage => Current?.Stage ?? CaseStage.Unknown;
 
-    public CustomerProductRegistration? Product => Current?.Product;
+    public CustomerProduct? Product => Current?.Product;
 
-    public string StageText => Current?.Stage.Label() ?? string.Empty;
+    public string StageText => Current is null ? string.Empty : Stage.Label();
 
-    /// <summary>Editing is offered only on an open evaluation the server has not refused. Completed records are read-only.</summary>
-    public bool CanEdit => HasCase && !IsCompleted && !IsReadOnly && !IsBusy;
+    public bool IsAssessing => Stage == CaseStage.Assessing;
 
-    public ChoiceOption<RecommendedDisposition>? SelectedDispositionOption
-    {
-        get => DispositionOptions.FirstOrDefault(o => o.Value == SelectedDisposition);
-        set => SelectedDisposition = value?.Value;
-    }
+    public string? ReleasedText => Current?.ReleasedAt is { } at ? "Released in Web on " + at.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) + "." : null;
 
-    public string NotesCounter => $"{RecommendationNotes.Length} / {AssessmentDraft.MaxNotesLength}";
+    /// <summary>The "Start assessment" command is offered for an assigned case; the server still checks assignment and role.</summary>
+    public bool ShowStart => Stage == CaseStage.Assigned && !IsReadOnly;
 
-    public bool IsDraftDirty => Current is not null && BuildDraft().Signature() != AssessmentDraft.From(Current).Signature();
+    public bool CanStart => ShowStart && !IsBusy;
 
-    /// <summary>Why the draft cannot be saved as typed, or null. Checked before any request is sent.</summary>
-    public string? DraftProblem
-    {
-        get
+    /// <summary>Editing is offered only while the assessment is in progress and the server has not refused the account.</summary>
+    public bool CanEdit => Stage == CaseStage.Assessing && !IsReadOnly && !IsBusy;
+
+    /// <summary>Why nothing can be edited right now, or null while the assessment is in progress.</summary>
+    public string? ReadOnlyReason => Current is null || IsAssessing
+        ? null
+        : Stage switch
         {
-            if (FindingRows.Any(r => !r.IsComplete))
-            {
-                return "Each finding row needs an area and an observation (or remove the row).";
-            }
-
-            return RecommendationNotes.Length > AssessmentDraft.MaxNotesLength
-                ? $"Recommendation notes are limited to {AssessmentDraft.MaxNotesLength} characters."
-                : null;
-        }
-    }
-
-    /// <summary>Why "Complete technical evaluation" is unavailable, or null. Completion uses the SAVED record only.</summary>
-    public string? CompleteBlockedReason
-    {
-        get
-        {
-            if (Current is not { } c)
-            {
-                return null;
-            }
-
-            if (c.IsCompleted)
-            {
-                return "The technical evaluation is completed; the record is read-only.";
-            }
-
-            if (IsReadOnly)
-            {
-                return "The server refused editing for your account on this case.";
-            }
-
-            if (IsDraftDirty)
-            {
-                return "Save the assessment draft first; completion uses the saved record.";
-            }
-
-            if (c.Findings.Count == 0 || string.IsNullOrWhiteSpace(c.Diagnosis) || c.Recommendation is null)
-            {
-                return "Save at least one finding, a diagnosis and a recommended disposition before completing.";
-            }
-
-            return null;
-        }
-    }
-
-    public string? RepairProblem
-    {
-        get
-        {
-            if (string.IsNullOrWhiteSpace(RepairDescription))
-            {
-                return "Describe the action performed.";
-            }
-
-            return RepairMinutesText.Length > 0 && ParseMinutes() is null ? "Minutes spent must be a whole number from 0 to 1440, or empty." : null;
-        }
-    }
-
-    /// <summary>Printable report built from the stored record only; unsaved edits never appear on paper.</summary>
-    public ServiceReport? Report => Current is null ? null : ServiceReportBuilder.Build(Current);
-
-    public AssessmentDraft BuildDraft() =>
-        new([.. FindingRows.Select(r => r.ToFinding())], DiagnosisText.Trim(), SelectedDisposition, RecommendationNotes.Trim());
-
-    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
-    {
-        base.OnPropertyChanged(e);
-        if (e.PropertyName is not null && Inputs.Contains(e.PropertyName))
-        {
-            Refresh();
-        }
-    }
-
-    /// <summary>Cancels a load in flight, then clears like <see cref="Clear"/>, so a late result cannot reappear.</summary>
-    public void Reset()
-    {
-        _loadCts?.Cancel();
-        Clear();
-    }
-
-    public void Clear()
-    {
-        Current = null;
-        ReplaceRows([]);
-        DiagnosisText = RecommendationNotes = RepairDescription = RepairParts = RepairMinutesText = string.Empty;
-        SelectedDisposition = null;
-        ErrorMessage = null;
-        HasConflict = false;
-        IsReadOnly = false;
-        _keys.Reset();
-    }
+            CaseStage.Received => "Not assigned to a technician yet. A Supervisor assigns cases in Web; nothing can be edited here.",
+            CaseStage.Assigned => "Assigned. Start the assessment to begin editing findings, disposition and actions.",
+            CaseStage.Assessed => "The technical assessment is completed. The record is read-only; release is handled by Web staff.",
+            CaseStage.Released => "Released by Web staff. The record is read-only.",
+            _ => "The server reported a stage this app does not know. The record is read-only.",
+        };
 
     /// <summary>Opens a case. A newer request supersedes an in-flight load; the older result is discarded (latest wins).</summary>
     [RelayCommand]
@@ -207,12 +124,13 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         var cts = _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Clear();
         IsLoading = true;
+        var loaded = false;
         try
         {
-            var result = await _api.GetAssessmentAsync(caseId, cts.Token).ConfigureAwait(true);
+            var result = await _api.GetCaseAsync(caseId, cts.Token).ConfigureAwait(true);
             if (!cts.IsCancellationRequested)
             {
-                Handle(result, a => Apply(a, keepEdits: false));
+                loaded = Handle(result, c => Apply(c, keepEdits: false));
             }
         }
         catch (OperationCanceledException)
@@ -229,6 +147,11 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
                 IsLoading = false;
             }
         }
+
+        if (loaded && !cts.IsCancellationRequested)
+        {
+            await RefreshAuxiliaryAsync(caseId).ConfigureAwait(true);
+        }
     }
 
     [RelayCommand]
@@ -238,25 +161,22 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     [RelayCommand]
     private async Task ReloadLatestAsync()
     {
-        if (Current is { } c)
+        if (Current is not { } c || IsBusy)
         {
-            await RunAsync(() => _api.GetAssessmentAsync(c.CaseId, default), a => Apply(a, keepEdits: true)).ConfigureAwait(true);
+            return;
+        }
+
+        if (await RunAsync(() => _api.GetCaseAsync(c.CaseId, default), latest => Apply(latest, keepEdits: true)).ConfigureAwait(true))
+        {
+            await RefreshAuxiliaryAsync(c.CaseId).ConfigureAwait(true);
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanEdit))]
-    private void AddFindingRow() => FindingRows.Add(new FindingRowViewModel());
-
-    [RelayCommand(CanExecute = nameof(CanEditRow))]
-    private void RemoveFindingRow(FindingRowViewModel? row)
-    {
-        if (row is not null)
-        {
-            FindingRows.Remove(row);
-        }
-    }
-
-    private bool CanEditRow(FindingRowViewModel? row) => CanEdit;
+    [RelayCommand(CanExecute = nameof(CanStart), AllowConcurrentExecutions = true)]
+    private Task StartAssessmentAsync() =>
+        !CanStart
+            ? Task.CompletedTask
+            : WriteAsync("start", string.Empty, (etag, key) => _api.StartAssessmentAsync(Current!.CaseId, etag, key, default));
 
     private bool CanSaveDraft() => CanEdit && IsDraftDirty && DraftProblem is null;
 
@@ -269,26 +189,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         }
 
         var draft = BuildDraft();
-        return WriteAsync("draft", draft.Signature(), (etag, key) => _api.SaveDraftAsync(Current!.CaseId, draft, etag, key, default), keepEdits: false, () => { });
-    }
-
-    private bool CanAddRepairAction() => CanEdit && RepairProblem is null;
-
-    [RelayCommand(CanExecute = nameof(CanAddRepairAction), AllowConcurrentExecutions = true)]
-    private Task AddRepairActionAsync()
-    {
-        if (!CanAddRepairAction())
-        {
-            return Task.CompletedTask;
-        }
-
-        var input = new RepairActionInput(RepairDescription.Trim(), RepairParts.Trim(), ParseMinutes());
-        return WriteAsync(
-            "repair",
-            $"{input.Description}\n{input.PartsUsed}\n{input.MinutesSpent}",
-            (etag, key) => _api.AddRepairActionAsync(Current!.CaseId, input, etag, key, default),
-            keepEdits: true, // an appended action must not discard an unsaved draft
-            () => RepairDescription = RepairParts = RepairMinutesText = string.Empty);
+        return WriteAsync("save", draft.Signature(), (etag, key) => _api.SaveAssessmentAsync(Current!.CaseId, draft, etag, key, default));
     }
 
     private bool CanComplete() => CanEdit && CompleteBlockedReason is null;
@@ -297,17 +198,39 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     private Task CompleteEvaluationAsync() =>
         !CanComplete()
             ? Task.CompletedTask
-            : WriteAsync("complete", string.Empty, (etag, key) => _api.CompleteEvaluationAsync(Current!.CaseId, etag, key, default), keepEdits: false, () => { });
+            : WriteAsync("complete", string.Empty, (etag, key) => _api.CompleteAssessmentAsync(Current!.CaseId, etag, key, default));
+
+    /// <summary>Cancels work in flight, then clears like <see cref="Clear"/>, so a late result cannot reappear.</summary>
+    public void Reset()
+    {
+        _loadCts?.Cancel();
+        _loadCts = null; // the cancelled load must not report a message or touch state after the reset
+        Clear();
+    }
+
+    public void Clear()
+    {
+        _auxCts?.Cancel();
+        IsLoading = false;
+        Current = null;
+        ClearEditor();
+        History = [];
+        HistoryMessage = ReportMessage = ErrorMessage = null;
+        Report = null;
+        HasConflict = false;
+        IsReadOnly = false;
+        _keys.Reset();
+    }
 
     /// <summary>
     /// One guarded write: the busy flag blocks duplicate submits; the idempotency key is reused only for an identical retry
     /// on the same version; on any failure the technician's input is kept.
     /// </summary>
-    private async Task WriteAsync(string operation, string payload, Func<string, string, Task<ApiResult<RmaAssessment>>> call, bool keepEdits, Action clearInput)
+    private async Task WriteAsync(string operation, string payload, Func<string, string, Task<ApiResult<RmaCase>>> call)
     {
         var target = Current!;
         var key = _keys.KeyFor(operation, target.ETag, payload);
-        await RunAsync(
+        var ok = await RunAsync(
             async () =>
             {
                 var result = await call(target.ETag, key).ConfigureAwait(true);
@@ -318,31 +241,35 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
 
                 return result;
             },
-            assessment =>
+            updated =>
             {
-                if (Current?.CaseId == assessment.CaseId)
+                if (Current?.CaseId == updated.CaseId)
                 {
-                    clearInput();
-                    Apply(assessment, keepEdits);
+                    Apply(updated, keepEdits: false);
                 }
             }).ConfigureAwait(true);
+        if (ok)
+        {
+            await RefreshAuxiliaryAsync(target.CaseId).ConfigureAwait(true);
+        }
     }
 
-    private async Task RunAsync(Func<Task<ApiResult<RmaAssessment>>> call, Action<RmaAssessment> onSuccess)
+    private async Task<bool> RunAsync(Func<Task<ApiResult<RmaCase>>> call, Action<RmaCase> onSuccess)
     {
         if (IsBusy)
         {
-            return;
+            return false;
         }
 
         IsBusy = true;
         try
         {
-            Handle(await call().ConfigureAwait(true), onSuccess);
+            return Handle(await call().ConfigureAwait(true), onSuccess);
         }
         catch (OperationCanceledException)
         {
             ErrorMessage = "Cancelled.";
+            return false;
         }
         finally
         {
@@ -350,18 +277,24 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         }
     }
 
-    private void Handle(ApiResult<RmaAssessment> result, Action<RmaAssessment> onSuccess)
+    private bool Handle(ApiResult<RmaCase> result, Action<RmaCase> onSuccess)
     {
         if (result.IsSuccess)
         {
             ErrorMessage = null;
             HasConflict = false;
             onSuccess(result.Value!);
-            return;
+            return true;
         }
 
-        ErrorMessage = RmaErrorText.For(result.Error!);
-        switch (result.Error!.Kind)
+        ReportFailure(result.Error!);
+        return false;
+    }
+
+    private void ReportFailure(ApiError error)
+    {
+        ErrorMessage = RmaErrorText.For(error);
+        switch (error.Kind)
         {
             case ApiErrorKind.Unauthorized:
                 _session?.ReportExpired();
@@ -375,35 +308,76 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         }
     }
 
-    private void Apply(RmaAssessment assessment, bool keepEdits)
+    /// <summary>History and report come from the server after every load or write; a failure here never blocks the assessment.</summary>
+    private async Task RefreshAuxiliaryAsync(Guid caseId)
     {
-        Current = assessment;
-        if (!keepEdits)
+        _auxCts?.Cancel();
+        var cts = _auxCts = new CancellationTokenSource();
+        try
         {
-            var draft = AssessmentDraft.From(assessment);
-            ReplaceRows(draft.Findings.Select(FindingRowViewModel.From));
-            DiagnosisText = draft.Diagnosis;
-            SelectedDisposition = draft.Disposition;
-            RecommendationNotes = draft.RecommendationNotes;
-        }
+            var historyResult = await _api.GetHistoryAsync(caseId, cts.Token).ConfigureAwait(true);
+            if (Superseded(cts, caseId))
+            {
+                return;
+            }
 
-        Refresh();
+            if (historyResult.IsSuccess)
+            {
+                History = historyResult.Value!.Entries;
+                HistoryMessage = historyResult.Value.IsTruncated ? "Only the first events are shown (history is read in bounded pages)." : null;
+            }
+            else
+            {
+                History = [];
+                HistoryMessage = "History could not be loaded. " + RmaErrorText.For(historyResult.Error!);
+                ExpireIfUnauthorized(historyResult.Error!);
+            }
+
+            var reportResult = await _api.GetReportAsync(caseId, cts.Token).ConfigureAwait(true);
+            if (Superseded(cts, caseId))
+            {
+                return;
+            }
+
+            if (reportResult.IsSuccess && reportResult.Value!.Record.CaseId == caseId)
+            {
+                Report = ServiceReportBuilder.Build(reportResult.Value);
+                ReportMessage = null;
+            }
+            else
+            {
+                Report = null;
+                ReportMessage = reportResult.IsSuccess
+                    ? "The server returned a report for another case."
+                    : "The report could not be loaded. " + RmaErrorText.For(reportResult.Error!);
+                if (!reportResult.IsSuccess)
+                {
+                    ExpireIfUnauthorized(reportResult.Error!);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // superseded by a newer load or a reset
+        }
     }
 
-    private int? ParseMinutes() =>
-        int.TryParse(RepairMinutesText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var m) && m <= 1440 ? m : null;
+    private bool Superseded(CancellationTokenSource cts, Guid caseId) => cts.IsCancellationRequested || Current?.CaseId != caseId;
 
-    private void ReplaceRows(IEnumerable<FindingRowViewModel> rows)
+    private void ExpireIfUnauthorized(ApiError error)
     {
-        foreach (var old in FindingRows)
+        if (error.Kind == ApiErrorKind.Unauthorized)
         {
-            old.PropertyChanged -= OnRowChanged; // Clear() raises Reset without OldItems
+            _session?.ReportExpired();
         }
+    }
 
-        FindingRows.Clear();
-        foreach (var row in rows)
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is not null && Inputs.Contains(e.PropertyName))
         {
-            FindingRows.Add(row);
+            Refresh();
         }
     }
 
@@ -431,8 +405,10 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             OnPropertyChanged(name);
         }
 
+        StartAssessmentCommand.NotifyCanExecuteChanged();
         AddFindingRowCommand.NotifyCanExecuteChanged();
         RemoveFindingRowCommand.NotifyCanExecuteChanged();
+        RemovePendingActionCommand.NotifyCanExecuteChanged();
         SaveDraftCommand.NotifyCanExecuteChanged();
         AddRepairActionCommand.NotifyCanExecuteChanged();
         CompleteEvaluationCommand.NotifyCanExecuteChanged();

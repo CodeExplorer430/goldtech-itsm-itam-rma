@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:core="clr-namespace:Goldtech.Desktop.Core.Rma;assembly=Goldtech.Desktop.Core"
                     xmlns:rma="clr-namespace:Goldtech.Desktop.Views.Rma">
-  <!-- RMA module root (SPEC-004). Only reached when the module is usable, i.e. the explicit demo flag until issue 9 is published. -->
+  <!-- RMA module root (SPEC-004). Reached when the module is usable: the real product-service adapter, or the explicit demo flag. -->
   <DataTemplate DataType="{x:Type core:RmaWorkbenchViewModel}">
     <rma:RmaAssessmentView />
   </DataTemplate>

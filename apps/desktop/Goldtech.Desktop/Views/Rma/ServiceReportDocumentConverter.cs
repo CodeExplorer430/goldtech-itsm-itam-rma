@@ -42,7 +42,18 @@ public sealed class ServiceReportDocumentConverter : IValueConverter
             {
                 var p = new Paragraph { Margin = new Thickness(0, 0, 0, 2) };
                 p.Inlines.Add(new Bold(new Run(line.Label + ": ")));
-                p.Inlines.Add(new Run(line.Value));
+                var first = true;
+                foreach (var part in line.Value.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+                {
+                    if (!first)
+                    {
+                        p.Inlines.Add(new LineBreak()); // stored text keeps its line structure on paper
+                    }
+
+                    p.Inlines.Add(new Run(part));
+                    first = false;
+                }
+
                 doc.Blocks.Add(p);
             }
         }

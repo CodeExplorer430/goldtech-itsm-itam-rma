@@ -35,5 +35,6 @@ public sealed partial class FindingRowViewModel : ObservableObject
     public static FindingRowViewModel From(InspectionFinding finding) =>
         new() { Area = finding.Area, Observation = finding.Observation, Result = finding.Result };
 
-    public InspectionFinding ToFinding() => new(Area.Trim(), Observation.Trim(), Result);
+    /// <summary>Single-line, trimmed values: the findings text stores one line per row.</summary>
+    public InspectionFinding ToFinding() => new(AssessmentTextCodec.Flatten(Area), AssessmentTextCodec.Flatten(Observation), Result);
 }
