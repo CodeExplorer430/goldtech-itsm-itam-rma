@@ -37,7 +37,7 @@ entry = {
     'signature': proof, 'source': provenance,
     'integration_findings': ['PR2 client QR fallback identity requires correction before operational acceptance.'] if a.platform == 'android' else [],
     'run_url': f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}",
-    'acceptance_boundary': 'Build/test artifact only; interactive Windows and Android device acceptance remain unverified. Desktop asset/RMA/AI modules use demo adapters.'
+    'acceptance_boundary': 'Build/test artifact only; interactive Windows and Android device acceptance remain unverified. Backend compatibility is recorded separately in frozen composed integration runs; no model qualification is implied.'
 }
 (output / (artifact.name + '.provenance.json')).write_text(json.dumps(entry, indent=2) + '\n')
 (output / 'SHA256SUMS').write_text(sha + '  ' + artifact.name + '\n')
