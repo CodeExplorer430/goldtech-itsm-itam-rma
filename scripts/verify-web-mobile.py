@@ -10,6 +10,15 @@ import shutil
 import subprocess
 import sys
 
+def enforce_count(kind: str, count: int, names: list[str]) -> None:
+    baseline = Path(__file__).resolve().parents[1] / 'infra/ci/test-inventory.json'
+    expected = json.loads(baseline.read_text())[kind + '-count']
+    if sorted(names) != sorted(json.loads(baseline.read_text())[kind]):
+        raise RuntimeError(f'{kind} executed scenario inventory differs from reviewed baseline')
+    if count != expected:
+        raise RuntimeError(f'Expected {expected} {kind} tests; found {count}')
+
+
 NODE_VERSION = "v26.11.1"
 FLUTTER_VERSION = "3.47.5"
 
@@ -92,6 +101,9 @@ def web(root: Path, output: Path) -> None:
     report.unlink(missing_ok=True)
     command(["npm", "test", "--", "--reporter=json", f"--outputFile={report}"], cwd)
     count = validate_web_report(json.loads(report.read_text(encoding="utf-8")))
+    result = json.loads(report.read_text(encoding="utf-8"))
+    names = [case['fullName'] for suite in result['testResults'] for case in suite['assertionResults']]
+    enforce_count("web", count, names)
     print(f"PASS web: {count} executed tests; no failures or skips. Report: {report}")
 
 
@@ -121,6 +133,11 @@ def mobile(root: Path, output: Path) -> None:
     if not lock.is_file() or hashlib.sha256(lock.read_bytes()).digest() != before:
         raise RuntimeError("Flutter validation changed pubspec.lock")
     count = validate_mobile_report(report.read_text(encoding="utf-8"))
+    events = [json.loads(line) for line in report.read_text().splitlines() if line.strip()]
+    events = [event for event in events if isinstance(event, dict)]
+    starts = {event['test']['id']: event['test'] for event in events if event.get('type') == 'testStart'}
+    names = [starts[event['testID']]['name'] for event in events if event.get('type') == 'testDone' and not event.get('hidden', False) and not starts[event['testID']]['name'].startswith('loading ')]
+    enforce_count("mobile", count, names)
     print(f"PASS mobile: {count} executed tests; no failures or skips. Report: {report}")
 
 

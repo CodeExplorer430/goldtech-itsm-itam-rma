@@ -16,6 +16,17 @@ def module(name):
     return result
 
 class EvidenceTests(unittest.TestCase):
+    def test_reviewed_inventories_reject_deleted_or_substituted_cases(self):
+        checker = module('verify-web-mobile')
+        import json
+        baseline = json.loads((SCRIPTS.parent / 'infra/ci/test-inventory.json').read_text())
+        for kind in ('web', 'mobile'):
+            names = baseline[kind]
+            checker.enforce_count(kind, len(names), names)
+            for wrong in (names[:-1], ['unexpected scenario'] + names[1:]):
+                with self.assertRaises(RuntimeError): checker.enforce_count(kind, len(wrong), wrong)
+        self.assertEqual(len(baseline['desktop-unit']), 240)
+
     def test_database_target_rejects_ambiguous_or_nonlocal_connections(self):
         validate = module('ci_safety').validate_test_database
         validate('Host=localhost;Database=isolated_test;Username=synthetic;Password=synthetic')

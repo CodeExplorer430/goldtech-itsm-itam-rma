@@ -8,7 +8,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 
-def verify(path: Path, expected: int | None = None) -> int:
+def verify(path: Path, expected: int | None = None, inventory: list[str] | None = None) -> int:
     root = ET.parse(path).getroot()
     # Test-platform TRX uses this namespace; reject unrelated XML as evidence.
     ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
@@ -37,6 +37,8 @@ def verify(path: Path, expected: int | None = None) -> int:
         raise ValueError('TRX individual test outcomes disagree with successful counters')
     if expected is not None and executed != expected:
         raise ValueError(f'Expected {expected} executed tests; found {executed}')
+    if inventory is not None and sorted(r.attrib.get("testName", "") for r in results) != sorted(inventory):
+        raise ValueError("Executed desktop scenario inventory differs from reviewed baseline")
     return executed
 
 
@@ -44,11 +46,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trx', type=Path)
     parser.add_argument('--expected', type=int, help='Require this exact number of executed tests')
+    parser.add_argument('--inventory', type=Path)
     args = parser.parse_args()
     if args.expected is not None and args.expected <= 0:
         parser.error('--expected must be positive')
     try:
-        executed = verify(args.trx, args.expected)
+        import json
+        names = json.loads(args.inventory.read_text())['desktop-unit'] if args.inventory else None
+        executed = verify(args.trx, args.expected, names)
     except (OSError, ValueError, ET.ParseError) as error:
         print(f'FAIL TRX: {error}', file=sys.stderr)
         return 1

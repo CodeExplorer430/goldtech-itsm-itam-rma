@@ -41,6 +41,17 @@ jobs:
       - name: Unit tests with execution evidence
         shell: pwsh
         run: ./scripts/verify-desktop.ps1 -Root .ci/desktop
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py desktop --root .ci/desktop --mode candidate
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
   wpf:
     if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
     name: Composite | Windows WPF compilation (no UI test)
@@ -70,7 +81,24 @@ jobs:
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
           global-json-file: global.json
-      - run: dotnet build .ci/desktop/apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj -c Release
+      - name: Locked WPF compilation
+        shell: pwsh
+        run: |
+          dotnet restore .ci/desktop/apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj --locked-mode
+          if ($LASTEXITCODE -ne 0) { throw 'Locked WPF restore failed' }
+          dotnet build .ci/desktop/apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw 'WPF build failed' }
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py desktop --root .ci/desktop --mode candidate
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
   desktop-integration:
     if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
     name: Composite | Linux desktop API PostgreSQL integration
@@ -112,6 +140,17 @@ jobs:
         with:
           global-json-file: global.json
       - run: python3 scripts/verify-desktop-integration.py .ci/desktop
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py desktop --root .ci/desktop --mode candidate
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
   web:
     if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
     name: Composite | React TypeScript build and Vitest unit tests
@@ -142,6 +181,17 @@ jobs:
         with:
           node-version: 26.11.1
       - run: python3 scripts/verify-web-mobile.py web --root .ci/web
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py web --root .ci/web --mode candidate
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
   mobile:
     if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
     name: Composite | Flutter analyzer and widget tests (no device test)
@@ -177,6 +227,17 @@ jobs:
       - name: Bootstrap Flutter tool before machine-readable validation
         run: flutter --version
       - run: python3 scripts/verify-web-mobile.py mobile --root .ci/mobile
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py mobile --root .ci/mobile --mode candidate
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
   desktop-smoke:
     name: Composite | Automated Windows smoke (not interactive acceptance)
     if: contains(github.event.pull_request.labels.*.name, 'verify-composite-candidates')
@@ -214,5 +275,16 @@ jobs:
         with:
           name: composite-windows-smoke
           path: .tmp/desktop-smoke
+          retention-days: 3
+          if-no-files-found: error
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py desktop --root .ci/desktop --mode candidate
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
           retention-days: 3
           if-no-files-found: error

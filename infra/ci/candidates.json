@@ -1,5 +1,14 @@
 {
-  "desktop": "098dcb9d93afbc03be8ec58b722d0afa61e69da7",
-  "web": "9815394b486cd7829cb2bb29b4a59213abbe28e5",
-  "mobile": "9815394b486cd7829cb2bb29b4a59213abbe28e5"
+  "desktop": {
+    "sha": "38e9297ca96d7c10b4f39945c5ded72617e6e451",
+    "pr": 19
+  },
+  "web": {
+    "sha": "9815394b486cd7829cb2bb29b4a59213abbe28e5",
+    "pr": 2
+  },
+  "mobile": {
+    "sha": "9815394b486cd7829cb2bb29b4a59213abbe28e5",
+    "pr": 2
+  }
 }

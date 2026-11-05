@@ -33,7 +33,7 @@ try {
     if (-not (Test-Path -LiteralPath $trx -PathType Leaf)) {
         throw 'Desktop tests did not produce the required TRX execution evidence.'
     }
-    & python $checker $trx
+    & python $checker $trx --inventory (Join-Path $integrationRoot "infra/ci/test-inventory.json")
     if ($LASTEXITCODE -ne 0) { throw 'Desktop TRX execution evidence failed validation.' }
 }
 finally {

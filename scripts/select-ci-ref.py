@@ -11,10 +11,11 @@ p.add_argument('kind', choices=['desktop', 'web', 'mobile'])
 p.add_argument('--candidate', action='store_true', required=True)
 a = p.parse_args()
 manifest = json.loads(Path('infra/ci/candidates.json').read_text())
-sha = manifest[a.kind]
+entry = manifest[a.kind]
+sha = entry['sha']
 if not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{40}', sha):
     raise SystemExit('Candidate must be an immutable full SHA')
-pr = '4' if a.kind == 'desktop' else '2'
+pr = str(entry['pr'])
 current = subprocess.check_output(['gh', 'pr', 'view', pr, '--json', 'headRefOid', '--jq', '.headRefOid'], text=True).strip()
 if current != sha:
     raise SystemExit(f'Frozen candidate {sha} differs from PR{pr} head {current}; select and review a fresh manifest explicitly')
