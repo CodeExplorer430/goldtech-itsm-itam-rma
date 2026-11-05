@@ -1,47 +1,37 @@
+using System.Text.RegularExpressions;
 using Goldtech.Desktop.Core.Rma;
 using static Goldtech.Desktop.Core.Tests.RmaTestSupport;
 
 namespace Goldtech.Desktop.Core.Tests;
 
-// Printable technical service report (SPEC-004 FR-008, AC-D). Pure builder over synthetic records.
+// Printable technical service report (SPEC-004 FR-008, AC-D), built from the server report data. Pure builder, synthetic records.
 [Trait("Kind", "Mock")]
 public class RmaServiceReportTests
 {
-    private static readonly DateTimeOffset At = new(2026, 10, 2, 9, 30, 0, TimeSpan.FromHours(8));
-    private static readonly Guid Tech = new("d4e5f6a7-0000-4000-8000-0000000000a1");
-
-    private static RmaAssessment Sample(AssessmentStage stage = AssessmentStage.Open, DispositionRecommendation? recommendation = null) => new(
-        Guid.Empty,
-        "RMA-TEST-0042",
-        new CustomerProductRegistration("RET-TEST-42", "Example dock X-1 (synthetic)", "SYN-DCK-000042", "No video output.", ["Unit", "Power brick"], At),
-        stage,
-        [new InspectionFinding("Video port", "No signal on test display", FindingResult.Fail)],
-        "Failed display controller (synthetic).",
-        recommendation ?? new DispositionRecommendation(RecommendedDisposition.Swap, "Synthetic.", Tech, At),
-        [new RepairAction(7, Tech, "Reflowed connector", string.Empty, null, At)],
-        [],
-        3,
-        "\"3\"");
+    private static ServiceReport Build(CaseStage stage = CaseStage.Assessing, bool? isDraft = null, RmaCase? record = null) =>
+        ServiceReportBuilder.Build(new RmaReportData(record ?? SampleCase(stage), isDraft ?? stage is not (CaseStage.Assessed or CaseStage.Released)));
 
     private static string Value(ServiceReport report, string label) =>
         report.Sections.SelectMany(s => s.Lines).Single(l => l.Label == label).Value;
 
     [Fact]
-    public void Open_evaluation_prints_with_a_draft_watermark_and_completed_without()
+    public void The_watermark_follows_the_server_draft_flag_not_the_stage_text()
     {
-        var draft = ServiceReportBuilder.Build(Sample());
-        var final = ServiceReportBuilder.Build(Sample(AssessmentStage.Completed));
+        var draft = Build(CaseStage.Assessing);
+        var final = Build(CaseStage.Assessed);
+        var contradicting = Build(CaseStage.Assessed, isDraft: true);
 
         Assert.True(draft.IsDraft);
         Assert.Contains(ServiceReportBuilder.DraftWatermark, draft.ToPlainText());
         Assert.False(final.IsDraft);
         Assert.DoesNotContain("DRAFT", final.ToPlainText());
+        Assert.True(contradicting.IsDraft);
     }
 
     [Fact]
     public void Signature_fields_are_present_and_blank()
     {
-        var report = ServiceReportBuilder.Build(Sample(AssessmentStage.Completed));
+        var report = Build(CaseStage.Assessed);
 
         Assert.Equal(["Technician", "RMA custodian / approver"], report.Signatures.Select(s => s.Role));
         Assert.All(report.Signatures, s => Assert.True(s.Name.Length == 0 && s.Signature.Length == 0 && s.Date.Length == 0));
@@ -52,55 +42,59 @@ public class RmaServiceReportTests
     [Fact]
     public void Stored_fields_are_printed_as_stored_and_absent_values_are_never_invented()
     {
-        var report = ServiceReportBuilder.Build(Sample());
+        var report = Build();
 
         Assert.Equal("SYN-DCK-000042", Value(report, "Serial number"));
-        Assert.Equal("No video output.", Value(report, "Customer-reported defect (verbatim)"));
-        Assert.Equal("Unit, Power brick", Value(report, "Package contents"));
-        Assert.Equal("2026-10-02 01:30 UTC", Value(report, "Intake date"));
-        Assert.Equal("No signal on test display - Fail", Value(report, "1. Video port"));
-        Assert.Equal("Recommend unit swap", Value(report, "Recommended disposition"));
-        Assert.Contains("parts: Not recorded; minutes: Not recorded", report.ToPlainText());
+        Assert.Equal("No video output.", Value(report, "Customer-reported issue (verbatim)"));
+        Assert.Equal("Scratches on the casing.", Value(report, "Condition at intake (verbatim)"));
+        Assert.Equal("2026-10-02 01:30 UTC", Value(report, "Received"));
+        Assert.Equal("GT-RMA-000042", Value(report, "RMA reference"));
+        Assert.Equal("Recommend unit swap - Synthetic.", Value(report, "Recommended disposition"));
+        Assert.Contains("1. [FAIL] Video port | No signal on test display", Value(report, "Findings"));
+        Assert.Contains("Reflowed connector; parts: none", Value(report, "Evidence"));
+
+        var empty = Build(record: SampleCase() with { Findings = " ", Disposition = string.Empty, Evidence = string.Empty, TechnicianId = null });
+        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(empty, "Findings"));
+        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(empty, "Recommended disposition"));
+        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(empty, "Evidence"));
+        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(empty, "Assigned technician"));
     }
 
     [Fact]
-    public void Empty_assessment_reports_not_recorded_instead_of_defaults()
+    public void Text_not_in_the_structured_format_is_printed_unchanged()
     {
-        var empty = Sample() with { Findings = [], Diagnosis = " ", Recommendation = null, RepairActions = [] };
+        var report = Build(record: SampleCase(findings: "Free text from Web.\nSecond line.", disposition: "Anything the server stored", evidence: "- raw"));
 
-        var report = ServiceReportBuilder.Build(empty);
-
-        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(report, "Findings"));
-        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(report, "Technician diagnosis"));
-        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(report, "Recommended disposition"));
-        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(report, "Actions"));
+        Assert.Equal("Free text from Web.\nSecond line.", Value(report, "Findings"));
+        Assert.Equal("Anything the server stored", Value(report, "Recommended disposition"));
     }
 
     [Fact]
     public void Output_is_deterministic_and_contains_no_ai_hash_or_digital_signature_text()
     {
-        var a = ServiceReportBuilder.Build(Sample()).ToPlainText();
-        var b = ServiceReportBuilder.Build(Sample()).ToPlainText();
+        var a = Build().ToPlainText();
+        var b = Build().ToPlainText();
 
         Assert.Equal(a, b);
-        foreach (var banned in new[] { " AI ", "generated", "hash", "signed", "cryptograph", "approved" })
+        foreach (var banned in new[] { " AI ", "generated", "hash", @"\bsigned\b", "cryptograph", "approved" })
         {
-            Assert.DoesNotContain(banned, a, StringComparison.OrdinalIgnoreCase);
+            Assert.False(Regex.IsMatch(a, banned, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), banned);
         }
 
         Assert.Contains("not a Goldtech asset", a);
+        Assert.Contains(ServiceReportBuilder.RecommendationNotice, a);
     }
 
     [Fact]
-    public async Task View_model_report_reflects_the_saved_record_not_unsaved_edits()
+    public async Task View_model_report_is_the_servers_saved_record_not_unsaved_edits()
     {
-        var vm = await OpenAsync(new DemoRmaAssessmentApi(), DemoRmaAssessmentApi.OpenCaseId);
+        var vm = await OpenAssessingAsync(new DemoRmaAssessmentApi(), DemoRmaAssessmentApi.AssignedCaseId);
         FillDraft(vm);
 
         var report = vm.Report!;
 
         Assert.True(vm.IsDraftDirty);
-        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(report, "Technician diagnosis"));
+        Assert.Equal(ServiceReportBuilder.NotRecorded, Value(report, "Findings"));
         Assert.DoesNotContain("Worn micro switch", report.ToPlainText());
     }
 }

@@ -1,62 +1,64 @@
 # SPEC-004 — WPF external product RMA technical assessment
 
-**Status:** Draft. Application layer + demo fixtures implemented against a PROPOSED port (issue #9); HTTP adapter blocked on issue #9 (no RMA paths in the published OpenAPI). Real mode reports the module Unavailable; synthetic content only with `--demo`. No backend, Windows runtime or print-layout verification yet. **Evidence classification:** proposed design from SPEC-000 FR-008/FR-009, ADR-0002/0003, `docs/api/api-contract.md` (proposed) and Stitch screen D-T4.
-**Owner:** TBD (assign a named human). Depends on RMA/product-service-case contracts that **do not exist** in `docs/api/openapi-v1.json` @ `50c4a29`.
+**Status:** Draft, implemented against the **published, unmerged** product-service contract (development candidate `383d2df`, draft PR 26; `docs/api/product-service.md`, pinned OpenAPI in `apps/desktop/Goldtech.Desktop.Core.Tests/Contract/`). The real HTTP adapter and the view models are built and tested against the composed candidate API (Linux, synthetic accounts). The contract still needs human security/schema review; no Windows runtime, UI automation or print-layout verification has been performed (`NATIVE_WINDOWS_UI_UNVERIFIED`). **Evidence classification:** published candidate contract + SPEC-000 FR-008/FR-009, ADR-0002/0003 and Stitch screen D-T4 (visual concept only).
+**Owner:** TBD (assign a named human). Supersedes the earlier proposed port of issue #9.
 
 ## Context, problem and goals
-Customer or retailer products (for example Logitech or LG) are serviced under RMA. Web owns intake and return/release; WPF owns the technical work: inspection, diagnostic and repair records, technician recommendations, technical disposition and printable technical service information.
+Customer or retailer products (for example Logitech or LG) are serviced under RMA. Web owns intake, assignment and release/return; WPF owns the technical work: bench inspection, diagnostic and repair records, the technician's recommendation, completion of the technical assessment and printable technical service information.
 
 ## Non-goals and boundary conditions
-- **Externally owned products are not internal assets** (ADR-0003): no ITAM tag, no custody, no link into internal asset history from this workspace.
-- No product intake, no return/release or dispatch (Web), no financial warranty settlement, no purchasing or supplier logistics, no physical-bin routing, no hardware-bench integration.
+- **Externally owned products are not internal assets** (ADR-0003): no ITAM tag, custody, or link into internal asset history from this workspace.
+- No product intake, assignment, release or return (Web), no financial warranty settlement, no purchasing or supplier logistics, no physical-bin routing, no hardware-bench integration, no photos or attachments.
 - No digital or cryptographic signing: signatures and approvals are on paper outside the app; printed output has blank signature fields and no forged approval.
-- No AI in this spec (SPEC-005). Hiding a control is not authorization; the API decides.
+- No AI in this spec (SPEC-005); the contract defines no accept target for an RMA narrative. Hiding a control is not authorization; the API decides.
+- The WPF port exposes only list, get, history, report, start, save and complete. A boundary test (reflection) keeps it that way.
 
-## Actors and resource-scope permissions
-Assigned/permitted Technician (writes assessment). Web RMA custodian approves disposition and releases (outside WPF). Exact roles are **unconfirmed**.
+## Actors and resource-scope permissions (as published)
+The **assigned Technician** sees only cases assigned to them (other cases answer 404), starts the assessment, saves it and completes it. ServiceStaff registers intake and releases; a Supervisor assigns. Other roles can read cases but receive 403 (`assigned_technician_required`) on technical writes; the WPF view then turns read-only. The server is the only policy authority.
 
 ## Requirements
-- FR-001 Look up an RMA/service case by reference or product serial (read-only registration data from the API).
-- FR-002 Show intake and ownership information read-only: customer/retailer reference, product model and serial, customer-reported defect, package contents, intake date. Mark it clearly as a customer product.
-- FR-003 Record bench inspection findings as technician-entered items (area, observation, result) and measured values typed by the technician.
-- FR-004 Record diagnostic and repair actions performed (what was done, parts used, time spent) as append-only entries with server attribution.
-- FR-005 Record a **recommended technical disposition** chosen from the server's vocabulary, plus notes. It is a recommendation; approval and release are outside WPF.
-- FR-006 Save a draft and complete the technical evaluation as separate server-validated steps; completed evaluations are read-only.
-- FR-007 Show technical status history for the case.
-- FR-008 Print a technical service report with blank signature/approval fields and a draft watermark until final (SPEC-000 FR-009).
-- FR-009 Same safety behavior as SPEC-002 (ETag, idempotency, duplicate guard, error mapping, cancellation, retained input).
+- FR-001 List the cases the server shows the signed-in user (bounded paging, oldest number first) and filter them by RMA reference, product serial or model. The API has no search route; the filter works on the loaded cases and says so.
+- FR-002 Show intake and ownership read-only: customer reference, model, serial, customer-reported issue, condition at intake, received date. Mark it clearly as a customer product.
+- FR-003 Start the assessment of an assigned case (`Assigned` to `Assessing`).
+- FR-004 Record bench findings as technician-entered rows (area, observation, result) plus a diagnosis, stored as plain readable text in the server `findings` field (see "Text format").
+- FR-005 Record repair and diagnostic actions as append-only lines in the server `evidence` field; saved lines are read-only, new lines are appended, and the server event carries actor and time (no client timestamps). Parts used and minutes spent exist only inside the line text.
+- FR-006 Record a **recommended technical disposition** (recommendation label plus notes, 200 characters in total) in the server `disposition` field. It is a recommendation; approval and release are outside WPF.
+- FR-007 Save writes findings, disposition and evidence together (the server requires all three nonblank; every save is an immutable event revision). Completion requires the saved record; completed (`Assessed`) and `Released` cases are read-only.
+- FR-008 Show the server event history (intake, assign, start, each saved revision, complete, release).
+- FR-009 Print a technical service report built from the server `/report` data: draft watermark while `isDraft`, **blank** paper signature and approval fields, no digital signature, no AI text (SPEC-000 FR-009).
+- FR-010 Same safety behavior as SPEC-002: quoted version as If-Match, one Idempotency-Key per logical submission (reused only for an identical retry), duplicate-submit guard, error mapping from stable codes, latest-wins loading, retained input, sign-out reset.
 
 ## Business rules and state transitions
-RMA lifecycle is distinct from the ticket lifecycle and is server-defined (not yet specified). The disposition vocabulary shown in the design (repair, swap, no-trouble-found, out-of-warranty) is a **design assumption** and must be confirmed with the business and the API.
+Server lifecycle: `Received` -> `Assigned` -> `Assessing` -> `Assessed` -> `Released` (assign, start, complete and release are separate permissions; release is final in this slice). Only `Assessing` is editable in WPF; `Assigned` offers "Start assessment"; the other states are read-only with an explanation. A stage this client does not know is shown as unknown and read-only. Bounds: findings and evidence 10000 characters, disposition 200, none blank.
+
+## Text format (presentation of three free-text fields)
+The server stores plain text; WPF keeps the structured editing of the approved design by writing a documented, deterministic format (`AssessmentTextCodec`): `BENCH FINDINGS` rows `N. [PASS|FAIL|NOT TESTED] area | observation`, a `DIAGNOSIS` block indented by two spaces, a disposition of `<label>[ - notes]`, and `REPAIR AND DIAGNOSTIC ACTIONS` numbered lines. A text is shown as structured **only if re-encoding it reproduces it exactly**; anything else (for example text written in Web) is shown raw, saved as typed, and never rewritten, reordered or dropped. The disposition vocabulary (repair, swap, no trouble found, out of warranty as technical observation, further evaluation) is a design assumption plus the backend example wording, to be confirmed with the business.
 
 ## Acceptance criteria (Given / When / Then)
-- AC-A Given an RMA case, When opened, Then intake data is read-only and labelled as a customer product with no internal asset controls.
-- AC-B Given findings and a recommended disposition, When the technician saves, Then the server records them with attribution; a stale version (412) keeps input and offers reload.
-- AC-C Given a completed evaluation, Then fields are read-only.
-- AC-D Given the print action, Then the report has blank signature fields and a draft watermark if not final.
-- AC-E Given any attempt to release or return the product, Then no such control exists in WPF.
-- AC-F Given a 403, Then the workspace is read-only.
+- AC-A Given a case, When opened, Then intake data is read-only, labelled as a customer product, and no asset or release controls exist.
+- AC-B Given an assessment in progress, When the technician saves, Then the server records a revision with attribution; a stale version (412) keeps the input and offers "Reload latest".
+- AC-C Given an assessed or released case, Then every field is read-only; completion before a saved assessment is refused by the server (409 `assessment_required`) and the view model does not offer it.
+- AC-D Given the print action, Then the report comes from the server, has blank signature fields, and carries the draft watermark while the server says `isDraft`.
+- AC-E Given any attempt to assign, release or return the product, Then no such control or port operation exists in WPF (a raw release attempt by the technician returns 403).
+- AC-F Given a 403, Then the workspace is read-only; given a 404 the case is reported as not assigned to the user.
 
 ## Failure, concurrency, audit and privacy behavior
-Server audit. Customer and retailer data are personal/commercial data: synthetic values only in fixtures, no content in logs or error text, safe attachment handling is required before any photo support.
+Server audit and immutable events. Customer and retailer data are personal/commercial data: synthetic values only in fixtures, no record content in logs or error text (messages come from stable error codes). An unreadable history or report shows an explicit message and never blocks editing; a failing real adapter never falls back to demo data.
 
 ## Implementation status (client side)
 | Item | State |
 |---|---|
-| FR-001 lookup by reference/serial (read-only) | Done in view model + demo fixtures |
-| FR-002 intake read-only, labelled customer product | Done; separate `Goldtech.Desktop.Core.Rma` types, no asset fields |
-| FR-003 findings (area, observation, result), measurements typed | Done; result vocabulary is a design assumption |
-| FR-004 repair actions append-only, server attribution | Done (demo attribution only) |
-| FR-005 disposition recommendation from vocabulary + notes | Done; vocabulary and 500-char limit are design assumptions |
-| FR-006 save draft / complete as separate steps; completed read-only | Done |
-| FR-007 technical status history | Done (read-only list) |
-| FR-008 printable report, blank signatures, draft watermark | Pure builder done and unit-tested; FlowDocument preview + print command built but **not verified on Windows** |
-| FR-009 ETag, idempotency, duplicate guard, 412/403/409 mapping, cancellation, retained input | Done against the demo port |
-| HTTP adapter, real-backend tests | **Blocked on issue #9** |
+| FR-001..FR-003 list, filter, read-only intake, start | Done; real adapter + view models verified against the composed candidate (Linux) |
+| FR-004..FR-007 findings/diagnosis, repair actions, disposition, save, complete | Done; codec has round-trip, hostile-input and fuzz tests; server accepted the codec output in the integration run |
+| FR-008 history | Done (read-only, bounded paging) |
+| FR-009 printable report from `/report` | Pure builder tested; FlowDocument preview and print command built but **not verified on Windows** |
+| FR-010 safety behavior | Done (mock and integration tests) |
+| Layout at the 1000 px minimum window width | Reworked (scrolling page, star columns with minimum widths, single detail column); **not verified on a Windows display** |
+| Contract acceptance, Windows UI and print review, CI | Open |
 
 ## Unanswered questions / explicit assumptions
-1. RMA endpoints, lifecycle and disposition vocabulary (proposed: `POST /api/v1/product-service-cases/{id}/assessment`).
-2. Whether bench photos are in scope (needs a safe-attachment API and a privacy decision).
-3. Which structured test items a product type requires; whether measurements are free text.
-4. Maximum note length and whether labor time and parts used are recorded.
-5. Who may complete an evaluation; relation to the web custodian's approval. Contract request: see the linked issue.
+1. The disposition vocabulary and the structured-row format are client conventions inside free-text fields; Web and the AI seam read them as text. Should the backend publish a structured assessment (or a vocabulary)?
+2. Because the server requires findings, disposition and evidence on every save, a partial draft cannot be saved; the UI asks for all three. Is that intended?
+3. Technician and actor names are not available (ids only); the report and history show short ids.
+4. Photos/attachments remain out of scope (need a safe-attachment API and a privacy decision).
+5. The draft-origin and AI narrative reader for `product_service_case` has no accept target yet (see contract mapping).

@@ -5,107 +5,104 @@
              xmlns:rma="clr-namespace:Goldtech.Desktop.Views.Rma"
              xmlns:core="clr-namespace:Goldtech.Desktop.Core.Rma;assembly=Goldtech.Desktop.Core"
              AutomationProperties.Name="RMA technical assessment">
-  <!-- DataContext: Goldtech.Desktop.Core.Rma.RmaWorkbenchViewModel. No logic in code-behind. -->
+  <!-- DataContext: Goldtech.Desktop.Core.Rma.RmaWorkbenchViewModel. Loading is triggered once from code-behind; no other logic there. -->
   <UserControl.InputBindings>
     <KeyBinding Key="S" Modifiers="Ctrl" Command="{Binding Assessment.SaveDraftCommand}" />
   </UserControl.InputBindings>
   <UserControl.Resources>
-    <rma:ServiceReportDocumentConverter x:Key="ReportDocument" />
     <rma:InvertedVisibilityConverter x:Key="InvertBoolToVisibility" />
   </UserControl.Resources>
 
-  <Grid Margin="12">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
+  <!-- Whole page scrolls. In a horizontally scrollable viewer the content is measured with unlimited width, so the root panel takes the
+       viewport width (star columns and text wrapping work) and MinWidth keeps it readable: below that the horizontal scrollbar appears. -->
+  <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+    <StackPanel MinWidth="620" Width="{Binding ViewportWidth, ElementName=PageScroll}">
+      <StackPanel Margin="12">
+        <Border Background="{DynamicResource Brush.WarningSoft}" Padding="12,6" Margin="0,0,0,8"
+                Visibility="{Binding IsDemo, Converter={StaticResource BoolToVisibility}}">
+          <TextBlock Text="{Binding Notice}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap"
+                     AutomationProperties.Name="Demo mode notice" />
+        </Border>
 
-    <Border Grid.Row="0" Background="{StaticResource Brush.WarningSoft}" Padding="12,6" Margin="0,0,0,8"
-            Visibility="{Binding IsDemo, Converter={StaticResource BoolToVisibility}}">
-      <TextBlock Text="{Binding Notice}" Foreground="{StaticResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap"
-                 AutomationProperties.Name="Demo mode notice" />
-    </Border>
+        <Border Background="{DynamicResource Brush.SurfaceSecondary}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                CornerRadius="{StaticResource Radius.Card}" Padding="12,8" Margin="0,0,0,12">
+          <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextPrimary}" AutomationProperties.Name="Customer product boundary notice">
+            <Run Text="External product: " FontWeight="SemiBold" /><Run Text="{x:Static core:RmaWorkbenchViewModel.BoundaryNotice}" />
+          </TextBlock>
+        </Border>
 
-    <Border Grid.Row="1" Background="{StaticResource Brush.SurfaceSecondary}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
-            CornerRadius="{StaticResource Radius.Card}" Padding="12,8" Margin="0,0,0,12">
-      <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Brush.TextPrimary}" AutomationProperties.Name="Customer product boundary notice">
-        <Run Text="External product: " FontWeight="SemiBold" /><Run Text="{x:Static core:RmaWorkbenchViewModel.BoundaryNotice}" />
-      </TextBlock>
-    </Border>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="200" MaxWidth="300" />
+            <ColumnDefinition Width="3*" MinWidth="380" />
+          </Grid.ColumnDefinitions>
 
-    <Grid Grid.Row="2">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="300" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
+          <!-- Case list: what the server lets this user see; the filter works on the loaded cases -->
+          <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,12" VerticalAlignment="Top">
+            <StackPanel>
+              <TextBlock Text="Service cases" Style="{StaticResource CardTitle}" />
+              <TextBlock Text="Cases assigned to you. Intake and assignment are done in Web." Style="{StaticResource Hint}" />
+              <Label Content="Filter by reference, serial or model" Target="{Binding ElementName=FilterBox}" Padding="0,0,0,4" />
+              <ui:TextBox x:Name="FilterBox" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Reference, serial or model"
+                          AutomationProperties.Name="Filter service cases" />
+              <Button Content="Refresh list" Command="{Binding RefreshCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+              <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0" Visibility="{Binding IsLoadingList, Converter={StaticResource BoolToVisibility}}" />
+              <TextBlock Text="{Binding ListMessage}" Style="{StaticResource Hint}" Margin="0,8,0,8" AutomationProperties.LiveSetting="Polite"
+                         AutomationProperties.Name="Service case list message" />
+              <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="420" AutomationProperties.Name="Service cases">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Margin="0,4">
+                      <TextBlock Text="{Binding Reference}" FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Primary}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Model}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding SerialNumber}" FontFamily="{StaticResource Font.Mono}" Style="{StaticResource Hint}" Margin="0" />
+                      <TextBlock Text="{Binding StageText}" Style="{StaticResource Hint}" Margin="0" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
 
-      <!-- Lookup (read-only registration data) -->
-      <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0" VerticalAlignment="Stretch">
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="Find service case" Style="{StaticResource CardTitle}" />
-            <TextBlock Text="By RMA reference or product serial. Registration is done in Web." Style="{StaticResource Hint}" />
-            <ui:TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Reference or serial"
-                        AutomationProperties.Name="RMA reference or serial search">
-              <ui:TextBox.InputBindings>
-                <KeyBinding Key="Enter" Command="{Binding SearchCommand}" />
-              </ui:TextBox.InputBindings>
-            </ui:TextBox>
-            <Button Content="Search" Command="{Binding SearchCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0"
-                    AutomationProperties.Name="Search service cases" />
-            <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0" Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}" />
-            <TextBlock Text="{Binding SearchMessage}" Style="{StaticResource Hint}" Margin="0,8,0,0" AutomationProperties.Name="Search result message" />
-          </StackPanel>
-          <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" AutomationProperties.Name="Matching service cases">
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <StackPanel Margin="0,4">
-                  <TextBlock Text="{Binding Reference}" FontFamily="{StaticResource Font.Mono}" Foreground="{StaticResource Brush.Primary}" FontWeight="SemiBold" />
-                  <TextBlock Text="{Binding ProductModel}" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding SerialNumber}" FontFamily="{StaticResource Font.Mono}" Style="{StaticResource Hint}" Margin="0" />
+          <!-- Assessment of the opened case -->
+          <Grid Grid.Column="1" DataContext="{Binding Assessment}">
+            <TextBlock Text="No service case open. Select a case from the list." Style="{StaticResource Hint}" FontSize="14"
+                       Visibility="{Binding HasCase, Converter={StaticResource InvertBoolToVisibility}}" />
+            <StackPanel Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" VerticalAlignment="Top">
+              <ProgressBar IsIndeterminate="True" Height="3" />
+              <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+            </StackPanel>
+            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" VerticalAlignment="Bottom" AutomationProperties.LiveSetting="Assertive"
+                       Visibility="{Binding HasCase, Converter={StaticResource InvertBoolToVisibility}}" AutomationProperties.Name="Service case load error" />
+
+            <StackPanel Visibility="{Binding HasCase, Converter={StaticResource BoolToVisibility}}">
+              <!-- Header -->
+              <Border Style="{StaticResource Card}">
+                <StackPanel>
+                  <TextBlock FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Primary}" FontWeight="SemiBold" TextWrapping="Wrap">
+                    <Run Text="{Binding Current.Reference, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding StageText, Mode=OneWay}" />
+                  </TextBlock>
+                  <TextBlock Text="{Binding Product.Model}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextPrimary}" />
+                  <TextBlock Text="{Binding ReleasedText}" Style="{StaticResource Hint}" Margin="0" />
+                  <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Assertive"
+                             AutomationProperties.Name="Service case error" />
+                  <Button Content="Reload latest (keeps your input)" Command="{Binding ReloadLatestCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                          Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}" />
+                  <TextBlock Text="Read-only: the server refused changes for your account on this case." Style="{StaticResource ErrorText}"
+                             AutomationProperties.LiveSetting="Assertive" Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}" />
+                  <TextBlock Text="{Binding ReadOnlyReason}" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,0"
+                             AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Why the case is read-only" />
+                  <ui:Button Content="Start assessment" Appearance="Primary" Command="{Binding StartAssessmentCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                             Visibility="{Binding ShowStart, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </DockPanel>
-      </Border>
+              </Border>
 
-      <!-- Assessment of the opened case -->
-      <Grid Grid.Column="1" DataContext="{Binding Assessment}">
-        <TextBlock Text="No service case open. Search and select a case." Style="{StaticResource Hint}" FontSize="14"
-                   Visibility="{Binding HasCase, Converter={StaticResource InvertBoolToVisibility}}" />
-        <StackPanel Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" VerticalAlignment="Top">
-          <ProgressBar IsIndeterminate="True" Height="3" />
-          <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
-                  AutomationProperties.Name="Cancel loading the service case" />
-        </StackPanel>
-        <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" VerticalAlignment="Bottom"
-                   Visibility="{Binding HasCase, Converter={StaticResource InvertBoolToVisibility}}" AutomationProperties.Name="Service case load error" />
-
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasCase, Converter={StaticResource BoolToVisibility}}">
-          <StackPanel>
-            <!-- Header -->
-            <Border Style="{StaticResource Card}">
-              <StackPanel>
-                <TextBlock FontFamily="{StaticResource Font.Mono}" Foreground="{StaticResource Brush.Primary}" FontWeight="SemiBold">
-                  <Run Text="{Binding Current.Reference, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding StageText, Mode=OneWay}" />
-                </TextBlock>
-                <TextBlock Text="{Binding Product.ProductModel}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextPrimary}" />
-                <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.Name="Service case error" />
-                <Button Content="Reload latest (keeps your input)" Command="{Binding ReloadLatestCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
-                        Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Reload latest service case version" />
-                <TextBlock Text="Read-only: the server refused editing for your account on this case." Style="{StaticResource ErrorText}"
-                           Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}" />
-                <TextBlock Text="Completed: the technical record is read-only." Foreground="{StaticResource Brush.Success}" Margin="0,6,0,0"
-                           Visibility="{Binding IsCompleted, Converter={StaticResource BoolToVisibility}}" />
-              </StackPanel>
-            </Border>
-
-            <rma:RmaAssessmentSections />
-          </StackPanel>
-        </ScrollViewer>
-      </Grid>
-    </Grid>
-  </Grid>
+              <rma:RmaAssessmentSections />
+              <rma:RmaReviewSections />
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>
