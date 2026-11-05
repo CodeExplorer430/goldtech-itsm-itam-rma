@@ -11,8 +11,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: pilot-artifacts-${{ github.sha }}
-  cancel-in-progress: false
+  group: pilot-artifacts-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   windows:
     name: Unsigned Windows test ZIP
@@ -162,9 +162,11 @@ jobs:
           grep -q 'CN=Android Debug' .tmp/android-signature.txt
           MINIMUM=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest min-sdk "$APK")
           test "$MINIMUM" = 24
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest permissions "$APK" > .tmp/android-permissions.txt
+          java -version 2> .tmp/android-java.txt
           python3 - <<'PYCODE'
           import json,pathlib
-          pathlib.Path('.tmp/android-signature.json').write_text(json.dumps({'status':'test-signed','min_sdk':24,'certificate_report':pathlib.Path('.tmp/android-signature.txt').read_text(),'toolchain':'Flutter 3.47.5; Java 17; arm64 APK'}))
+          pathlib.Path('.tmp/android-signature.json').write_text(json.dumps({'status':'test-signed','min_sdk':24,'certificate_report':pathlib.Path('.tmp/android-signature.txt').read_text(),'toolchain':{'flutter':'3.47.5','java':pathlib.Path('.tmp/android-java.txt').read_text()},'internet_permission':'android.permission.INTERNET' in pathlib.Path('.tmp/android-permissions.txt').read_text()}))
           PYCODE
           python3 scripts/artifact-ci-provenance.py mobile --root "$CLIENT_ROOT" --mode "$SOURCE_MODE"
           python3 scripts/artifact-pilot-manifest.py android "$APK" .tmp/android-signature.json

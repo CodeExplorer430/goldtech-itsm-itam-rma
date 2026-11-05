@@ -18,6 +18,12 @@ if a.platform == 'windows' and proof['status'] != 'NotSigned':
 if a.platform == 'android' and (proof['status'] != 'test-signed' or proof['min_sdk'] != 24):
     raise SystemExit('Android test signature or minimum SDK differs from pilot contract')
 provenance = json.loads((root / '.tmp/ci-provenance' / (client + '.json')).read_text())
+evidence = provenance.get('actual_test_evidence', [])
+required = {'desktop-unit', 'automated-windows-smoke'} if a.platform == 'windows' else {'mobile'}
+if not required.issubset({row['kind'] for row in evidence}):
+    raise SystemExit('Artifact is missing actual verified execution evidence')
+if any(row.get('executed', row.get('passed_checks', 0)) <= 0 for row in evidence):
+    raise SystemExit('Artifact evidence contains no executed checks')
 output = root / '.tmp/pilot-artifacts'
 output.mkdir(parents=True, exist_ok=True)
 artifact = output / a.artifact.name
