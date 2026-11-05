@@ -8,6 +8,13 @@ namespace Goldtech.Desktop.Core.Rma;
 // server text fields (see AssessmentTextCodec). Text the codec does not recognise stays in a "raw" box and is saved as typed.
 public sealed partial class RmaAssessmentViewModel
 {
+    private const string FindingsName = "findings";
+    private const string DispositionName = "disposition";
+    private static readonly string[] Fields = [FindingsName, DispositionName];
+
+    private readonly HashSet<string> _serverChanged = [];
+    private readonly HashSet<string> _adoptedFromServer = [];
+
     [ObservableProperty]
     private string diagnosisText = string.Empty;
 
@@ -128,7 +135,7 @@ public sealed partial class RmaAssessmentViewModel
                 return null;
             }
 
-            if (!IsAssessing)
+            if (!IsAssessing || !IsAssignedTechnician)
             {
                 return ReadOnlyReason;
             }
@@ -219,30 +226,119 @@ public sealed partial class RmaAssessmentViewModel
     /// <summary>Rebuilds the whole editor from the saved server record (load, start, save, complete).</summary>
     private void Apply(RmaCase c, bool keepEdits)
     {
+        var previous = Current;
         Current = c;
         if (keepEdits)
         {
-            RebaseEvidence(c); // saved action lines are server state; typed findings, disposition and pending actions stay
+            // Saved action lines are server state; typed findings, disposition and pending actions stay. A server text that
+            // changed under the user's typing is never replaced silently: see ServerChangeNotice.
+            if (previous is not null)
+            {
+                RebaseServerText(previous, c);
+            }
+
+            RebaseEvidence(c);
         }
         else
         {
-            var findings = AssessmentTextCodec.DecodeFindings(c.Findings);
-            FindingsIsRaw = findings.IsRaw;
-            RawFindings = findings.IsRaw ? findings.Raw : string.Empty;
-            ReplaceRows(findings.Rows.Select(FindingRowViewModel.From));
-            DiagnosisText = findings.Diagnosis;
-
-            var disposition = AssessmentTextCodec.DecodeDisposition(c.Disposition);
-            DispositionIsRaw = disposition.IsRaw;
-            RawDisposition = disposition.IsRaw ? disposition.Raw : string.Empty;
-            SelectedDisposition = disposition.Choice;
-            RecommendationNotes = disposition.Notes;
-
+            ClearServerChange();
+            ApplyFindings(c.Findings);
+            ApplyDisposition(c.Disposition);
             PendingActions.Clear();
             RebaseEvidence(c);
         }
 
         Refresh();
+    }
+
+    private void ApplyFindings(string text)
+    {
+        var findings = AssessmentTextCodec.DecodeFindings(text);
+        FindingsIsRaw = findings.IsRaw;
+        RawFindings = findings.IsRaw ? findings.Raw : string.Empty;
+        ReplaceRows(findings.Rows.Select(FindingRowViewModel.From));
+        DiagnosisText = findings.Diagnosis;
+    }
+
+    private void ApplyDisposition(string text)
+    {
+        var disposition = AssessmentTextCodec.DecodeDisposition(text);
+        DispositionIsRaw = disposition.IsRaw;
+        RawDisposition = disposition.IsRaw ? disposition.Raw : string.Empty;
+        SelectedDisposition = disposition.Choice;
+        RecommendationNotes = disposition.Notes;
+    }
+
+    /// <summary>
+    /// After "Reload latest": for findings and disposition the server text can be newer than the version the technician started
+    /// from. A field the technician did not touch simply adopts the server copy. A field the technician edited keeps the typed text
+    /// (the input is never discarded) and is remembered, so the screen says plainly that saving replaces the server's newer text.
+    /// </summary>
+    private void RebaseServerText(RmaCase previous, RmaCase latest)
+    {
+        if (latest.Findings != previous.Findings)
+        {
+            if (BuildFindings() == previous.Findings)
+            {
+                ApplyFindings(latest.Findings);
+                _adoptedFromServer.Add(FindingsName);
+            }
+            else
+            {
+                _serverChanged.Add(FindingsName);
+            }
+        }
+
+        if (latest.Disposition != previous.Disposition)
+        {
+            if (BuildDisposition() == previous.Disposition)
+            {
+                ApplyDisposition(latest.Disposition);
+                _adoptedFromServer.Add(DispositionName);
+            }
+            else
+            {
+                _serverChanged.Add(DispositionName);
+            }
+        }
+    }
+
+    private void ClearServerChange()
+    {
+        _serverChanged.Clear();
+        _adoptedFromServer.Clear();
+    }
+
+    /// <summary>
+    /// Plain-text notice shown after "Reload latest" when the server's findings or disposition changed while the technician was
+    /// typing. It lists the fields whose typed text would replace the server copy on the next save, and the fields that were
+    /// refreshed from the server because they were untouched. Null when nothing needs attention.
+    /// </summary>
+    public string? ServerChangeNotice
+    {
+        get
+        {
+            if (Current is null)
+            {
+                return null;
+            }
+
+            var draft = BuildDraft();
+            var overwriting = Fields.Where(f => _serverChanged.Contains(f) && (f == FindingsName ? draft.Findings != Current.Findings : draft.Disposition != Current.Disposition)).ToList();
+            var refreshed = Fields.Where(_adoptedFromServer.Contains).ToList();
+            var parts = new List<string>();
+            if (overwriting.Count > 0)
+            {
+                parts.Add($"The server copy of {string.Join(" and ", overwriting)} changed while you were editing; your text will replace it when you save.");
+            }
+
+            if (refreshed.Count > 0)
+            {
+                parts.Add($"The latest server text for {string.Join(" and ", refreshed)} was loaded because you had not changed it.");
+            }
+
+            return parts.Count == 0 ? null : string.Join(" ", parts);
+        }
     }
 
     private void RebaseEvidence(RmaCase c)
@@ -254,6 +350,7 @@ public sealed partial class RmaAssessmentViewModel
 
     private void ClearEditor()
     {
+        ClearServerChange();
         ReplaceRows([]);
         PendingActions.Clear();
         SavedActions = [];

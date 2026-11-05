@@ -30,6 +30,19 @@ public sealed partial class FindingRowViewModel : ObservableObject
         set => Result = value?.Value ?? FindingResult.NotTested;
     }
 
+    /// <summary>1-based position among the rows, kept current by the owning view model; makes each row's accessible names unique.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AreaName), nameof(ResultName), nameof(ObservationName), nameof(RemoveName))]
+    private int number;
+
+    public string AreaName => $"Inspected area, row {Number}";
+
+    public string ResultName => $"Inspection result, row {Number}";
+
+    public string ObservationName => $"Observation, row {Number}";
+
+    public string RemoveName => $"Remove finding row {Number}";
+
     public bool IsComplete => !string.IsNullOrWhiteSpace(Area) && !string.IsNullOrWhiteSpace(Observation);
 
     public static FindingRowViewModel From(InspectionFinding finding) =>

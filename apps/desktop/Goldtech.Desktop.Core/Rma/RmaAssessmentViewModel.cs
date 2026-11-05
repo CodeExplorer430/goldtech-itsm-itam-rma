@@ -26,7 +26,8 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
 
     private static readonly string[] Derived =
     [
-        nameof(HasCase), nameof(Stage), nameof(StageText), nameof(IsAssessing), nameof(ShowStart), nameof(CanStart), nameof(CanEdit), nameof(IsDraftDirty),
+        nameof(HasCase), nameof(Stage), nameof(StageText), nameof(IsAssessing), nameof(IsAssignedTechnician), nameof(ShowStart), nameof(CanStart), nameof(CanEdit),
+        nameof(IsDraftDirty), nameof(ServerChangeNotice),
         nameof(DraftProblem), nameof(CompleteBlockedReason), nameof(ReadOnlyReason), nameof(RepairProblem), nameof(NotesCounter),
         nameof(FindingsCounter), nameof(EvidenceCounter), nameof(Product), nameof(SelectedDispositionOption), nameof(ReleasedText),
         nameof(ShowStructuredFindings), nameof(ShowStructuredDisposition), nameof(HasPendingActions), nameof(RawNotice),
@@ -37,6 +38,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     private readonly IdempotencyKeys _keys = new();
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _auxCts;
+    private int _epoch; // bumped by Reset: a write or reload that started before it must not touch the next case or user
 
     public RmaAssessmentViewModel(IRmaAssessmentApi api, SessionState? session = null)
     {
@@ -44,6 +46,16 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         _session = session;
         FindingRows.CollectionChanged += OnRowsChanged;
         PendingActions.CollectionChanged += (_, _) => Refresh();
+        if (session is not null)
+        {
+            session.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SessionState.User))
+                {
+                    Refresh();
+                }
+            };
+        }
     }
 
     public static IReadOnlyList<ChoiceOption<RecommendedDisposition>> DispositionOptions { get; } =
@@ -96,25 +108,36 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
 
     public string? ReleasedText => Current?.ReleasedAt is { } at ? "Released in Web on " + at.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) + "." : null;
 
-    /// <summary>The "Start assessment" command is offered for an assigned case; the server still checks assignment and role.</summary>
-    public bool ShowStart => Stage == CaseStage.Assigned && !IsReadOnly;
+    /// <summary>
+    /// UI hint from the server's own assignment field: only the signed-in technician the case is assigned to can change it.
+    /// A Supervisor or other role can read the case (the server lists it) but is shown no write command. The server still
+    /// authorizes every write and its refusal (403) wins.
+    /// </summary>
+    public bool IsAssignedTechnician => _session?.User is { IsTechnician: true } user && Current?.TechnicianId == user.Id;
+
+    /// <summary>The "Start assessment" command is offered to the assigned technician for an assigned case; the server still checks assignment and role.</summary>
+    public bool ShowStart => Stage == CaseStage.Assigned && IsAssignedTechnician && !IsReadOnly;
 
     public bool CanStart => ShowStart && !IsBusy;
 
-    /// <summary>Editing is offered only while the assessment is in progress and the server has not refused the account.</summary>
-    public bool CanEdit => Stage == CaseStage.Assessing && !IsReadOnly && !IsBusy;
+    /// <summary>Editing is offered only to the assigned technician while the assessment is in progress and the server has not refused the account.</summary>
+    public bool CanEdit => Stage == CaseStage.Assessing && IsAssignedTechnician && !IsReadOnly && !IsBusy;
 
-    /// <summary>Why nothing can be edited right now, or null while the assessment is in progress.</summary>
-    public string? ReadOnlyReason => Current is null || IsAssessing
+    /// <summary>Why nothing can be edited right now, or null while the assigned technician has the assessment in progress.</summary>
+    public string? ReadOnlyReason => Current is null
         ? null
         : Stage switch
         {
             CaseStage.Received => "Not assigned to a technician yet. A Supervisor assigns cases in Web; nothing can be edited here.",
-            CaseStage.Assigned => "Assigned. Start the assessment to begin editing findings, disposition and actions.",
             CaseStage.Assessed => "The technical assessment is completed. The record is read-only; release is handled by Web staff.",
             CaseStage.Released => "Released by Web staff. The record is read-only.",
+            CaseStage.Assigned or CaseStage.Assessing when !IsAssignedTechnician => NotAssignedToYouReason,
+            CaseStage.Assigned => "Assigned. Start the assessment to begin editing findings, disposition and actions.",
+            CaseStage.Assessing => null,
             _ => "The server reported a stage this app does not know. The record is read-only.",
         };
+
+    public const string NotAssignedToYouReason = "Only the technician assigned to this case can change it. You can read it here.";
 
     /// <summary>Opens a case. A newer request supersedes an in-flight load; the older result is discarded (latest wins).</summary>
     [RelayCommand]
@@ -203,9 +226,11 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     /// <summary>Cancels work in flight, then clears like <see cref="Clear"/>, so a late result cannot reappear.</summary>
     public void Reset()
     {
+        _epoch++; // results of a write or reload that started before this point are ignored when they arrive
         _loadCts?.Cancel();
         _loadCts = null; // the cancelled load must not report a message or touch state after the reset
         Clear();
+        IsBusy = false; // the abandoned call must not block the next user's writes
     }
 
     public void Clear()
@@ -229,12 +254,13 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     private async Task WriteAsync(string operation, string payload, Func<string, string, Task<ApiResult<RmaCase>>> call)
     {
         var target = Current!;
+        var epoch = _epoch;
         var key = _keys.KeyFor(operation, target.ETag, payload);
         var ok = await RunAsync(
             async () =>
             {
                 var result = await call(target.ETag, key).ConfigureAwait(true);
-                if (result.IsSuccess)
+                if (result.IsSuccess && epoch == _epoch)
                 {
                     _keys.Reset();
                 }
@@ -261,19 +287,28 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             return false;
         }
 
+        var epoch = _epoch;
         IsBusy = true;
         try
         {
-            return Handle(await call().ConfigureAwait(true), onSuccess);
+            var result = await call().ConfigureAwait(true);
+            return epoch == _epoch && Handle(result, onSuccess); // a result from before a Reset is dropped, success or failure
         }
         catch (OperationCanceledException)
         {
-            ErrorMessage = "Cancelled.";
+            if (epoch == _epoch)
+            {
+                ErrorMessage = "Cancelled.";
+            }
+
             return false;
         }
         finally
         {
-            IsBusy = false;
+            if (epoch == _epoch)
+            {
+                IsBusy = false; // after a Reset the flag already belongs to the next call
+            }
         }
     }
 
@@ -383,6 +418,11 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
 
     private void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        for (var i = 0; i < FindingRows.Count; i++)
+        {
+            FindingRows[i].Number = i + 1; // each row's accessible names carry its position, so they are unique
+        }
+
         foreach (var row in e.OldItems?.OfType<FindingRowViewModel>() ?? [])
         {
             row.PropertyChanged -= OnRowChanged;
