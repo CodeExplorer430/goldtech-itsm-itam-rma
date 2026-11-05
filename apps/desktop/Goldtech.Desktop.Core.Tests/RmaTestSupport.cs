@@ -60,9 +60,13 @@ internal sealed class IgnoresCancellationApi(DemoRmaAssessmentApi inner, Guid sl
 
 internal static class RmaTestSupport
 {
+    /// <summary>
+    /// Opens a case as the signed-in user. Without a session the demo technician (the assignee of the demo cases) is used, because
+    /// the view model offers writes only to the assigned technician; pass a real account's session for the composed backend.
+    /// </summary>
     public static async Task<RmaAssessmentViewModel> OpenAsync(IRmaAssessmentApi api, Guid caseId, SessionState? session = null)
     {
-        var vm = new RmaAssessmentViewModel(api, session);
+        var vm = new RmaAssessmentViewModel(api, session ?? TestSupport.SignedInTechnician());
         await vm.LoadCommand.ExecuteAsync(caseId);
         return vm;
     }

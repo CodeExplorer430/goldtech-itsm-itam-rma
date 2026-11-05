@@ -34,6 +34,17 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
         IsDemo = isDemo;
         Assessment = new RmaAssessmentViewModel(api, session);
         Assessment.PropertyChanged += OnAssessmentChanged;
+        if (session is not null)
+        {
+            // Signing in makes a pending load possible; signing out (or expiry) must not trigger one.
+            session.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SessionState.IsSignedIn))
+                {
+                    OnPropertyChanged(nameof(NeedsInitialLoad));
+                }
+            };
+        }
     }
 
     public bool IsDemo { get; }
@@ -45,8 +56,11 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
     /// <summary>The loaded cases that match <see cref="Query"/>: open work first, then by case number (oldest first).</summary>
     public ObservableCollection<RmaCaseSummary> Results { get; } = [];
 
-    /// <summary>True until the first list load was attempted; the view uses it to load once when it is shown.</summary>
-    public bool NeedsInitialLoad => !HasLoaded && !IsLoadingList;
+    /// <summary>
+    /// True while no list load was attempted for the signed-in user (first use, or after <see cref="Reset"/> for a user switch).
+    /// The view loads whenever this becomes true while it is shown. Never true while nobody is signed in.
+    /// </summary>
+    public bool NeedsInitialLoad => !HasLoaded && !IsLoadingList && (_session?.IsSignedIn ?? true);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsInitialLoad))]

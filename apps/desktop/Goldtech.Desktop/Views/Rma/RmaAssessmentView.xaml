@@ -5,7 +5,7 @@
              xmlns:rma="clr-namespace:Goldtech.Desktop.Views.Rma"
              xmlns:core="clr-namespace:Goldtech.Desktop.Core.Rma;assembly=Goldtech.Desktop.Core"
              AutomationProperties.Name="RMA technical assessment">
-  <!-- DataContext: Goldtech.Desktop.Core.Rma.RmaWorkbenchViewModel. Loading is triggered once from code-behind; no other logic there. -->
+  <!-- DataContext: Goldtech.Desktop.Core.Rma.RmaWorkbenchViewModel. The code-behind only triggers the case-list load when the view model asks for it (first use, or after a reset); no other logic there. -->
   <UserControl.InputBindings>
     <KeyBinding Key="S" Modifiers="Ctrl" Command="{Binding Assessment.SaveDraftCommand}" />
   </UserControl.InputBindings>
@@ -88,6 +88,7 @@
                   <TextBlock Text="Read-only: the server refused changes for your account on this case." Style="{StaticResource ErrorText}"
                              AutomationProperties.LiveSetting="Assertive" Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}" />
                   <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding ReadOnlyReason}" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                  <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding ServerChangeNotice}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" />
                   <ui:Button Content="Start assessment" Appearance="Primary" Command="{Binding StartAssessmentCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
                              Visibility="{Binding ShowStart, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>

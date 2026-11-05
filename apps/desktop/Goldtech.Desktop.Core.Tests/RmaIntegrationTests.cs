@@ -114,7 +114,7 @@ public class RmaIntegrationTests(BackendFixture fx)
         Assert.Equal(ApiErrorKind.Rejected, early.Error!.Kind);
         Assert.Equal("assessment_required", early.Error.Code);
         Assert.Contains("requires saved findings, a disposition and evidence", RmaErrorText.For(early.Error));
-        var vm = await OpenAsync(api, seeded.Id);
+        var vm = await OpenAsync(api, seeded.Id, fx.Technician.Session);
         Assert.Contains("Save findings", vm.CompleteBlockedReason); // the view model does not even offer the call
         Assert.False(vm.CompleteEvaluationCommand.CanExecute(null));
     }
@@ -200,7 +200,7 @@ public class RmaIntegrationTests(BackendFixture fx)
         var list = await Api(other).ListCasesAsync(Ct);
         var read = await Api(other).GetCaseAsync(seeded.Id, Ct);
         var start = await Api(other).StartAssessmentAsync(seeded.Id, seeded.ETag, Key(), Ct);
-        var vm = await OpenAsync(Api(other), seeded.Id);
+        var vm = await OpenAsync(Api(other), seeded.Id, other.Session);
 
         Assert.DoesNotContain(list.Value!.Items, c => c.CaseId == seeded.Id);
         Assert.Equal(ApiErrorKind.NotFound, read.Error!.Kind);
@@ -221,11 +221,16 @@ public class RmaIntegrationTests(BackendFixture fx)
             var start = await Api(who).StartAssessmentAsync(seeded.Id, etag, Key(), Ct);
             Assert.Equal(ApiErrorKind.Forbidden, start.Error!.Kind);
             Assert.Equal("assigned_technician_required", start.Error.Code);
-            var vm = await OpenAsync(Api(who), seeded.Id);
-            await vm.StartAssessmentCommand.ExecuteAsync(null);
-            Assert.True(vm.IsReadOnly);
-            Assert.Contains("assigned to this case", vm.ErrorMessage);
+
+            // the view model does not even offer the write to a role that is not the assigned technician
+            var vm = await OpenAsync(Api(who), seeded.Id, who.Session);
+            Assert.True(vm.HasCase);
+            Assert.Equal(CaseStage.Assigned, vm.Stage);
+            Assert.False(vm.IsAssignedTechnician);
+            Assert.False(vm.ShowStart || vm.CanStart || vm.CanEdit);
             Assert.False(vm.StartAssessmentCommand.CanExecute(null));
+            Assert.Equal(RmaAssessmentViewModel.NotAssignedToYouReason, vm.ReadOnlyReason);
+            Assert.Null(vm.ErrorMessage);
         }
 
         Assert.Equal(CaseStage.Assigned, (await Api(fx.Technician).GetCaseAsync(seeded.Id, Ct)).Value!.Stage);

@@ -46,14 +46,14 @@
                     <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
                   <ui:TextBox Grid.Row="0" Grid.Column="0" Text="{Binding Area, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Area" Margin="0,0,6,6"
-                              AutomationProperties.Name="Inspected area" />
+                              AutomationProperties.Name="{Binding AreaName}" />
                   <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{x:Static core:FindingRowViewModel.ResultOptions}" SelectedItem="{Binding ResultOption}"
-                            DisplayMemberPath="Label" MinWidth="110" Margin="0,0,6,6" AutomationProperties.Name="Inspection result" />
+                            DisplayMemberPath="Label" MinWidth="110" Margin="0,0,6,6" AutomationProperties.Name="{Binding ResultName}" />
                   <Button Grid.Row="0" Grid.Column="2" Content="Remove" CommandParameter="{Binding}" VerticalAlignment="Top"
                           Command="{Binding DataContext.RemoveFindingRowCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                          AutomationProperties.Name="Remove finding row" />
+                          AutomationProperties.Name="{Binding RemoveName}" />
                   <ui:TextBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="{Binding Observation, UpdateSourceTrigger=PropertyChanged}"
-                              PlaceholderText="Observation (type measured values here)" TextWrapping="Wrap" AutomationProperties.Name="Observation" />
+                              PlaceholderText="Observation (type measured values here)" TextWrapping="Wrap" AutomationProperties.Name="{Binding ObservationName}" />
                 </Grid>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -124,7 +124,7 @@
                 <TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <Button Grid.Column="1" Content="Remove" Margin="8,0,0,0" CommandParameter="{Binding}"
                         Command="{Binding DataContext.RemovePendingActionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                        AutomationProperties.Name="Remove unsaved action" />
+                        AutomationProperties.Name="{Binding StringFormat='Remove unsaved action: {0}'}" />
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -147,6 +147,7 @@
       <StackPanel>
         <TextBlock Text="Save assessment" Style="{StaticResource CardTitle}" />
         <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding DraftProblem}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBlock Style="{StaticResource Hint}" Text="{Binding ServerChangeNotice}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
         <StackPanel Orientation="Horizontal">
           <ui:Button Content="Save assessment (Ctrl+S)" Appearance="Primary" Command="{Binding SaveDraftCommand}" />
           <TextBlock Margin="12,0,0,0" VerticalAlignment="Center">

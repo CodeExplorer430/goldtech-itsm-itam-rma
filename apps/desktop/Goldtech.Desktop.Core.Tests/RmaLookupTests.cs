@@ -12,7 +12,7 @@ public class RmaLookupTests
 {
     private readonly DemoRmaAssessmentApi _demo = new();
 
-    private RmaWorkbenchViewModel Workbench(SessionState? session = null) => new(_demo, isDemo: true, session);
+    private RmaWorkbenchViewModel Workbench(SessionState? session = null) => new(_demo, isDemo: true, session ?? TestSupport.SignedInTechnician());
 
     [Fact]
     public async Task Refresh_lists_only_visible_cases_with_open_work_first()
