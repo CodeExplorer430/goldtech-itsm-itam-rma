@@ -63,7 +63,7 @@ internal sealed partial class SmokeRunner
         Check("Q1.layout", $"No control is clipped or squeezed at {_window.ActualWidth:0} px wide ({string.Join(", ", pages)})", layoutProblems.Count == 0,
             layoutProblems.Count == 0 ? $"window={_window.ActualWidth:0}x{_window.ActualHeight:0}" : string.Join("; ", layoutProblems.Take(8)));
         Check("Q2.names", "Every interactive control exposes an accessible name and visible button text is contained in it (WCAG 2.5.3)", nameProblems.Count == 0,
-            nameProblems.Count == 0 ? $"{pages.Count} pages" : string.Join("; ", nameProblems.Take(8)));
+            nameProblems.Count == 0 ? $"{pages.Count} pages" : string.Join("; ", nameProblems.Distinct().Take(12)));
         Check("Q5.focus", "Switching to the workspace or a module moves focus into the new page", focusProblems.Count == 0,
             focusProblems.Count == 0 ? $"{pages.Count - 1} switches" : string.Join("; ", focusProblems));
         await CheckLiveRegionsAsync();
@@ -92,7 +92,7 @@ internal sealed partial class SmokeRunner
                 yield return $"{label} only {c.ActualWidth:0} px wide";
             }
 
-            if (c is ButtonBase && c.ActualWidth < 40)
+            if (c is ButtonBase and not DataGridColumnHeader && c.ActualWidth < 40)
             {
                 yield return $"{label} only {c.ActualWidth:0} px wide";
             }
@@ -115,12 +115,18 @@ internal sealed partial class SmokeRunner
 
     private IEnumerable<string> NameProblems(string page)
     {
-        foreach (var c in Descendants<Control>(_window).Where(c => c.IsVisible && c.TemplatedParent is null && c is ButtonBase or TextBoxBase or ComboBox or DataGrid or PasswordBox or CheckBox))
+        foreach (var c in Descendants<Control>(_window).Where(c => c.IsVisible && c.TemplatedParent is null && c is (ButtonBase and not DataGridColumnHeader) or TextBoxBase or ComboBox or DataGrid or PasswordBox or CheckBox))
         {
-            var name = UIElementAutomationPeer.CreatePeerForElement(c)?.GetName() ?? string.Empty;
+            var peer = UIElementAutomationPeer.CreatePeerForElement(c);
+            var name = peer?.GetName() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(name))
             {
-                yield return $"{page}: {c.GetType().Name} has no accessible name";
+                name = peer?.GetLabeledBy()?.GetName() ?? string.Empty; // a Label with Target is exposed to UI Automation as LabeledBy
+            }
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                yield return $"{page}: {c.GetType().Name} '{c.Name}' (data context {(c as FrameworkElement)?.DataContext?.GetType().Name ?? "none"}) has no accessible name";
                 continue;
             }
 

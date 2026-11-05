@@ -232,9 +232,31 @@ PY
   fi
 done
 
+# ---------- Tier 3 (optional): real composed API, only when GOLDTECH_WINE_API_BASE / _USER / _PASSWORD / _CERT are set ----------
+# EXPERIMENTAL and reported separately: it never changes the baseline verdict. The server certificate is a throwaway self-signed one that is
+# imported into THIS run's isolated prefix (harness-only opt-in); the product's TLS validation is untouched. Credentials come from the
+# environment and are never logged or written to the output.
+T3_OUTCOME="not_run"
+if [ -n "${GOLDTECH_WINE_API_BASE:-}" ] && [ -n "${GOLDTECH_WINE_USER:-}" ] && [ -n "${GOLDTECH_WINE_PASSWORD:-}" ] && [ -n "${GOLDTECH_WINE_CERT:-}" ] && [ "$STATUS" != "BLOCKED_UNSUPPORTED_RUNTIME" ] && ! over_deadline; then
+  wine reg add 'HKCU\Software\Wine\Fonts' /v LogPixels /t REG_DWORD /d 96 /f >/dev/null 2>&1
+  rout="$OUT/harness-real"; mkdir -p "$rout"
+  log "Tier 3: real-API harness @ 100% against the composed backend (credentials from environment, not logged)"
+  GOLDTECH_API_BASE="$GOLDTECH_WINE_API_BASE" GOLDTECH_SMOKE_USER="$GOLDTECH_WINE_USER" GOLDTECH_SMOKE_PASSWORD="$GOLDTECH_WINE_PASSWORD" \
+    GOLDTECH_SMOKE_ALLOW_TRUST_IMPORT=1 \
+    timeout 200 wine "$SMOKE_EXE" --real --trust-cert "$(winpath "$GOLDTECH_WINE_CERT")" --out "$(winpath "$rout")" --timeout-seconds 150 > "$rout/stdout.log" 2> "$rout/stderr.log"
+  t3exit=$?
+  timeout 20 wineserver -k >/dev/null 2>&1; timeout 20 wineserver -w >/dev/null 2>&1
+  if [ -f "$rout/result.json" ]; then
+    T3_OUTCOME=$(python3 -c "import json;d=json.load(open('$rout/result.json'));print(d['outcome'])")
+  else
+    T3_OUTCOME="NO_RESULT"
+  fi
+  log "Tier 3 (experimental, separate from the verdict): exit=$t3exit outcome=$T3_OUTCOME"
+fi
+
 # ---------- verdict ----------
 trap - EXIT; cleanup
-python3 - "$OUT" "$STATUS" "$REASON" "$T1_STATE" <<'PY'
+T3_OUTCOME="$T3_OUTCOME" python3 - "$OUT" "$STATUS" "$REASON" "$T1_STATE" <<'PY'
 import json,sys,os
 out,status,reason,t1=sys.argv[1:5]
 h={}
@@ -242,7 +264,7 @@ for pct in ("100","150"):
     p=os.path.join(out,f"harness-{pct}","result.json")
     if os.path.exists(p):
         d=json.load(open(p)); h[pct]={"outcome":d["outcome"],"lastPhase":d["lastPhase"],"failed":[c["id"] for c in d["checks"] if c["status"]=="FAIL"],"dpi":next((c["detail"] for c in d["checks"] if c["id"]=="P9.scale"),None)}
-json.dump({"verdict":status,"reason":reason,"tier1":t1,"harness":h,
+json.dump({"verdict":status,"reason":reason,"tier1":t1,"harness":h,"tier3RealApi":os.environ.get("T3_OUTCOME","not_run"),
  "experimental":True,"nativeWindowsStatus":"NATIVE_WINDOWS_UI_UNVERIFIED",
  "note":"Wine is not a supported WPF/.NET 10 runtime; this result never verifies native Windows UI."},open(os.path.join(out,"result.json"),"w"),indent=2)
 PY

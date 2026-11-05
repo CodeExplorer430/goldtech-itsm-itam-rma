@@ -32,7 +32,16 @@ public partial class MainWindow : FluentWindow
                 FrameworkElement? page = Shell.ShowModule ? ModuleHost : Shell.ShowWorkspace ? WorkspaceHost : null;
                 if (page is not null && !Shell.ShowLogin)
                 {
-                    FirstFocusable(page)?.Focus();
+                    // A page with nothing focusable (read-only ticket, empty list) still takes focus so it does not stay on a hidden control.
+                    if (FirstFocusable(page) is { } first)
+                    {
+                        first.Focus();
+                    }
+                    else
+                    {
+                        page.Focusable = true;
+                        page.Focus();
+                    }
                 }
             });
         }

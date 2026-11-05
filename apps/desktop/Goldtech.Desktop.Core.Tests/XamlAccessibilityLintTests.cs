@@ -155,6 +155,26 @@ public partial class XamlAccessibilityLintTests
 
     [Theory]
     [MemberData(nameof(Folders))]
+    public void Input_controls_carry_an_explicit_accessible_name(string folder)
+    {
+        // A Label with Target is not enough: the smoke run on Wine found form fields without a UI Automation name.
+        var problems = new List<string>();
+        foreach (var (file, root) in Load(folder))
+        {
+            foreach (var e in root.Descendants().Where(d => d.Name.LocalName is "TextBox" or "ComboBox" or "PasswordBox" or "DataGrid" or "ListBox" or "ListView"))
+            {
+                if (Attr(e, "AutomationProperties.Name") is null && Attr(e, "AutomationProperties.LabeledBy") is null)
+                {
+                    problems.Add($"{file}: {e.Name.LocalName} '{Attr(e, "x:Name") ?? e.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name")?.Value}' has no AutomationProperties.Name");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Theory]
+    [MemberData(nameof(Folders))]
     public void Live_regions_use_a_style_that_raises_the_announcement_event(string folder)
     {
         // AutomationProperties.LiveSetting alone announces nothing in WPF; the ErrorText and LiveStatus styles also set LiveRegions.Announce.

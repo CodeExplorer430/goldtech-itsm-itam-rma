@@ -36,6 +36,13 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         report.Pass("P2.window", "MainWindow created and shown", $"{_window.ActualWidth:0}x{_window.ActualHeight:0}, loaded={_window.IsLoaded}");
         Capture("01-login");
         CheckFluentControls();
+        if (options.Real)
+        {
+            await RunRealApiAsync();
+            CheckScale();
+            return;
+        }
+
         await CheckLoginAndSignInAsync();
         await CheckQueueAndNavigationAsync();
         await CheckWorkspaceAsync();
@@ -68,7 +75,7 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
             $"FluentWindow={fluentWindow} TitleBar={titleBar} ui:TextBox={uiTextBox}");
     }
 
-    private async Task CheckLoginAndSignInAsync()
+    private async Task CheckLoginAndSignInAsync(string user = "technician.demo", string passphrase = "synthetic-demo-password")
     {
         var login = Descendants<LoginView>(_window).FirstOrDefault();
         Check("P4.login-view", "Login view renders over the workbench when signed out", login is { IsVisible: true } && _window.Shell.ShowLogin,
@@ -86,12 +93,12 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
             return;
         }
 
-        _window.Shell.Login.Username = "technician.demo";
-        password.Password = "synthetic-demo-password";
+        _window.Shell.Login.Username = user;
+        password.Password = passphrase;
         signIn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         var signedIn = await WaitUntilAsync(() => !_window.Shell.ShowLogin);
         await FlushAsync();
-        Check("P4.sign-in", "Demo sign-in through the real login view hides it and clears the password box", signedIn && password.Password.Length == 0,
+        Check("P4.sign-in", "Sign-in through the real login view hides it and clears the password box", signedIn && password.Password.Length == 0,
             $"loginHidden={signedIn} passwordCleared={password.Password.Length == 0}");
     }
 

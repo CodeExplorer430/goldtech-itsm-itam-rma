@@ -6,13 +6,15 @@ namespace Goldtech.Desktop.SmokeTests;
 
 public sealed record CheckResult(string Id, string Name, string Status, string Detail);
 
-public sealed record SmokeOptions(string OutDir, TimeSpan Timeout, double? ExpectedScale)
+public sealed record SmokeOptions(string OutDir, TimeSpan Timeout, double? ExpectedScale, bool Real = false, string? TrustCert = null)
 {
     public static SmokeOptions Parse(string[] args)
     {
         var outDir = "smoke-results";
         var timeout = TimeSpan.FromSeconds(90);
         double? scale = null;
+        string? trust = null;
+        var real = args.Contains("--real");
         for (var i = 0; i < args.Length - 1; i++)
         {
             switch (args[i])
@@ -23,13 +25,16 @@ public sealed record SmokeOptions(string OutDir, TimeSpan Timeout, double? Expec
                 case "--timeout-seconds" when int.TryParse(args[i + 1], out var seconds):
                     timeout = TimeSpan.FromSeconds(seconds);
                     break;
+                case "--trust-cert":
+                    trust = args[i + 1];
+                    break;
                 case "--expect-scale" when double.TryParse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture, out var s):
                     scale = s;
                     break;
             }
         }
 
-        return new SmokeOptions(Path.GetFullPath(outDir), timeout, scale);
+        return new SmokeOptions(Path.GetFullPath(outDir), timeout, scale, real, trust);
     }
 }
 
