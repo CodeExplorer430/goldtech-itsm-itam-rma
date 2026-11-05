@@ -69,10 +69,28 @@ def parents(root):
 event_path = os.environ.get('GITHUB_EVENT_PATH')
 event = json.loads(Path(event_path).read_text()) if event_path else {}
 pull_request = event.get('pull_request', {})
+coordinator_sha = git(backend, 'rev-parse', 'HEAD')
+if args.mode == 'candidate':
+    candidates = [backend / '.ci/backend-contract', backend / '.ci/backend']
+    contract_root = next((path for path in candidates if (path / 'docs/api/openapi-v1.json').is_file()), None)
+    if contract_root is None or git(contract_root, 'rev-parse', 'HEAD') != manifest['backend']['sha']:
+        raise SystemExit('Explicit backend contract source checkout missing or stale')
+else:
+    contract_root = backend
+    if source != coordinator_sha:
+        raise SystemExit('Event-tree provenance cannot substitute another client revision')
+for name in ['global.json', 'Directory.Build.props', 'docs/api/openapi-v1.json']:
+    if digest(contract_root / name) != digest(client / name):
+        raise SystemExit('Client overlay differs from explicit backend contract inputs')
 entry = {
     'mode': args.mode, 'client': args.client, 'source_sha': source,
     'source_tree': git(client, 'rev-parse', 'HEAD^{tree}'),
-    'backend_sha': git(backend, 'rev-parse', 'HEAD'),
+    'coordinator_sha': coordinator_sha,
+    'coordinator_tree': git(backend, 'rev-parse', 'HEAD^{tree}'),
+    'contract_source_sha': git(contract_root, 'rev-parse', 'HEAD'),
+    'contract_source_tree': git(contract_root, 'rev-parse', 'HEAD^{tree}'),
+    'legacy_aliases': {'backend_sha': 'coordinator_sha', 'backend_tree': 'coordinator_tree', 'backend_parents': 'coordinator commit parents'},
+    'backend_sha': coordinator_sha,
     'backend_tree': git(backend, 'rev-parse', 'HEAD^{tree}'),
     'backend_parents': parents(backend),
     'client_parents': parents(client),
