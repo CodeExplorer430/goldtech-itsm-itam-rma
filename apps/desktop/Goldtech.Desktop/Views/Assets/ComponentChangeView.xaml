@@ -67,13 +67,13 @@
                   <ColumnDefinition Width="1.5*" MinWidth="130" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBox Grid.Column="0" Text="{Binding Check, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" AutomationProperties.Name="Verification check" />
+                <TextBox Grid.Column="0" Text="{Binding Check, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" AutomationProperties.Name="{Binding Number, StringFormat=Verification check {0}}" />
                 <ComboBox Grid.Column="1" ItemsSource="{x:Static assets:VerificationEntryViewModel.ResultOptions}" SelectedItem="{Binding Result}"
-                          Margin="0,0,8,0" AutomationProperties.Name="Verification result" />
-                <TextBox Grid.Column="2" Text="{Binding Evidence, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" AutomationProperties.Name="Verification evidence" />
+                          Margin="0,0,8,0" AutomationProperties.Name="{Binding Number, StringFormat=Verification result {0}}" />
+                <TextBox Grid.Column="2" Text="{Binding Evidence, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" AutomationProperties.Name="{Binding Number, StringFormat=Verification evidence {0}}" />
                 <Button Grid.Column="3" Content="Remove" CommandParameter="{Binding}"
                         Command="{Binding DataContext.RemoveVerificationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        AutomationProperties.Name="Remove verification entry" />
+                        AutomationProperties.Name="{Binding Number, StringFormat=Remove verification entry {0}}" />
               </Grid>
             </Border>
           </DataTemplate>
@@ -104,7 +104,11 @@
       <TextBlock Text="{Binding CategoryHint}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding SlotHint}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" />
       <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding BlockedReason}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
-      <Button Content="Commit component change" Command="{Binding SubmitCommand}" HorizontalAlignment="Left" />
+      <TextBlock Text="{Binding SwitchBlockedNotice}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
+      <WrapPanel>
+        <Button Content="Commit component change" Command="{Binding SubmitCommand}" Margin="0,0,8,4" />
+        <Button Content="Discard change" Command="{Binding DiscardCommand}" Margin="0,0,8,4" />
+      </WrapPanel>
       <TextBlock Text="Shortcut: Ctrl+Enter" Style="{StaticResource Hint}" Margin="0,4,0,0" />
     </StackPanel>
   </Border>

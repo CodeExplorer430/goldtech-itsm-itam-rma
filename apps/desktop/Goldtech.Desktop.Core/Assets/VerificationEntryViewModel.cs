@@ -11,6 +11,13 @@ public sealed partial class VerificationEntryViewModel : ObservableObject
     public static IReadOnlyList<VerificationResult> ResultOptions { get; } =
         [VerificationResult.NotRecorded, VerificationResult.Passed, VerificationResult.Failed];
 
+    /// <summary>
+    /// 1-based position in the form, kept current by the form. It makes each row's accessible names unique ("Verification check 2")
+    /// so a screen reader user can tell the rows apart; it is never part of the recorded note.
+    /// </summary>
+    [ObservableProperty]
+    private int number = 1;
+
     [ObservableProperty]
     private string check = string.Empty;
 

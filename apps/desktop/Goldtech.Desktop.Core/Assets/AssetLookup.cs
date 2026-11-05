@@ -4,7 +4,9 @@ namespace Goldtech.Desktop.Core.Assets;
 
 /// <summary>
 /// Finds an asset by service tag. The contract has no search route, so this pages the caller's own scoped list a bounded number
-/// of times and matches the tag on the client. A match is only a way to pick an id: the asset is then read from the server.
+/// of times and matches the tag on the client. A match is only a way to pick an id: the asset is then read afresh with
+/// <c>GET /assets/{id}</c>, because a list row carries no ETag header (the adapter synthesises one from the body) and the next
+/// write must start from the server's own.
 /// </summary>
 public static class AssetLookup
 {
@@ -33,7 +35,7 @@ public static class AssetLookup
             var match = result.Value!.Items.FirstOrDefault(a => string.Equals(a.ServiceTag, wanted, StringComparison.OrdinalIgnoreCase));
             if (match is not null)
             {
-                return ApiResult<InternalAsset>.Ok(match);
+                return await api.GetAssetAsync(match.Id, ct).ConfigureAwait(false);
             }
 
             if (result.Value.NextCursor is not { } next)

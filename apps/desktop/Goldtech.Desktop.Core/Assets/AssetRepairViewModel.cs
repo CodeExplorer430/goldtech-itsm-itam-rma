@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Goldtech.Desktop.Core.Api;
@@ -10,7 +11,9 @@ namespace Goldtech.Desktop.Core.Assets;
 /// Root of the internal asset module (SPEC-003). Lists the assets the server scopes to the signed-in user, opens one by list,
 /// service tag or scanned QR token, shows its identity and append-only lists read-only, and offers the component-change form only
 /// for an asset assigned to the user. The unit of work is the asset and its current ETag: the contract has no repair record or
-/// ticket link. Asset loads are cancellable and latest-wins: a late answer for an earlier selection is discarded. It never
+/// ticket link. Asset loads are cancellable and latest-wins: a late answer for an earlier selection is discarded. A form that holds
+/// uncommitted input is never replaced silently: opening or looking up another asset is refused until the user commits or
+/// discards it, and a form that is no longer the current one cannot report back to this root. It never
 /// registers assets, issues tags, transfers custody, assigns technicians, records inspections or holds stock.
 /// </summary>
 public sealed partial class AssetRepairViewModel : ObservableObject, IModuleReset
@@ -170,7 +173,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
     /// </summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task OpenAssetAsync(AssetListItem? item) =>
-        item is null ? Task.CompletedTask : LoadAsync(ct => _api.GetAssetAsync(item.Asset.Id, ct), reset: true);
+        item is null || KeepOpenChange() ? Task.CompletedTask : LoadAsync(ct => _api.GetAssetAsync(item.Asset.Id, ct), reset: true);
 
     /// <summary>
     /// Lookup by service tag (typed or keyboard-wedge scanned) or by a scanned QR token (64 hex characters). The server decides what
@@ -186,13 +189,36 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
             return Task.CompletedTask;
         }
 
-        if (HttpAssetRepairApi.IsQrToken(query))
+        var isQr = HttpAssetRepairApi.IsQrToken(query);
+        if (isQr)
         {
-            ServiceTagQuery = string.Empty;
-            return LoadAsync(ct => _api.FindByQrTokenAsync(query, ct), reset: true);
+            ServiceTagQuery = string.Empty; // a scanned token never stays in the box, even when the lookup is refused
         }
 
-        return LoadAsync(ct => AssetLookup.FindByTagAsync(_api, query, ct), reset: true);
+        if (KeepOpenChange())
+        {
+            return Task.CompletedTask;
+        }
+
+        return isQr
+            ? LoadAsync(ct => _api.FindByQrTokenAsync(query, ct), reset: true)
+            : LoadAsync(ct => AssetLookup.FindByTagAsync(_api, query, ct), reset: true);
+    }
+
+    /// <summary>
+    /// True (after saying why) when the open component-change form holds input, so nothing may replace it. This runs before any
+    /// request, so a failed lookup cannot clear the form either; only a commit or the form's own discard releases it.
+    /// </summary>
+    private bool KeepOpenChange()
+    {
+        if (Change is not { IsDirty: true } form)
+        {
+            return false;
+        }
+
+        form.NoteSwitchBlocked();
+        ErrorMessage = AssetRepairMessages.SaveOrDiscardFirst;
+        return true;
     }
 
     [RelayCommand(CanExecute = nameof(HasAsset), AllowConcurrentExecutions = true)]
@@ -206,13 +232,14 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
     public void Reset()
     {
         _loadCts?.Cancel();
+        _loadCts = null;
         _loadSequence++;
         _listSequence++;
         _requested = null;
         _nextCursor = null;
         _forbidden = false;
         ClearAsset();
-        Change = null;
+        SetChange(null); // an in-flight write of the old form can no longer reach this root: it is not the current form
         Assets.Clear();
         HasMoreAssets = false;
         AssetsLoaded = false;
@@ -236,10 +263,10 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         var sequence = ++_loadSequence;
         if (reset)
         {
-            // Selecting another asset discards the previous form and everything read for the previous asset.
+            // Callers refuse to get here while the form holds input, so this only drops a form with nothing in it.
             _requested = null;
             _forbidden = false;
-            Change = null;
+            SetChange(null);
             IsReadOnly = false;
             ReadOnlyReason = null;
             ClearAsset();
@@ -337,11 +364,58 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         ReadOnlyReason = null;
         if (Change is null || Change.Asset.Id != opened.Id)
         {
-            Change = new ComponentChangeViewModel(_api, opened, [.. Components], OnChildError, () => RefreshAsync(opened.Id));
+            SetChange(CreateForm(opened));
         }
         else
         {
             Change.Update(opened, [.. Components]);
+        }
+    }
+
+    /// <summary>
+    /// A form reports errors and asks for a refresh only while it is the current form. After a reset (another user signs in) or a
+    /// replacement, a late answer to its write is ignored here: it cannot flag the new user's screen read-only, expire their
+    /// session or refresh their asset.
+    /// </summary>
+    private ComponentChangeViewModel CreateForm(InternalAsset opened)
+    {
+        ComponentChangeViewModel? form = null;
+        form = new ComponentChangeViewModel(
+            _api,
+            opened,
+            [.. Components],
+            error =>
+            {
+                if (ReferenceEquals(Change, form))
+                {
+                    OnChildError(error);
+                }
+            },
+            () => ReferenceEquals(Change, form) ? RefreshAsync(opened.Id) : Task.CompletedTask);
+        return form;
+    }
+
+    private void SetChange(ComponentChangeViewModel? form)
+    {
+        if (Change is { } old)
+        {
+            old.PropertyChanged -= OnChangePropertyChanged;
+        }
+
+        Change = form;
+        if (form is not null)
+        {
+            form.PropertyChanged += OnChangePropertyChanged;
+        }
+    }
+
+    /// <summary>Drops the "save or discard first" message once the form no longer holds input, so it does not outlive its reason.</summary>
+    private void OnChangePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ComponentChangeViewModel.IsDirty) && sender is ComponentChangeViewModel { IsDirty: false }
+            && ErrorMessage == AssetRepairMessages.SaveOrDiscardFirst)
+        {
+            ErrorMessage = null;
         }
     }
 

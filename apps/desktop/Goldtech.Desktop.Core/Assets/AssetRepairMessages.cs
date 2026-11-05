@@ -9,6 +9,9 @@ namespace Goldtech.Desktop.Core.Assets;
 /// </summary>
 public static class AssetRepairMessages
 {
+    /// <summary>Why another asset was not opened while the component-change form holds input.</summary>
+    public const string SaveOrDiscardFirst = "Save or discard the open component change first. Your input is kept until you commit it or choose Discard change.";
+
     public static string For(ApiError error, bool write = false)
     {
         var text = (error.Kind, error.Code) switch
