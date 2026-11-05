@@ -13,6 +13,10 @@ if (-not (Test-Path -LiteralPath $project -PathType Leaf)) {
     throw "Desktop unit test project missing: $project"
 }
 
+foreach ($source in Get-ChildItem (Join-Path $clientRoot 'apps/desktop') -Recurse -Filter '*.csproj') {
+    if (-not (Test-Path (Join-Path $source.DirectoryName 'packages.lock.json'))) { throw "Reviewed dependency lock missing for $($source.Name)" }
+}
+
 $integrationRoot = Split-Path -Parent $PSScriptRoot
 $results = Join-Path $integrationRoot ('.tmp/desktop-unit-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $results -Force | Out-Null

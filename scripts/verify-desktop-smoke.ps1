@@ -3,6 +3,10 @@ $ErrorActionPreference='Stop'
 $client=(Resolve-Path $Root).Path
 $project=Join-Path $client 'apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj'
 if (-not (Test-Path $project)) { throw 'Smoke project missing; no native runtime coverage available' }
+foreach ($source in Get-ChildItem (Join-Path $client 'apps/desktop') -Recurse -Filter '*.csproj') {
+    if (-not (Test-Path (Join-Path $source.DirectoryName 'packages.lock.json'))) { throw "Reviewed dependency lock missing for $($source.Name)" }
+}
+
 $out=Join-Path (Split-Path $PSScriptRoot) '.tmp/desktop-publish'
 $reports=Join-Path (Split-Path $PSScriptRoot) '.tmp/desktop-smoke'
 foreach ($entry in @(@('Goldtech.Desktop','app'),@('Goldtech.Desktop.SmokeTests','smoke'))) {
