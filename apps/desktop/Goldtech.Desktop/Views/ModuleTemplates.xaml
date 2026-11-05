@@ -11,11 +11,11 @@
 
   <DataTemplate DataType="{x:Type mod:UnavailableModuleViewModel}">
     <StackPanel Margin="24" MaxWidth="640" HorizontalAlignment="Left">
-      <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" AutomationProperties.Name="Module title" />
-      <Border Background="{StaticResource Brush.WarningSoft}" Padding="12" Margin="0,12,0,0">
+      <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" />
+      <Border Background="{DynamicResource Brush.WarningSoft}" Padding="12" Margin="0,12,0,0">
         <StackPanel>
-          <TextBlock Text="Not available" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}" />
-          <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.Name="Why this module is unavailable" />
+          <TextBlock Text="Not available" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}" />
+          <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" Margin="0,4,0,0" />
         </StackPanel>
       </Border>
       <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,12,0,0"

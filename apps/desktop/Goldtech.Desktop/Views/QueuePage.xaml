@@ -4,9 +4,9 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
   <Grid Margin="12">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="*" MinWidth="460" />
+      <ColumnDefinition Width="*" MinWidth="360" />
       <ColumnDefinition Width="Auto" />
-      <ColumnDefinition Width="380" MinWidth="300" />
+      <ColumnDefinition Width="0.65*" MinWidth="260" />
     </Grid.ColumnDefinitions>
 
     <DockPanel Grid.Column="0" DataContext="{Binding Queue}">
@@ -25,7 +25,7 @@
                    Text="The API has no search or status filter yet, so these filters apply to the tickets loaded so far." />
         <ProgressBar IsIndeterminate="True" Height="3" Margin="0,4,0,0"
                      Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
-        <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.Name="Queue error" />
+        <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" />
       </StackPanel>
 
       <Button DockPanel.Dock="Bottom" Content="Load more tickets" Command="{Binding LoadMoreCommand}" Margin="0,8,0,0"
@@ -70,21 +70,20 @@
               </Style.Triggers>
             </Style>
           </StackPanel.Style>
-          <TextBlock FontFamily="{StaticResource Font.Mono}" Foreground="{StaticResource Brush.Primary}" FontWeight="SemiBold">
+          <TextBlock FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Primary}" FontWeight="SemiBold">
             <Run Text="{Binding ShortId, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding StatusText, Mode=OneWay}" />
           </TextBlock>
           <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,12"
-                     Foreground="{StaticResource Brush.TextPrimary}" />
+                     Foreground="{DynamicResource Brush.TextPrimary}" />
           <TextBlock Text="REPORTED PROBLEM (read-only)" Style="{StaticResource Hint}" FontWeight="SemiBold" />
-          <Border Background="{StaticResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,12">
-            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}"
-                       AutomationProperties.Name="Reported problem" />
+          <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" />
           </Border>
           <TextBlock Style="{StaticResource Hint}">
             <Run Text="Source: " /><Run Text="{Binding SourceChannel, Mode=OneWay}" /><Run Text="  ·  Created " /><Run Text="{Binding CreatedAt, Mode=OneWay, StringFormat=g}" />
           </TextBlock>
-          <Button Content="Open ticket workspace (F2)" Margin="0,12,0,0" HorizontalAlignment="Stretch" Background="{StaticResource Brush.Primary}"
-                  Foreground="White" Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+          <Button Content="Open ticket workspace (F2)" Margin="0,12,0,0" HorizontalAlignment="Stretch" Background="{DynamicResource Brush.Primary}"
+                  Foreground="{DynamicResource Brush.OnPrimary}" Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                   AutomationProperties.Name="Open ticket workspace" />
         </StackPanel>
       </Grid>

@@ -4,6 +4,7 @@ using Goldtech.Desktop.Core.ViewModels;
 
 namespace Goldtech.Desktop.Core.Tests;
 
+[Trait("Kind", "Mock")]
 public class ApiBasicsTests
 {
     [Fact]

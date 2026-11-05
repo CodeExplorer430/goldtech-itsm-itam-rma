@@ -1,37 +1,64 @@
-# Proposed change to the `windows` CI job (root workflow, owned by the backend/CI owner)
+# Proposed native Windows job for the desktop client (for the CI owner to adopt)
 
-Not applied by the WPF owner: `.github/workflows/dotnet.yml` is outside `apps/desktop/`. Tracked in the issue linked from PR #4.
+**Status: PROPOSED, not applied.** `.github/**` and `infra/ci/**` belong to the backend/CI owner (PR #6, issue #7); the WPF owner ships the script and the
+job text, not the workflow. Until the CI owner applies it, no Windows run of the restore, tests, publish or smoke exists and the status stays
+**`NATIVE_WINDOWS_UI_UNVERIFIED`**.
 
-Today the `windows-2025` job only runs `dotnet build apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj`, which proves compilation. It does not run the desktop
-unit tests or any runtime check. Proposed additional steps (keep the existing SHA-pinned `checkout` and `setup-dotnet` with `global-json-file`; pin any new action by SHA per repository policy):
+Today the `windows` job in `dotnet.yml` only builds `Goldtech.Desktop.csproj` (compilation). The proposal adds locked restore, the unit tests, a
+self-contained win-x64 publish and the automated smoke harness, all through one script so the same command can be run on a developer's Windows machine:
 
-```yaml
-      - name: Locked restore of all desktop projects
-        run: dotnet restore apps/desktop/Goldtech.Desktop.slnx --locked-mode
-
-      - name: Test desktop Core (mock unit tests; integration tests skip without a backend)
-        run: dotnet test apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj --configuration Release --no-restore
-
-      - name: Publish desktop and smoke host (win-x64, self-contained)
-        run: |
-          dotnet publish apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -o publish/app
-          dotnet publish apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -o publish/smoke
-
-      - name: Automated runtime smoke (hosted runner, non-interactive, synthetic demo data)
-        run: publish/smoke/Goldtech.Desktop.SmokeTests.exe --demo --out smoke-results --expect-scale 1
-
-      - name: Upload smoke evidence
-        if: always()
-        uses: actions/upload-artifact@<pinned-sha>
-        with:
-          name: desktop-smoke-results
-          path: smoke-results
+```
+pwsh apps/desktop/tools/verify-windows.ps1
 ```
 
-Notes
-- **Dependency locks** (`packages.lock.json`, WPF-owned, one per desktop project, generated with `EnableWindowsTargeting=true`; `apps/desktop/Directory.Build.props` enables them and adds `RuntimeIdentifiers=win-x64` so the win-x64 graph is locked too). Verified on Linux: `dotnet restore --locked-mode`, `dotnet publish -r win-x64 --self-contained -p:RestoreLockedMode=true`. Not yet verified on a Windows runner; the CI run is that proof.
-- **Do not pass `-p:RestorePackagesWithLockFile=false`** (as `scripts/verify-desktop.ps1` and `verify-desktop-integration.py` on PR #6 do): with a lock file present NuGet fails with `NU1005`. Use `--locked-mode` for restore instead.
-- The harness exits 0 only if every check passed (2 = check failed, 3 = fatal, 4 = watchdog timeout) and writes `result.json` plus PNG screenshots.
-- A green run is **automated, non-interactive evidence on a real Windows host** (window creation, resources, Fluent controls, login, queue, workspace, shortcut commands, resize). It does **not**
-  replace a human walkthrough on an interactive Windows machine (real keyboard/mouse, 100-150% display scaling, screen readers); that status stays `NATIVE_WINDOWS_UI_UNVERIFIED`.
-- Hosted runners may not provide an interactive desktop; if window creation is impossible there, the job should fail visibly rather than skip.
+The script: `dotnet restore --locked-mode` (no opt-out flag), `dotnet build -warnaserror`, unit tests with `--filter 'Kind!=Integration'` and a TRX check that every
+executed test passed, publish of app and smoke host (`-r win-x64 --self-contained -p:RestoreLockedMode=true`), the smoke harness with `--demo` (synthetic data),
+and `windows-provenance.json` (commit, SDK, OS, sha256 of both publish trees).
+
+## Ready-to-apply job (separate file, e.g. `.github/workflows/desktop-windows.yml`)
+
+```yaml
+name: Desktop Windows verification
+on:
+  pull_request:
+    paths: ['apps/desktop/**', 'global.json']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop-windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Locked restore, build, unit tests, self-contained publish, automated smoke
+        shell: pwsh
+        run: ./apps/desktop/tools/verify-windows.ps1
+      - name: Upload evidence (screenshots, TRX, provenance)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-windows-evidence
+          path: |
+            apps/desktop/TestResults/windows/smoke
+            apps/desktop/TestResults/windows/unit.trx
+            apps/desktop/TestResults/windows/windows-provenance.json
+            apps/desktop/TestResults/windows/*.sha256
+          retention-days: 7
+```
+
+## Notes for the CI owner
+- **Lock files** (`packages.lock.json`, one per desktop project, generated with `EnableWindowsTargeting=true`; `apps/desktop/Directory.Build.props` adds `RuntimeIdentifiers=win-x64`
+  so the win-x64 graph is locked too) are verified on Linux only. This job is the first Windows proof. **Do not pass `-p:RestorePackagesWithLockFile=false`** (as
+  `scripts/verify-desktop.ps1` and `verify-desktop-integration.py` on PR #6 do): with a lock file present NuGet stops with `NU1005`.
+- **Integration tests are excluded here and counted elsewhere.** `Kind=Integration` now includes more than the original 9 tests (ticket workflow plus harness, asset, RMA and AI
+  E2E against the composed backend). PR #6's "exactly 9 integration tests" expectation (`--expected 9`) must be updated together with the pinned desktop candidate.
+- **What a green run is:** automated, non-interactive evidence on a real Windows host (window creation, resources, Fluent controls, login, queue, workspace, shortcuts, modules in
+  demo mode, resize and layout bounds, high-contrast token switch). It does **not** replace a human walkthrough (real keyboard and mouse, 100-150% display scaling, screen
+  reader, Windows high-contrast themes). Hosted runners may lack an interactive desktop; if window creation is impossible the job must fail visibly, never skip.
+- **Real-backend runs on Windows** would need PostgreSQL and the composed API; they are not part of this job. Backend E2E evidence comes from `tools/composed-backend.sh` on Linux.

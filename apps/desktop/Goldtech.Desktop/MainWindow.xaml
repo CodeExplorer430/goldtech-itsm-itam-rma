@@ -5,7 +5,7 @@
                  xmlns:views="clr-namespace:Goldtech.Desktop.Views"
                  Title="Goldtech Technical Service Workbench"
                  Width="1440" Height="860" MinWidth="1000" MinHeight="600"
-                 Background="{StaticResource Brush.Canvas}"
+                 Background="{DynamicResource Brush.Canvas}"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica"
                  WindowStartupLocation="CenterScreen">
@@ -36,7 +36,7 @@
 
     <ui:TitleBar Grid.Row="0" Title="Goldtech Technical Service Workbench" />
 
-    <Border Grid.Row="1" Background="{StaticResource Brush.WarningSoft}" Padding="12,6">
+    <Border Grid.Row="1" Background="{DynamicResource Brush.WarningSoft}" Padding="12,6">
       <Border.Style>
         <Style TargetType="Border">
           <Style.Triggers>
@@ -46,20 +46,19 @@
           </Style.Triggers>
         </Style>
       </Border.Style>
-      <TextBlock Text="{Binding DataSourceNotice}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"
+      <TextBlock Text="{Binding DataSourceNotice}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}"
                  TextWrapping="Wrap" />
     </Border>
 
-    <Border Grid.Row="2" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{StaticResource Brush.Surface}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1" Padding="8,6">
+    <Border Grid.Row="2" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="8,6">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBlock Text="{Binding UserLabel}" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="0,0,12,0"
-                     AutomationProperties.Name="Signed-in user" />
+          <TextBlock Text="{Binding UserLabel}" Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
           <Button Content="Sign out" Command="{Binding SignOutCommand}" AutomationProperties.Name="Sign out" />
         </StackPanel>
         <StackPanel Orientation="Horizontal">
           <Button Content="Refresh (F5)" Command="{Binding Queue.RefreshCommand}" Margin="0,0,8,0" AutomationProperties.Name="Refresh queue" />
-          <Button Content="Open workspace (F2)" Command="{Binding OpenWorkspaceCommand}" Margin="0,0,8,0" AutomationProperties.Name="Open ticket workspace" />
+          <Button Content="Open workspace (F2)" Command="{Binding OpenWorkspaceCommand}" Margin="0,0,8,0" AutomationProperties.Name="Open workspace for the selected ticket" />
           <Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsShortcutCommand}" Margin="0,0,8,0" AutomationProperties.Name="Save findings" />
           <Button Content="Queue (Alt+Q)" Command="{Binding ShowQueueSectionCommand}" AutomationProperties.Name="Show queue" />
         </StackPanel>
@@ -72,7 +71,7 @@
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
-      <Border Grid.Column="0" Background="{StaticResource Brush.SurfaceSecondary}" Padding="8">
+      <Border Grid.Column="0" Background="{DynamicResource Brush.SurfaceSecondary}" Padding="8">
         <StackPanel>
           <TextBlock Text="WORKBENCH OPERATIONS" Style="{StaticResource Hint}" FontWeight="SemiBold" Margin="8,4,0,8" />
           <Button Content="Work queue" Command="{Binding ShowQueueSectionCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -95,15 +94,15 @@
 
       <Grid Grid.Column="1">
         <views:QueuePage x:Name="QueuePage" Visibility="{Binding ShowQueue, Converter={StaticResource BoolToVisibility}}" />
-        <views:WorkspacePage DataContext="{Binding Detail}"
+        <views:WorkspacePage x:Name="WorkspaceHost" DataContext="{Binding Detail}"
                              Visibility="{Binding DataContext.ShowWorkspace, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
-        <ContentControl Content="{Binding ActiveModule.Content}" IsTabStop="False"
+        <ContentControl x:Name="ModuleHost" Content="{Binding ActiveModule.Content}" IsTabStop="False"
                         Visibility="{Binding ShowModule, Converter={StaticResource BoolToVisibility}}" />
       </Grid>
     </Grid>
 
-    <Border Grid.Row="4" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{StaticResource Brush.SurfaceSecondary}" Padding="12,4">
-      <TextBlock Text="{Binding Queue.Summary}" Foreground="{StaticResource Brush.TextSecondary}" AutomationProperties.Name="Queue summary" />
+    <Border Grid.Row="4" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{DynamicResource Brush.SurfaceSecondary}" Padding="12,4">
+      <TextBlock Text="{Binding Queue.Summary}" Foreground="{DynamicResource Brush.TextSecondary}" />
     </Border>
 
     <views:LoginView Grid.Row="1" Grid.RowSpan="4"

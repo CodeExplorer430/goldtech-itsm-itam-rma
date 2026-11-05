@@ -20,11 +20,11 @@
         <!-- Header -->
         <Border Style="{StaticResource Card}">
           <StackPanel>
-            <TextBlock FontFamily="{StaticResource Font.Mono}" Foreground="{StaticResource Brush.Primary}" FontWeight="SemiBold">
+            <TextBlock FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Primary}" FontWeight="SemiBold">
               <Run Text="{Binding Current.ShortId, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding StatusText, Mode=OneWay}" />
               <Run Text="  ·  work cycle " /><Run Text="{Binding Current.WorkCycle, Mode=OneWay}" />
             </TextBlock>
-            <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextPrimary}" />
+            <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextPrimary}" />
             <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0"
                          Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" />
@@ -39,8 +39,8 @@
 
         <Grid>
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="340" />
+            <ColumnDefinition Width="*" MinWidth="320" />
+            <ColumnDefinition Width="0.7*" MinWidth="240" />
           </Grid.ColumnDefinitions>
 
           <StackPanel Grid.Column="0" Margin="0,0,12,0">
@@ -83,8 +83,8 @@
             <Border Style="{StaticResource Card}">
               <StackPanel>
                 <TextBlock Text="Verified technical diagnosis" Style="{StaticResource CardTitle}" />
-                <Border Background="{StaticResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,8">
-                  <TextBlock Text="{Binding DiagnosisSummary}" TextWrapping="Wrap" AutomationProperties.Name="Verified diagnosis status" />
+                <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                  <TextBlock Text="{Binding DiagnosisSummary}" TextWrapping="Wrap" />
                 </Border>
                 <Label Content="Diagnosis" Target="{Binding ElementName=DiagnosisBox}" />
                 <TextBox x:Name="DiagnosisBox" Text="{Binding DiagnosisText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
@@ -104,7 +104,7 @@
                 <ItemsControl ItemsSource="{Binding WorkLogs}" AutomationProperties.Name="Work log entries">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Border Background="{StaticResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,6">
+                      <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,6">
                         <StackPanel>
                           <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,2">
                             <Run Text="{Binding Actor, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" /><Run Text="  ·  " /><Run Text="{Binding At, Mode=OneWay, StringFormat=g}" />
@@ -122,9 +122,9 @@
                   <Button Content="Add to audit history (Ctrl+Enter)" Command="{Binding AddWorkLogCommand}" HorizontalAlignment="Left" />
                   <Button Content="Review wording with AI..." Command="{Binding OpenAiEditorCommand}" Margin="8,0,0,0"
                           Visibility="{Binding OffersAiEditor, Converter={StaticResource BoolToVisibility}}"
-                          AutomationProperties.Name="Review work log wording with AI" />
+                          AutomationProperties.Name="Review wording with AI for this work log" />
                 </StackPanel>
-                <TextBlock Text="{Binding AiNotice}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.Name="AI availability notice" />
+                <TextBlock Text="{Binding AiNotice}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0" />
                 <ContentControl Content="{Binding AiEditor}" IsTabStop="False" Margin="0,8,0,0" />
                 <Expander Header="Full audit history" Margin="0,12,0,0">
                   <ItemsControl ItemsSource="{Binding History}" AutomationProperties.Name="Audit history">
@@ -158,8 +158,7 @@
                 <Label Content="Completed repair / resolution summary" Target="{Binding ElementName=ResolutionBox}" />
                 <TextBox x:Name="ResolutionBox" Text="{Binding ResolutionText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
                          IsEnabled="{Binding CanDocument}" AutomationProperties.Name="Resolution summary" />
-                <TextBlock Text="{Binding ResolveBlockedReason}" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8"
-                           AutomationProperties.Name="Why resolve is unavailable" />
+                <TextBlock Text="{Binding ResolveBlockedReason}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
                 <Button Content="Resolve ticket" Command="{Binding ResolveCommand}" HorizontalAlignment="Stretch" AutomationProperties.Name="Resolve ticket" />
               </StackPanel>
             </Border>

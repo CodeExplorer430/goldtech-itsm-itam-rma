@@ -7,6 +7,7 @@ namespace Goldtech.Desktop.Core.Tests;
 /// Drift guard against the reviewed contract file (docs/api/openapi-v1.json): every endpoint, header and enum value the
 /// desktop adapter relies on must still exist. Skipped when the file is not present in the checkout.
 /// </summary>
+[Trait("Kind", "Contract")]
 public class OpenApiContractTests
 {
     private static JsonElement? Load()

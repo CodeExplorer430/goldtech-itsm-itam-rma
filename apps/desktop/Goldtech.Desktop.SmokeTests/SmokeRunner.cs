@@ -17,7 +17,7 @@ namespace Goldtech.Desktop.SmokeTests;
 /// verified by registration plus command execution, because synthesized key events cannot carry modifier state; unmodified keys also
 /// go through the real input route. This is a programmatic UI smoke, not a substitute for an interactive human test.
 /// </summary>
-internal sealed class SmokeRunner(System.Windows.Application app, SmokeReport report, SmokeOptions options)
+internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeReport report, SmokeOptions options)
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
     private MainWindow _window = null!;
@@ -41,6 +41,8 @@ internal sealed class SmokeRunner(System.Windows.Application app, SmokeReport re
         await CheckWorkspaceAsync();
         await CheckShortcutsAsync();
         await CheckModulesAsync();
+        await CheckPageQualityAsync();
+        await CheckHighContrastAsync();
         await CheckOsKeyDeliveryAsync();
         await CheckResizeAndFocusAsync();
         CheckScale();

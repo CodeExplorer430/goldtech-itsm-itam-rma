@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Goldtech.Desktop.Core.Tests;
 
 /// <summary>Regression guard: synthetic data only on explicit opt-in, never as a fallback.</summary>
+[Trait("Kind", "Mock")]
 public class CompositionTests
 {
     private static string? NoEnv(string _) => null;
