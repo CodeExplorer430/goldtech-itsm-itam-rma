@@ -32,6 +32,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     private readonly Func<Task> _refreshAsset;
     private readonly IdempotencyKeys _keys = new();
     private string? _autoSlot;
+    private bool _switchBlocked;
 
     public ComponentChangeViewModel(
         IAssetRepairApi api, InternalAsset asset, IReadOnlyList<InstalledComponent> installed, Action<ApiError> onError, Func<Task> refreshAsset)
@@ -95,6 +96,20 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     public bool HasRemoval => SelectedRemoval is not null;
 
     public bool CanEdit => !IsReadOnly && !IsBusy;
+
+    /// <summary>
+    /// True while the form holds input that has not been committed: a part chosen to remove, a condition, a new part, a slot the
+    /// user typed (a slot filled in automatically from the removal does not count), notes, or a verification row with any content.
+    /// A dirty form is never replaced silently: the root keeps it until it is committed or discarded.
+    /// </summary>
+    public bool IsDirty =>
+        SelectedRemoval is not null
+        || HasText(RemovedCondition) || HasText(InstalledCategory) || HasText(InstalledSerial) || HasText(Notes)
+        || (HasText(Slot) && Slot != _autoSlot)
+        || Verification.Any(v => !v.IsBlank);
+
+    /// <summary>Shown beside the discard button after the user tried to open another asset while this form held input.</summary>
+    public string? SwitchBlockedNotice => _switchBlocked && IsDirty ? AssetRepairMessages.SaveOrDiscardFirst : null;
 
     /// <summary>The exact note that will be recorded with the change (plain text). Shown to the user before commit.</summary>
     public string NotesPreview => BuildNotes();
@@ -207,6 +222,13 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         ErrorMessage = null;
     }
 
+    /// <summary>The root refused to open another asset because this form is dirty. Makes the form say why, next to the discard button.</summary>
+    public void NoteSwitchBlocked()
+    {
+        _switchBlocked = true;
+        OnPropertyChanged(nameof(SwitchBlockedNotice));
+    }
+
     /// <summary>The root decided this asset is no longer writable by the user (for example it was reassigned). Input stays visible.</summary>
     public void MarkReadOnly(string reason)
     {
@@ -230,6 +252,21 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         {
             Verification.Remove(entry);
         }
+    }
+
+    private bool CanDiscard() => IsDirty && !IsBusy;
+
+    /// <summary>
+    /// Drops everything typed so far (also on a read-only form, whose input can never be committed). The asset and its ETag stay,
+    /// and the idempotency key is kept: re-entering identical content after an unknown outcome is still a safe replay.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanDiscard))]
+    private void Discard()
+    {
+        ClearInput();
+        HasConflict = false;
+        ErrorMessage = null;
+        StatusMessage = null;
     }
 
     [RelayCommand]
@@ -366,18 +403,34 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         SelectedRemoval = null;
         RemovedCondition = InstalledCategory = InstalledSerial = Slot = Notes = string.Empty;
         _autoSlot = null;
+        _switchBlocked = false;
         Verification.Clear();
+        Refresh();
     }
 
     private void OnVerificationChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         foreach (var item in e.NewItems?.OfType<VerificationEntryViewModel>() ?? [])
         {
-            item.PropertyChanged += (_, _) => Refresh();
+            item.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != nameof(VerificationEntryViewModel.Number))
+                {
+                    Refresh();
+                }
+            };
+        }
+
+        // Rows are announced by number ("Verification check 2"), so the numbers always follow the visible order.
+        for (var i = 0; i < Verification.Count; i++)
+        {
+            Verification[i].Number = i + 1;
         }
 
         Refresh();
     }
+
+    private static bool HasText(string value) => !string.IsNullOrWhiteSpace(value);
 
     private void Refresh()
     {
@@ -386,10 +439,13 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         OnPropertyChanged(nameof(CategoryHint));
         OnPropertyChanged(nameof(SlotHint));
         OnPropertyChanged(nameof(BlockedReason));
+        OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(SwitchBlockedNotice));
         OnPropertyChanged(nameof(Header));
         OnPropertyChanged(nameof(NotesPreview));
         OnPropertyChanged(nameof(NotesCounter));
         OnPropertyChanged(nameof(NotesTooLong));
         SubmitCommand.NotifyCanExecuteChanged();
+        DiscardCommand.NotifyCanExecuteChanged();
     }
 }

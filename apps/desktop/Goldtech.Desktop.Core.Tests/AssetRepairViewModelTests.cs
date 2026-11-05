@@ -226,6 +226,37 @@ public class AssetRepairViewModelTests
     }
 
     [Fact]
+    public async Task Tag_lookup_reads_the_matched_asset_afresh_and_the_form_starts_from_the_get_etag()
+    {
+        var api = new ScriptedAssetApi { MatchOnPage = 2 };
+        var vm = new AssetRepairViewModel(api, _session) { ServiceTagQuery = ScriptedAssetApi.Tag };
+
+        await vm.LookUpCommand.ExecuteAsync(null);
+
+        var read = Assert.Single(api.GetCalls);
+        Assert.Equal(api.MatchedListId, read);
+        Assert.Equal(ScriptedAssetApi.GetETag, vm.Asset!.ETag); // not the list row's ETag
+        Assert.NotEqual(api.MatchedListETag, vm.Asset.ETag);
+        Assert.Equal(ScriptedAssetApi.GetETag, vm.Change!.Asset.ETag);
+        Assert.Null(vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Tag_lookup_whose_fresh_read_fails_shows_the_error_and_opens_nothing()
+    {
+        var api = new ScriptedAssetApi { GetError = new ApiError(ApiErrorKind.NotFound, Code: "not_found") };
+        var vm = new AssetRepairViewModel(api, _session) { ServiceTagQuery = ScriptedAssetApi.Tag };
+
+        await vm.LookUpCommand.ExecuteAsync(null);
+
+        Assert.Single(api.GetCalls);
+        Assert.False(vm.HasAsset);
+        Assert.False(vm.HasChange);
+        Assert.Contains("not found", vm.ErrorMessage);
+        Assert.DoesNotContain(ScriptedAssetApi.Tag, vm.ErrorMessage);
+    }
+
+    [Fact]
     public async Task Load_more_appends_the_next_page_using_the_server_cursor()
     {
         var api = new ScriptedAssetApi { MatchOnPage = 99, PageLimit = 2 };
@@ -361,15 +392,17 @@ public class AssetRepairViewModelTests
     }
 
     [Fact]
-    public async Task Selecting_another_asset_discards_the_open_form()
+    public async Task Selecting_another_asset_replaces_a_form_that_holds_no_input()
     {
         var vm = await OpenAsync(DemoAssetRepairApi.LaptopId);
-        vm.Change!.Notes = "typed";
+        var first = vm.Change!;
 
         await vm.OpenAssetCommand.ExecuteAsync(vm.Assets.Single(a => a.Asset.Id == DemoAssetRepairApi.DesktopId));
 
         Assert.Equal(DemoAssetRepairApi.DesktopId, vm.Asset!.Id);
-        Assert.Equal(string.Empty, vm.Change!.Notes);
+        Assert.NotSame(first, vm.Change);
+        Assert.Equal(DemoAssetRepairApi.DesktopId, vm.Change!.Asset.Id);
+        Assert.Null(vm.ErrorMessage);
     }
 
     [Fact]
@@ -378,6 +411,7 @@ public class AssetRepairViewModelTests
         var vm = await OpenAsync(DemoAssetRepairApi.LaptopId);
         vm.Change!.Notes = "typed";
         vm.ServiceTagQuery = "GT-DEMO-0002";
+        Assert.True(vm.Change.IsDirty); // sign-out still wins over the "save or discard first" rule
 
         ((IModuleReset)vm).Reset();
 
@@ -411,62 +445,4 @@ public class AssetRepairViewModelTests
         Assert.False(vm.HasChange);
         Assert.Empty(vm.Components);
     }
-}
-
-/// <summary>Scripted port for paging and failure paths the demo adapter does not model.</summary>
-internal sealed class ScriptedAssetApi : IAssetRepairApi
-{
-    public const string Tag = "GT-AST-000777";
-
-    public bool PagesForever { get; init; }
-
-    public bool Empty { get; init; }
-
-    public int MatchOnPage { get; init; } = 1;
-
-    public int PageLimit { get; init; } = int.MaxValue;
-
-    public ApiError? RecordsError { get; init; }
-
-    public int ListCalls { get; private set; }
-
-    public List<Guid?> CursorsSeen { get; } = [];
-
-    public List<Guid> IssuedCursors { get; } = [];
-
-    public Task<ApiResult<AssetListPage>> ListAssetsAsync(Guid? after, int limit, CancellationToken ct)
-    {
-        ListCalls++;
-        CursorsSeen.Add(after);
-        if (Empty)
-        {
-            return Task.FromResult(ApiResult<AssetListPage>.Ok(new AssetListPage([], null)));
-        }
-
-        var item = Make(ListCalls == MatchOnPage ? Tag : $"GT-AST-{ListCalls:D6}", ListCalls);
-        var more = PagesForever || ListCalls < Math.Min(MatchOnPage, PageLimit);
-        Guid? cursor = more ? Guid.NewGuid() : null;
-        if (cursor is { } issued)
-        {
-            IssuedCursors.Add(issued);
-        }
-
-        return Task.FromResult(ApiResult<AssetListPage>.Ok(new AssetListPage([item], cursor)));
-    }
-
-    public Task<ApiResult<InternalAsset>> GetAssetAsync(InternalAssetId id, CancellationToken ct) =>
-        Task.FromResult(ApiResult<InternalAsset>.Ok(Make(Tag, 1) with { Id = id }));
-
-    public Task<ApiResult<InternalAsset>> FindByQrTokenAsync(string token, CancellationToken ct) =>
-        Task.FromResult(ApiResult<InternalAsset>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found")));
-
-    public Task<ApiResult<AssetRecords>> GetRecordsAsync(InternalAssetId id, CancellationToken ct) =>
-        Task.FromResult(RecordsError is { } error ? ApiResult<AssetRecords>.Fail(error) : ApiResult<AssetRecords>.Ok(new AssetRecords([], [], [], [], false)));
-
-    public Task<ApiResult<InternalAsset>> RecordComponentChangeAsync(InternalAssetId id, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct) =>
-        throw new NotSupportedException("The scripted port is read-only.");
-
-    private static InternalAsset Make(string tag, int n) => new(
-        new InternalAssetId(new Guid(n, 0, 0, [0, 0, 0, 0, 0, 0, 0, 1])), tag, "Synthetic", "spec", "Observed functional", "Lab",
-        null, DemoTicketApi.TechnicianId, 1, DateTimeOffset.UnixEpoch, "\"1\"");
 }

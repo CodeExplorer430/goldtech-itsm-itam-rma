@@ -309,9 +309,11 @@ public partial class AssetComponentChangeTests
     {
         var (root, form) = await OpenReplacementAsync();
         var release = new TaskCompletionSource();
-        _demo.Gate = release.Task;
+        _demo.ReadGate = release.Task; // the write is answered at once; the refresh that follows it is held by the server
         var write = form.SubmitCommand.ExecuteAsync(null);
+        Assert.False(form.IsDirty); // committed: nothing is left to protect, so the user may move on
 
+        _demo.ReadGate = null;
         await root.OpenAssetCommand.ExecuteAsync(root.Assets.Single(a => a.Asset.Id == DemoAssetRepairApi.DesktopId));
         release.SetResult();
         await write;
@@ -331,13 +333,32 @@ internal sealed class RecordingAssetApi(DemoAssetRepairApi inner) : IAssetRepair
 
     public List<ComponentChange> Changes { get; } = [];
 
-    public Task<ApiResult<AssetListPage>> ListAssetsAsync(Guid? after, int limit, CancellationToken ct) => inner.ListAssetsAsync(after, limit, ct);
+    /// <summary>Every read that reached the port (list, asset, QR, records): zero new reads proves a command stopped before any request.</summary>
+    public int Reads { get; private set; }
 
-    public Task<ApiResult<InternalAsset>> GetAssetAsync(InternalAssetId id, CancellationToken ct) => inner.GetAssetAsync(id, ct);
+    public Task<ApiResult<AssetListPage>> ListAssetsAsync(Guid? after, int limit, CancellationToken ct)
+    {
+        Reads++;
+        return inner.ListAssetsAsync(after, limit, ct);
+    }
 
-    public Task<ApiResult<InternalAsset>> FindByQrTokenAsync(string token, CancellationToken ct) => inner.FindByQrTokenAsync(token, ct);
+    public Task<ApiResult<InternalAsset>> GetAssetAsync(InternalAssetId id, CancellationToken ct)
+    {
+        Reads++;
+        return inner.GetAssetAsync(id, ct);
+    }
 
-    public Task<ApiResult<AssetRecords>> GetRecordsAsync(InternalAssetId id, CancellationToken ct) => inner.GetRecordsAsync(id, ct);
+    public Task<ApiResult<InternalAsset>> FindByQrTokenAsync(string token, CancellationToken ct)
+    {
+        Reads++;
+        return inner.FindByQrTokenAsync(token, ct);
+    }
+
+    public Task<ApiResult<AssetRecords>> GetRecordsAsync(InternalAssetId id, CancellationToken ct)
+    {
+        Reads++;
+        return inner.GetRecordsAsync(id, ct);
+    }
 
     public Task<ApiResult<InternalAsset>> RecordComponentChangeAsync(InternalAssetId id, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct)
     {
