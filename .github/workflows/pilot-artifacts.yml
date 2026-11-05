@@ -8,6 +8,11 @@ on:
         description: Exact current main commit after all main push checks succeed
         required: true
         type: string
+# Preserve canonical Git bytes for pinned JSON snapshots on Windows too.
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
 permissions:
   contents: read
 concurrency:
