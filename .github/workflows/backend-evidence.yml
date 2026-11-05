@@ -17,5 +17,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: python3 -m unittest discover -s tests/ai -v
-      - run: python3 -m unittest discover -s tests/backend-contract -v
+      - name: Enforce reviewed test inventory and zero skipped tests
+        run: |
+          python3 - <<'PY'
+          import unittest
+          expected = {'tests/ai': ['test_qualification.QualificationTests.test_duplicate_output_keys_are_rejected_before_overwriting_evidence', 'test_qualification.QualificationTests.test_independently_annotated_adversarial_mutations_fail_every_case', 'test_qualification.QualificationTests.test_missing_and_unknown_cases_fail_closed', 'test_qualification.QualificationTests.test_passthrough_and_punctuation_never_earn_utility', 'test_qualification.QualificationTests.test_plain_report_template_preserves_supplied_facts_and_blank_physical_fields', 'test_qualification.QualificationTests.test_references_cover_all_sixty_cases_but_never_qualify_model', 'test_qualification.QualificationTests.test_scalar_substrings_cannot_mask_changed_identifiers_or_quantities'], 'tests/backend-contract': ['test_generated_fixtures.GeneratedFixtureTests.test_provenance_matches_contract_and_generator', 'test_generated_fixtures.GeneratedFixtureTests.test_captured_routes_exist_and_credentials_are_absent', 'test_generated_fixtures.GeneratedFixtureTests.test_negative_cases_replay_and_blank_signature_fields']}
+          def identities(suite):
+              for item in suite:
+                  if isinstance(item, unittest.TestSuite):
+                      yield from identities(item)
+                  else:
+                      yield item.id()
+          for directory, names in expected.items():
+              suite = unittest.TestLoader().discover(directory)
+              actual = list(identities(suite))
+              if sorted(actual) != sorted(names):
+                  raise SystemExit(f'Unexpected test inventory: {directory}')
+              result = unittest.TextTestRunner(verbosity=2).run(suite)
+              if result.testsRun != len(names) or result.skipped or not result.wasSuccessful():
+                  raise SystemExit(f'Failed, skipped or missing tests: {directory}')
+          PY
