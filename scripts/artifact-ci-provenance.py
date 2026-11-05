@@ -37,8 +37,19 @@ for path in sorted((backend / '.tmp').glob('desktop-unit-*/desktop-unit.trx')):
     reports.append({'kind': 'desktop-unit', 'executed': count, 'failed': 0, 'skipped': 0, 'sha256': digest(path)})
 path = client / '.tmp/desktop-integration/integration.trx'
 if path.exists():
-    count = load('check-trx').verify(path, expected=9)
-    reports.append({'kind': 'desktop-api-integration', 'executed': count, 'failed': 0, 'skipped': 0, 'sha256': digest(path)})
+    inventory = json.loads((backend / 'infra/ci/test-inventory.json').read_text())['desktop-integration']
+    proof = json.loads((path.parent / 'backend-source.json').read_text())
+    if not proof['composed']:
+        inventory = [name for name in inventory if name.startswith('Goldtech.Desktop.Core.Tests.IntegrationTests.')]
+    count = load('check-trx').verify(path, expected=len(inventory), inventory=inventory)
+    if proof['actual_tests_passed'] != count or proof['failed'] or proof['skipped']:
+        raise SystemExit('Backend proof disagrees with actual integration execution')
+    if proof['schema_digest'] != digest(client / 'docs/api/openapi-v1.json'):
+        raise SystemExit('Client contract overlay differs from tested backend')
+    if args.mode == 'candidate' and proof['composed'] and proof['backend_source_sha'] != manifest['backend']['sha']:
+        raise SystemExit('Tested backend differs from explicit composed candidate')
+    reports.append({'kind': 'desktop-api-integration', 'executed': count, 'failed': 0, 'skipped': 0,
+                    'sha256': digest(path), 'backend_source': proof})
 for kind, name in [('web', 'web-tests.json'), ('mobile', 'mobile-tests.jsonl')]:
     path = client / '.tmp/verification' / name
     if path.exists():

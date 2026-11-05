@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import re
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
 
-def verify(path: Path, expected: int | None = None, inventory: list[str] | None = None) -> int:
+def verify(path: Path, expected: int | None = None, inventory: list[str] | None = None, inventory_sha256: list[str] | None = None) -> int:
     root = ET.parse(path).getroot()
     # Test-platform TRX uses this namespace; reject unrelated XML as evidence.
     ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
@@ -39,6 +41,12 @@ def verify(path: Path, expected: int | None = None, inventory: list[str] | None 
         raise ValueError(f'Expected {expected} executed tests; found {executed}')
     if inventory is not None and sorted(r.attrib.get("testName", "") for r in results) != sorted(inventory):
         raise ValueError("Executed desktop scenario inventory differs from reviewed baseline")
+    if inventory_sha256 is not None:
+        actual = [hashlib.sha256(r.attrib.get('testName', '').encode()).hexdigest() for r in results]
+        if any(not isinstance(x, str) or not re.fullmatch('[0-9a-f]{64}', x) for x in inventory_sha256) or len(set(inventory_sha256)) != len(inventory_sha256):
+            raise ValueError('Invalid or duplicate expected scenario hashes')
+        if len(set(actual)) != len(actual) or sorted(actual) != sorted(inventory_sha256):
+            raise ValueError('Executed full scenario identities differ from reviewed hashes')
     return executed
 
 
@@ -47,13 +55,16 @@ def main() -> int:
     parser.add_argument('trx', type=Path)
     parser.add_argument('--expected', type=int, help='Require this exact number of executed tests')
     parser.add_argument('--inventory', type=Path)
+    parser.add_argument('--inventory-key', choices=['desktop-unit', 'desktop-integration'], default='desktop-unit')
     args = parser.parse_args()
     if args.expected is not None and args.expected <= 0:
         parser.error('--expected must be positive')
     try:
         import json
-        names = json.loads(args.inventory.read_text())['desktop-unit'] if args.inventory else None
-        executed = verify(args.trx, args.expected, names)
+        baseline = json.loads(args.inventory.read_text()) if args.inventory else {}
+        hashes = baseline.get(args.inventory_key + '-sha256')
+        names = baseline[args.inventory_key] if args.inventory and hashes is None else None
+        executed = verify(args.trx, args.expected, names, hashes)
     except (OSError, ValueError, ET.ParseError) as error:
         print(f'FAIL TRX: {error}', file=sys.stderr)
         return 1
