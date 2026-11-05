@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Models;
 
 namespace Goldtech.Desktop.Core.Api;
@@ -57,8 +58,14 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
     public Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string idempotencyKey, CancellationToken ct) =>
         Command(id, "start", new { }, etag, idempotencyKey, ct);
 
-    public Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct) =>
-        Command(id, "worklogs", new { text }, etag, idempotencyKey, ct);
+    public Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct, DraftOrigin? origin = null) =>
+        Command(
+            id,
+            "worklogs",
+            origin is null ? new { text } : new { text, draftOrigin = new { sourceText = origin.SourceText, reviewAccepted = origin.ReviewAccepted } },
+            etag,
+            idempotencyKey,
+            ct);
 
     public Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct) =>
         Command(id, "findings", new { text }, etag, idempotencyKey, ct);

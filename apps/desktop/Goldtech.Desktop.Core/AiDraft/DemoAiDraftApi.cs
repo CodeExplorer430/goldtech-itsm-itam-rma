@@ -8,11 +8,12 @@ namespace Goldtech.Desktop.Core.AiDraft;
 /// <summary>
 /// DEMO / TEST ONLY, used solely with the explicit <c>--demo</c> flag. It is not a model and not evidence of backend integration.
 /// The "suggestion" is a deterministic clean-up of the input: whitespace collapsed, sentences capitalised and terminated.
-/// It never adds words, so it cannot invent a diagnosis, cause, test result or part. Test hooks inject failures and slow responses.
+/// It never adds words, so it cannot invent a diagnosis, cause, test result or part. Like the real endpoint it echoes the source
+/// text and version it was given. Test hooks inject failures and slow responses.
 /// </summary>
 public sealed partial class DemoAiDraftApi : IAiDraftApi
 {
-    /// <summary>Inputs with fewer words than this get <see cref="AiDraftStatus.NeedsClarification"/>, like the proposed contract.</summary>
+    /// <summary>Demo rule only: inputs with fewer words than this get <see cref="AiDraftStatus.NeedsClarification"/>.</summary>
     public const int MinimumWords = 3;
 
     /// <summary>Number of requests received (including failed ones).</summary>
@@ -61,11 +62,11 @@ public sealed partial class DemoAiDraftApi : IAiDraftApi
 
         if (clarify || WordCount(request.SourceText) < MinimumWords)
         {
-            return ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.NeedsClarification, null, warnings));
+            return ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.NeedsClarification, null, warnings, true, request.SourceText, request.SourceVersion));
         }
 
         var suggestion = Rewrite is { } rewrite ? rewrite(request.SourceText) : Tidy(request.SourceText);
-        return ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, suggestion, warnings));
+        return ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, suggestion, warnings, true, request.SourceText, request.SourceVersion));
     }
 
     /// <summary>Deterministic, word-preserving clean-up. Identifier-like first words are left in their original case.</summary>

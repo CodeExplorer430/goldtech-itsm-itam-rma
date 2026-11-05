@@ -1,3 +1,4 @@
+using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Demo;
 using Goldtech.Desktop.Core.Models;
@@ -21,13 +22,20 @@ internal sealed class RecordingApi(DemoTicketApi inner) : ITicketApi
 {
     public List<string> Keys { get; } = [];
 
+    /// <summary>The draft origin of every work-log write (null for manual saves), in call order.</summary>
+    public List<DraftOrigin?> Origins { get; } = [];
+
     public Task<ApiResult<TicketPage>> ListAsync(string? cursor, int limit, CancellationToken ct) => inner.ListAsync(cursor, limit, ct);
 
     public Task<ApiResult<TicketDetail>> GetDetailAsync(Guid id, CancellationToken ct) => inner.GetDetailAsync(id, ct);
 
     public Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string key, CancellationToken ct) => Record(key, inner.StartAsync(id, etag, key, ct));
 
-    public Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string key, CancellationToken ct) => Record(key, inner.AddWorkLogAsync(id, text, etag, key, ct));
+    public Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string key, CancellationToken ct, DraftOrigin? origin = null)
+    {
+        Origins.Add(origin);
+        return Record(key, inner.AddWorkLogAsync(id, text, etag, key, ct, origin));
+    }
 
     public Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string key, CancellationToken ct) => Record(key, inner.SaveFindingsAsync(id, text, etag, key, ct));
 

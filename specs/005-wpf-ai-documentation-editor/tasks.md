@@ -2,8 +2,9 @@
 
 | Task | Owner | Allowed paths | Dependencies | Tests | Status |
 |---|---|---|---|---|---|
-| T001 Contract request for the draft endpoint | WPF agent -> backend owner | GitHub issue | none | n/a | Filed |
-| T002 Port, models, fact-hint helper | WPF agent | `apps/desktop/Goldtech.Desktop.Core/AiDraft/` | T001 published | Core.Tests | Done against the PROPOSED shape + demo adapter; HTTP adapter blocked on issue #10 |
-| T003 Editor view-model state machine | WPF agent | `apps/desktop/Goldtech.Desktop.Core/AiDraft/` | T002 | Core.Tests | Done (Mock tests) |
-| T004 Dual-pane view per D-T3 / D-T3-ERR | WPF agent | `apps/desktop/Goldtech.Desktop/Views/AiDraft/` | T003 | Windows CI build, smoke | Written; Linux cross-target compile only, `NATIVE_WINDOWS_UI_UNVERIFIED` |
-| T005 Integration with work-log save | Lead (workspace/composition owner) | workspace, composition, templates | SPEC-002 workspace | Core.Tests, real backend | Open: accept delegate shape proven against the demo work-log command; workspace/composition wiring not done |
+| T001 Contract request for the draft endpoint | WPF agent -> backend owner | GitHub issue | none | n/a | Answered by the candidate `383d2df` (unmerged, unapproved) |
+| T002 Port, models, fact-hint helper, `HttpAiDraftApi`, `AiDraftServices` | WPF agent | `apps/desktop/Goldtech.Desktop.Core/AiDraft/` | T001 published | Core.Tests | Done (Mock adapter tests with the contract-checking stub; Integration against the composed API with a fake model) |
+| T003 Editor view-model state machine, language, record version, draft origin | WPF agent | `apps/desktop/Goldtech.Desktop.Core/AiDraft/` | T002 | Core.Tests | Done (Mock tests) |
+| T004 Dual-pane view per D-T3 / D-T3-ERR | WPF agent | `apps/desktop/Goldtech.Desktop/Views/AiDraft/` | T003 | Windows CI build, smoke | Written, language selector and accessibility fixes added; Linux cross-target compile only, `NATIVE_WINDOWS_UI_UNVERIFIED` |
+| T005a Accept = ordinary work-log write with `draftOrigin` | WPF agent | `ITicketApi`, `HttpTicketApi`, `DemoTicketApi`, `TicketDetailViewModel` | T002 | Core.Tests, real API | Done (Mock + Integration with fake model) |
+| T005b Workspace and composition wiring | Lead (workspace/composition owner) | `WorkbenchServices`, `WorkspacePage.xaml`, template dictionary | T005a | Core.Tests, Windows smoke | Open: register `AiDraftServices`, set the `AiDraft` capability from it, add the entry button and a `ContentControl` bound to `AiEditor` |

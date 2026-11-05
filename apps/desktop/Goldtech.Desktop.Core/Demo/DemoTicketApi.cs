@@ -1,3 +1,4 @@
+using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Models;
 
@@ -21,6 +22,7 @@ public sealed class DemoTicketApi : ITicketApi
     private readonly Dictionary<Guid, List<HistoryEntry>> _history = [];
     private readonly Dictionary<Guid, Diagnosis> _diagnoses = [];
     private readonly Dictionary<string, (string Signature, Ticket Result)> _replay = [];
+    private readonly List<RecordedOrigin> _origins = [];
     private long _eventId;
 
     public DemoTicketApi()
@@ -33,6 +35,20 @@ public sealed class DemoTicketApi : ITicketApi
     public ApiError? NextError { get; set; }
 
     public int WriteCount { get; private set; }
+
+    /// <summary>Draft origins retained by accepted AI drafts (demo mirror of the server's immutable record).</summary>
+    public IReadOnlyList<RecordedOrigin> Origins
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _origins];
+            }
+        }
+    }
+
+    public sealed record RecordedOrigin(Guid TicketId, string SourceText, string AcceptedText, long AcceptedTicketVersion);
 
     public Task? Gate { get; set; }
 
@@ -86,8 +102,8 @@ public sealed class DemoTicketApi : ITicketApi
     public Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string key, CancellationToken ct) =>
         Write(id, "start", string.Empty, etag, key, t => t.Status == TicketStatus.Assigned, t => t with { Status = TicketStatus.InProgress }, null, ct);
 
-    public Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string key, CancellationToken ct) =>
-        Write(id, HistoryEntry.WorkLogAction, text, etag, key, t => t.Status == TicketStatus.InProgress && !string.IsNullOrWhiteSpace(text), t => t, text, ct);
+    public Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string key, CancellationToken ct, DraftOrigin? origin = null) =>
+        Write(id, HistoryEntry.WorkLogAction, text, etag, key, t => t.Status == TicketStatus.InProgress && !string.IsNullOrWhiteSpace(text), t => t, text, ct, origin: origin);
 
     public Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string key, CancellationToken ct) =>
         Write(id, "findings", text, etag, key, t => t.Status == TicketStatus.InProgress && !string.IsNullOrWhiteSpace(text), t =>
@@ -109,7 +125,7 @@ public sealed class DemoTicketApi : ITicketApi
 
     private async Task<ApiResult<Ticket>> Write(
         Guid id, string op, string payload, string etag, string key, Func<Ticket, bool> allowed, Func<Ticket, Ticket> change, string? auditText,
-        CancellationToken ct, bool requireDiagnosis = false)
+        CancellationToken ct, bool requireDiagnosis = false, DraftOrigin? origin = null)
     {
         ct.ThrowIfCancellationRequested();
         if (Gate is { } gate)
@@ -129,7 +145,7 @@ public sealed class DemoTicketApi : ITicketApi
                 return ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found"));
             }
 
-            var signature = $"{op}|{id}|{etag}|{payload}";
+            var signature = origin is null ? $"{op}|{id}|{etag}|{payload}" : $"{op}|{id}|{etag}|{payload}|draft|{origin.ReviewAccepted}|{origin.SourceText}";
             if (_replay.TryGetValue(key, out var prior))
             {
                 return prior.Signature == signature
@@ -158,6 +174,11 @@ public sealed class DemoTicketApi : ITicketApi
             _tickets[id] = updated;
             _history[id].Add(new HistoryEntry(++_eventId, TechnicianId, op, auditText, DateTimeOffset.UtcNow));
             _replay[key] = (signature, updated);
+            if (origin is not null)
+            {
+                _origins.Add(new RecordedOrigin(id, origin.SourceText, payload, updated.Version));
+            }
+
             return ApiResult<Ticket>.Ok(updated);
         }
     }

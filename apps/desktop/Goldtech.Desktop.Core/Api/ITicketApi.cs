@@ -1,3 +1,4 @@
+using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Models;
 
 namespace Goldtech.Desktop.Core.Api;
@@ -14,7 +15,11 @@ public interface ITicketApi
 
     Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string idempotencyKey, CancellationToken ct);
 
-    Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct);
+    /// <summary>
+    /// Appends a work log. <paramref name="origin"/> is set only when the text is an accepted AI draft; a manual save passes
+    /// null and the request body carries no <c>draftOrigin</c> at all.
+    /// </summary>
+    Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct, DraftOrigin? origin = null);
 
     Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct);
 
