@@ -141,6 +141,13 @@ public static class Endpoints
         var prior = await db.Commands.SingleOrDefaultAsync(x => x.ActorId == actor && x.Operation == operationKey && x.Key == key, c.RequestAborted);
         if (prior is not null && prior.ExpiresAt > DateTimeOffset.UtcNow)
         {
+            // A cached response never restores a permission removed since the original command.
+            var action = operation.Split('/').Last();
+            if (action == "assign" && !c.User.IsInRole("Supervisor")) return Error(403, "supervisor_required");
+            if (action == "release" && !Staff(c)) return Error(403, "service_staff_required");
+            if (action is "start" or "assessment" or "complete" &&
+                (!c.User.IsInRole("Technician") || !await db.Set<ProductServiceCase>().AnyAsync(x => x.Id == Guid.Parse(operation.Split('/')[0]) && x.TechnicianId == actor, c.RequestAborted)))
+                return Error(403, "assigned_technician_required");
             if (prior.RequestHash != hash) return Error(409, "idempotency_mismatch");
             c.Response.Headers.ETag = $"\"{prior.Version}\"";
             return Results.Content(prior.Response, "application/json", statusCode: operation == "create" ? 201 : 200);
