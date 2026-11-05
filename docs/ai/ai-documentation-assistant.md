@@ -1,6 +1,6 @@
 # Mandatory pilot — AI-assisted documentation contract
 
-**Status:** Backend ticket-context pilot implemented on feat/document-drafts; human review and production acceptance pending. RMA report-context integration is not implemented. **Primary users:** requesters on web, technicians on WPF. **Not:** chatbot, diagnostic authority, agent, autonomous work performer.
+**Status:** Backend ticket-context pilot implemented on feat/document-drafts; human review and production acceptance pending. The frozen composition includes RMA report context; focused modules and client adapters retain separate integration/review gates. **Primary users:** requesters on web, technicians on WPF. **Not:** chatbot, diagnostic authority, agent, autonomous work performer.
 
 ## Features
 
@@ -8,9 +8,9 @@
 2. `refine_worklog`: improve technician notes without claiming unperformed tests, certainty, new parts or resolutions.
 3. `draft_report_narrative`: draft narrative only from explicitly authorized structured service/repair/RMA data; identifiers, dates, quantities, warranty fields and signatures are deterministic, locked application fields.
 
-## API shape (planned)
+## API shape
 
-`POST /api/v1/ai/document-drafts` with `{task, recordId?, sourceText, language?}`. Backend loads permitted context for existing records. Return `{status, suggestion, warnings, requiresUserReview: true}`. Never write records in generation endpoint. Acceptance requires ordinary authorized save API, audit, and source-preservation policy. Input and output lengths must be bounded.
+`POST /api/v1/ai/document-drafts` with `{task, recordId?, sourceText?, sourceVersion?, language?, recordKind?}`. The recordKind default is ticket; product_service_case is supported only for report narratives. Backend loads permitted context for existing records. Return `{status, suggestion, warnings, requiresUserReview: true}`. Never write records in generation endpoint. Acceptance requires ordinary authorized save API, audit, and source-preservation policy. Input and output lengths must be bounded.
 
 ## Trust boundaries
 
@@ -40,8 +40,8 @@ See `tests/ai/evaluation-cases.json` for sanitized adversarial fixtures; populat
 
 ## Implemented pilot boundaries
 
-See SPEC-006 and OpenAPI. Ticket refinement accepts authorized user source text; work-log refinement requires the assigned technician and a current ticket version. Ticket report narratives load persisted title/description/findings/worklog/resolution source and reject contexts exceeding4000chars, rather than truncating facts. RMA records require a separately reviewed report-context adapter after that module lands; a caller cannot request RMA context through this ticket-only API.
+See SPEC-006 and OpenAPI. Ticket refinement accepts authorized user source text; work-log refinement requires the assigned technician and a current ticket version. Ticket report narratives load persisted title/description/findings/worklog/resolution source and reject contexts exceeding4000chars, rather than truncating facts. In the frozen composition, recordKind=product_service_case supports assigned-technician report narratives through the persisted RMA context reader. It ignores caller report text and checks authorization before the source version.
 
 The conservative fidelity guard preserves every ordered word plus exact numeric/identifier/acronym/sign tokens and non-editorial symbols. It intentionally supports only narrow editorial punctuation changes with exact word casing preserved. Added or dropped words, moved comparison operators, changed unit symbols or uncertainty marks, and altered commas within numbers return needs_clarification. It does not verify semantics or factual truth; human comparison remains mandatory. No model confidence score is exposed. Do not use a successful fidelity check as diagnosis verification.
 
-Inference URL is operator configuration Ai:OllamaUrl (loopback only), Ai:Model defaults qwen3.5:2b. One request at a time,30secondtimeout,32KiB upstream response limit, no redirect/cookie forwarding. Failure502/503/504 is isolated from ordinary business endpoints. Never log source/output bodies; accepted drafts use the normal record save API with concurrency checks.
+Inference URL is operator configuration Ai:OllamaUrl (loopback only), Ai:Model must be explicitly configured; an absent or blank value returns ai_configuration (503) before inference. No model is currently qualified for the complete documentation pilot. One request at a time,30secondtimeout,32KiB upstream response limit, no redirect/cookie forwarding. Failure502/503/504 is isolated from ordinary business endpoints. Never log source/output bodies; accepted drafts use the normal record save API with concurrency checks.

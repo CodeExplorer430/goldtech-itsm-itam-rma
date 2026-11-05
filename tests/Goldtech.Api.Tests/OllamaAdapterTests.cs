@@ -25,7 +25,7 @@ public sealed class OllamaAdapterTests
     public async Task InvalidOrUnavailableInferenceFailsIndependently(string content, int status, bool timeout, int expected)
     {
         using var http = new HttpClient(new Handler(content, (HttpStatusCode)status, timeout));
-        var service = new OllamaDraftService(http, new ConfigurationBuilder().Build());
+        var service = new OllamaDraftService(http, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:Model"] = "synthetic-test-model" }).Build());
         var error = await Assert.ThrowsAsync<AiDraftFailure>(() => service.DraftAsync(new DraftInput("refine_ticket", "Not tested.", "en"), default));
         Assert.Equal(expected, error.Status);
     }
@@ -34,15 +34,15 @@ public sealed class OllamaAdapterTests
     {
         var content = "{\"message\":{\"content\":\"{\\\"status\\\":\\\"suggested\\\",\\\"suggestion\\\":\\\"Not tested.\\\"}\"}}";
         using var http = new HttpClient(new Handler(content, HttpStatusCode.OK, false));
-        var service = new OllamaDraftService(http, new ConfigurationBuilder().Build());
+        var service = new OllamaDraftService(http, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:Model"] = "synthetic-test-model" }).Build());
         Assert.Equal("Not tested.", (await service.DraftAsync(new DraftInput("refine_ticket", "Not tested.", "en"), default)).Suggestion);
         using var huge = new HttpClient(new Handler(new string('x', 32769), HttpStatusCode.OK, false));
-        Assert.Equal(502, (await Assert.ThrowsAsync<AiDraftFailure>(() => new OllamaDraftService(huge, new ConfigurationBuilder().Build()).DraftAsync(new DraftInput("refine_ticket", "Not tested.", "en"), default))).Status);
+        Assert.Equal(502, (await Assert.ThrowsAsync<AiDraftFailure>(() => new OllamaDraftService(huge, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:Model"] = "synthetic-test-model" }).Build()).DraftAsync(new DraftInput("refine_ticket", "Not tested.", "en"), default))).Status);
     }
     [Fact]
     public async Task NonLoopbackInferenceConfigurationIsRejected()
     {
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:OllamaUrl"] = "https://untrusted.invalid" }).Build();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:Model"] = "synthetic-test-model", ["Ai:OllamaUrl"] = "https://untrusted.invalid" }).Build();
         using var http = new HttpClient(new Handler("{}", HttpStatusCode.OK, false));
         var error = await Assert.ThrowsAsync<AiDraftFailure>(() => new OllamaDraftService(http, config).DraftAsync(new DraftInput("refine_ticket", "Not tested.", "en"), default));
         Assert.Equal("ai_configuration", error.Code);

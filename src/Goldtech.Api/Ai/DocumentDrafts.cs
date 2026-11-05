@@ -54,6 +54,8 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config) :
 {
     public async Task<ModelDraft> DraftAsync(DraftInput input, CancellationToken ct)
     {
+        var model = config["Ai:Model"];
+        if (string.IsNullOrWhiteSpace(model)) throw new AiDraftFailure("ai_configuration", 503);
         var configured = config["Ai:OllamaUrl"] ?? "http://127.0.0.1:11434";
         if (!Uri.TryCreate(configured, UriKind.Absolute, out var url) || !url.IsLoopback || url.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(url.UserInfo))
             throw new AiDraftFailure("ai_configuration", 503);
@@ -63,7 +65,7 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config) :
         {
             var body = new
             {
-                model = config["Ai:Model"] ?? "qwen3.5:2b", stream = false, think = false,
+                model, stream = false, think = false,
                 options = new { temperature = 0, num_ctx = 2048, num_predict = 128, num_gpu = 0, num_thread = 2 },
                 format = new { type = "object", properties = new { status = new { type = "string", @enum = new[] { "suggested", "needs_clarification" } }, suggestion = new { type = "string" } }, required = new[] { "status", "suggestion" }, additionalProperties = false },
                 messages = new[]
