@@ -31,6 +31,7 @@ try {
     & dotnet restore $project '--locked-mode'
     if ($LASTEXITCODE -ne 0) { throw "Desktop restore failed with exit $LASTEXITCODE" }
 
+    $env:XUNIT_PRINT_MAX_STRING_LENGTH = '0'
     & dotnet test $project -c Release --no-restore --filter 'Kind!=Integration' --logger 'trx;LogFileName=desktop-unit.trx' --results-directory $results
     if ($LASTEXITCODE -ne 0) { throw "Desktop unit tests failed with exit $LASTEXITCODE" }
 

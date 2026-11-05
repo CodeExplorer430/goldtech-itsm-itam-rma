@@ -25,7 +25,24 @@ class EvidenceTests(unittest.TestCase):
             checker.enforce_count(kind, len(names), names)
             for wrong in (names[:-1], ['unexpected scenario'] + names[1:]):
                 with self.assertRaises(RuntimeError): checker.enforce_count(kind, len(wrong), wrong)
-        self.assertEqual(len(baseline['desktop-unit']), 240)
+        self.assertEqual(len(baseline['desktop-unit-sha256']), 659)
+        self.assertEqual(len(set(baseline['desktop-unit-sha256'])), 659)
+
+    def test_hashed_scenarios_reject_collisions_and_same_count_substitution(self):
+        import hashlib
+        checker = module('check-trx')
+        def evidence(names):
+            count = len(names)
+            return '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><ResultSummary outcome="Completed"><Counters total="%d" executed="%d" passed="%d" failed="0" notExecuted="0" /></ResultSummary><Results>' % (count, count, count) + ''.join('<UnitTestResult testName="' + name + '" outcome="Passed" />' for name in names) + '</Results></TestRun>'
+        digest = hashlib.sha256(b'full scenario identity').hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'evidence.trx'
+            path.write_text(evidence(['full scenario identity']))
+            self.assertEqual(checker.verify(path, inventory_sha256=[digest]), 1)
+            with self.assertRaises(ValueError): checker.verify(path, inventory_sha256=['0' * 64])
+            with self.assertRaises(ValueError): checker.verify(path, inventory_sha256=[digest, digest])
+            path.write_text(evidence(['full scenario identity', 'full scenario identity']))
+            with self.assertRaises(ValueError): checker.verify(path, inventory_sha256=[digest])
 
     def test_database_target_rejects_ambiguous_or_nonlocal_connections(self):
         validate = module('ci_safety').validate_test_database
