@@ -9,50 +9,52 @@ using Goldtech.Desktop.Core.ViewModels;
 namespace Goldtech.Desktop.Core.Assets;
 
 /// <summary>
-/// The single component-change form of one open repair record. Removal and installation are submitted as one command with
-/// If-Match and an Idempotency-Key. The busy flag blocks duplicate submits; a stale version keeps the input and offers a
-/// reload; a 403 makes the form read-only; a server rejection shows its reason and nothing is recorded. Hints never block.
+/// The component-change form of one asset the signed-in technician is assigned to. A change removes an installed part, installs
+/// a new one into a slot, or does both in one atomic call, guarded by the asset's ETag (<c>If-Match</c>) and an Idempotency-Key.
+/// The removed part's condition and the technician's verification facts are folded into the one <c>notes</c> field as a labelled
+/// block that is previewed before commit. The busy flag blocks duplicate submits; a stale version keeps the input and offers a
+/// reload; a 403 makes the form read-only; a rejection shows its reason and nothing is recorded. Hints never block.
 /// </summary>
 public sealed partial class ComponentChangeViewModel : ObservableObject
 {
+    private const int CategoryMax = 100;
+    private const int SerialMax = 200;
+    private const int SlotMax = 100;
+
     private static readonly HashSet<string> Inputs =
     [
-        nameof(RemovedCategory), nameof(RemovedSerial), nameof(RemovedCondition), nameof(InstalledCategory), nameof(InstalledSerial),
-        nameof(Slot), nameof(Notes), nameof(IsBusy), nameof(IsReadOnly), nameof(Repair),
+        nameof(SelectedRemoval), nameof(RemovedCondition), nameof(InstalledCategory), nameof(InstalledSerial), nameof(Slot), nameof(Notes),
+        nameof(IsBusy), nameof(IsReadOnly), nameof(ReadOnlyReason), nameof(Asset), nameof(InstalledComponents),
     ];
 
     private readonly IAssetRepairApi _api;
     private readonly Action<ApiError> _onError;
     private readonly Func<Task> _refreshAsset;
     private readonly IdempotencyKeys _keys = new();
+    private string? _autoSlot;
 
     public ComponentChangeViewModel(
-        IAssetRepairApi api, RepairRecord repair, IReadOnlyList<InstalledComponent> installed, Action<ApiError> onError, Func<Task> refreshAsset)
+        IAssetRepairApi api, InternalAsset asset, IReadOnlyList<InstalledComponent> installed, Action<ApiError> onError, Func<Task> refreshAsset)
     {
         _api = api;
-        Repair = repair;
+        Asset = asset;
         InstalledComponents = installed;
         _onError = onError;
         _refreshAsset = refreshAsset;
         Verification.CollectionChanged += OnVerificationChanged;
     }
 
-    /// <summary>Current parts of the asset, for pre-filling the removed part. The server still validates it.</summary>
-    public IReadOnlyList<InstalledComponent> InstalledComponents { get; }
-
     public ObservableCollection<VerificationEntryViewModel> Verification { get; } = [];
 
     [ObservableProperty]
-    private RepairRecord repair = null!;
+    private InternalAsset asset = null!;
+
+    /// <summary>Current parts of the asset: the choices for the part to remove. The server still validates the choice.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<InstalledComponent> installedComponents = [];
 
     [ObservableProperty]
-    private InstalledComponent? selectedInstalledComponent;
-
-    [ObservableProperty]
-    private string removedCategory = string.Empty;
-
-    [ObservableProperty]
-    private string removedSerial = string.Empty;
+    private InstalledComponent? selectedRemoval;
 
     [ObservableProperty]
     private string removedCondition = string.Empty;
@@ -76,6 +78,10 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     private bool isReadOnly;
 
     [ObservableProperty]
+    private string readOnlyReason = "the server refused component changes for your account on this asset.";
+
+    /// <summary>True when the server answered that the input needs a fresh read (stale version, part gone, slot or concurrency conflict).</summary>
+    [ObservableProperty]
     private bool hasConflict;
 
     [ObservableProperty]
@@ -84,15 +90,32 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     [ObservableProperty]
     private string? statusMessage;
 
-    public string Header => $"Repair {Repair.ShortId} · ticket {Repair.TicketId.ToString("N")[..8]} · asset {Repair.Asset}";
+    public string Header => $"Asset {Asset.ServiceTag} · version {Asset.Version}";
 
-    public bool CanEdit => !IsReadOnly && !IsBusy && Repair.Status == RepairStatus.Open;
+    public bool HasRemoval => SelectedRemoval is not null;
+
+    public bool CanEdit => !IsReadOnly && !IsBusy;
+
+    /// <summary>The exact note that will be recorded with the change (plain text). Shown to the user before commit.</summary>
+    public string NotesPreview => BuildNotes();
+
+    public string NotesCounter => ComponentChangeNotes.Counter(NotesPreview.Length);
+
+    public bool NotesTooLong => NotesPreview.Length > ComponentChangeNotes.MaxLength;
 
     /// <summary>Non-authoritative hint. It never blocks the submission; the server decides compatibility.</summary>
     public string? CategoryHint =>
-        !string.IsNullOrWhiteSpace(RemovedCategory) && !string.IsNullOrWhiteSpace(InstalledCategory)
-        && !string.Equals(RemovedCategory.Trim(), InstalledCategory.Trim(), StringComparison.OrdinalIgnoreCase)
+        SelectedRemoval is { } removed && !string.IsNullOrWhiteSpace(InstalledCategory)
+        && !string.Equals(removed.Category.Trim(), InstalledCategory.Trim(), StringComparison.OrdinalIgnoreCase)
             ? "Hint only: the removed and installed categories differ. The server decides whether this change is allowed."
+            : null;
+
+    /// <summary>Non-authoritative hint: another part seems to occupy the target slot. The server decides.</summary>
+    public string? SlotHint =>
+        !string.IsNullOrWhiteSpace(InstalledCategory)
+        && InstalledComponents.FirstOrDefault(c => c.InstallationId != SelectedRemoval?.InstallationId
+            && string.Equals(c.Slot, Slot.Trim(), StringComparison.OrdinalIgnoreCase)) is { } occupant
+            ? $"Hint only: slot {occupant.Slot} currently holds {occupant.Category}. Remove it in the same change, or the server will refuse with an occupied-slot error."
             : null;
 
     /// <summary>Why the form cannot be submitted yet (input completeness only), or null.</summary>
@@ -102,35 +125,51 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         {
             if (IsReadOnly)
             {
-                return "Read-only: the server refused component changes for your account on this repair.";
+                return $"Read-only: {ReadOnlyReason}";
             }
 
-            if (Repair.Status != RepairStatus.Open)
+            var installs = !string.IsNullOrWhiteSpace(InstalledCategory);
+            if (SelectedRemoval is null && !installs)
             {
-                return "This repair record is not open.";
+                return string.IsNullOrWhiteSpace(InstalledSerial)
+                    ? "Choose the part to remove, enter the part to install, or both."
+                    : "Enter the category of the part to install.";
             }
 
-            string?[] required = [Slot, RemovedCategory, RemovedSerial, RemovedCondition, InstalledCategory, InstalledSerial];
-            if (required.Any(string.IsNullOrWhiteSpace))
+            if (SelectedRemoval is not null && string.IsNullOrWhiteSpace(RemovedCondition))
             {
-                return "Enter the slot, the removed part (category, serial, condition or reason) and the installed part (category, serial).";
+                return "Enter the condition of the removed part or the reason for removing it.";
+            }
+
+            if (installs && string.IsNullOrWhiteSpace(Slot))
+            {
+                return "Enter the slot the installed part goes into.";
+            }
+
+            if (InstalledCategory.Trim().Length > CategoryMax || InstalledSerial.Trim().Length > SerialMax || Slot.Trim().Length > SlotMax)
+            {
+                return $"Category and slot are limited to {CategoryMax} characters and the serial to {SerialMax}.";
             }
 
             var index = Verification.ToList().FindIndex(v => !v.IsBlank && !v.IsComplete);
-            return index < 0 ? null : $"Complete or remove verification entry {index + 1}: it needs a check, a result you observed and evidence.";
+            if (index >= 0)
+            {
+                return $"Complete or remove verification entry {index + 1}: it needs a check, a result you observed and evidence.";
+            }
+
+            return NotesTooLong
+                ? $"The recorded note would be {NotesPreview.Length} characters; the server accepts at most {ComponentChangeNotes.MaxLength}. Shorten the condition, verification or notes text."
+                : null;
         }
     }
 
-    partial void OnSelectedInstalledComponentChanged(InstalledComponent? value)
+    partial void OnSelectedRemovalChanged(InstalledComponent? value)
     {
-        if (value is null)
+        if (value is not null && (string.IsNullOrWhiteSpace(Slot) || Slot == _autoSlot))
         {
-            return;
+            // Replacing a part usually reuses its slot. Never overwrite a slot the user typed themselves.
+            Slot = _autoSlot = value.Slot;
         }
-
-        Slot = value.Slot;
-        RemovedCategory = value.Category;
-        RemovedSerial = value.Serial;
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -140,6 +179,39 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         {
             Refresh();
         }
+    }
+
+    /// <summary>Takes a newer read of the asset and its parts. Input is kept; an older read never replaces a newer one.</summary>
+    public void Update(InternalAsset fresh, IReadOnlyList<InstalledComponent> installed)
+    {
+        if (fresh.Id != Asset.Id || fresh.Version < Asset.Version)
+        {
+            return;
+        }
+
+        var keep = SelectedRemoval?.InstallationId;
+        Asset = fresh;
+        InstalledComponents = installed;
+        SelectedRemoval = null; // the list was replaced: re-select by installation id so a ComboBox reset cannot drop the choice
+        if (keep is { } id)
+        {
+            SelectedRemoval = installed.FirstOrDefault(c => c.InstallationId == id);
+            if (SelectedRemoval is null)
+            {
+                ErrorMessage = "The part you chose to remove is no longer installed on this asset. Choose again.";
+                return;
+            }
+        }
+
+        HasConflict = false;
+        ErrorMessage = null;
+    }
+
+    /// <summary>The root decided this asset is no longer writable by the user (for example it was reassigned). Input stays visible.</summary>
+    public void MarkReadOnly(string reason)
+    {
+        ReadOnlyReason = reason;
+        IsReadOnly = true;
     }
 
     [RelayCommand]
@@ -160,6 +232,16 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private void ClearRemoval()
+    {
+        if (CanEdit)
+        {
+            SelectedRemoval = null;
+            RemovedCondition = string.Empty;
+        }
+    }
+
     private bool CanSubmit() => CanEdit && BlockedReason is null;
 
     [RelayCommand(CanExecute = nameof(CanSubmit), AllowConcurrentExecutions = true)]
@@ -171,7 +253,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         }
 
         var change = BuildChange();
-        var target = Repair;
+        var target = Asset;
         var key = _keys.KeyFor("component-change", target.ETag, change.Signature);
         IsBusy = true;
         StatusMessage = null;
@@ -185,11 +267,11 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
             }
 
             _keys.Reset();
-            Repair = result.Value!;
+            Asset = result.Value!; // the response carries the new ETag: the next write starts from it
             ErrorMessage = null;
             HasConflict = false;
             ClearInput();
-            StatusMessage = "Component change recorded by the server. History below is refreshed from the server.";
+            StatusMessage = "Component change recorded by the server. The lists below are refreshed from the server.";
         }
         catch (OperationCanceledException)
         {
@@ -203,7 +285,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         await _refreshAsset().ConfigureAwait(true);
     }
 
-    /// <summary>After a stale-version conflict: read the latest repair version but keep everything the user typed.</summary>
+    /// <summary>After a conflict: read the latest asset version but keep everything the user typed.</summary>
     [RelayCommand]
     private async Task ReloadLatestAsync()
     {
@@ -215,14 +297,18 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _api.GetRepairAsync(Repair.Id, default).ConfigureAwait(true);
+            var result = await _api.GetAssetAsync(Asset.Id, default).ConfigureAwait(true);
             if (!result.IsSuccess)
             {
-                Fail(result.Error!);
+                Fail(result.Error!, write: false);
                 return;
             }
 
-            Repair = result.Value!;
+            if (result.Value!.Version >= Asset.Version)
+            {
+                Asset = result.Value;
+            }
+
             HasConflict = false;
             ErrorMessage = null;
         }
@@ -234,23 +320,41 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         await _refreshAsset().ConfigureAwait(true);
     }
 
-    private ComponentChange BuildChange() => new(
-        new RemovedPart(RemovedCategory.Trim(), RemovedSerial.Trim(), RemovedCondition.Trim()),
-        new InstalledPart(InstalledCategory.Trim(), InstalledSerial.Trim()),
-        Slot.Trim(),
-        Notes.Trim(),
-        [.. Verification.Where(v => v.IsComplete).Select(v => v.ToFact())]);
-
-    private void Fail(ApiError error)
+    private ComponentChange BuildChange()
     {
-        ErrorMessage = AssetRepairMessages.For(error);
-        switch (error.Kind)
+        var installs = !string.IsNullOrWhiteSpace(InstalledCategory);
+        var serial = string.IsNullOrWhiteSpace(InstalledSerial) ? null : InstalledSerial.Trim();
+        return new ComponentChange(
+            SelectedRemoval?.InstallationId,
+            installs ? new NewComponentPart(InstalledCategory.Trim(), serial) : null,
+            installs ? Slot.Trim() : null,
+            BuildNotes());
+    }
+
+    private string BuildNotes() => ComponentChangeNotes.Compose(
+        SelectedRemoval,
+        RemovedCondition,
+        InstalledCategory,
+        InstalledSerial,
+        Slot.Trim(),
+        [.. Verification.Where(v => v.IsComplete).Select(v => v.ToFact())],
+        Notes);
+
+    private void Fail(ApiError error, bool write = true)
+    {
+        ErrorMessage = AssetRepairMessages.For(error, write);
+        switch (error.Kind, error.Code)
         {
-            case ApiErrorKind.Forbidden:
-                IsReadOnly = true;
+            case (ApiErrorKind.Forbidden, _):
+                MarkReadOnly("the server refused component changes for your account on this asset.");
                 break;
-            case ApiErrorKind.StaleVersion:
+            case (ApiErrorKind.StaleVersion, _):
+            case (ApiErrorKind.NotFound, "installation_not_found"):
+            case (ApiErrorKind.Rejected, "occupied_slot" or "unique_conflict"):
                 HasConflict = true;
+                break;
+            case (ApiErrorKind.NotFound, _):
+                MarkReadOnly("the asset is not available to you any more.");
                 break;
         }
 
@@ -259,8 +363,9 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
 
     private void ClearInput()
     {
-        SelectedInstalledComponent = null;
-        RemovedCategory = RemovedSerial = RemovedCondition = InstalledCategory = InstalledSerial = Slot = Notes = string.Empty;
+        SelectedRemoval = null;
+        RemovedCondition = InstalledCategory = InstalledSerial = Slot = Notes = string.Empty;
+        _autoSlot = null;
         Verification.Clear();
     }
 
@@ -277,9 +382,14 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     private void Refresh()
     {
         OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(HasRemoval));
         OnPropertyChanged(nameof(CategoryHint));
+        OnPropertyChanged(nameof(SlotHint));
         OnPropertyChanged(nameof(BlockedReason));
         OnPropertyChanged(nameof(Header));
+        OnPropertyChanged(nameof(NotesPreview));
+        OnPropertyChanged(nameof(NotesCounter));
+        OnPropertyChanged(nameof(NotesTooLong));
         SubmitCommand.NotifyCanExecuteChanged();
     }
 }

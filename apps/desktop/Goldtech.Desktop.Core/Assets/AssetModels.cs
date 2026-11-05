@@ -1,87 +1,111 @@
-// PROPOSED (issue #8), not published. These shapes are the client's request to the backend owner; they are not in
-// docs/api/openapi-v1.json. Only the demo adapter implements them. Replace with the published contract when it exists.
+// Shapes of the PUBLISHED asset contract (docs/api/asset-registry.md, asset-technical.md; pinned in
+// Goldtech.Desktop.Core.Tests/Contract/openapi-383d2df.json). Nothing here is a client invention: every field is a server field,
+// and the only derived values are display labels. The development candidate is still unreviewed/unapproved upstream.
 namespace Goldtech.Desktop.Core.Assets;
 
 /// <summary>
-/// Key of a Goldtech-owned internal asset (service tag issued by Web). Deliberately a distinct type: a customer product
-/// identifier (RMA, ADR-0003) can never be passed where an internal asset is expected. Whether a tag really denotes an
-/// internal asset is decided by the server.
+/// Key of a Goldtech-owned internal asset. Deliberately a distinct type: a customer product or RMA case identifier (ADR-0003)
+/// can never be passed where an internal asset is expected. The server decides what an id denotes.
 /// </summary>
-public readonly record struct InternalAssetKey
+public readonly record struct InternalAssetId
 {
-    public InternalAssetKey(string serviceTag)
+    public InternalAssetId(Guid value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceTag);
-        ServiceTag = serviceTag.Trim();
+        if (value == Guid.Empty)
+        {
+            throw new ArgumentException("An asset id cannot be empty.", nameof(value));
+        }
+
+        Value = value;
     }
 
-    public string ServiceTag { get; }
+    public Guid Value { get; }
 
-    public override string ToString() => ServiceTag;
+    public override string ToString() => Value.ToString("D");
 }
-
-/// <summary>Read-only identity of an internal asset. Assigned user and location are the server's authorized labels.</summary>
-public sealed record InternalAsset(InternalAssetKey Key, string Description, string Specifications, string AssignedUserLabel, string Location);
-
-/// <summary>A part currently installed in the asset, as the server reports it.</summary>
-public sealed record InstalledComponent(string Slot, string Category, string Serial)
-{
-    public string Display => $"{Slot}: {Category} {Serial}";
-}
-
-/// <summary>Append-only, server-attributed component history entry (removal, installation or replacement).</summary>
-public sealed record ComponentHistoryEntry(
-    long Id, DateTimeOffset At, Guid ActorId, string Operation, string Slot, string? RemovedSerial, string? InstalledSerial, Guid? RepairId)
-{
-    public string Actor => ActorId.ToString("N")[..8];
-}
-
-/// <summary>Append-only, server-attributed maintenance entry.</summary>
-public sealed record MaintenanceEntry(long Id, DateTimeOffset At, Guid ActorId, string Summary)
-{
-    public string Actor => ActorId.ToString("N")[..8];
-}
-
-public enum RepairStatus { Unknown, Open, Completed }
-
-/// <summary>Repair record linked to one ticket and one internal asset by explicit type and key.</summary>
-public sealed record RepairRecord(Guid Id, Guid TicketId, InternalAssetKey Asset, RepairStatus Status, long Version, string ETag)
-{
-    public string ShortId => Id.ToString("N")[..8];
-}
-
-/// <summary>Everything the read-only asset panel shows, read consistently by the adapter.</summary>
-public sealed record InternalAssetDetail(
-    InternalAsset Asset,
-    IReadOnlyList<InstalledComponent> Components,
-    IReadOnlyList<ComponentHistoryEntry> ComponentHistory,
-    IReadOnlyList<MaintenanceEntry> MaintenanceHistory,
-    IReadOnlyList<RepairRecord> Repairs);
-
-/// <summary>Hardware work on one of the technician's tickets that names an internal asset. Entry point for a repair.</summary>
-public sealed record RepairWorkItem(Guid TicketId, string TicketTitle, InternalAssetKey Asset)
-{
-    public string TicketShortId => TicketId.ToString("N")[..8];
-}
-
-public sealed record RemovedPart(string Category, string Serial, string Condition);
-
-public sealed record InstalledPart(string Category, string Serial);
-
-public enum VerificationResult { NotRecorded, Passed, Failed }
-
-/// <summary>A post-installation check the technician performed: a fact they entered, never inferred by the client.</summary>
-public sealed record VerificationFact(string Check, VerificationResult Result, string Evidence);
 
 /// <summary>
-/// One component change, submitted atomically: the removal and the installation are recorded together or not at all.
-/// The server validates part uniqueness, ownership and repair state.
+/// An internal asset as the server reports it, with the quoted ETag to send as <c>If-Match</c> on the next write. The AssetAdmin-only
+/// QR token is deliberately not modelled: the technician client never needs it and must not keep it.
 /// </summary>
-public sealed record ComponentChange(
-    RemovedPart Removed, InstalledPart Installed, string Slot, string Notes, IReadOnlyList<VerificationFact> Verification)
+public sealed record InternalAsset(
+    InternalAssetId Id,
+    string ServiceTag,
+    string Description,
+    string Specifications,
+    string Condition,
+    string Location,
+    Guid? CustodianId,
+    Guid? TechnicianId,
+    long Version,
+    DateTimeOffset CreatedAt,
+    string ETag)
 {
-    /// <summary>Stable text used to decide whether a retry is the same logical submission (idempotency key reuse).</summary>
-    public string Signature =>
-        string.Join("\n", Removed.Category, Removed.Serial, Removed.Condition, Installed.Category, Installed.Serial, Slot, Notes,
-            string.Join("\n", Verification.Select(v => $"{v.Check}|{v.Result}|{v.Evidence}")));
+    public string Title => $"{ServiceTag} · {Description}";
+
+    public string Custodian => CustodianId is { } id ? ShortId(id) : "none";
+
+    public string AssignedTechnician => TechnicianId is { } id ? ShortId(id) : "none";
+
+    internal static string ShortId(Guid id) => id.ToString("N")[..8];
 }
+
+/// <summary>One row of the scoped asset list, with whether the signed-in user is the assigned technician (a UI hint only).</summary>
+public sealed record AssetListItem(InternalAsset Asset, bool IsAssignedToYou)
+{
+    public string Access => IsAssignedToYou ? "Assigned to you" : "Read-only (not assigned to you)";
+}
+
+/// <summary>One page of <c>GET /assets</c>. The cursor is the server-issued UUID of the last row.</summary>
+public sealed record AssetListPage(IReadOnlyList<InternalAsset> Items, Guid? NextCursor);
+
+/// <summary>An active installation of a component in the asset. <see cref="InstallationId"/> is what a removal names.</summary>
+public sealed record InstalledComponent(
+    Guid InstallationId, Guid ComponentId, string Category, string? SerialNumber, string Slot, Guid InstalledBy, DateTimeOffset InstalledAt)
+{
+    public string SerialLabel => string.IsNullOrWhiteSpace(SerialNumber) ? "no serial recorded" : SerialNumber;
+
+    public string Display => $"{Slot}: {Category} · {SerialLabel}";
+}
+
+public enum ComponentChangeKind { Unknown, Installation, Removal, Replacement }
+
+/// <summary>Immutable, server-attributed component change. It references installations by id; the readable description is its notes.</summary>
+public sealed record ComponentChangeRecord(
+    long Id, DateTimeOffset At, Guid ActorId, Guid? RemovedInstallationId, Guid? InstalledInstallationId, string Notes)
+{
+    /// <summary>Derived only from which installation ids are present; no other meaning is inferred.</summary>
+    public ComponentChangeKind Kind => (RemovedInstallationId.HasValue, InstalledInstallationId.HasValue) switch
+    {
+        (true, true) => ComponentChangeKind.Replacement,
+        (true, false) => ComponentChangeKind.Removal,
+        (false, true) => ComponentChangeKind.Installation,
+        _ => ComponentChangeKind.Unknown,
+    };
+
+    public string Actor => InternalAsset.ShortId(ActorId);
+}
+
+/// <summary>Immutable asset event (registration, custody, assignment, inspection and component-change markers).</summary>
+public sealed record AssetHistoryEntry(
+    long Id, DateTimeOffset At, Guid ActorId, string Action, Guid? PreviousUserId, Guid? NewUserId, string? Note, long Version)
+{
+    public string Actor => InternalAsset.ShortId(ActorId);
+}
+
+/// <summary>Observation recorded in the field app (Flutter owns writing it); read-only in WPF.</summary>
+public sealed record InspectionEntry(long Id, DateTimeOffset At, Guid ActorId, string Observation, string ConditionObserved)
+{
+    public string Actor => InternalAsset.ShortId(ActorId);
+}
+
+/// <summary>
+/// The lists shown beside an asset, each read oldest-first by the server and capped by a constant page bound.
+/// <see cref="Truncated"/> is true when any list stopped at the bound, so the screen never claims completeness it does not have.
+/// </summary>
+public sealed record AssetRecords(
+    IReadOnlyList<InstalledComponent> Components,
+    IReadOnlyList<ComponentChangeRecord> Changes,
+    IReadOnlyList<AssetHistoryEntry> History,
+    IReadOnlyList<InspectionEntry> Inspections,
+    bool Truncated);

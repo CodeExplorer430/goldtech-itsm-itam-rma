@@ -3,24 +3,29 @@ using Goldtech.Desktop.Core.Api;
 namespace Goldtech.Desktop.Core.Assets;
 
 /// <summary>
-/// PROPOSED (issue #8), not published. Port to the internal asset repair API that the WPF technician workbench needs.
-/// No HTTP adapter exists: the routes are not in docs/api/openapi-v1.json, so the only implementation is the explicit
-/// demo adapter. Every member takes an <see cref="InternalAssetKey"/> or a repair id, never a customer product identifier.
-/// The client never registers assets, issues tags, transfers custody or holds stock.
+/// Port to the PUBLISHED internal asset API (docs/api/asset-registry.md and asset-technical.md). The unit of work is the asset
+/// itself: there is no repair record or ticket link in the contract, so a component change is a write against the asset
+/// guarded by the asset's ETag. The server alone decides who may read or write; the client never registers assets, issues
+/// tags, transfers custody, assigns technicians, records inspections or holds stock.
 /// </summary>
 public interface IAssetRepairApi
 {
-    /// <summary>Hardware work on the caller's tickets that names an internal asset.</summary>
-    Task<ApiResult<IReadOnlyList<RepairWorkItem>>> ListRepairWorkAsync(CancellationToken ct);
+    /// <summary>One page of the caller's scoped asset list (<c>GET /assets</c>); a technician sees assigned and custody assets only.</summary>
+    Task<ApiResult<AssetListPage>> ListAssetsAsync(Guid? after, int limit, CancellationToken ct);
 
-    /// <summary>Read-only identity, installed components and append-only histories of one internal asset.</summary>
-    Task<ApiResult<InternalAssetDetail>> GetAssetAsync(InternalAssetKey asset, CancellationToken ct);
+    /// <summary>Reads one asset and the ETag to use for the next write (<c>GET /assets/{id}</c>).</summary>
+    Task<ApiResult<InternalAsset>> GetAssetAsync(InternalAssetId id, CancellationToken ct);
 
-    /// <summary>Returns the open repair record for this ticket and asset, creating it if none exists.</summary>
-    Task<ApiResult<RepairRecord>> OpenRepairAsync(Guid ticketId, InternalAssetKey asset, string idempotencyKey, CancellationToken ct);
+    /// <summary>Resolves a scanned QR token (<c>GET /assets/qr/{token}</c>). The token is never logged or echoed.</summary>
+    Task<ApiResult<InternalAsset>> FindByQrTokenAsync(string token, CancellationToken ct);
 
-    Task<ApiResult<RepairRecord>> GetRepairAsync(Guid repairId, CancellationToken ct);
+    /// <summary>Installed components, component changes, asset history and inspections, each read with bounded paging.</summary>
+    Task<ApiResult<AssetRecords>> GetRecordsAsync(InternalAssetId id, CancellationToken ct);
 
-    /// <summary>Records one removal plus installation atomically. Sends the repair's quoted ETag as If-Match.</summary>
-    Task<ApiResult<RepairRecord>> RecordComponentChangeAsync(Guid repairId, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct);
+    /// <summary>
+    /// Records one removal and/or installation atomically. <paramref name="etag"/> is the asset's quoted ETag (sent as
+    /// <c>If-Match</c>); the result is the updated asset with its new ETag.
+    /// </summary>
+    Task<ApiResult<InternalAsset>> RecordComponentChangeAsync(
+        InternalAssetId id, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct);
 }

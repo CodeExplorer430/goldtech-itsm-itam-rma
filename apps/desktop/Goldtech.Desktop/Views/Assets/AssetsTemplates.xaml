@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:assets="clr-namespace:Goldtech.Desktop.Core.Assets;assembly=Goldtech.Desktop.Core"
                     xmlns:views="clr-namespace:Goldtech.Desktop.Views.Assets">
-  <!-- SPEC-003 internal asset repair. Implicit templates keyed to the module's view model types (demo-only until issue #8). -->
+  <!-- SPEC-003 internal assets and component changes. Implicit templates keyed to the module view model types. -->
   <DataTemplate DataType="{x:Type assets:AssetRepairViewModel}">
     <views:AssetRepairView />
   </DataTemplate>
