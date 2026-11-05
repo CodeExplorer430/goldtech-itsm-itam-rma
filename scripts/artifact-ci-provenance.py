@@ -1,6 +1,7 @@
 """Record source and input hashes without recording credentials or test bodies."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,31 @@ files = [client / name for name in ['global.json', 'Directory.Build.props', 'doc
 files += list((client / ('apps/' + args.client)).rglob('packages.lock.json')) if args.client == 'desktop' else [client / ('apps/' + args.client) / ('package-lock.json' if args.client == 'web' else 'pubspec.lock')]
 if any(not path.is_file() for path in files):
     raise SystemExit('Provenance input missing')
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, backend / 'scripts' / (name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+reports = []
+for path in sorted((backend / '.tmp').glob('desktop-unit-*/desktop-unit.trx')):
+    count = load('check-trx').verify(path, inventory=json.loads((backend / 'infra/ci/test-inventory.json').read_text())['desktop-unit'])
+    reports.append({'kind': 'desktop-unit', 'executed': count, 'failed': 0, 'skipped': 0, 'sha256': digest(path)})
+path = client / '.tmp/desktop-integration/integration.trx'
+if path.exists():
+    count = load('check-trx').verify(path, expected=9)
+    reports.append({'kind': 'desktop-api-integration', 'executed': count, 'failed': 0, 'skipped': 0, 'sha256': digest(path)})
+for kind, name in [('web', 'web-tests.json'), ('mobile', 'mobile-tests.jsonl')]:
+    path = client / '.tmp/verification' / name
+    if path.exists():
+        checker = load('verify-web-mobile')
+        count = checker.validate_web_report(json.loads(path.read_text())) if kind == 'web' else checker.validate_mobile_report(path.read_text())
+        reports.append({'kind': kind, 'executed': count, 'failed': 0, 'skipped': 0, 'sha256': digest(path)})
+path = backend / '.tmp/desktop-smoke/result.json'
+if path.exists():
+    result = json.loads(path.read_text(encoding='utf-8-sig'))
+    if result['outcome'] != 'PASS' or any(c['status'] not in ['PASS', 'INFO'] for c in result['checks']):
+        raise SystemExit('Smoke result did not pass')
+    reports.append({'kind': 'automated-windows-smoke', 'passed_checks': sum(c['status'] == 'PASS' for c in result['checks']), 'informational_checks': sum(c['status'] == 'INFO' for c in result['checks']), 'sha256': digest(path)})
 entry = {
     'mode': args.mode, 'client': args.client, 'source_sha': source,
     'source_tree': git(client, 'rev-parse', 'HEAD^{tree}'),
@@ -35,6 +61,9 @@ entry = {
     'run_id': os.environ.get('GITHUB_RUN_ID'), 'job': os.environ.get('GITHUB_JOB'),
     'event_sha': os.environ.get('GITHUB_SHA'),
     'input_sha256': {str(p.relative_to(client)): digest(p) for p in files},
+    'actual_test_evidence': reports,
+    'source_tree_scope': 'Original client Git tree before the explicitly hashed backend configuration/OpenAPI overlay',
+    'run_url': f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}",
     'inventory_sha256': digest(backend / 'infra/ci/test-inventory.json'),
     'capability_boundary': 'Asset/RMA/AI desktop modules remain demo adapters; no HTTP or interactive UI acceptance implied.'
 }
