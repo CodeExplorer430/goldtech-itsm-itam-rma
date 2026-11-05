@@ -207,6 +207,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         var seq = ++_requestSeq;
         AiMessage = null;
         NeedsRecordReload = false;
+        SessionExpired = false;
         Warnings.Clear();
         OnPropertyChanged(nameof(HasWarnings));
         State = AiDraftEditorState.Requesting;
@@ -342,6 +343,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         if (!result.IsSuccess)
         {
             NeedsRecordReload = result.Error!.Kind == ApiErrorKind.StaleVersion;
+            SessionExpired = result.Error.Kind == ApiErrorKind.Unauthorized;
             Fail(AiDraftMessages.For(result.Error));
             return;
         }

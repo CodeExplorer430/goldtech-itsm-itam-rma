@@ -35,6 +35,16 @@ public sealed partial class ShellViewModel : ObservableObject
             OpenWorkspaceCommand.NotifyCanExecuteChanged();
             if (queue.SelectedTicket is { } ticket && ticket.Id != Detail.Current?.Id)
             {
+                if (Detail.HasUnsavedInput)
+                {
+                    // Opening another ticket clears the workspace; keep the technician's unsaved input and say why instead.
+                    var current = queue.Tickets.FirstOrDefault(t => t.Id == Detail.Current!.Id);
+                    queue.ErrorMessage = "Save or clear the unsaved input in the open ticket before opening another one.";
+                    queue.SelectedTicket = current;
+                    return;
+                }
+
+                queue.ErrorMessage = null;
                 _ = Detail.LoadCommand.ExecuteAsync(ticket.Id);
             }
         };

@@ -27,6 +27,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     private readonly AiDraftServices _ai;
     private readonly IdempotencyKeys _keys = new();
     private CancellationTokenSource? _loadCts;
+    private int _epoch;
 
     /// <param name="ai">AI documentation seam. Null means AI is not configured: the editor is unavailable, never demo.</param>
     public TicketDetailViewModel(ITicketApi api, SessionState session, AiDraftServices? ai = null)
@@ -105,6 +106,10 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public bool CanDocument => CanWork && Current!.Status == TicketStatus.InProgress;
 
+    /// <summary>Anything the technician typed (or an open AI review) that is not saved yet. Opening another ticket would discard it.</summary>
+    public bool HasUnsavedInput => Current is not null
+        && (IsFindingsDirty || AiEditor is not null || new[] { DiagnosisText, EvidenceText, ResolutionText, NewWorkLog }.Any(t => !string.IsNullOrWhiteSpace(t)));
+
     public bool IsFindingsDirty => Current is not null && Findings != Current.Findings;
 
     public bool CanOpenAiEditor => CanDocument && IsAiUsable && !string.IsNullOrWhiteSpace(NewWorkLog);
@@ -175,6 +180,8 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public void Clear()
     {
+        _epoch++; // results of calls started before this point must not touch the next ticket or user
+        IsBusy = false;
         CloseAiEditor();
         Current = null;
         VerifiedDiagnosis = null;
@@ -314,6 +321,11 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(AiDraftEditorViewModel.SessionExpired) && AiEditor is { SessionExpired: true })
+        {
+            _session.ReportExpired();
+        }
+
         if (e.PropertyName == nameof(AiDraftEditorViewModel.NeedsRecordReload) && AiEditor is { NeedsRecordReload: true })
         {
             // The server says the ticket moved on: surface the same Reload affordance as a stale save. Nothing is retried.
@@ -394,17 +406,28 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         }
 
         IsBusy = true;
+        var epoch = _epoch;
         try
         {
-            HandleResult(await call().ConfigureAwait(true), onSuccess);
+            var result = await call().ConfigureAwait(true);
+            if (epoch == _epoch)
+            {
+                HandleResult(result, onSuccess);
+            }
         }
         catch (OperationCanceledException)
         {
-            ErrorMessage = "Cancelled.";
+            if (epoch == _epoch)
+            {
+                ErrorMessage = "Cancelled.";
+            }
         }
         finally
         {
-            IsBusy = false;
+            if (epoch == _epoch)
+            {
+                IsBusy = false;
+            }
         }
     }
 

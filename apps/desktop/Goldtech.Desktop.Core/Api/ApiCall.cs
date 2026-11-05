@@ -64,6 +64,11 @@ internal static class ApiCall
             // non-JSON error body (proxy, etc.): status code alone decides
         }
 
+        if (correlation is not null && !System.Text.RegularExpressions.Regex.IsMatch(correlation, @"^[\w:.-]{1,64}$"))
+        {
+            correlation = null; // shown to the user as a support reference: never echo anything that is not a short plain token
+        }
+
         var kind = (int)response.StatusCode switch
         {
             401 => ApiErrorKind.Unauthorized,

@@ -26,6 +26,10 @@ public sealed partial class AiDraftEditorViewModel
     [ObservableProperty]
     private bool needsRecordReload;
 
+    /// <summary>True when the server answered 401: the host reports the session as expired (nothing is retried).</summary>
+    [ObservableProperty]
+    private bool sessionExpired;
+
     partial void OnLanguageChanged(string value)
     {
         if (!AiDraftLanguages.IsKnown(value))
