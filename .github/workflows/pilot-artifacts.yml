@@ -1,0 +1,177 @@
+name: Academic Windows and Android test artifacts
+on:
+  pull_request:
+    branches: [feat/integration-ci]
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact current main commit after all main push checks succeed
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: pilot-artifacts-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    name: Unsigned Windows test ZIP
+    runs-on: windows-2025
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require final main verification for manual packaging
+        if: github.event_name == 'workflow_dispatch'
+        run: python scripts/verify-release-main.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+      - id: selection
+        if: github.event_name == 'pull_request'
+        run: python scripts/select-ci-ref.py desktop --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ steps.selection.outputs.ref }}
+          path: .ci/desktop
+          sparse-checkout: apps/desktop
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Select source root
+        shell: bash
+        run: |
+          if [ "$MODE" = pull_request ]; then
+            cp global.json Directory.Build.props .ci/desktop/
+            mkdir -p .ci/desktop/docs/api
+            cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+            echo 'CLIENT_ROOT=.ci/desktop' >> "$GITHUB_ENV"
+            echo 'SOURCE_MODE=candidate' >> "$GITHUB_ENV"
+          else
+            echo 'CLIENT_ROOT=.' >> "$GITHUB_ENV"
+            echo 'SOURCE_MODE=event' >> "$GITHUB_ENV"
+          fi
+        env:
+          MODE: ${{ github.event_name }}
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - name: Native unit tests and automated smoke
+        shell: pwsh
+        run: |
+          ./scripts/verify-desktop.ps1 -Root $env:CLIENT_ROOT
+          ./scripts/verify-desktop-smoke.ps1 -Root $env:CLIENT_ROOT
+      - name: Record source and toolchain provenance
+        shell: pwsh
+        run: python scripts/artifact-ci-provenance.py desktop --root $env:CLIENT_ROOT --mode $env:SOURCE_MODE
+      - name: Package unsigned portable Windows application
+        shell: pwsh
+        run: |
+          $app = '.tmp/desktop-publish/app/Goldtech.Desktop.exe'
+          $status = (Get-AuthenticodeSignature $app).Status.ToString()
+          if ($status -ne 'NotSigned') { throw 'Expected unsigned academic application' }
+          @{status=$status; toolchain=(dotnet --version); runtime='self-contained win-x64'} | ConvertTo-Json | Set-Content .tmp/windows-signature.json
+          Compress-Archive -Path .tmp/desktop-publish/app/* -DestinationPath .tmp/goldtech-windows-x64-unsigned.zip
+          python scripts/artifact-pilot-manifest.py windows .tmp/goldtech-windows-x64-unsigned.zip .tmp/windows-signature.json
+      - name: Retain academic test artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pilot-windows-${{ github.sha }}
+          path: .tmp/pilot-artifacts
+          retention-days: 3
+          if-no-files-found: error
+  android:
+    name: Test-signed Android arm64 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require final main verification for manual packaging
+        if: github.event_name == 'workflow_dispatch'
+        run: python scripts/verify-release-main.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+      - id: selection
+        if: github.event_name == 'pull_request'
+        run: python scripts/select-ci-ref.py mobile --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ steps.selection.outputs.ref }}
+          path: .ci/mobile
+          sparse-checkout: apps/mobile
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Select source root
+        shell: bash
+        run: |
+          if [ "$MODE" = pull_request ]; then
+            cp global.json Directory.Build.props .ci/mobile/
+            mkdir -p .ci/mobile/docs/api
+            cp docs/api/openapi-v1.json .ci/mobile/docs/api/
+            echo 'CLIENT_ROOT=.ci/mobile' >> "$GITHUB_ENV"
+            echo 'SOURCE_MODE=candidate' >> "$GITHUB_ENV"
+          else
+            echo 'CLIENT_ROOT=.' >> "$GITHUB_ENV"
+            echo 'SOURCE_MODE=event' >> "$GITHUB_ENV"
+          fi
+        env:
+          MODE: ${{ github.event_name }}
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # verified official v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install immutable Flutter toolchain
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 3.47.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6a19cca56475dbfba1478ee68d7bd0c2ef891da1
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version
+      - name: Analyzer and widget tests
+        run: python3 scripts/verify-web-mobile.py mobile --root "$CLIENT_ROOT"
+      - name: Build test-signed APK
+        shell: bash
+        run: |
+          cd "$CLIENT_ROOT/apps/mobile"
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --no-pub
+      - name: Verify actual APK requirements and signature
+        shell: bash
+        run: |
+          APK="$CLIENT_ROOT/apps/mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$SIGNER" verify --verbose --print-certs "$APK" > .tmp/android-signature.txt
+          grep -q 'CN=Android Debug' .tmp/android-signature.txt
+          MINIMUM=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest min-sdk "$APK")
+          test "$MINIMUM" = 24
+          python3 - <<'PYCODE'
+          import json,pathlib
+          pathlib.Path('.tmp/android-signature.json').write_text(json.dumps({'status':'test-signed','min_sdk':24,'certificate_report':pathlib.Path('.tmp/android-signature.txt').read_text(),'toolchain':'Flutter 3.47.5; Java 17; arm64 APK'}))
+          PYCODE
+          python3 scripts/artifact-ci-provenance.py mobile --root "$CLIENT_ROOT" --mode "$SOURCE_MODE"
+          python3 scripts/artifact-pilot-manifest.py android "$APK" .tmp/android-signature.json
+      - name: Retain academic test artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pilot-android-${{ github.sha }}
+          path: .tmp/pilot-artifacts
+          retention-days: 3
+          if-no-files-found: error
