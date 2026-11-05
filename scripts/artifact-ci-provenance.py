@@ -51,16 +51,25 @@ if path.exists():
     if result['outcome'] != 'PASS' or any(c['status'] not in ['PASS', 'INFO'] for c in result['checks']):
         raise SystemExit('Smoke result did not pass')
     reports.append({'kind': 'automated-windows-smoke', 'passed_checks': sum(c['status'] == 'PASS' for c in result['checks']), 'informational_checks': sum(c['status'] == 'INFO' for c in result['checks']), 'sha256': digest(path)})
+def parents(root):
+    # Raw commit headers preserve parents even in a depth-one checkout.
+    return [line.split(' ', 1)[1] for line in git(root, 'cat-file', '-p', 'HEAD').split('\n\n', 1)[0].splitlines() if line.startswith('parent ')]
+event_path = os.environ.get('GITHUB_EVENT_PATH')
+event = json.loads(Path(event_path).read_text()) if event_path else {}
+pull_request = event.get('pull_request', {})
 entry = {
     'mode': args.mode, 'client': args.client, 'source_sha': source,
     'source_tree': git(client, 'rev-parse', 'HEAD^{tree}'),
     'backend_sha': git(backend, 'rev-parse', 'HEAD'),
     'backend_tree': git(backend, 'rev-parse', 'HEAD^{tree}'),
-    'backend_parents': git(backend, 'show', '-s', '--format=%P', 'HEAD').split(),
+    'backend_parents': parents(backend),
+    'client_parents': parents(client),
+    'pull_request_head_sha': pull_request.get('head', {}).get('sha'),
+    'pull_request_base_sha': pull_request.get('base', {}).get('sha'),
     'workflow_ref': os.environ.get('GITHUB_WORKFLOW_REF'),
     'run_id': os.environ.get('GITHUB_RUN_ID'), 'job': os.environ.get('GITHUB_JOB'),
     'event_sha': os.environ.get('GITHUB_SHA'),
-    'input_sha256': {str(p.relative_to(client)): digest(p) for p in files},
+    'input_sha256': {p.relative_to(client).as_posix(): digest(p) for p in files},
     'actual_test_evidence': reports,
     'source_tree_scope': 'Original client Git tree before the explicitly hashed backend configuration/OpenAPI overlay',
     'run_url': f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}",
