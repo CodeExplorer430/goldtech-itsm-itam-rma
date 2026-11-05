@@ -4,9 +4,9 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
   <Grid Margin="12">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="*" MinWidth="360" />
+      <ColumnDefinition Width="*" MinWidth="440" />
       <ColumnDefinition Width="Auto" />
-      <ColumnDefinition Width="0.65*" MinWidth="260" />
+      <ColumnDefinition Width="0.45*" MinWidth="240" />
     </Grid.ColumnDefinitions>
 
     <DockPanel Grid.Column="0" DataContext="{Binding Queue}">
@@ -35,11 +35,11 @@
                 AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
                 GridLinesVisibility="Horizontal" CanUserAddRows="False" AutomationProperties.Name="Ticket queue">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="Ticket" Binding="{Binding ShortId}" Width="90" />
-          <DataGridTextColumn Header="Subject" Binding="{Binding Title}" Width="*" />
-          <DataGridTextColumn Header="State" Binding="{Binding StatusText}" Width="120" />
-          <DataGridTextColumn Header="Source" Binding="{Binding SourceChannel}" Width="80" />
-          <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=g}" Width="140" />
+          <DataGridTextColumn Header="Ticket" Binding="{Binding ShortId}" Width="76" />
+          <DataGridTextColumn Header="Subject" Binding="{Binding Title}" Width="*" MinWidth="130" />
+          <DataGridTextColumn Header="State" Binding="{Binding StatusText}" Width="104" />
+          <DataGridTextColumn Header="Source" Binding="{Binding SourceChannel}" Width="64" />
+          <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=g}" Width="118" />
         </DataGrid.Columns>
       </DataGrid>
     </DockPanel>
