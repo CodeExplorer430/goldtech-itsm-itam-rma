@@ -74,7 +74,7 @@ entry = {
     'source_tree_scope': 'Original client Git tree before the explicitly hashed backend configuration/OpenAPI overlay',
     'run_url': f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}",
     'inventory_sha256': digest(backend / 'infra/ci/test-inventory.json'),
-    'capability_boundary': 'Asset/RMA/AI desktop modules remain demo adapters; no HTTP or interactive UI acceptance implied.'
+    'capability_boundary': 'Frozen desktop source includes HTTP adapters; only the actual recorded test modes are verified. Model qualification and interactive UI/device acceptance remain separate.'
 }
 output = backend / '.tmp/ci-provenance'
 output.mkdir(parents=True, exist_ok=True)
