@@ -1,0 +1,203 @@
+{
+  "producerHeadSha": "217d32a5cd4235290ad7d79dcd26aa3efb4139d2",
+  "runId": 41996228723,
+  "runConclusion": "success",
+  "mainRelease": false,
+  "independentDownloadChecks": [
+    "SHA256SUMS match",
+    "provenance payload hash/size match",
+    "archive CRC pass",
+    "no private signing-key file extensions",
+    "source/contract/coordinator SHA assertions"
+  ],
+  "artifacts": [
+    {
+      "classification": "academic-test-artifact",
+      "production_release": false,
+      "platform": "android",
+      "architecture": "arm64-v8a",
+      "minimum_platform": "Android 7 / API 24",
+      "artifact": "app-arm64-v8a-release.apk",
+      "bytes": 24933948,
+      "sha256": "f967fae99ad9db83e045f5fa63935d2872448f7611a6478331bf8b61999f8189",
+      "signature": {
+        "status": "test-signed",
+        "min_sdk": 24,
+        "toolchain": {
+          "flutter": "3.47.5",
+          "java": "openjdk version \"17.0.21\" 2026-10-20\nOpenJDK Runtime Environment Temurin-17.0.21+9 (build 17.0.21+9)\nOpenJDK 64-Bit Server VM Temurin-17.0.21+9 (build 17.0.21+9, mixed mode, sharing)\n"
+        },
+        "internet_permission": true,
+        "apk_v2_signature_verified": true,
+        "signer_subject": "C=US, O=Android, CN=Android Debug",
+        "certificate_sha256": "cdce00458d1dbef37b4cc403206e99bfdf2b65c71a371e7d1dc5d20e59935b70"
+      },
+      "source": {
+        "mode": "candidate",
+        "client": "mobile",
+        "source_sha": "4381a341a9973fac72f4d2e06fea319f9c2fb5ed",
+        "source_tree": "2ab23864533b371371958493434faae1910c5d81",
+        "coordinator_sha": "0fadc7e7ca2ec8852dde15df1795067f2bf136b4",
+        "coordinator_tree": "6e835e63d2ad551fce4a5ed44ba4745da1f0b308",
+        "contract_source_sha": "31f7011fc7b21ba7936b016b35bcc4de29bfa7ac",
+        "contract_source_tree": "dd54756ee9018037b73ac66b5dceae64c5290192",
+        "legacy_aliases": {
+          "backend_sha": "coordinator_sha",
+          "backend_tree": "coordinator_tree",
+          "backend_parents": "coordinator commit parents"
+        },
+        "backend_sha": "0fadc7e7ca2ec8852dde15df1795067f2bf136b4",
+        "backend_tree": "6e835e63d2ad551fce4a5ed44ba4745da1f0b308",
+        "backend_parents": [
+          "b370c3025034095a39e9660d626879d2e29ff8d4",
+          "217d32a5cd4235290ad7d79dcd26aa3efb4139d2"
+        ],
+        "client_parents": [
+          "9815394b486cd7829cb2bb29b4a59213abbe28e5"
+        ],
+        "pull_request_head_sha": "217d32a5cd4235290ad7d79dcd26aa3efb4139d2",
+        "pull_request_base_sha": "55f911fe2df59ad78d7298c3d1f0c1329d115a03",
+        "workflow_ref": "CodeExplorer430/goldtech-itsm-itam-rma/.github/workflows/pilot-artifacts.yml@refs/pull/30/merge",
+        "run_id": "41996228723",
+        "job": "android",
+        "event_sha": "0fadc7e7ca2ec8852dde15df1795067f2bf136b4",
+        "actual_test_evidence": [
+          {
+            "kind": "mobile",
+            "executed": 17,
+            "failed": 0,
+            "skipped": 0,
+            "sha256": "b91d027c5e97b597d4c13148cf4b59be4a02bcd01fbd788ea8c9a7182b652c47"
+          }
+        ],
+        "source_tree_scope": "Original client Git tree before the explicitly hashed backend configuration/OpenAPI overlay",
+        "run_url": "https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/41996228723",
+        "inventory_sha256": "76e98b5eb7eb2131c13aa36525fbf4b2dea0d2f061dbb77d8a1017e830f6322f",
+        "capability_boundary": "Frozen desktop source includes HTTP adapters; only the actual recorded test modes are verified. Model qualification and interactive UI/device acceptance remain separate.",
+        "input_digests": [
+          {
+            "path": "global.json",
+            "sha256": "bd2f7421218da3954279a68a63015aeabda5b7122ec8b47a2f7585b7e284a98d"
+          },
+          {
+            "path": "Directory.Build.props",
+            "sha256": "31d8706f25e876af90efbe880a0c7df8c24fdcf5954f2280ae6094603e2ba938"
+          },
+          {
+            "path": "docs/api/openapi-v1.json",
+            "sha256": "d81957a1a7927fc60e972cbd4b5c298265bd66e53ba5247ed5376c4bb69f3692"
+          },
+          {
+            "path": "apps/mobile/pubspec.lock",
+            "sha256": "a9636608109d7112392dc92d9df846bfe8123c0bac0adbc5e3c3a301cbeabc20"
+          }
+        ]
+      },
+      "integration_findings": [
+        "PR2 client QR fallback identity requires correction before operational acceptance."
+      ],
+      "run_url": "https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/41996228723",
+      "acceptance_boundary": "Build/test artifact only; interactive Windows and Android device acceptance remain unverified. Backend compatibility is recorded separately in frozen composed integration runs; no model qualification is implied.",
+      "downloaded_provenance_sha256": "b301731e6d5e7c41ad13e2dc306261d4bff323b0d83f40ebc6982933802205b7"
+    },
+    {
+      "classification": "academic-test-artifact",
+      "production_release": false,
+      "platform": "windows",
+      "architecture": "x64",
+      "minimum_platform": "Windows 11 24H2 x64",
+      "artifact": "goldtech-windows-x64-unsigned.zip",
+      "bytes": 68169196,
+      "sha256": "7a7fa9c1451f82fa0acd323d3175667c5b8fc3b49bc57e6c3083c411e4685870",
+      "signature": {
+        "runtime": "self-contained win-x64",
+        "status": "NotSigned",
+        "toolchain": "10.0.403"
+      },
+      "source": {
+        "mode": "candidate",
+        "client": "desktop",
+        "source_sha": "8be699861f21848ea67fdd30c1c0c95c9405440f",
+        "source_tree": "a020bea066c7acb3ced3a12c8508f8d8fbefb21c",
+        "coordinator_sha": "0fadc7e7ca2ec8852dde15df1795067f2bf136b4",
+        "coordinator_tree": "6e835e63d2ad551fce4a5ed44ba4745da1f0b308",
+        "contract_source_sha": "31f7011fc7b21ba7936b016b35bcc4de29bfa7ac",
+        "contract_source_tree": "dd54756ee9018037b73ac66b5dceae64c5290192",
+        "legacy_aliases": {
+          "backend_sha": "coordinator_sha",
+          "backend_tree": "coordinator_tree",
+          "backend_parents": "coordinator commit parents"
+        },
+        "backend_sha": "0fadc7e7ca2ec8852dde15df1795067f2bf136b4",
+        "backend_tree": "6e835e63d2ad551fce4a5ed44ba4745da1f0b308",
+        "backend_parents": [
+          "b370c3025034095a39e9660d626879d2e29ff8d4",
+          "217d32a5cd4235290ad7d79dcd26aa3efb4139d2"
+        ],
+        "client_parents": [
+          "0c2f82218fd40ff7f022d95e73ef1a5272ddb242"
+        ],
+        "pull_request_head_sha": "217d32a5cd4235290ad7d79dcd26aa3efb4139d2",
+        "pull_request_base_sha": "55f911fe2df59ad78d7298c3d1f0c1329d115a03",
+        "workflow_ref": "CodeExplorer430/goldtech-itsm-itam-rma/.github/workflows/pilot-artifacts.yml@refs/pull/30/merge",
+        "run_id": "41996228723",
+        "job": "windows",
+        "event_sha": "0fadc7e7ca2ec8852dde15df1795067f2bf136b4",
+        "actual_test_evidence": [
+          {
+            "kind": "desktop-unit",
+            "executed": 659,
+            "failed": 0,
+            "skipped": 0,
+            "sha256": "479fe86461ef7667fd56f623bfc511a8559a69bfbb8451cbe17a77ee9519aa67"
+          },
+          {
+            "kind": "automated-windows-smoke",
+            "passed_checks": 35,
+            "informational_checks": 3,
+            "sha256": "b93b0a1e1ec4002bc45eafc6a2c7e742798eb6b85b5b01220c8b0c2a6a47be6b"
+          }
+        ],
+        "source_tree_scope": "Original client Git tree before the explicitly hashed backend configuration/OpenAPI overlay",
+        "run_url": "https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/41996228723",
+        "inventory_sha256": "76e98b5eb7eb2131c13aa36525fbf4b2dea0d2f061dbb77d8a1017e830f6322f",
+        "capability_boundary": "Frozen desktop source includes HTTP adapters; only the actual recorded test modes are verified. Model qualification and interactive UI/device acceptance remain separate.",
+        "input_digests": [
+          {
+            "path": "global.json",
+            "sha256": "bd2f7421218da3954279a68a63015aeabda5b7122ec8b47a2f7585b7e284a98d"
+          },
+          {
+            "path": "Directory.Build.props",
+            "sha256": "31d8706f25e876af90efbe880a0c7df8c24fdcf5954f2280ae6094603e2ba938"
+          },
+          {
+            "path": "docs/api/openapi-v1.json",
+            "sha256": "d81957a1a7927fc60e972cbd4b5c298265bd66e53ba5247ed5376c4bb69f3692"
+          },
+          {
+            "path": "apps/desktop/Goldtech.Desktop/packages.lock.json",
+            "sha256": "1ed6cf4cfdc9f91425233edee4a6fffa0ba2bee62077556a06dd720597d02d9e"
+          },
+          {
+            "path": "apps/desktop/Goldtech.Desktop.Core/packages.lock.json",
+            "sha256": "738879f0316a94c37f6bc06969c3e6a80986b0b6244c858af2b44bbdbe843917"
+          },
+          {
+            "path": "apps/desktop/Goldtech.Desktop.Core.Tests/packages.lock.json",
+            "sha256": "30f7e004175b449e582569a8b330331877390cc10a1f9550a0ffe9f46d8a5957"
+          },
+          {
+            "path": "apps/desktop/Goldtech.Desktop.SmokeTests/packages.lock.json",
+            "sha256": "ea1c00d9cd26e5c60ebbcc9dfacfaf9a33a29d425c66de52daeb20bc2a1978e9"
+          }
+        ]
+      },
+      "integration_findings": [],
+      "run_url": "https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/41996228723",
+      "acceptance_boundary": "Build/test artifact only; interactive Windows and Android device acceptance remain unverified. Backend compatibility is recorded separately in frozen composed integration runs; no model qualification is implied.",
+      "downloaded_provenance_sha256": "7cf2dc63d325a1daf863fab90613857d1d4ac2566e6979f5a3dbfc4769d8388b"
+    }
+  ],
+  "publishedNormalization": "Original downloaded provenance JSON is bound by SHA256. Public signer report is summarized and input digests are serialized as path/hash rows. Full original JSON accompanies each workflow artifact; no private key or credential is included."
+}

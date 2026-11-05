@@ -1,0 +1,39 @@
+{
+  "sourceSha": "31f7011fc7b21ba7936b016b35bcc4de29bfa7ac",
+  "database": "goldtech_current_packet_test",
+  "postgresMajor": 18,
+  "container": "goldtech-current-packet-db",
+  "port": 55451,
+  "startedUtc": "2026-11-05T08:42:23.480311+00:00",
+  "backendTests": {
+    "passed": 107,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 0,
+    "errors": 0
+  },
+  "captureExchanges": 29,
+  "schemaDigestSha256": "d81957a1a7927fc60e972cbd4b5c298265bd66e53ba5247ed5376c4bb69f3692",
+  "fixturesTestGroupsPassed": 3,
+  "aiTestGroupsPassed": 7,
+  "cleanup": {
+    "ownedApiStopped": true,
+    "ownedContainerStopped": true,
+    "databaseDataRetained": true,
+    "temporaryCredentialsAndTlsRemoved": true
+  },
+  "finishedUtc": "2026-11-05T08:43:38.266142+00:00",
+  "decision": "UNRESOLVED",
+  "humanApproval": null,
+  "modelAccepted": false,
+  "productionDeploymentAuthorized": false,
+  "mainSha": "bae9c8dce4be409b51bc586539afc3b276abe50a",
+  "fixtureDigestSha256": "a7a4168035efdb54e819cc1c838e5950398d3f05ef7cc174c0bfec974dd69b4a",
+  "historicalPacket": "backend-2026-11-05.json",
+  "interpretation": "Current development evidence only; prior383d2df and105-test packets retain their exact historical scope. No constituent sensitive PR is approved or merged into main.",
+  "dependencyAudit": {
+    "vulnerablePackages": 0,
+    "scope": "current restored backend/test graph; not a perpetual advisory guarantee"
+  },
+  "artifactEvidence": "../../testing/evidence/pilot-artifacts-2026-11-05.json"
+}
