@@ -5,6 +5,7 @@ class InspectionSubmission {
   final bool cablingIntact;
   final bool cleanlinessPassed;
   final String observations;
+  final int version;
 
   const InspectionSubmission({
     required this.assetId,
@@ -13,6 +14,7 @@ class InspectionSubmission {
     required this.cablingIntact,
     required this.cleanlinessPassed,
     required this.observations,
+    this.version = 1,
   });
 
   Map<String, dynamic> toJson() {
@@ -23,7 +25,16 @@ class InspectionSubmission {
       'cablingIntact': cablingIntact,
       'cleanlinessPassed': cleanlinessPassed,
       'observations': observations,
+      'version': version,
       'timestamp': DateTime.now().toUtc().toIso8601String(),
+    };
+  }
+
+  /// OpenAPI schema: { "observation": string, "conditionObserved": string }
+  Map<String, dynamic> toApiJson() {
+    return {
+      'observation': observations.isNotEmpty ? observations : 'Routine field inspection completed.',
+      'conditionObserved': conditionRating,
     };
   }
 }

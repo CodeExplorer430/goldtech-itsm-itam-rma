@@ -78,7 +78,116 @@ export interface ProblemDetails {
   errors?: Record<string, string[]>;
 }
 
-// Scheduled Future Domain Entities (Milestones C and E)
+// -------------------------------------------------------------
+// Authoritative OpenAPI Schemas (docs/api/openapi-v1.json)
+// -------------------------------------------------------------
+
+export interface AssetView {
+  id: string;
+  serviceTag: string;
+  description: string;
+  specifications: string;
+  condition: string;
+  location: string;
+  custodianId: string | null;
+  technicianId: string | null;
+  version: number;
+  createdAt: string;
+  qrToken?: string | null;
+}
+
+export interface RegisterAsset {
+  description: string;
+  specifications: string;
+  condition: string;
+  location: string;
+}
+
+export interface InspectAsset {
+  observation: string;
+  conditionObserved: string;
+}
+
+export interface CustomerProduct {
+  id?: string;
+  customerReference: string;
+  model: string;
+  serialNumber: string;
+}
+
+export interface RmaRecord {
+  id?: string;
+  caseId?: string;
+  reference: string;
+  recipientReference?: string | null;
+  externalApprovalReference?: string | null;
+  releasedBy?: string | null;
+  releasedAt?: string | null;
+}
+
+export type ProductServiceStatus = "Received" | "Assigned" | "Assessing" | "Assessed" | "Released";
+
+export interface ProductServiceCase {
+  id: string;
+  number: number;
+  productId: string;
+  intakeBy: string;
+  receivedAt: string;
+  technicianId?: string | null;
+  status: ProductServiceStatus;
+  reportedIssue: string;
+  intakeCondition: string;
+  findings?: string;
+  disposition?: string;
+  evidence?: string;
+  version: number;
+}
+
+export interface CaseDto {
+  case: ProductServiceCase;
+  product: CustomerProduct;
+  rma: RmaRecord;
+}
+
+export interface IntakeRequest {
+  customerReference: string;
+  model: string;
+  serialNumber: string;
+  reportedIssue: string;
+  intakeCondition: string;
+}
+
+export interface ServiceCommand {
+  technicianId?: string | null;
+  findings?: string | null;
+  disposition?: string | null;
+  evidence?: string | null;
+  recipientReference?: string | null;
+  externalApprovalReference?: string | null;
+}
+
+export interface DraftRequest {
+  task: string;
+  sourceText?: string | null;
+  recordId?: string | null;
+  sourceVersion?: number | null;
+  language?: string;
+  recordKind?: string;
+}
+
+export interface DraftResponse {
+  status: string;
+  suggestion?: string | null;
+  warnings: string[];
+  requiresUserReview: boolean;
+  sourceText: string;
+  sourceVersion?: number | null;
+}
+
+// -------------------------------------------------------------
+// UI Models & View Adapters
+// -------------------------------------------------------------
+
 export type AssetType = "Laptop" | "Desktop" | "Monitor" | "Printer" | "NetworkGear" | "Other";
 export type AssetStatus = "InService" | "InRepair" | "Reserved" | "Decommissioned";
 

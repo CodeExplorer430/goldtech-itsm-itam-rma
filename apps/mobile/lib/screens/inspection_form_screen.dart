@@ -43,6 +43,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
       observations: _observationsController.text.trim().isEmpty
           ? 'Standard routine inspection completed.'
           : _observationsController.text.trim(),
+      version: widget.asset.version,
     );
 
     try {

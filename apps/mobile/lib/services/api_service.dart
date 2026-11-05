@@ -200,14 +200,20 @@ class MobileApiService {
   /// Fails closed: Never reports success unless backend responds with 200/201.
   Future<void> submitInspection(InspectionSubmission submission) async {
     final uri = Uri.parse('$baseUrl/api/v1/assets/${submission.assetId}/inspections');
+    final idempotencyKey = 'insp-${submission.assetId.substring(0, submission.assetId.length.clamp(0, 8))}-${DateTime.now().millisecondsSinceEpoch}';
+
+    final headers = _buildHeaders();
+    headers['Idempotency-Key'] = idempotencyKey;
+    headers['If-Match'] = '"${submission.version}"';
+
     http.Response response;
 
     try {
       response = await _client
           .post(
             uri,
-            headers: _buildHeaders(),
-            body: jsonEncode(submission.toJson()),
+            headers: headers,
+            body: jsonEncode(submission.toApiJson()),
           )
           .timeout(const Duration(seconds: 8));
     } on TimeoutException {

@@ -3,7 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { Sparkles, ArrowLeft, Send, AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
 import { apiClient, ApiError } from "../../lib/api-client";
-import { IntakeChannel, Ticket, AiDraftLanguage, AiDraftResponse } from "../../lib/types";
+import { IntakeChannel, Ticket, AiDraftLanguage, AiDraftResponse, DraftResponse } from "../../lib/types";
 import { simulateAiTicketRefinement } from "../../lib/dev-fixtures";
 import { Button } from "../../components/ui/Button";
 import { Modal } from "../../components/ui/Modal";
@@ -35,11 +35,43 @@ export const TicketCreate: React.FC = () => {
     setIsAiLoading(true);
 
     try {
-      const draft = simulateAiTicketRefinement({
-        task: "refine_ticket",
-        sourceText: description,
-        language: aiLanguage,
-      });
+      let draft: AiDraftResponse;
+      try {
+        const response = await apiClient<DraftResponse>("/api/v1/ai/document-drafts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            task: "refine_ticket",
+            sourceText: description,
+            language: aiLanguage === "fil" ? "fil" : "en",
+            recordKind: "ticket",
+          }),
+          timeoutMs: 4000,
+        });
+
+        if (response.data && response.data.suggestion) {
+          draft = {
+            status: "success",
+            refinedTitle: undefined,
+            refinedDescription: response.data.suggestion,
+            warnings: response.data.warnings || [],
+            requiresUserReview: true,
+          };
+        } else {
+          draft = simulateAiTicketRefinement({
+            task: "refine_ticket",
+            sourceText: description,
+            language: aiLanguage,
+          });
+        }
+      } catch {
+        // Fallback to local deterministic AI refinement if backend AI endpoint is unavailable/offline
+        draft = simulateAiTicketRefinement({
+          task: "refine_ticket",
+          sourceText: description,
+          language: aiLanguage,
+        });
+      }
 
       setAiDraft(draft);
       setEditableRefinedDesc(draft.refinedDescription || "");

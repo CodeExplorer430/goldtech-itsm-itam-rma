@@ -36,6 +36,7 @@ async function run() {
   });
 
   let createdTicketId = null;
+  let juanRequesterId = null;
 
   try {
     // -------------------------------------------------------------
@@ -58,6 +59,13 @@ async function run() {
     await page.waitForSelector('text=juan.requester', { timeout: 8000 });
     await page.waitForSelector('text=Requester', { timeout: 8000 });
     console.log("✓ Authenticated session restored for juan.requester");
+
+    const meData = await page.evaluate(async () => {
+      const res = await fetch("/api/v1/auth/me", { credentials: "include" });
+      return res.json();
+    });
+    juanRequesterId = meData.id;
+    console.log(`✓ Captured active requester UUID: ${juanRequesterId}`);
 
     await page.screenshot({ path: path.join(screenshotsDir, "01-login-success.png") });
 
@@ -156,7 +164,7 @@ async function run() {
     // Select Phone channel
     await page.click('button:has-text("Phone")');
     // Beneficiary requester UUID for juan.requester
-    await page.fill("#manual-requester-id", "b23ffea0-0879-4b7e-a760-3394c2953495");
+    await page.fill("#manual-requester-id", juanRequesterId);
     await page.fill("#manual-ticket-title", "Keyboard liquid spill replacement");
     await page.fill(
       "#manual-ticket-desc",
