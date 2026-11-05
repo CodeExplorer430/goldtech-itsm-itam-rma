@@ -1,0 +1,8 @@
+{
+  "provenance": "Synthetic academic pilot only",
+  "inspection": {"observation": "Not tested under load; intermittent flicker observed.", "conditionObserved": "Needs further examination"},
+  "installNew": {"newComponent": {"category": "Memory", "serialNumber": "SYNTH-MEM-0001"}, "slot": "DIMM1", "notes": "Synthetic installation; no unperformed test asserted."},
+  "replace": {"removedInstallationId": "00000000-0000-4000-8000-000000000001", "newComponent": {"category": "Memory", "serialNumber": "SYNTH-MEM-0002"}, "slot": "DIMM1", "notes": "Synthetic removed/installed component transaction."},
+  "reuseKnown": {"installedComponentId": "00000000-0000-4000-8000-000000000002", "slot": "DIMM2", "notes": "Reuse authorized, previously removed component identity."},
+  "requiredHeaders": {"If-Match": "\"2\"", "Idempotency-Key": "00000000-0000-4000-8000-000000000003"}
+}

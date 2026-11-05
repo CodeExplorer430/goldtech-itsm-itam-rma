@@ -10,6 +10,10 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Pinned copy of the frozen backend contract (candidate 383d2df, draft PR 26) and its synthetic wire examples. -->
+    <None Update="Contract\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
