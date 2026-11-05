@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Goldtech.Desktop.Core.Tests;
 
-// Capability reporting for modules whose backend API is not published. Synthetic, no network.
+// Capability reporting: real mode wires the HTTP adapters, --demo is labelled Demo, nothing ever falls back. Synthetic, no network.
 [Trait("Kind", "Mock")]
 public class ModuleCapabilityTests
 {
@@ -18,15 +18,15 @@ public class ModuleCapabilityTests
     [InlineData(ModuleKind.Assets)]
     [InlineData(ModuleKind.Rma)]
     [InlineData(ModuleKind.AiDraft)]
-    public void Real_composition_reports_every_unpublished_module_unavailable(ModuleKind kind)
+    public void Real_composition_reports_every_published_module_available_with_a_real_adapter(ModuleKind kind)
     {
         using var build = WorkbenchServices.Build([], NoEnv);
 
         var capability = build.Services!.GetRequiredService<CapabilityCatalog>().Get(kind);
 
-        Assert.Equal(CapabilityState.Unavailable, capability.State);
-        Assert.False(capability.IsUsable);
-        Assert.False(string.IsNullOrWhiteSpace(capability.Reason));
+        // Available means "an HTTP adapter against the published contract is wired", never "the server will authorize this user".
+        Assert.Equal(CapabilityState.Available, capability.State);
+        Assert.True(capability.IsUsable);
     }
 
     [Fact]
@@ -41,15 +41,16 @@ public class ModuleCapabilityTests
     }
 
     [Fact]
-    public void Real_composition_exposes_no_module_content_and_an_unavailable_ai_editor()
+    public void Real_composition_never_exposes_demo_content_or_the_demo_adapters()
     {
         using var build = WorkbenchServices.Build([], NoEnv);
 
-        Assert.All(build.Shell.Modules, m => Assert.IsType<UnavailableModuleViewModel>(m.Content));
+        Assert.All(build.Shell.Modules, m => Assert.Equal(CapabilityState.Available, m.Capability.State));
+        Assert.All(build.Shell.Modules, m => Assert.DoesNotContain("Demo", m.Content.GetType().Name));
         var ai = build.Services!.GetRequiredService<Goldtech.Desktop.Core.AiDraft.AiDraftServices>();
-        Assert.Equal(CapabilityState.Available, ai.Capability.State);
         Assert.IsType<Goldtech.Desktop.Core.AiDraft.HttpAiDraftApi>(ai.Api);
         Assert.True(build.Shell.Detail.IsAiUsable);
+        Assert.IsType<HttpTicketApi>(build.Services!.GetRequiredService<ITicketApi>());
     }
 
     [Fact]

@@ -20,8 +20,7 @@
       <StackPanel Margin="12">
         <Border Background="{DynamicResource Brush.WarningSoft}" Padding="12,6" Margin="0,0,0,8"
                 Visibility="{Binding IsDemo, Converter={StaticResource BoolToVisibility}}">
-          <TextBlock Text="{Binding Notice}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap"
-                     AutomationProperties.Name="Demo mode notice" />
+          <TextBlock Text="{Binding Notice}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap" />
         </Border>
 
         <Border Background="{DynamicResource Brush.SurfaceSecondary}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
@@ -47,8 +46,7 @@
                           AutomationProperties.Name="Filter service cases" />
               <Button Content="Refresh list" Command="{Binding RefreshCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
               <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0" Visibility="{Binding IsLoadingList, Converter={StaticResource BoolToVisibility}}" />
-              <TextBlock Text="{Binding ListMessage}" Style="{StaticResource Hint}" Margin="0,8,0,8" AutomationProperties.LiveSetting="Polite"
-                         AutomationProperties.Name="Service case list message" />
+              <TextBlock Text="{Binding ListMessage}" Style="{StaticResource LiveStatus}" Margin="0,8,0,8" />
               <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="420" AutomationProperties.Name="Service cases">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
@@ -73,7 +71,7 @@
               <Button Content="Cancel loading" Command="{Binding CancelLoadCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" />
             </StackPanel>
             <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" VerticalAlignment="Bottom" AutomationProperties.LiveSetting="Assertive"
-                       Visibility="{Binding HasCase, Converter={StaticResource InvertBoolToVisibility}}" AutomationProperties.Name="Service case load error" />
+                       Visibility="{Binding HasCase, Converter={StaticResource InvertBoolToVisibility}}" />
 
             <StackPanel Visibility="{Binding HasCase, Converter={StaticResource BoolToVisibility}}">
               <!-- Header -->
@@ -84,14 +82,12 @@
                   </TextBlock>
                   <TextBlock Text="{Binding Product.Model}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextPrimary}" />
                   <TextBlock Text="{Binding ReleasedText}" Style="{StaticResource Hint}" Margin="0" />
-                  <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Assertive"
-                             AutomationProperties.Name="Service case error" />
+                  <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Assertive" />
                   <Button Content="Reload latest (keeps your input)" Command="{Binding ReloadLatestCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
                           Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}" />
                   <TextBlock Text="Read-only: the server refused changes for your account on this case." Style="{StaticResource ErrorText}"
                              AutomationProperties.LiveSetting="Assertive" Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}" />
-                  <TextBlock Text="{Binding ReadOnlyReason}" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,0"
-                             AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Why the case is read-only" />
+                  <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding ReadOnlyReason}" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
                   <ui:Button Content="Start assessment" Appearance="Primary" Command="{Binding StartAssessmentCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
                              Visibility="{Binding ShowStart, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>

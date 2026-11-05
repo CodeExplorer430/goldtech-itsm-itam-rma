@@ -86,9 +86,9 @@
       <TextBox x:Name="PreviewBox" Text="{Binding NotesPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="90"
                MaxHeight="260" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Font.Mono}" Background="{DynamicResource Brush.SurfaceSecondary}"
                AutomationProperties.Name="Recorded note preview" />
-      <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding NotesCounter}" Margin="0,4,0,0">
+      <TextBlock Text="{Binding NotesCounter}" Margin="0,4,0,0">
         <TextBlock.Style>
-          <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+          <Style TargetType="TextBlock" BasedOn="{StaticResource LiveStatus}">
             <Style.Triggers>
               <DataTrigger Binding="{Binding NotesTooLong}" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />

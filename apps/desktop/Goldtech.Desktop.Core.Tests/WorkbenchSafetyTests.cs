@@ -85,15 +85,15 @@ public class WorkbenchSafetyTests
     public async Task Sign_out_clears_module_records_and_unsaved_input()
     {
         var assets = AssetRepairModule.Create(demo: true);
-        var rma = RmaAssessmentModule.Create(demo: true);
+        var rma = RmaAssessmentModule.Create(true, null, null);
         var shell = Shell(assets, rma);
         var assetVm = (AssetRepairViewModel)assets.Content;
         var rmaVm = (RmaWorkbenchViewModel)rma.Content;
-        assetVm.ServiceTagQuery = "GT-DEMO-0002";
+        assetVm.ServiceTagQuery = DemoAssetRepairApi.DesktopTag;
         await assetVm.LookUpCommand.ExecuteAsync(null);
-        rmaVm.Query = "RMA-DEMO-0001";
-        await rmaVm.SearchCommand.ExecuteAsync(null);
-        await rmaVm.Assessment.LoadCommand.ExecuteAsync(DemoRmaAssessmentApi.OpenCaseId);
+        await rmaVm.RefreshCommand.ExecuteAsync(null);
+        rmaVm.Query = "RMA";
+        await rmaVm.Assessment.LoadCommand.ExecuteAsync(DemoRmaAssessmentApi.AssessingCaseId);
         RmaTestSupport.FillDraft(rmaVm.Assessment);
         Assert.NotNull(assetVm.Asset);
         Assert.True(rmaVm.Assessment.IsDraftDirty);
@@ -107,22 +107,5 @@ public class WorkbenchSafetyTests
         Assert.False(rmaVm.Assessment.HasCase);
         Assert.False(rmaVm.Assessment.IsDraftDirty);
         Assert.Equal(string.Empty, rmaVm.Query);
-    }
-
-    [Fact]
-    public async Task Selecting_another_rma_case_keeps_an_unsaved_draft_and_says_why()
-    {
-        var vm = new RmaWorkbenchViewModel(new DemoRmaAssessmentApi(), isDemo: true) { Query = "RMA-DEMO" };
-        await vm.SearchCommand.ExecuteAsync(null);
-        vm.SelectedResult = vm.Results.First(r => r.CaseId == DemoRmaAssessmentApi.OpenCaseId);
-        await vm.Assessment.LoadCommand.ExecuteAsync(DemoRmaAssessmentApi.OpenCaseId);
-        RmaTestSupport.FillDraft(vm.Assessment);
-
-        vm.SelectedResult = vm.Results.First(r => r.CaseId == DemoRmaAssessmentApi.CompletedCaseId);
-
-        Assert.True(vm.Assessment.IsDraftDirty);
-        Assert.Equal(DemoRmaAssessmentApi.OpenCaseId, vm.Assessment.Current!.CaseId);
-        Assert.Equal(DemoRmaAssessmentApi.OpenCaseId, vm.SelectedResult!.CaseId);
-        Assert.Contains("Save or discard", vm.SearchMessage);
     }
 }

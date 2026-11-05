@@ -29,8 +29,7 @@
         <TextBlock Text="2. Bench inspection findings and diagnosis" Style="{StaticResource CardTitle}" />
         <TextBlock Style="{StaticResource Hint}"
                    Text="Saved as plain readable lines in the server findings text. Type measured values in the observation; nothing is captured automatically. The server saves findings, disposition and evidence together, and needs all three." />
-        <TextBlock Text="{Binding RawNotice}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"
-                   AutomationProperties.Name="Unrecognised saved text notice" />
+        <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding RawNotice}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
         <StackPanel Visibility="{Binding ShowStructuredFindings, Converter={StaticResource BoolToVisibility}}">
           <ItemsControl ItemsSource="{Binding FindingRows}" AutomationProperties.Name="Inspection finding rows">
@@ -68,7 +67,7 @@
           <Label Content="Findings (saved text, edited as plain text)" Target="{Binding ElementName=RawFindingsBox}" />
           <TextBox x:Name="RawFindingsBox" Text="{Binding RawFindings, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" IsEnabled="{Binding CanEdit}" />
         </StackPanel>
-        <TextBlock Text="{Binding FindingsCounter}" Style="{StaticResource Hint}" Margin="0" AutomationProperties.Name="Findings text length" />
+        <TextBlock Text="{Binding FindingsCounter}" Style="{StaticResource Hint}" Margin="0" />
       </StackPanel>
     </Border>
 
@@ -83,7 +82,7 @@
                     DisplayMemberPath="Label" IsEnabled="{Binding CanEdit}" Margin="0,0,0,8" />
           <Label Content="Recommendation notes" Target="{Binding ElementName=NotesBox}" />
           <TextBox x:Name="NotesBox" Text="{Binding RecommendationNotes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" IsEnabled="{Binding CanEdit}" />
-          <TextBlock Text="{Binding NotesCounter}" Style="{StaticResource Hint}" Margin="0" AutomationProperties.Name="Recommendation notes length" />
+          <TextBlock Text="{Binding NotesCounter}" Style="{StaticResource Hint}" Margin="0" />
           <TextBlock Text="The label and the notes share the server's 200 character disposition field." Style="{StaticResource Hint}" />
         </StackPanel>
         <StackPanel Visibility="{Binding DispositionIsRaw, Converter={StaticResource BoolToVisibility}}">
@@ -137,9 +136,9 @@
         <Label Content="Minutes spent (optional)" Target="{Binding ElementName=MinutesBox}" />
         <TextBox x:Name="MinutesBox" Text="{Binding RepairMinutesText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" Width="120"
                  HorizontalAlignment="Left" Margin="0,0,0,8" />
-        <TextBlock Text="{Binding RepairProblem}" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Why the action cannot be added" />
+        <TextBlock Text="{Binding RepairProblem}" Style="{StaticResource LiveStatus}" />
         <Button Content="Add action to the assessment" Command="{Binding AddRepairActionCommand}" HorizontalAlignment="Left" />
-        <TextBlock Text="{Binding EvidenceCounter}" Style="{StaticResource Hint}" Margin="0,8,0,0" AutomationProperties.Name="Evidence text length" />
+        <TextBlock Text="{Binding EvidenceCounter}" Style="{StaticResource Hint}" Margin="0,8,0,0" />
       </StackPanel>
     </Border>
 
@@ -147,11 +146,10 @@
     <Border Style="{StaticResource Card}">
       <StackPanel>
         <TextBlock Text="Save assessment" Style="{StaticResource CardTitle}" />
-        <TextBlock Text="{Binding DraftProblem}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"
-                   AutomationProperties.Name="Why the assessment cannot be saved" />
+        <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding DraftProblem}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
         <StackPanel Orientation="Horizontal">
           <ui:Button Content="Save assessment (Ctrl+S)" Appearance="Primary" Command="{Binding SaveDraftCommand}" />
-          <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Assessment save state">
+          <TextBlock Style="{StaticResource LiveStatus}" Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Assessment save state">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
                 <Setter Property="Text" Value="Saved" />
