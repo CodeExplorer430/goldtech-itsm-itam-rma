@@ -46,13 +46,29 @@ jobs:
           sparse-checkout: apps/desktop
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - id: contract_selection
+        if: github.event_name == 'pull_request'
+        run: python scripts/select-ci-ref.py backend --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ steps.contract_selection.outputs.ref }}
+          path: .ci/backend-contract
+          sparse-checkout: |
+            /docs/api/
+            /global.json
+            /Directory.Build.props
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Select source root
         shell: bash
         run: |
           if [ "$MODE" = pull_request ]; then
-            cp global.json Directory.Build.props .ci/desktop/
+            cp .ci/backend-contract/global.json .ci/backend-contract/Directory.Build.props .ci/desktop/
             mkdir -p .ci/desktop/docs/api
-            cp docs/api/openapi-v1.json .ci/desktop/docs/api/
+            cp .ci/backend-contract/docs/api/openapi-v1.json .ci/desktop/docs/api/
             echo 'CLIENT_ROOT=.ci/desktop' >> "$GITHUB_ENV"
             echo 'SOURCE_MODE=candidate' >> "$GITHUB_ENV"
           else
@@ -120,13 +136,29 @@ jobs:
           sparse-checkout: apps/mobile
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - id: contract_selection
+        if: github.event_name == 'pull_request'
+        run: python scripts/select-ci-ref.py backend --candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ steps.contract_selection.outputs.ref }}
+          path: .ci/backend-contract
+          sparse-checkout: |
+            /docs/api/
+            /global.json
+            /Directory.Build.props
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Select source root
         shell: bash
         run: |
           if [ "$MODE" = pull_request ]; then
-            cp global.json Directory.Build.props .ci/mobile/
+            cp .ci/backend-contract/global.json .ci/backend-contract/Directory.Build.props .ci/mobile/
             mkdir -p .ci/mobile/docs/api
-            cp docs/api/openapi-v1.json .ci/mobile/docs/api/
+            cp .ci/backend-contract/docs/api/openapi-v1.json .ci/mobile/docs/api/
             echo 'CLIENT_ROOT=.ci/mobile' >> "$GITHUB_ENV"
             echo 'SOURCE_MODE=candidate' >> "$GITHUB_ENV"
           else
