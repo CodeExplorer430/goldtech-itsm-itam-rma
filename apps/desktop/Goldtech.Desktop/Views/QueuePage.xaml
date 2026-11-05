@@ -39,7 +39,7 @@
           <DataGridTextColumn Header="Subject" Binding="{Binding Title}" Width="*" MinWidth="130" />
           <DataGridTextColumn Header="State" Binding="{Binding StatusText}" Width="104" />
           <DataGridTextColumn Header="Source" Binding="{Binding SourceChannel}" Width="64" />
-          <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=g}" Width="118" />
+          <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=g}" Width="136" />
         </DataGrid.Columns>
       </DataGrid>
     </DockPanel>

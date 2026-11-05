@@ -62,3 +62,18 @@ value as saved.
 Every adapter has (a) stub-handler tests that run each captured request and canned response through `ContractSnapshot`, (b) real-API
 integration tests (`Kind=Integration`, `tools/composed-backend.sh`; the model runtime is replaced by `tools/fake-ollama.py`, so AI success
 paths are **not** model evidence). Demo adapters stay for `--demo` only and are never a fallback.
+
+## Implementation notes and open questions (2026-11-05, after the adapters were built)
+Deviations from the table above, all conservative and visible in the UI:
+- **Assets:** the component-change note also carries "Removed part" / "Installed part" lines (category, serial, slot) because a removal returns only installation ids and no route reads historical installations; the note is the only readable record. Lists page oldest-first and stop at 20 pages of 100 (the UI says when lists were cut). `GET /assets` has no "assigned to me" filter, so custody assets are listed read-only.
+- **RMA:** the server requires findings, disposition and evidence to be nonblank on **every** assessment save, so one save writes all three and a first save needs at least one repair action; partial drafts cannot be saved. Disposition recommendation labels (including "Further evaluation recommended", the backend example's wording) fit in 200 characters with a 158-character notes limit. Text the codec does not recognise (for example written by Web) is shown raw and preserved. Only the case's assigned technician is offered Start/Save/Complete.
+- **AI:** `sourceVersion` is the ticket version at request time; after any reload the host pushes the current version, so a request always carries the version current at that moment. A 412 never retries silently.
+
+Questions for the backend owner (Codex):
+1. The RMA assessment event `detail` is the serialized command with PascalCase names and the full findings/evidence text; its shape is not in the OpenAPI. Is that intended, and who may read history (the full text is copied on every revision)?
+2. May partial assessment drafts be saved (all three fields are currently required)?
+3. Web must not parse or restyle the client text formats (RMA findings/evidence/disposition sections, asset note blocks): please confirm.
+4. Ticket-to-asset link and a "historical installation" read route are missing (SPEC-003 AC-A).
+5. The accept target for RMA narrative drafting (`recordKind=product_service_case`) is undefined, so WPF does not offer it.
+6. ETag descriptions in the OpenAPI still say "ticket" for asset and case routes; the backend request log records QR tokens in the URL path.
+7. PR #6's "exactly 9 integration tests" expectation changes: `Kind=Integration` is now 48 tests (47 without the opt-in timeout test).
