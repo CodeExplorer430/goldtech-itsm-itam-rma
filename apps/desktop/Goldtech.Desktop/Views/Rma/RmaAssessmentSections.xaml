@@ -149,9 +149,9 @@
         <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding DraftProblem}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
         <StackPanel Orientation="Horizontal">
           <ui:Button Content="Save assessment (Ctrl+S)" Appearance="Primary" Command="{Binding SaveDraftCommand}" />
-          <TextBlock Style="{StaticResource LiveStatus}" Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Assessment save state">
+          <TextBlock Margin="12,0,0,0" VerticalAlignment="Center">
             <TextBlock.Style>
-              <Style TargetType="TextBlock">
+              <Style TargetType="TextBlock" BasedOn="{StaticResource LiveStatus}">
                 <Setter Property="Text" Value="Saved" />
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding IsDraftDirty}" Value="True">
