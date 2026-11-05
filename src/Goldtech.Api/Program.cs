@@ -12,6 +12,10 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+// Framework request messages and scopes contain raw paths, including opaque QR identifiers.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+builder.Services.AddSingleton<ILoggerFactory>(services =>
+    new PrivateRequestLoggerFactory(ActivatorUtilities.CreateInstance<LoggerFactory>(services)));
 builder.Services.AddDbContext<Database>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Database") ?? throw new InvalidOperationException("Database connection is required.")));
 builder.Services.AddIdentityCore<User>(o => { o.Password.RequiredLength = 12; o.Lockout.MaxFailedAccessAttempts = 5; })
     .AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<Database>().AddSignInManager();
@@ -56,6 +60,18 @@ if (args.Contains("--provision"))
     await provisionTransaction.CommitAsync();
     return;
 }
+var requestLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Goldtech.Requests");
+app.Use(async (ctx, next) =>
+{
+    try { await next(); }
+    finally
+    {
+        var method = ctx.Request.Method is "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "HEAD" or "OPTIONS" ? ctx.Request.Method : "OTHER";
+        var route = (ctx.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
+        requestLogger.LogInformation(new EventId(1001, "RequestCompleted"),
+            "HTTP {Method} {Route} completed {StatusCode}; correlation {CorrelationId}", method, route, ctx.Response.StatusCode, ctx.TraceIdentifier);
+    }
+});
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.Use(async (ctx, next) => { ctx.Response.Headers["X-Correlation-ID"] = ctx.TraceIdentifier; ctx.Response.Headers.CacheControl = "no-store"; await next(); });
@@ -97,3 +113,22 @@ app.MapAssetTechnicalReport();
 app.MapDrafts();
 app.Run();
 public partial class Program { }
+
+// Hosting scopes include RequestPath independently of the message-level Information filter.
+// Preserve all actual events and every other logger's scopes while removing this one raw scope.
+internal sealed class PrivateRequestLoggerFactory(ILoggerFactory inner) : ILoggerFactory
+{
+    public ILogger CreateLogger(string categoryName) => categoryName == "Microsoft.AspNetCore.Hosting.Diagnostics"
+        ? new HostingLogger(inner.CreateLogger(categoryName)) : inner.CreateLogger(categoryName);
+    public void AddProvider(ILoggerProvider provider) => inner.AddProvider(provider);
+    public void Dispose() => inner.Dispose();
+    private sealed class HostingLogger(ILogger logger) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => level >= LogLevel.Warning && logger.IsEnabled(level);
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error, Func<TState, Exception?, string> formatter)
+        {
+            if (level >= LogLevel.Warning) logger.Log(level, id, state, error, formatter);
+        }
+    }
+}
