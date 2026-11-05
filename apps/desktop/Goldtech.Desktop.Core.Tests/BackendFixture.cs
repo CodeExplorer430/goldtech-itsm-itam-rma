@@ -3,6 +3,8 @@ using System.Security.Cryptography.X509Certificates;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Models;
 
+[assembly: AssemblyFixture(typeof(Goldtech.Desktop.Core.Tests.BackendFixture))]
+
 namespace Goldtech.Desktop.Core.Tests;
 
 public sealed record Account(string Username, SessionState Session, HttpClient Http, HttpTicketApi Tickets, HttpAuthApi Auth, CurrentUser User);
@@ -11,6 +13,7 @@ public sealed record Account(string Username, SessionState Session, HttpClient H
 /// Opt-in access to a REAL running backend with synthetic accounts it-requester / it-supervisor / it-technician.
 /// Enabled only when GOLDTECH_API_URL, GOLDTECH_IT_PASSWORD and GOLDTECH_IT_TLS_CERT are set. The server certificate is
 /// pinned by hash (no blanket TLS bypass). Credentials come from the environment and are never written anywhere.
+/// Registered as an ASSEMBLY fixture so every integration class shares one set of sessions (the login limit is 10 per minute).
 /// </summary>
 public sealed class BackendFixture : IAsyncLifetime
 {
@@ -25,6 +28,18 @@ public sealed class BackendFixture : IAsyncLifetime
     public Account Supervisor { get; private set; } = null!;
 
     public Account Requester { get; private set; } = null!;
+
+    /// <summary>
+    /// True when GOLDTECH_IT_COMPOSED=1: the API is the composed candidate (assets, product service, AI drafts) and the
+    /// extra synthetic accounts below exist. Plain ticket-only backends leave these null.
+    /// </summary>
+    public bool Composed { get; private set; }
+
+    public Account? AssetAdmin { get; private set; }
+
+    public Account? ServiceStaff { get; private set; }
+
+    public Account? OtherTechnician { get; private set; }
 
     public async ValueTask InitializeAsync()
     {
@@ -42,6 +57,13 @@ public sealed class BackendFixture : IAsyncLifetime
         Technician = await SignInAsync("it-technician", _password);
         Supervisor = await SignInAsync("it-supervisor", _password);
         Requester = await SignInAsync("it-requester", _password);
+        if (Environment.GetEnvironmentVariable("GOLDTECH_IT_COMPOSED") == "1")
+        {
+            Composed = true;
+            AssetAdmin = await SignInAsync("it-assetadmin", _password);
+            ServiceStaff = await SignInAsync("it-servicestaff", _password);
+            OtherTechnician = await SignInAsync("it-technician2", _password);
+        }
     }
 
     public ValueTask DisposeAsync()
@@ -51,6 +73,9 @@ public sealed class BackendFixture : IAsyncLifetime
             Technician.Http.Dispose();
             Supervisor.Http.Dispose();
             Requester.Http.Dispose();
+            AssetAdmin?.Http.Dispose();
+            ServiceStaff?.Http.Dispose();
+            OtherTechnician?.Http.Dispose();
         }
 
         return ValueTask.CompletedTask;
@@ -78,6 +103,13 @@ public sealed class BackendFixture : IAsyncLifetime
         var http = NewClient(session);
         var auth = new HttpAuthApi(http);
         var login = await auth.LoginAsync(username, password, TestContext.Current.CancellationToken);
+        // The backend limits logins to 10 per minute per address. Wait the window out (bounded) instead of failing the suite.
+        for (var attempt = 0; attempt < 6 && login.Error?.Kind == ApiErrorKind.RateLimited; attempt++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            login = await auth.LoginAsync(username, password, TestContext.Current.CancellationToken);
+        }
+
         Assert.True(login.IsSuccess, $"login failed: {login.Error?.Kind} {login.Error?.Code}");
         session.SetPendingToken(login.Value!.AccessToken);
         var me = await auth.MeAsync(TestContext.Current.CancellationToken);
