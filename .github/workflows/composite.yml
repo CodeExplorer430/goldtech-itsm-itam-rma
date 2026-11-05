@@ -83,11 +83,7 @@ jobs:
           global-json-file: global.json
       - name: Locked WPF compilation
         shell: pwsh
-        run: |
-          dotnet restore .ci/desktop/apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj --locked-mode
-          if ($LASTEXITCODE -ne 0) { throw 'Locked WPF restore failed' }
-          dotnet build .ci/desktop/apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj -c Release --no-restore
-          if ($LASTEXITCODE -ne 0) { throw 'WPF build failed' }
+        run: ./scripts/verify-desktop-build.ps1 -Root .ci/desktop
       - name: Record immutable source provenance
         if: success()
         run: python scripts/artifact-ci-provenance.py desktop --root .ci/desktop --mode candidate
