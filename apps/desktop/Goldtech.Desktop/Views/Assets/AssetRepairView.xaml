@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- SPEC-003 / Stitch D-T5 mapping (apps/desktop/docs/design-asset-repair.md) on the published asset contract. Asset data is read-only
        here; the unit of work is the asset and its ETag. The API decides who may read or write. -->
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="12">
+  <!-- Horizontal scrolling stays Disabled: with Auto the content is measured at infinite width and the star columns grow to the longest text. -->
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="12">
     <StackPanel>
       <!-- Header -->
       <Border Style="{StaticResource Card}">

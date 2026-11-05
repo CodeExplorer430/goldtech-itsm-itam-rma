@@ -82,10 +82,12 @@
           <ItemsControl ItemsSource="{Binding Modules}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Button Content="{Binding Title}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,4"
+                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,4"
                         Command="{Binding DataContext.OpenModuleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                         CommandParameter="{Binding}" ToolTip="{Binding Capability.Reason}"
-                        AutomationProperties.Name="{Binding Title, StringFormat=Navigate to {0}}" />
+                        AutomationProperties.Name="{Binding Title, StringFormat=Navigate to {0}}">
+                  <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                </Button>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
