@@ -38,17 +38,20 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         [nameof(State), nameof(WorkingText), nameof(ProposalText), nameof(FactsConfirmed), nameof(IsSaving)];
 
     private readonly IAiDraftApi _api;
-    private readonly Func<string, CancellationToken, Task<ApiError?>> _saveAccepted;
+    private readonly Func<string, DraftOrigin?, CancellationToken, Task<ApiError?>> _saveAccepted;
     private CancellationTokenSource? _requestCts;
     private int _requestSeq;
     private bool _settingText;
     private string? _manualText;
 
-    /// <param name="api">Draft port (PROPOSED, issue #10). Only called when <paramref name="capability"/> is usable.</param>
+    /// <param name="api">Draft port. Only called when <paramref name="capability"/> is usable.</param>
     /// <param name="capability">AI capability from the catalog. When unavailable the editor is manual-only and says why.</param>
-    /// <param name="context">The record, task, original text snapshot and locked application fields.</param>
-    /// <param name="saveAccepted">The record's normal authorized save (ETag + idempotency key). Returns null when saved.</param>
-    public AiDraftEditorViewModel(IAiDraftApi api, ModuleCapability capability, AiDraftContext context, Func<string, CancellationToken, Task<ApiError?>> saveAccepted)
+    /// <param name="context">The record, task, original text snapshot, record version and locked application fields.</param>
+    /// <param name="saveAccepted">
+    /// The record's normal authorized save (ETag and idempotency key). It receives the text and the draft origin to record with it
+    /// (null when the text is not an accepted AI draft) and returns null when saved.
+    /// </param>
+    public AiDraftEditorViewModel(IAiDraftApi api, ModuleCapability capability, AiDraftContext context, Func<string, DraftOrigin?, CancellationToken, Task<ApiError?>> saveAccepted)
     {
         ArgumentNullException.ThrowIfNull(api);
         ArgumentNullException.ThrowIfNull(capability);
@@ -58,6 +61,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         _saveAccepted = saveAccepted;
         Capability = capability;
         Context = context;
+        SourceVersion = context.SourceVersion;
         SetText(context.OriginalText);
     }
 
@@ -202,13 +206,14 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         var cts = _requestCts = new CancellationTokenSource();
         var seq = ++_requestSeq;
         AiMessage = null;
+        NeedsRecordReload = false;
         Warnings.Clear();
         OnPropertyChanged(nameof(HasWarnings));
         State = AiDraftEditorState.Requesting;
         ApiResult<AiDraftResult> result;
         try
         {
-            result = await _api.DraftAsync(new AiDraftRequest(Context.Task, Context.RecordId, OriginalText), cts.Token).ConfigureAwait(true);
+            result = await _api.DraftAsync(new AiDraftRequest(Context.Task, Context.RecordId, OriginalText, Language, SourceVersion), cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -257,6 +262,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         }
 
         SetText(ProposalText!);
+        _suggestionInUse = true;
         State = AiDraftEditorState.Suggested;
     }
 
@@ -272,6 +278,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         }
 
         SetText(_manualText!);
+        _suggestionInUse = false;
         State = AiDraftEditorState.Editing;
     }
 
@@ -309,7 +316,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         SaveErrorMessage = null;
         try
         {
-            var error = await _saveAccepted(WorkingText, CancellationToken.None).ConfigureAwait(true);
+            var error = await _saveAccepted(WorkingText, BuildOrigin(), CancellationToken.None).ConfigureAwait(true);
             if (error is null)
             {
                 State = AiDraftEditorState.Accepted;
@@ -317,7 +324,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
             }
             else
             {
-                SaveErrorMessage = error.UserMessage;
+                SaveErrorMessage = AiDraftMessages.ForSave(error);
             }
         }
         catch (OperationCanceledException)
@@ -334,14 +341,15 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
     {
         if (!result.IsSuccess)
         {
-            Fail(AiDraftMessages.For(result.Error!));
+            NeedsRecordReload = result.Error!.Kind == ApiErrorKind.StaleVersion;
+            Fail(AiDraftMessages.For(result.Error));
             return;
         }
 
         var draft = result.Value!;
         foreach (var warning in draft.Warnings)
         {
-            Warnings.Add(AiDraftText.Sanitize(warning));
+            Warnings.Add(AiDraftMessages.Warning(AiDraftText.Sanitize(warning)));
         }
 
         OnPropertyChanged(nameof(HasWarnings));
@@ -368,6 +376,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
 
         ProposalText = suggestion;
         SetText(suggestion);
+        RememberSuggestion(draft.SourceText);
         State = AiDraftEditorState.Suggested;
     }
 
@@ -376,6 +385,9 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         AiMessage = message;
         State = AiDraftEditorState.Failed;
     }
+
+    /// <summary>The host closed the editor without a user decision (another ticket, sign-out): stop any request and drop its result.</summary>
+    public void Abandon() => StopRequest();
 
     private void StopRequest()
     {

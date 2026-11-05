@@ -3,8 +3,9 @@ using Goldtech.Desktop.Core.Api;
 namespace Goldtech.Desktop.Core.AiDraft;
 
 /// <summary>
-/// PROPOSED (issue #10), not published. Port for the backend draft endpoint. A call generates a candidate only and writes
-/// nothing. Implementations talk to the authenticated Goldtech API; the client never calls a model runtime directly.
+/// Port for <c>POST /api/v1/ai/document-drafts</c> (pinned contract). A call generates a candidate only and writes nothing.
+/// Implementations talk to the authenticated Goldtech API; the client never calls a model runtime directly. Failures are
+/// returned as <see cref="ApiError"/>; only a caller-requested cancellation throws.
 /// </summary>
 public interface IAiDraftApi
 {

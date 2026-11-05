@@ -116,7 +116,7 @@ public class WorkQueueViewModelTests
 
         public Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string key, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string key, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string key, CancellationToken ct, Goldtech.Desktop.Core.AiDraft.DraftOrigin? origin = null) => throw new NotSupportedException();
 
         public Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string key, CancellationToken ct) => throw new NotSupportedException();
 

@@ -9,13 +9,17 @@ internal sealed class SaveRecorder
 {
     public List<string> Saved { get; } = [];
 
+    /// <summary>The draft origin passed with each save (null = not an accepted AI draft), parallel to <see cref="Saved"/>.</summary>
+    public List<DraftOrigin?> Origins { get; } = [];
+
     public ApiError? NextError { get; set; }
 
     public TaskCompletionSource? Gate { get; set; }
 
-    public async Task<ApiError?> SaveAsync(string text, CancellationToken ct)
+    public async Task<ApiError?> SaveAsync(string text, DraftOrigin? origin, CancellationToken ct)
     {
         Saved.Add(text);
+        Origins.Add(origin);
         if (Gate is { } gate)
         {
             await gate.Task.WaitAsync(ct);
@@ -44,6 +48,10 @@ internal sealed class ScriptedAiDraftApi : IAiDraftApi
 
     public static ApiResult<AiDraftResult> Suggest(string text, params string[] warnings) =>
         ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, text, warnings));
+
+    /// <summary>A suggestion with the server's echo of the original note, as the real endpoint returns it.</summary>
+    public static ApiResult<AiDraftResult> SuggestFrom(string echoedSource, string text, long? version = null) =>
+        ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, text, [], true, echoedSource, version));
 }
 
 internal static class AiDraftTestSupport

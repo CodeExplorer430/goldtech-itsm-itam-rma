@@ -1,4 +1,5 @@
 using System.Net;
+using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Models;
 
@@ -70,6 +71,66 @@ public class HttpTicketApiTests
         Assert.Contains("\"diagnosis\":\"bad RAM\"", seen.Body);
         Assert.Contains("\"evidence\":\"memtest fail\"", seen.Body);
         Assert.Equal("\"4\"", result.Value!.ETag);
+    }
+
+    [Fact]
+    public async Task Manual_work_log_body_is_exactly_text_and_never_carries_a_draft_origin()
+    {
+        var handler = new ContractStubHandler(_ => StubHandler.Json(TicketJson("4"), etag: "\"4\""));
+        var api = new HttpTicketApi(ContractStubHandler.Client(handler));
+
+        var result = await api.AddWorkLogAsync(Id, "Reseated cable.", "\"3\"", "key-m", TestContext.Current.CancellationToken);
+
+        var seen = Assert.Single(handler.Requests);
+        Assert.True(result.IsSuccess);
+        Assert.Equal($"/api/v1/tickets/{Id}/worklogs", seen.PathAndQuery);
+        Assert.Equal("{\"text\":\"Reseated cable.\"}", seen.Body); // byte-identical to a client that has no AI feature
+        Assert.DoesNotContain("draftOrigin", seen.Body, StringComparison.Ordinal);
+        Assert.Equal("\"3\"", seen.Headers["If-Match"]);
+        Assert.Equal("key-m", seen.Headers["Idempotency-Key"]);
+        Assert.Empty(handler.Violations);
+    }
+
+    [Fact]
+    public async Task Accepted_draft_work_log_sends_the_origin_with_the_same_headers_and_a_contract_valid_body()
+    {
+        var handler = new ContractStubHandler(_ => StubHandler.Json(TicketJson("4"), etag: "\"4\""));
+        var api = new HttpTicketApi(ContractStubHandler.Client(handler));
+
+        var result = await api.AddWorkLogAsync(
+            Id, "Hindi pa tested ang PC-004.", "\"3\"", "key-d", TestContext.Current.CancellationToken,
+            new DraftOrigin("hindi pa tested ang PC-004", ReviewAccepted: true));
+
+        var seen = Assert.Single(handler.Requests);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(
+            """{"text":"Hindi pa tested ang PC-004.","draftOrigin":{"sourceText":"hindi pa tested ang PC-004","reviewAccepted":true}}""",
+            seen.Body);
+        Assert.Equal("\"3\"", seen.Headers["If-Match"]);
+        Assert.Equal("key-d", seen.Headers["Idempotency-Key"]);
+        Assert.False(seen.Headers.ContainsKey("Authorization"));
+        Assert.Equal("\"4\"", result.Value!.ETag);
+        Assert.Empty(handler.Violations);
+    }
+
+    [Theory]
+    [InlineData(400, "invalid_draft_origin", ApiErrorKind.Validation)]
+    [InlineData(412, "stale_version", ApiErrorKind.StaleVersion)]
+    [InlineData(428, "precondition_required", ApiErrorKind.Server)]
+    [InlineData(409, "invalid_transition", ApiErrorKind.Rejected)]
+    [InlineData(403, "technician_required", ApiErrorKind.Forbidden)]
+    public async Task Accepted_draft_work_log_failures_map_to_kind_and_code_without_server_text(int status, string code, ApiErrorKind kind)
+    {
+        var body = $$"""{"type":"about:blank","title":"{{code}}","status":{{status}},"detail":"SECRET detail","code":"{{code}}","correlationId":"c-2"}""";
+        var handler = new ContractStubHandler(_ => StubHandler.Json(body, (HttpStatusCode)status));
+        var api = new HttpTicketApi(ContractStubHandler.Client(handler));
+
+        var result = await api.AddWorkLogAsync(Id, "text", "\"3\"", "k", TestContext.Current.CancellationToken, new DraftOrigin("source", true));
+
+        Assert.Equal(kind, result.Error!.Kind);
+        Assert.Equal(code, result.Error.Code);
+        Assert.DoesNotContain("SECRET", result.Error.UserMessage, StringComparison.Ordinal);
+        Assert.Empty(handler.Violations);
     }
 
     [Theory]

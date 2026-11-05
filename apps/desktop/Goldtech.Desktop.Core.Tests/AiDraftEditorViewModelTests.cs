@@ -415,8 +415,8 @@ public class AiDraftEditorViewModelTests
         var recording = new RecordingApi(tickets);
         var keys = new IdempotencyKeys();
         var etag = (await tickets.GetDetailAsync(DemoTicketApi.InProgressTicketId, TestContext.Current.CancellationToken)).Value!.Ticket.ETag;
-        var save = AiDraftSave.From<Models.Ticket>((text, ct) =>
-            recording.AddWorkLogAsync(DemoTicketApi.InProgressTicketId, text, etag, keys.KeyFor("worklogs", etag, text), ct));
+        var save = AiDraftSave.From<Models.Ticket>((text, origin, ct) =>
+            recording.AddWorkLogAsync(DemoTicketApi.InProgressTicketId, text, etag, keys.KeyFor("worklogs", etag, text), ct, origin));
         var vm = new AiDraftEditorViewModel(_demo, DemoCapability, AiDraftContext.Worklog(DemoTicketApi.InProgressTicketId, Note), save);
 
         await vm.RequestSuggestionCommand.ExecuteAsync(null);
