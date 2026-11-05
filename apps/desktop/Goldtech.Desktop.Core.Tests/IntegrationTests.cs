@@ -9,7 +9,7 @@ namespace Goldtech.Desktop.Core.Tests;
 /// Uses synthetic accounts only. See apps/desktop/docs/evidence.md for the recorded run.
 /// </summary>
 [Trait("Kind", "Integration")]
-public class IntegrationTests(BackendFixture fx) : IClassFixture<BackendFixture>
+public class IntegrationTests(BackendFixture fx)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
