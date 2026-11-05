@@ -11,7 +11,7 @@
 
   <Border Style="{StaticResource Card}">
     <StackPanel>
-      <TextBlock Text="{Binding Heading}" Style="{StaticResource CardTitle}" AutomationProperties.Name="Editor heading" />
+      <TextBlock Text="{Binding Heading}" Style="{StaticResource CardTitle}" />
       <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,8">
         <TextBlock TextWrapping="Wrap" AutomationProperties.Name="How the assistant works"
                    Text="The assistant only rewords your text. It does not diagnose, test, change status or save anything. Check every identifier, quantity, date, negation and test result before you accept." />
@@ -36,7 +36,7 @@
         </Border.Style>
         <StackPanel>
           <TextBlock Text="AI suggestions are not available" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}" />
-          <TextBlock Text="{Binding UnavailableReason}" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.Name="Why AI suggestions are unavailable" />
+          <TextBlock Text="{Binding UnavailableReason}" TextWrapping="Wrap" Margin="0,4,0,0" />
         </StackPanel>
       </Border>
 
@@ -88,12 +88,10 @@
         </StackPanel>
       </Grid>
 
-      <TextBlock Text="{Binding StatusText}" Style="{StaticResource Hint}" Margin="0,8,0,4"
-                 AutomationProperties.LiveSetting="Polite" />
+      <TextBlock Text="{Binding StatusText}" Style="{StaticResource LiveStatus}" Margin="0,8,0,4" />
       <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8"
                    Visibility="{Binding IsRequesting, Converter={StaticResource BoolToVisibility}}" />
-      <TextBlock Text="{Binding AiMessage}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8"
-                 AutomationProperties.Name="AI assistant message" AutomationProperties.LiveSetting="Assertive" />
+      <TextBlock Style="{StaticResource ErrorText}" Text="{Binding AiMessage}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
       <WrapPanel Margin="0,0,0,8">
         <Button Content="Suggest clearer wording" Command="{Binding RequestSuggestionCommand}" Margin="0,0,8,4"
@@ -135,8 +133,7 @@
         <Button Content="Accept and save (Ctrl+Enter)" Command="{Binding AcceptCommand}" Margin="0,0,8,4"
                 AutomationProperties.Name="Accept and save (Ctrl+Enter) through the record's normal save" />
       </WrapPanel>
-      <TextBlock Text="{Binding SaveErrorMessage}" Style="{StaticResource ErrorText}" AutomationProperties.Name="Save error"
-                 AutomationProperties.LiveSetting="Assertive" />
+      <TextBlock Text="{Binding SaveErrorMessage}" Style="{StaticResource ErrorText}" />
     </StackPanel>
   </Border>
 </UserControl>

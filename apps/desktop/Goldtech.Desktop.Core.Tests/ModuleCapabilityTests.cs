@@ -46,8 +46,10 @@ public class ModuleCapabilityTests
         using var build = WorkbenchServices.Build([], NoEnv);
 
         Assert.All(build.Shell.Modules, m => Assert.IsType<UnavailableModuleViewModel>(m.Content));
-        Assert.IsType<Goldtech.Desktop.Core.AiDraft.UnavailableAiDraftApi>(build.Services!.GetRequiredService<Goldtech.Desktop.Core.AiDraft.AiDraftServices>().Api);
-        Assert.NotEmpty(build.Shell.Detail.AiNotice);
+        var ai = build.Services!.GetRequiredService<Goldtech.Desktop.Core.AiDraft.AiDraftServices>();
+        Assert.Equal(CapabilityState.Available, ai.Capability.State);
+        Assert.IsType<Goldtech.Desktop.Core.AiDraft.HttpAiDraftApi>(ai.Api);
+        Assert.True(build.Shell.Detail.IsAiUsable);
     }
 
     [Fact]

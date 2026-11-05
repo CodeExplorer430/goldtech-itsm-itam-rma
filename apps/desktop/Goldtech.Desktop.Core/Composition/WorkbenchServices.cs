@@ -75,7 +75,7 @@ public static class WorkbenchServices
         // unavailable and the shell says so. Nothing here ever falls back from real to demo.
         services.AddSingleton(sp => AssetRepairModule.Create(demo, sp.GetRequiredService<SessionState>()));
         services.AddSingleton(sp => RmaAssessmentModule.Create(demo, sp.GetRequiredService<SessionState>()));
-        services.AddSingleton(AiDraftServices.Create(demo));
+        services.AddSingleton(sp => AiDraftServices.Create(demo, demo ? null : sp.GetRequiredService<HttpClient>()));
         services.AddSingleton(sp =>
         {
             var catalog = new CapabilityCatalog();

@@ -117,14 +117,13 @@
                 </ItemsControl>
                 <Label Content="Record new work action note" Target="{Binding ElementName=WorkLogBox}" />
                 <TextBox x:Name="WorkLogBox" Text="{Binding NewWorkLog, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding IsWorkLogEditable}" AutomationProperties.Name="New work log entry" />
+                         IsEnabled="{Binding CanDocument}" AutomationProperties.Name="New work log entry" />
                 <StackPanel Orientation="Horizontal">
                   <Button Content="Add to audit history (Ctrl+Enter)" Command="{Binding AddWorkLogCommand}" HorizontalAlignment="Left" />
                   <Button Content="Review wording with AI..." Command="{Binding OpenAiEditorCommand}" Margin="8,0,0,0"
-                          Visibility="{Binding OffersAiEditor, Converter={StaticResource BoolToVisibility}}"
                           AutomationProperties.Name="Review wording with AI for this work log" />
                 </StackPanel>
-                <TextBlock Text="{Binding AiNotice}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                <TextBlock Text="{Binding AiUnavailableReason}" Style="{StaticResource LiveStatus}" Margin="0,4,0,0" />
                 <ContentControl Content="{Binding AiEditor}" IsTabStop="False" Margin="0,8,0,0" />
                 <Expander Header="Full audit history" Margin="0,12,0,0">
                   <ItemsControl ItemsSource="{Binding History}" AutomationProperties.Name="Audit history">

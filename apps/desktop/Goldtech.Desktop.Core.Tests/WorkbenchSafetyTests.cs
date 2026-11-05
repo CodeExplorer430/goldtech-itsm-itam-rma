@@ -21,7 +21,7 @@ public class WorkbenchSafetyTests
     private readonly SessionState _session = TestSupport.SignedInTechnician();
 
     private ShellViewModel Shell(params WorkbenchModule[] modules) =>
-        new(new WorkQueueViewModel(_tickets, _session), new TicketDetailViewModel(_tickets, _session, AiDraftServices.Create(demo: true)), new LoginViewModel(_auth, _session), _session, _auth, string.Empty, "t", modules);
+        new(new WorkQueueViewModel(_tickets, _session), new TicketDetailViewModel(_tickets, _session, AiDraftServices.Create(true, null)), new LoginViewModel(_auth, _session), _session, _auth, string.Empty, "t", modules);
 
     [Fact]
     public async Task Ctrl_Enter_and_Ctrl_S_do_nothing_while_another_section_is_visible()
@@ -62,23 +62,23 @@ public class WorkbenchSafetyTests
     [Fact]
     public async Task Typed_note_cannot_be_saved_while_the_ai_editor_holds_a_snapshot_of_it()
     {
-        var detail = new TicketDetailViewModel(_tickets, _session, AiDraftServices.Create(demo: true));
+        var detail = new TicketDetailViewModel(_tickets, _session, AiDraftServices.Create(true, null));
         await detail.LoadCommand.ExecuteAsync(DemoTicketApi.InProgressTicketId);
         detail.NewWorkLog = Note;
         Assert.True(detail.AddWorkLogCommand.CanExecute(null));
-        Assert.True(detail.IsWorkLogEditable);
+        Assert.True(detail.CanDocument);
 
         detail.OpenAiEditorCommand.Execute(null);
 
         Assert.False(detail.AddWorkLogCommand.CanExecute(null));
-        Assert.False(detail.IsWorkLogEditable);
+        Assert.False(detail.CanDocument);
         await detail.AddWorkLogCommand.ExecuteAsync(null);
         Assert.Equal(0, _tickets.WriteCount);
 
         detail.AiEditor!.DiscardCommand.Execute(null);
 
         Assert.True(detail.AddWorkLogCommand.CanExecute(null));
-        Assert.True(detail.IsWorkLogEditable);
+        Assert.True(detail.CanDocument);
     }
 
     [Fact]
