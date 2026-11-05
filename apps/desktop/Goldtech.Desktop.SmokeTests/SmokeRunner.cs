@@ -41,6 +41,7 @@ internal sealed class SmokeRunner(System.Windows.Application app, SmokeReport re
         await CheckWorkspaceAsync();
         await CheckShortcutsAsync();
         await CheckModulesAsync();
+        await CheckOsKeyDeliveryAsync();
         await CheckResizeAndFocusAsync();
         CheckScale();
     }
@@ -183,6 +184,38 @@ internal sealed class SmokeRunner(System.Windows.Application app, SmokeReport re
 
         Execute(Binding(Key.Q, ModifierKeys.Alt));
         Check("P8.back", "Alt+Q leaves the module and returns to the queue", await WaitUntilAsync(() => shell.ShowQueue && !shell.ShowModule), $"showQueue={shell.ShowQueue}");
+    }
+
+    /// <summary>
+    /// Sends a real F5 through the OS input queue. A routed event raised in-process proves nothing about OS delivery, so this is
+    /// recorded as INFO with the measured outcome: it depends on the host and must never gate or be read as native UI coverage.
+    /// </summary>
+    private async Task CheckOsKeyDeliveryAsync()
+    {
+        var received = 0;
+        void OnKey(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.F5)
+            {
+                received++;
+            }
+        }
+
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
+        _window.PreviewKeyDown += OnKey;
+        try
+        {
+            var focused = OsInput.TryFocus(hwnd);
+            await FlushAsync();
+            var sent = OsInput.SendKey(0x74); // VK_F5
+            await WaitUntilAsync(() => received > 0);
+            report.Info("P10.os-key", "Real OS-level F5 (SendInput) reaches the window; host dependent",
+                $"focusRequested={focused} eventsAccepted={sent} f5Received={received} foregroundIsApp={OsInput.Foreground == hwnd}");
+        }
+        finally
+        {
+            _window.PreviewKeyDown -= OnKey;
+        }
     }
 
     private async Task CheckResizeAndFocusAsync()

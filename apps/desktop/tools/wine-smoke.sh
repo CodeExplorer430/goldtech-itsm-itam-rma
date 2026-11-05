@@ -111,6 +111,45 @@ fi
   echo "WindowsBase version: $(strings -el "$PUB/app/WindowsBase.dll" 2>/dev/null | head -0)"; } >> "$OUT/environment.txt"
 APP_EXE="$PUB/app/Goldtech.Desktop.exe"; SMOKE_EXE="$PUB/smoke/Goldtech.Desktop.SmokeTests.exe"
 [ -f "$APP_EXE" ] && [ -f "$SMOKE_EXE" ] || { log "published executables missing"; echo ERROR_PUBLISH > "$OUT/verdict.txt"; exit 1; }
+# ---------- provenance / recovery manifest (answers: "can this exact binary set be rebuilt?") ----------
+python3 - "$OUT" "$REPO" "$PUB" "$DESK" <<'PY'
+import hashlib, json, os, subprocess, sys
+out, repo, pub, desk = sys.argv[1:5]
+def git(*a):
+    return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True).stdout.strip()
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+trees = {}
+for name in ("app", "smoke"):
+    root = os.path.join(pub, name)
+    files = sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+    entries = [(rel, sha(os.path.join(root, rel))) for rel in files]
+    agg = hashlib.sha256("".join(f"{h}  {r}\n" for r, h in entries).encode()).hexdigest()
+    with open(os.path.join(out, f"publish-{name}.sha256"), "w") as f:
+        f.writelines(f"{h}  {r}\n" for r, h in entries)
+    trees[name] = {"files": len(entries), "aggregateSha256": agg}
+status = git("status", "--porcelain", "--", "apps/desktop")
+locks = {os.path.relpath(os.path.join(d, f), desk): sha(os.path.join(d, f))
+         for d, _, fs in os.walk(desk) if "/obj" not in d and "/bin" not in d and "TestResults" not in d for f in fs if f == "packages.lock.json"}
+manifest = {
+    "purpose": "Recovery record for the experimental Wine run. Rebuild from this commit with the command below and compare aggregateSha256.",
+    "sourceCommit": git("rev-parse", "HEAD"),
+    "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
+    "desktopTreeDirty": bool(status),
+    "desktopTreeDirtyFiles": status.splitlines()[:50],
+    "exactRebuildPossible": not status,
+    "publishCommand": "dotnet publish apps/desktop/<project>/<project>.csproj -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true -p:RestoreLockedMode=true -o <dir>",
+    "dotnetSdk": subprocess.run(["dotnet", "--version"], capture_output=True, text=True, cwd=repo).stdout.strip(),
+    "lockFiles": locks,
+    "publishTrees": trees,
+    "note": "Publish output is not guaranteed bit-for-bit reproducible across machines (timestamps, R2R). A matching aggregate proves identity of this run; a mismatch after rebuild needs file-level review. Not Windows evidence.",
+}
+json.dump(manifest, open(os.path.join(out, "provenance.json"), "w"), indent=2)
+PY
 winpath() { winepath -w "$1" 2>/dev/null | tr -d '\r'; }
 
 # ---------- fresh prefix ----------
