@@ -33,7 +33,8 @@ def load(name):
     return module
 reports = []
 for path in sorted((backend / '.tmp').glob('desktop-unit-*/desktop-unit.trx')):
-    count = load('check-trx').verify(path, inventory=json.loads((backend / 'infra/ci/test-inventory.json').read_text())['desktop-unit'])
+    baseline = json.loads((backend / 'infra/ci/test-inventory.json').read_text())
+    count = load('check-trx').verify(path, inventory=None if 'desktop-unit-sha256' in baseline else baseline['desktop-unit'], inventory_sha256=baseline.get('desktop-unit-sha256'))
     reports.append({'kind': 'desktop-unit', 'executed': count, 'failed': 0, 'skipped': 0, 'sha256': digest(path)})
 path = client / '.tmp/desktop-integration/integration.trx'
 if path.exists():
