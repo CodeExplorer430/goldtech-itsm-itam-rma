@@ -68,7 +68,11 @@ def run(command: list[str], cwd: Path = ROOT) -> None:
 
 
 def api() -> None:
-    run(['dotnet', 'build', 'src/Goldtech.Api/Goldtech.Api.csproj', '-c', 'Release'])
+    run(['dotnet', 'restore', 'tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj', '--locked-mode'])
+    run(['dotnet', 'build', 'tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj', '-c', 'Release', '--no-restore'])
+    if not os.environ.get('ConnectionStrings__Database'):
+        raise RuntimeError('API integration gate requires ConnectionStrings__Database for an isolated PostgreSQL database.')
+    run(['dotnet', 'test', 'tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj', '-c', 'Release', '--no-build', '--no-restore'])
 
 
 def web() -> None:

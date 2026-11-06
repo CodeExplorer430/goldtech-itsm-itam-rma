@@ -1,6 +1,10 @@
 # Bootstrap verification and incomplete work
 
-## Declared status
+## Current backend change
+
+The A–B backend branch adds pilot identity/session authorization, PostgreSQL models/migrations, tickets, immutable audit and a generated contract. See [backend runbook](../operations/pilot-backend.md) and [verification evidence](../testing/evidence-log.md). Client integration, production approval and human auth/schema review remain pending.
+
+## Historical seed status
 
 - **Present:** repository structure, project governance, specs/templates, ADRs, architecture diagrams, platform source skeletons, CI starter workflows, development Postgres Compose, verification script.
 - **Not implemented:** auth/RBAC; EF Core models/migrations; tickets/assets/RMA business endpoints; QR scanning; service report generation; Ollama integration; working inter-client transactions; client pilot; deployment approval.

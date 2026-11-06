@@ -24,6 +24,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: 8080
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=${POSTGRES_DB:?set_POSTGRES_DB};Username=${POSTGRES_USER:?set_POSTGRES_USER};Password=${POSTGRES_PASSWORD:?set_POSTGRES_PASSWORD}"
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
