@@ -46,7 +46,7 @@ These packages exist on feature branches and are proposed development policies, 
 
 Candidate PR #17; specification SPEC-006 asset registry. AssetAdmin registers equipment and custody; Supervisor assigns technical work; Requester reads current custody and Technician reads assigned assets. These new role policies require explicit human review.
 
-The server allocates non-reused GT-AST sequence tags and random opaque QR tokens; gaps are valid. Reject caller-issued tag/id/QR values. QR possession never grants access. Proposed /api/v1/assets registration, scoped detail/list/QR/history, custody and technician-assignment commands use the foundation transaction, retry and version contract. Add assets, sequence, token uniqueness, custody/assignment history and audit in an additive migration preserving ticket data.
+The server allocates non-reused GT-AST sequence tags and random opaque QR tokens; gaps are valid. Reject caller-issued tag/id/QR values. QR possession never grants access. Proposed /api/v1/assets registration, scoped detail/list/QR/history, custody and technician-assignment commands use the foundation transaction, retry and version contract. Add assets, a sequence, unique QR identifiers, custody/assignment history and audit in an additive migration preserving ticket data.
 
 Acceptance: unique server identities, rejected caller tags, denied unrelated QR/history access, revoked visibility after custody transfer, enabled-user checks, single-winner concurrency, atomic retries and rollback. Inaccessible resources 404, stale 412, missing 428 and retry conflicts 409.
 
