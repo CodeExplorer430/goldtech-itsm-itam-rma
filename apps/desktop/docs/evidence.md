@@ -1,18 +1,18 @@
 # Desktop verification evidence
 
-Date: 2026-11-05. Host: Ubuntu 24.04, .NET SDK 10.0.403 (root `global.json`). Branch `feat/wpf-modules-integration` (PR #19). Contract: frozen backend development candidate `383d2df` (draft PR #26; **unmerged and unapproved**, PR #1 and the module PRs still need human review).
+Date: 2026-11-05 (Wine and integration re-run 2026-11-06 at `8be6998`). Host: Ubuntu 24.04, .NET SDK 10.0.403 (root `global.json`). Branch `feat/wpf-modules-integration` (PR #19). Contract: frozen backend development candidate `383d2df` (draft PR #26; **unmerged and unapproved**, PR #1 and the module PRs still need human review).
 Status flags: **`NATIVE_WINDOWS_UI_UNVERIFIED`** (no interactive Windows host was available); Wine results are experimental only.
 
 ## Result summary (what is and is not evidenced)
 
 | Layer | What it shows | Result |
 |---|---|---|
-| Unit / view-model / stub-contract tests | Core logic, HTTP adapters against canned responses checked against the pinned contract, XAML accessibility lint | **659 passed, 0 failed, 48 skipped** (the 48 are `Kind=Integration`, skipped without backend env) |
+| Unit / view-model / stub-contract tests | Core logic, HTTP adapters against canned responses checked against the pinned contract, XAML accessibility lint | **659 passed, 0 failed, 48 skipped** (the 48 are `Kind=Integration`, skipped without backend env). 2026-11-06 with backend env: 706 passed, 1 skipped (opt-in slow test); one 429 login-rate-limit failure in `ComposedHarnessTests` passed on retry |
 | Real-API integration (`Kind=Integration`) | the real adapters + real view models against the **composed backend candidate** on a throwaway PostgreSQL 18, HTTPS with a pinned self-signed cert, 6 synthetic roles | **48 passed, 0 failed, 0 skipped** (includes the opt-in 35 s model-timeout test with `GOLDTECH_IT_SLOW=1`; without it 47 passed, 1 skipped) |
 | Build | `EnableWindowsTargeting=true dotnet build Goldtech.Desktop.slnx -c Release` | 0 warnings, 0 errors. **Cross-targeted compile, not a Windows test** |
 | Format / locks / secrets | `dotnet format --verify-no-changes`, `dotnet restore --locked-mode`, pinned gitleaks image, `scripts/verify.py --scope bootstrap` | all clean / PASS |
 | Self-contained publish (Linux host) | `dotnet publish -r win-x64 --self-contained -p:RestoreLockedMode=true` for app and smoke host | succeeds (app ~148 MB). Package zip + sha256 under git-ignored `TestResults/package/` |
-| Wine (experimental) | real app + smoke harness: demo at LogPixels 96 and 144, plus a **real-API tier** against the composed backend | `WINE_VERDICT=PASS` on a clean tree (commit `0c2f822`; only documentation changed after it): demo harness 34/34 checks at both scales, **real-API harness 26/26** (login, queue, assets, asset detail, RMA cases, case detail, ticket detail, layout, names, live region, high contrast, focus) |
+| Wine (experimental) | real app + smoke harness: demo at LogPixels 96 and 144, plus a **real-API tier** against the composed backend | `WINE_VERDICT=PASS` on a clean tree (re-run 2026-11-06 at `8be6998`, run `20261106T022416Z`, details in `wine-experiment.md`; first run same day had a Tier 3 FAIL from an unseeded backend): demo harness 34/34 checks at both scales, **real-API harness 26/26** (login, queue, assets, asset detail, RMA cases, case detail, ticket detail, layout, names, live region, high contrast, focus) |
 | Native Windows CI | restore, tests, publish, smoke on `windows-2025` | **NOT RUN.** Script `tools/verify-windows.ps1` and a ready-to-apply job are proposed in `ci-proposal.md`; workflows belong to the CI owner (PR #6, issue #7) |
 | Native interactive UI | real keyboard/mouse, 100-150 % scaling, screen reader, Windows contrast themes | **NOT RUN** (`NATIVE_WINDOWS_UI_UNVERIFIED`) |
 

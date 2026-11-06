@@ -35,6 +35,14 @@ Ubuntu 24.04.5 LTS, kernel 7.0.0-42-generic x86_64 (i386 foreign arch enabled), 
   MainWindow creation, Fluent controls (`FluentWindow`, `TitleBar`, `ui:TextBox`), login view, sign-in through the real login view, queue rows in the data grid, row selection, F2 navigation (real key route),
   workspace rendering with a gated Resolve button, registration and execution of F5/F2/Alt+Q/Ctrl+S/Ctrl+Enter/Ctrl+F commands, resize 1000x600 to 1920x1000, non-blank screenshots at four stages.
 
+## Run 5 (2026-11-06, commit `8be6998`, clean tree): PASS (experimental)
+Run id `20261106T022416Z` (an earlier same-day run `20261106T021720Z` had a Tier 3 FAIL, see below). Wine 11.0, Ubuntu 24.04.5, .NET SDK 10.0.403, XWayland `:0`.
+- Tier 1 (real exe, `--demo`): alive 40 s, empty stderr, screenshot non-uniform (stddev 0.26).
+- Tier 2 demo harness: LogPixels 96 and 144 both exit 0, 34 PASS / 0 FAIL / 4 INFO each. `dpiScale=1.00` in **both**: 150% is still **not exercised**.
+- Tier 3 real-API harness against the frozen candidate `383d2df` (throwaway PostgreSQL, fake model): exit 0, 26 PASS / 0 FAIL / 1 INFO.
+- Isolation: fresh prefix (1.8 GB) removed; `~/.wine` absent before and after; 0 Wine processes before and after; `~/.local/share/{applications,mime}` listing hash unchanged; no packages, sudo, winetricks or global config. Backend, container and temporary worktree removed.
+- Earlier run `20261106T021720Z`: Tier 3 FAIL (queue, assets, cases empty, Q5 focus) because the fresh backend held no data. The Tier 3 tier needs the integration tests to seed it first (order in `evidence.md` "Reproduction"). Not a client regression; after seeding the same build passes. A 429 login-rate-limit hit one `ComposedHarnessTests` test in the seeding run and passed on retry after the window.
+
 ## Limits that matter
 - **150% scaling was NOT exercised.** With `LogPixels=144` WPF still reported `dpiScale=1.00 (96 ppi)`, so both runs rendered at 100%. Per-monitor DPI behavior is unverified everywhere.
 - Chorded shortcuts were verified by registration + command execution, not OS-level keystrokes (synthesized key events cannot carry modifier state). Only unmodified F2 went through the real routed-input path.
