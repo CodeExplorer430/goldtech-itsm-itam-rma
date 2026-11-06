@@ -16,7 +16,6 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { InternalAsset, AssetStatus } from "../../lib/types";
-import { INITIAL_ASSETS } from "../../lib/dev-fixtures";
 import { apiClient, ApiError } from "../../lib/api-client";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -26,7 +25,6 @@ export const AssetDetail: React.FC = () => {
 
   const [asset, setAsset] = useState<InternalAsset | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isUsingDevMock, setIsUsingDevMock] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -39,15 +37,14 @@ export const AssetDetail: React.FC = () => {
       try {
         const res = await apiClient<InternalAsset>(`/api/v1/assets/${id}`);
         setAsset(res.data);
-        setIsUsingDevMock(false);
       } catch (err) {
-        // Fall back to fixture lookup
-        const fallback = INITIAL_ASSETS.find((a) => a.id === id || a.serviceTag === id);
-        if (fallback) {
-          setAsset(fallback);
-          setIsUsingDevMock(true);
+        setAsset(null);
+        if (err instanceof ApiError && err.status === 404) {
+          setErrorMessage(`Asset "${id}" not found in authoritative database.`);
+        } else if (err instanceof ApiError && err.status === 403) {
+          setErrorMessage(`Unauthorized: You do not have permissions to view asset "${id}".`);
         } else {
-          setErrorMessage(`Asset "${id}" not found.`);
+          setErrorMessage(`Asset record "${id}" unavailable. Backend ITAM service endpoint pending Wave 2 deployment.`);
         }
       } finally {
         setIsLoading(false);
@@ -141,15 +138,6 @@ export const AssetDetail: React.FC = () => {
           </Button>
         </div>
       </div>
-
-      {isUsingDevMock && (
-        <div className="rounded-lg border border-status-warning/30 bg-brand-gold-soft p-3 text-xs text-text-primary flex items-start gap-2 shadow-2xs print:hidden">
-          <ShieldAlert className="h-4 w-4 text-status-warning shrink-0 mt-0.5" />
-          <div className="text-3xs text-text-secondary leading-relaxed">
-            <strong className="text-text-primary">Preview Fixture:</strong> Displaying validated local record for {asset.serviceTag}. Server GET /api/v1/assets/:id is scheduled for Milestone C.
-          </div>
-        </div>
-      )}
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

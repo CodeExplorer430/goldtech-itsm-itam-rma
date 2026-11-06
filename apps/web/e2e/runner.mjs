@@ -214,6 +214,15 @@ async function run() {
     await page.waitForSelector("#auth-username");
     console.log("✓ User successfully signed out and returned to authentication gate");
 
+    const meAfterLogout = await page.evaluate(async () => {
+      const res = await fetch("/api/v1/auth/me", { credentials: "include" });
+      return res.status;
+    });
+    if (meAfterLogout !== 401) {
+      throw new Error(`Expected 401 after logout, got ${meAfterLogout}`);
+    }
+    console.log("✓ Revoked session confirmed: GET /api/v1/auth/me returns 401");
+
     await page.screenshot({ path: path.join(screenshotsDir, "06-logged-out.png") });
 
     // -------------------------------------------------------------

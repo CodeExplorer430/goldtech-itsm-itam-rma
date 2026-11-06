@@ -2,9 +2,8 @@ import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Sparkles, ArrowLeft, Send, AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
-import { apiClient, ApiError } from "../../lib/api-client";
+import { apiClient, ApiError, createIdempotencyKey } from "../../lib/api-client";
 import { IntakeChannel, Ticket, AiDraftLanguage, AiDraftResponse, DraftResponse } from "../../lib/types";
-import { simulateAiTicketRefinement } from "../../lib/dev-fixtures";
 import { Button } from "../../components/ui/Button";
 import { Modal } from "../../components/ui/Modal";
 
@@ -18,6 +17,7 @@ export const TicketCreate: React.FC = () => {
   const [requesterId, setRequesterId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [formIdempotencyKey, setFormIdempotencyKey] = useState<string>(() => createIdempotencyKey());
 
   // AI Refinement State
   const [aiLanguage, setAiLanguage] = useState<AiDraftLanguage>("en");
@@ -35,49 +35,38 @@ export const TicketCreate: React.FC = () => {
     setIsAiLoading(true);
 
     try {
-      let draft: AiDraftResponse;
-      try {
-        const response = await apiClient<DraftResponse>("/api/v1/ai/document-drafts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            task: "refine_ticket",
-            sourceText: description,
-            language: aiLanguage === "fil" ? "fil" : "en",
-            recordKind: "ticket",
-          }),
-          timeoutMs: 4000,
-        });
-
-        if (response.data && response.data.suggestion) {
-          draft = {
-            status: "success",
-            refinedTitle: undefined,
-            refinedDescription: response.data.suggestion,
-            warnings: response.data.warnings || [],
-            requiresUserReview: true,
-          };
-        } else {
-          draft = simulateAiTicketRefinement({
-            task: "refine_ticket",
-            sourceText: description,
-            language: aiLanguage,
-          });
-        }
-      } catch {
-        // Fallback to local deterministic AI refinement if backend AI endpoint is unavailable/offline
-        draft = simulateAiTicketRefinement({
+      const response = await apiClient<DraftResponse>("/api/v1/ai/document-drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           task: "refine_ticket",
           sourceText: description,
-          language: aiLanguage,
-        });
-      }
+          language: aiLanguage === "fil" ? "fil" : "en",
+          recordKind: "ticket",
+        }),
+        timeoutMs: 30000,
+      });
 
-      setAiDraft(draft);
-      setEditableRefinedDesc(draft.refinedDescription || "");
-      setAiModalOpen(true);
-    } catch {
-      setErrorMsg("AI refinement preview unavailable.");
+      if (response.data && response.data.suggestion) {
+        const draft: AiDraftResponse = {
+          status: "success",
+          refinedTitle: undefined,
+          refinedDescription: response.data.suggestion,
+          warnings: response.data.warnings || [],
+          requiresUserReview: true,
+        };
+        setAiDraft(draft);
+        setEditableRefinedDesc(draft.refinedDescription || "");
+        setAiModalOpen(true);
+      } else {
+        setErrorMsg("AI refinement returned no suggestion for the provided text. Please proceed with manual editing.");
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 503) {
+        setErrorMsg("AI documentation assistant is unconfigured on the server. Please draft manually.");
+      } else {
+        setErrorMsg("AI refinement endpoint unavailable. Manual editing preserved.");
+      }
     } finally {
       setIsAiLoading(false);
     }
@@ -127,7 +116,10 @@ export const TicketCreate: React.FC = () => {
       const res = await apiClient<Ticket>("/api/v1/tickets", {
         method: "POST",
         body: JSON.stringify(payload),
+        idempotencyKey: formIdempotencyKey,
       });
+
+      setFormIdempotencyKey(createIdempotencyKey());
 
       // Navigate directly to the newly created authoritative record
       navigate(`/tickets/${res.data.id}`);

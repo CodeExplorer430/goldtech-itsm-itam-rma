@@ -143,11 +143,14 @@ class MobileApiService {
 
     try {
       await _client.post(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 6));
-    } catch (_) {
-      // Best-effort remote revocation
-    } finally {
       _authToken = null;
       _currentUsername = null;
+    } on TimeoutException {
+      throw const ApiException(504, 'Gateway Timeout', 'Logout timed out after 6 seconds.', 'timeout');
+    } on SocketException catch (e) {
+      throw ApiException(503, 'Network Unavailable', 'Cannot reach authentication server to revoke session: ${e.message}', 'network_error');
+    } on http.ClientException catch (e) {
+      throw ApiException(503, 'Connection Failed', 'Logout failed: ${e.message}', 'client_error');
     }
   }
 
@@ -165,7 +168,7 @@ class MobileApiService {
       );
     }
 
-    final uri = Uri.parse('$baseUrl/api/v1/assets/qr/$cleanToken');
+    final uri = Uri.parse('$baseUrl/api/v1/assets/qr/${Uri.encodeComponent(cleanToken)}');
     http.Response response;
 
     try {
@@ -199,7 +202,7 @@ class MobileApiService {
   /// Submits technician inspection checklist and observations via POST /api/v1/assets/{id}/inspections.
   /// Fails closed: Never reports success unless backend responds with 200/201.
   Future<void> submitInspection(InspectionSubmission submission) async {
-    final uri = Uri.parse('$baseUrl/api/v1/assets/${submission.assetId}/inspections');
+    final uri = Uri.parse('$baseUrl/api/v1/assets/${Uri.encodeComponent(submission.assetId)}/inspections');
     final idempotencyKey = 'insp-${submission.assetId.substring(0, submission.assetId.length.clamp(0, 8))}-${DateTime.now().millisecondsSinceEpoch}';
 
     final headers = _buildHeaders();

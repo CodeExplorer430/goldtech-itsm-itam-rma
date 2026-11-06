@@ -13,7 +13,6 @@ import {
   Building,
 } from "lucide-react";
 import { CustomerRmaCase, RmaStatus } from "../../lib/types";
-import { INITIAL_RMA_CASES } from "../../lib/dev-fixtures";
 import { apiClient, ApiError } from "../../lib/api-client";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -23,7 +22,6 @@ export const RmaRelease: React.FC = () => {
 
   const [rmaCase, setRmaCase] = useState<CustomerRmaCase | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isUsingDevMock, setIsUsingDevMock] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [recipientName, setRecipientName] = useState("");
@@ -35,18 +33,17 @@ export const RmaRelease: React.FC = () => {
     async function fetchCase() {
       if (!id) return;
       setIsLoading(true);
+      setErrorMessage(null);
 
       try {
         const res = await apiClient<CustomerRmaCase>(`/api/v1/product-service-cases/${id}`);
         setRmaCase(res.data);
-        setIsUsingDevMock(false);
       } catch (err) {
-        const fallback = INITIAL_RMA_CASES.find((c) => c.id === id || c.caseNumber === id);
-        if (fallback) {
-          setRmaCase(fallback);
-          setIsUsingDevMock(true);
+        setRmaCase(null);
+        if (err instanceof ApiError && err.status === 404) {
+          setErrorMessage(`RMA Service Case "${id}" not found in authoritative database.`);
         } else {
-          setErrorMessage(`RMA Service Case "${id}" not found.`);
+          setErrorMessage(`RMA Service Case "${id}" unavailable. Backend RMA service endpoint pending Wave 2 deployment.`);
         }
       } finally {
         setIsLoading(false);
@@ -171,15 +168,6 @@ export const RmaRelease: React.FC = () => {
           </Button>
         </div>
       </div>
-
-      {isUsingDevMock && (
-        <div className="rounded-lg border border-status-warning/30 bg-brand-gold-soft p-3 text-xs text-text-primary flex items-start gap-2 shadow-2xs print:hidden">
-          <ShieldCheck className="h-4 w-4 text-status-warning shrink-0 mt-0.5" />
-          <div className="text-3xs text-text-secondary leading-relaxed">
-            <strong className="text-text-primary">Preview Fixture:</strong> Displaying validated record for {rmaCase.caseNumber}. Monolith endpoints for RMA release are scheduled for Milestone E.
-          </div>
-        </div>
-      )}
 
       {errorMessage && (
         <div className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/10 p-3.5 text-xs text-status-danger print:hidden">

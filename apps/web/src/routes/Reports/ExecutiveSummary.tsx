@@ -7,14 +7,17 @@ import { Button } from "../../components/ui/Button";
 export const ExecutiveSummary: React.FC = () => {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fetchSummary = async () => {
     setIsLoading(true);
+    setErrorMessage(null);
     try {
       const res = await apiClient<TicketListResponse>("/api/v1/tickets?limit=100");
       setTickets(res.data.items);
     } catch {
       setTickets([]);
+      setErrorMessage("Failed to load operational metrics from authoritative API. Ticket metrics unavailable.");
     } finally {
       setIsLoading(false);
     }
@@ -54,7 +57,7 @@ export const ExecutiveSummary: React.FC = () => {
             <h1 className="text-xl font-bold text-text-primary">Operational Service Metrics</h1>
           </div>
           <p className="text-xs text-text-secondary mt-0.5">
-            Aggregated exclusively from authenticated PostgreSQL ticket records.
+            Operational metrics aggregated from active PostgreSQL ticket records (first 100 entries).
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -68,6 +71,13 @@ export const ExecutiveSummary: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger flex items-center justify-between">
+          <span>{errorMessage}</span>
+          <Button variant="outline" size="sm" onClick={fetchSummary}>Retry</Button>
+        </div>
+      )}
 
       {/* KPI Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

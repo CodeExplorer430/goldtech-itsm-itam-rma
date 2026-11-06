@@ -33,13 +33,13 @@ class AssetModel {
     return AssetModel(
       id: json['id'] as String,
       serviceTag: json['serviceTag'] as String,
-      opaqueToken: json['opaqueToken'] as String? ?? json['qrToken'] as String? ?? 'gtq_v1_${json['id']}',
-      assetType: json['assetType'] as String? ?? 'Equipment',
-      makeModel: json['makeModel'] as String? ?? json['description'] as String? ?? 'Standard Hardware',
-      serialNumber: json['serialNumber'] as String? ?? 'SN-UNASSIGNED',
-      department: json['department'] as String? ?? json['assignedDepartment'] as String? ?? 'General',
-      location: json['location'] as String? ?? 'Main Facility',
-      status: json['status'] as String? ?? json['condition'] as String? ?? 'InService',
+      opaqueToken: json['opaqueToken'] as String? ?? json['qrToken'] as String? ?? '',
+      assetType: json['assetType'] as String? ?? json['type'] as String? ?? '',
+      makeModel: json['makeModel'] as String? ?? json['description'] as String? ?? '',
+      serialNumber: json['serialNumber'] as String? ?? '',
+      department: json['department'] as String? ?? json['assignedDepartment'] as String? ?? '',
+      location: json['location'] as String? ?? '',
+      status: json['status'] as String? ?? json['condition'] as String? ?? '',
       specifications: json['specifications'] is Map
           ? (json['specifications'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v.toString()))
           : (json['specifications'] is String ? {'spec': json['specifications'] as String} : {}),

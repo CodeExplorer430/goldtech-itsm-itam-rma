@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PhoneCall, ShieldAlert, CheckCircle, Send, AlertCircle } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
-import { apiClient, ApiError } from "../../lib/api-client";
+import { apiClient, ApiError, createIdempotencyKey } from "../../lib/api-client";
 import { IntakeChannel, Ticket } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 
@@ -18,6 +18,7 @@ export const ManualIntakeForm: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedTicket, setSubmittedTicket] = useState<Ticket | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [formIdempotencyKey, setFormIdempotencyKey] = useState<string>(() => createIdempotencyKey());
 
   if (!canIntake) {
     return (
@@ -67,9 +68,11 @@ export const ManualIntakeForm: React.FC = () => {
       const res = await apiClient<Ticket>("/api/v1/tickets", {
         method: "POST",
         body: JSON.stringify(payload),
+        idempotencyKey: formIdempotencyKey,
       });
 
       setSubmittedTicket(res.data);
+      setFormIdempotencyKey(createIdempotencyKey());
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMsg(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);

@@ -1,49 +1,35 @@
 {
   "manifestVersion": "1.0.0",
   "repository": "CodeExplorer430/goldtech-itsm-itam-rma",
-  "lastUpdated": "2026-11-05T00:00:00Z",
+  "lastUpdated": "2026-11-06T00:00:00Z",
   "releases": [
     {
       "platform": "windows-x64",
-      "packageType": "exe",
+      "packageType": "zip",
       "version": "1.0.0-pilot",
-      "minimumOs": "Windows 10 Build 19041+",
+      "minimumOs": "Windows 11 24H2 x64",
       "buildSha": "unreleased",
       "fileSize": 0,
-      "checksumSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "checksumSha256": null,
       "signatureStatus": "unsigned",
       "distributionUrl": null,
       "publishedAt": null,
       "isAvailable": false,
-      "notes": "Self-contained .NET 10 WPF publish awaiting verified release pipeline build."
-    },
-    {
-      "platform": "windows-x64",
-      "packageType": "msi",
-      "version": "1.0.0-pilot",
-      "minimumOs": "Windows 10 Build 19041+",
-      "buildSha": "unreleased",
-      "fileSize": 0,
-      "checksumSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "signatureStatus": "unsigned",
-      "distributionUrl": null,
-      "publishedAt": null,
-      "isAvailable": false,
-      "notes": "Enterprise WiX installer package awaiting signed release build."
+      "notes": "Unsigned portable Windows x64 ZIP package for internal technician evaluation."
     },
     {
       "platform": "android-arm64",
       "packageType": "apk",
       "version": "1.0.0-pilot",
-      "minimumOs": "Android 8.0 (API 26)+",
+      "minimumOs": "Android 7.0 (API 24)+",
       "buildSha": "unreleased",
       "fileSize": 0,
-      "checksumSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "signatureStatus": "unsigned",
+      "checksumSha256": null,
+      "signatureStatus": "test-signed",
       "distributionUrl": null,
       "publishedAt": null,
       "isAvailable": false,
-      "notes": "Flutter Android release APK awaiting signed keystore build."
+      "notes": "Test-signed Android arm64 APK evaluation companion for authorized field technicians."
     }
   ]
 }

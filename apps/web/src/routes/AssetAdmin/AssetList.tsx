@@ -13,7 +13,6 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { InternalAsset, AssetStatus } from "../../lib/types";
-import { INITIAL_ASSETS } from "../../lib/dev-fixtures";
 import { apiClient, ApiError } from "../../lib/api-client";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -21,7 +20,6 @@ import { Button } from "../../components/ui/Button";
 export const AssetList: React.FC = () => {
   const [assets, setAssets] = useState<InternalAsset[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isUsingDevMock, setIsUsingDevMock] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -36,17 +34,9 @@ export const AssetList: React.FC = () => {
       try {
         const res = await apiClient<{ items: InternalAsset[] }>("/api/v1/assets");
         setAssets(res.data.items || []);
-        setIsUsingDevMock(false);
       } catch (err) {
-        // Fall back to typed dev fixtures with explicit truthful notification
-        if (err instanceof ApiError && err.status === 404) {
-          setAssets(INITIAL_ASSETS);
-          setIsUsingDevMock(true);
-        } else {
-          // If network failure or dev mode
-          setAssets(INITIAL_ASSETS);
-          setIsUsingDevMock(true);
-        }
+        setAssets([]);
+        setErrorMessage("Enterprise ITAM Asset Registry endpoint (/api/v1/assets) scheduled for Wave 2 backend deployment. Production records pending server provisioning.");
       } finally {
         setIsLoading(false);
       }
@@ -116,21 +106,6 @@ export const AssetList: React.FC = () => {
           </Link>
         </div>
       </div>
-
-      {/* Truthful Contract Demarcation Alert */}
-      {isUsingDevMock && (
-        <div className="rounded-lg border border-status-warning/30 bg-brand-gold-soft p-3.5 text-xs text-text-primary flex items-start gap-2.5 shadow-2xs">
-          <ShieldAlert className="h-4 w-4 text-status-warning shrink-0 mt-0.5" />
-          <div className="space-y-0.5">
-            <span className="font-semibold text-text-primary">
-              Preview Mode (Authoritative Monolith Asset Endpoint Scheduled)
-            </span>
-            <p className="text-3xs text-text-secondary leading-relaxed">
-              Live server routes (`/api/v1/assets`) are scheduled for backend Milestone C. Displaying validated local schema fixtures for design fidelity verification without pretending remote mutation succeeded.
-            </p>
-          </div>
-        </div>
-      )}
 
       {errorMessage && (
         <div className="rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">

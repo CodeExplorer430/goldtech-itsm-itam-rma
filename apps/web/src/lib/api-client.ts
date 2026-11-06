@@ -66,6 +66,12 @@ export function clearCachedCsrf() {
   cachedCsrfToken = null;
 }
 
+export function createIdempotencyKey(): string {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+}
+
 export interface RequestOptions extends RequestInit {
   timeoutMs?: number;
   idempotencyKey?: string;

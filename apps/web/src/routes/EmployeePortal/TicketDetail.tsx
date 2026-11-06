@@ -13,7 +13,7 @@ import {
   FileText,
 } from "lucide-react";
 import { Ticket, TicketEvent, TicketStatus } from "../../lib/types";
-import { apiClient, ApiError } from "../../lib/api-client";
+import { apiClient, ApiError, createIdempotencyKey } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -69,6 +69,7 @@ export const TicketDetail: React.FC = () => {
         method: "POST",
         version: ticket.version,
         body: JSON.stringify(body),
+        idempotencyKey: createIdempotencyKey(),
       });
 
       setActionSuccessMsg("Operation committed successfully.");

@@ -270,5 +270,48 @@ void main() {
       expect(api.authToken, isNull);
       expect(api.currentUsername, isNull);
     });
+
+    test('Throws ApiException and preserves session on failed logout()', () async {
+      final mockClient = MockClient((request) async {
+        throw http.ClientException('Connection reset by peer');
+      });
+
+      final api = MobileApiService(
+        authToken: 'opaque_test_bearer_token',
+        username: 'mark.technician',
+        client: mockClient,
+      );
+
+      expect(api.isAuthenticated, true);
+      expect(() => api.logout(), throwsA(isA<ApiException>()));
+      expect(api.isAuthenticated, true);
+      expect(api.authToken, 'opaque_test_bearer_token');
+    });
+
+    test('Encodes path components in asset QR lookup', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, '/api/v1/assets/qr/gtq_v1_test%2Fencoded%20segment');
+        return http.Response(
+          jsonEncode({
+            'id': 'ast_002',
+            'serviceTag': 'GT-AST-2026-0002',
+            'opaqueToken': 'gtq_v1_test/encoded segment',
+            'assetType': 'Desktop',
+            'makeModel': 'OptiPlex',
+            'serialNumber': 'SN123',
+            'department': 'IT',
+            'location': 'HQ',
+            'status': 'InService',
+            'specifications': {},
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = MobileApiService(client: mockClient);
+      final asset = await api.lookupAssetByQrToken('gtq_v1_test/encoded segment');
+      expect(asset.serviceTag, 'GT-AST-2026-0002');
+    });
   });
 }
