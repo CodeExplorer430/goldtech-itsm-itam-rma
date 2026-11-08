@@ -76,8 +76,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F8FC), // Canvas background
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -90,47 +93,45 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   // App Branding Header
                   Center(
-                    child: Container(
-                      width: 64,
+                    child: Image.asset(
+                      'assets/brand/goldtech-logo.png',
                       height: 64,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF13548F),
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF13548F).withValues(alpha: 0.2),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.build_circle_outlined,
-                        size: 36,
-                        color: Colors.white,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Icon(
+                          Icons.build_circle_outlined,
+                          size: 36,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 20),
 
-                  const Text(
+                  Text(
                     'Goldtech Field Companion',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF233449),
+                      color: colorScheme.onSurface,
                       letterSpacing: -0.3,
                     ),
                   ),
                   const SizedBox(height: 6),
 
-                  const Text(
+                  Text(
                     'Technician Hardware Inspection & Maintenance Terminal',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF596A7E),
+                      color: colorScheme.onSurface.withAlpha(160),
                     ),
                   ),
                   const SizedBox(height: 32),
@@ -140,27 +141,27 @@ class _LoginScreenState extends State<LoginScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFB63C45).withValues(alpha: 0.1),
+                        color: colorScheme.error.withAlpha(30),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: const Color(0xFFB63C45).withValues(alpha: 0.3),
+                          color: colorScheme.error.withAlpha(80),
                         ),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.error_outline,
                             size: 18,
-                            color: Color(0xFFB63C45),
+                            color: colorScheme.error,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               _errorMessage!,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFFB63C45),
+                                color: colorScheme.error,
                                 height: 1.3,
                               ),
                             ),
@@ -175,12 +176,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: colorScheme.surface,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFD9E3EF)),
+                      border: Border.all(color: colorScheme.outline),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF233449).withValues(alpha: 0.04),
+                          color: Colors.black.withAlpha(10),
                           blurRadius: 10,
                           offset: const Offset(0, 2),
                         ),
@@ -237,25 +238,25 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 24),
 
-                        // Submit Button
+                        // Submit Button (48dp min touch target)
                         ElevatedButton(
                           onPressed: _isLoading ? null : _handleLogin,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF13548F),
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size.fromHeight(48), // 48dp touch target
+                            backgroundColor: colorScheme.primary,
+                            foregroundColor: colorScheme.onPrimary,
+                            minimumSize: const Size.fromHeight(48),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
                             ),
                             elevation: 0,
                           ),
                           child: _isLoading
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 20,
                                   height: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: colorScheme.onPrimary,
                                   ),
                                 )
                               : const Text(
@@ -271,12 +272,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
 
                   const SizedBox(height: 24),
-                  const Text(
-                    'Authorized Goldtech IT Technicians Only &bull; Fails Closed',
+                  Text(
+                    'Authorized Goldtech IT Technicians Only · Fails Closed',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
-                      color: Color(0xFF596A7E),
+                      color: colorScheme.onSurface.withAlpha(140),
                     ),
                   ),
                 ],

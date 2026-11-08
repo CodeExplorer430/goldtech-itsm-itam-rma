@@ -3,6 +3,7 @@ import { Lock, User, AlertCircle, LogIn } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
 import { ApiError } from "../../lib/api-client";
 import { Button } from "../ui/Button";
+import { BrandLogo } from "../brand/BrandLogo";
 
 export const LoginForm: React.FC = () => {
   const { login, isLoading } = useAuth();
@@ -26,19 +27,22 @@ export const LoginForm: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-xl border border-border-default bg-surface-pure p-8 shadow-xs">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-primary text-white font-bold text-lg">
-            GT
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-text-primary leading-tight">Goldtech ITSM · ITAM · RMA</h1>
-            <p className="text-xs text-text-secondary">Enterprise Identity & Session Gateway</p>
-          </div>
+      <div className="w-full max-w-md rounded-xl border border-border-default bg-surface-pure p-6 sm:p-8 shadow-xs">
+        <div className="flex flex-col items-center text-center mb-6">
+          <BrandLogo variant="auth" />
+          <h1 className="text-base sm:text-lg font-bold text-text-primary leading-tight mt-3">
+            Service Portal Authentication
+          </h1>
+          <p className="text-xs text-text-secondary mt-0.5">
+            Role-Scoped Identity & Session Gateway
+          </p>
         </div>
 
         {errorMsg && (
-          <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2.5 rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+          >
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <div>{errorMsg}</div>
           </div>
@@ -55,10 +59,11 @@ export const LoginForm: React.FC = () => {
                 id="auth-username"
                 type="text"
                 required
+                autoComplete="username"
                 placeholder="e.g. juan.employee"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/60 focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                className="w-full rounded-md border border-border-default bg-white pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/60 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
           </div>
@@ -73,10 +78,11 @@ export const LoginForm: React.FC = () => {
                 id="auth-password"
                 type="password"
                 required
+                autoComplete="current-password"
                 placeholder="••••••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/60 focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                className="w-full rounded-md border border-border-default bg-white pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/60 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
           </div>
@@ -85,15 +91,16 @@ export const LoginForm: React.FC = () => {
             type="submit"
             variant="primary"
             isLoading={isLoading}
-            className="w-full mt-2 gap-2 bg-brand-primary hover:bg-brand-primary-hover text-white h-9 rounded-md"
+            className="w-full mt-2 gap-2 bg-brand-primary hover:bg-brand-primary-hover text-white h-9 rounded-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
           >
             <LogIn className="h-4 w-4" />
             <span>Sign In to Service Portal</span>
           </Button>
         </form>
 
-        <div className="mt-6 pt-4 border-t border-border-default text-3xs text-text-secondary text-center">
-          SameSite=Strict HttpOnly session cookie · Anti-forgery CSRF verification
+        <div className="mt-6 pt-4 border-t border-border-default text-3xs text-text-secondary text-center space-y-1">
+          <p>SameSite=Strict HttpOnly session cookie · Anti-forgery CSRF verification</p>
+          <p className="text-text-secondary/80">Authorized internal operations and client RMA intake only.</p>
         </div>
       </div>
     </div>

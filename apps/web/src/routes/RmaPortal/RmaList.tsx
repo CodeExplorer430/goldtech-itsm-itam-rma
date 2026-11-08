@@ -149,55 +149,82 @@ export const RmaList: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-border-default bg-surface-secondary text-3xs font-bold uppercase tracking-wider text-text-secondary">
-                  <th className="py-2.5 px-4">RMA Case ID</th>
-                  <th className="py-2.5 px-4">Customer / Retailer</th>
-                  <th className="py-2.5 px-4">Product Model & Serial</th>
-                  <th className="py-2.5 px-4">Reported Fault</th>
-                  <th className="py-2.5 px-4">Stage</th>
-                  <th className="py-2.5 px-4">Intake Date</th>
-                  <th className="py-2.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-default">
-                {filteredCases.map((item) => (
-                  <tr key={item.id} className="hover:bg-surface-secondary/50 transition-colors">
-                    <td className="py-3 px-4 font-mono font-semibold text-brand-primary">
+          <>
+            {/* Mobile Card List (< sm screens) */}
+            <div className="block sm:hidden divide-y divide-border-default">
+              {filteredCases.map((item) => (
+                <Link
+                  key={item.id}
+                  to={`/rma/release/${item.id}`}
+                  className="block p-3.5 hover:bg-canvas transition-colors focus:outline-none focus:ring-1 focus:ring-focus-ring"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="font-mono text-xs font-semibold text-brand-primary">
                       {item.caseNumber}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-text-primary">{item.customerName}</div>
-                      {item.retailerName && (
-                        <div className="text-3xs text-text-secondary">via {item.retailerName}</div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="text-text-primary">{item.productModel}</div>
-                      <div className="font-mono text-3xs text-text-secondary">{item.productSerialNumber}</div>
-                    </td>
-                    <td className="py-3 px-4 max-w-xs truncate text-text-secondary text-3xs" title={item.reportedFault}>
-                      {item.reportedFault}
-                    </td>
-                    <td className="py-3 px-4">{getRmaStatusBadge(item.status)}</td>
-                    <td className="py-3 px-4 text-3xs text-text-secondary">
-                      {new Date(item.receivedAt).toLocaleDateString()}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <Link to={`/rma/release/${item.id}`}>
-                        <Button variant="outline" size="sm" className="h-7 px-2 text-3xs gap-1">
-                          <span>Return Release</span>
-                          <ArrowRight className="h-3 w-3" />
-                        </Button>
-                      </Link>
-                    </td>
+                    </span>
+                    {getRmaStatusBadge(item.status)}
+                  </div>
+                  <div className="text-xs font-medium text-text-primary">{item.productModel}</div>
+                  <div className="text-3xs text-text-secondary mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                    <span>{item.customerName}</span>
+                    <span>·</span>
+                    <span>{new Date(item.receivedAt).toLocaleDateString()}</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+
+            {/* Desktop Table (>= sm screens) */}
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-border-default bg-surface-secondary text-3xs font-bold uppercase tracking-wider text-text-secondary">
+                    <th scope="col" className="py-2.5 px-4">RMA Case ID</th>
+                    <th scope="col" className="py-2.5 px-4">Customer / Retailer</th>
+                    <th scope="col" className="py-2.5 px-4">Product Model & Serial</th>
+                    <th scope="col" className="py-2.5 px-4">Reported Fault</th>
+                    <th scope="col" className="py-2.5 px-4">Stage</th>
+                    <th scope="col" className="py-2.5 px-4">Intake Date</th>
+                    <th scope="col" className="py-2.5 px-4 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-border-default">
+                  {filteredCases.map((item) => (
+                    <tr key={item.id} className="hover:bg-surface-secondary/50 transition-colors">
+                      <td className="py-3 px-4 font-mono font-semibold text-brand-primary">
+                        {item.caseNumber}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-text-primary">{item.customerName}</div>
+                        {item.retailerName && (
+                          <div className="text-3xs text-text-secondary">via {item.retailerName}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="text-text-primary">{item.productModel}</div>
+                        <div className="font-mono text-3xs text-text-secondary">{item.productSerialNumber}</div>
+                      </td>
+                      <td className="py-3 px-4 max-w-xs truncate text-text-secondary text-3xs" title={item.reportedFault}>
+                        {item.reportedFault}
+                      </td>
+                      <td className="py-3 px-4">{getRmaStatusBadge(item.status)}</td>
+                      <td className="py-3 px-4 text-3xs text-text-secondary">
+                        {new Date(item.receivedAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <Link to={`/rma/release/${item.id}`}>
+                          <Button variant="outline" size="sm" className="h-7 px-2 text-3xs gap-1">
+                            <span>Return Release</span>
+                            <ArrowRight className="h-3 w-3" />
+                          </Button>
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

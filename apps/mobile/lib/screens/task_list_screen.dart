@@ -224,12 +224,15 @@ class _TaskListScreenState extends State<TaskListScreen> {
                             children: [
                               const Icon(Icons.qr_code, size: 14, color: Color(0xFFBD9B48)),
                               const SizedBox(width: 4),
-                              Text(
-                                'Target Asset: ${task.relatedServiceTag}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF233449),
-                                  fontWeight: FontWeight.w500,
+                              Expanded(
+                                child: Text(
+                                  'Target Asset: ${task.relatedServiceTag}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF233449),
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],

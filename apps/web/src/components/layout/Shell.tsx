@@ -1,5 +1,5 @@
-import React from "react";
-import { Outlet } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { Outlet, useLocation } from "react-router-dom";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { useAuth } from "../../lib/auth-context";
@@ -7,6 +7,13 @@ import { LoginForm } from "../auth/LoginForm";
 
 export const Shell: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const location = useLocation();
+
+  // Close mobile drawer upon navigating
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
 
   if (isLoading) {
     return (
@@ -27,16 +34,26 @@ export const Shell: React.FC = () => {
     <div className="min-h-screen bg-canvas text-text-primary flex flex-col font-sans">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-brand-primary focus:px-4 focus:py-2 focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-brand-primary focus:px-4 focus:py-2 focus:text-white focus:outline-none focus:ring-2 focus:ring-focus-ring"
       >
         Skip to main content
       </a>
 
-      <Header />
+      <Header
+        onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
+        isMobileMenuOpen={mobileMenuOpen}
+      />
 
       <div className="flex flex-1">
-        <Sidebar />
-        <main id="main-content" className="flex-1 p-6 max-w-7xl mx-auto w-full">
+        <Sidebar
+          isOpen={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+        />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 p-3 sm:p-5 md:p-6 max-w-7xl mx-auto w-full overflow-x-hidden"
+        >
           <Outlet />
         </main>
       </div>
