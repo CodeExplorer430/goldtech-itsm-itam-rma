@@ -5,6 +5,13 @@ provider credentials, deployment, HTTPS acceptance or production authorization i
 This package implements coordination issue #43; the synthetic sprint specification is
 `specs/010-staging/spec.md` when integrated by the lead.
 
+Render deployment is deliberately disabled in code pending a reviewed **target-bound** migration
+evidence contract. A successful run at the same SHA does not establish which Render service or
+database was migrated. Activation requires evidence binding the immutable source SHA, environment,
+service ID and non-secret database target identity to reviewed backup/preflight results, plus
+consumer verification against the selected protected target. Environment flags cannot bypass
+this block. The Render API adapter remains preparatory configuration, not an enabled deploy path.
+
 ## Activation contract
 
 The lead owns shared CI; this package owns `infra/cloud`, `staging-deploy.yml` and this runbook.
@@ -59,7 +66,8 @@ variables; effective runtime behavior still requires acceptance tests.
 5. Provider readiness is polled for at most five minutes plus bounded HTTP request timeouts.
    Redirects are rejected, HTTPS certificates use platform validation, and readiness failures
    fail the job. Render smoke checks liveness, DB/schema readiness and unauthorized ticket access
-   returning 401. Netlify smoke checks the configured HTTPS origin.
+   returning 401. Netlify additionally requires the site’s `published_deploy.id` to equal the new deployment ID
+   before smoke checks the configured HTTPS origin; serving an older site cannot pass.
 6. Download the seven-day artifact containing checksums and `deployment-provenance.json`.
    It records source SHA, provider deployment ID, previous deployment ID, run ID and smoke state.
    A started or failed deployment is not acceptance. Provider bodies, tokens and narratives are
@@ -116,7 +124,7 @@ Official sources checked 2026-11-08:
 Provider-specific APIs avoid adding CLI dependencies. Revalidate schema and eligibility before
 activation; never label deployment complete without credentials and observed deployment evidence.
 
-Implementation verification on branch `feat/staging-cloud` (2026-11-08): seven focused Python
+Implementation verification on branch `feat/staging-cloud` (2026-11-08): nine focused Python
 unit tests passed; actionlint returned exit 0; bootstrap returned PASS; `git diff --check`
 returned exit 0. Gitleaks scans of `infra/cloud`, workflows and operations docs found no leaks.
 The repository-root Python unittest discovery found zero tests and is not backend verification.

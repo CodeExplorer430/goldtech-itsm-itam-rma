@@ -59,6 +59,17 @@ def validate_origin(origin):
     return origin.rstrip('/')
 
 
+def validate_target_binding(provider):
+    # Same-source success alone cannot prove which service/database was migrated.
+    if provider == 'render':
+        raise ValueError('Render is disabled pending a reviewed target-bound migration evidence contract')
+
+
+def validate_published_site(site, deployment_id, origin):
+    if validate_origin(site['ssl_url']) != origin or (site.get('published_deploy') or {}).get('id') != deployment_id:
+        raise ValueError('Netlify has not published this deployment at the expected HTTPS origin')
+
+
 def package(root, output):
     if not (root / 'index.html').is_file():
         raise ValueError('Independent landing build must contain index.html')
@@ -124,6 +135,7 @@ def poll(url, token, ready, failed):
 
 
 def deploy(args):
+    validate_target_binding(args.provider)
     origin = validate_origin(os.environ['STAGING_ORIGIN'])
     artifact = Path(args.artifact)
     digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
@@ -148,6 +160,7 @@ def deploy(args):
         provenance['deployment_id'] = result['id']
         Path('deployment-provenance.json').write_text(json.dumps(provenance, indent=2))
         poll(base + '/deploys/' + result['id'], token, 'ready', {'error', 'rejected'})
+        validate_published_site(request(base + '/sites/' + site_id, token), result['id'], origin)
         request(origin + '/')
     else:
         if not args.migration_run:
@@ -200,6 +213,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == 'gate':
+            validate_target_binding(args.provider)
             gate(args.sha, args.migration_run if args.provider == 'render' else None)
         elif args.command == 'package':
             package(Path(args.directory), Path(args.artifact))
