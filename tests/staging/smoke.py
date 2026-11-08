@@ -40,8 +40,8 @@ def main():
     request('/api/v1/auth/login', credentials)
     session_cookie = next(c for c in jar if c.name == '__Host-Goldtech')
     assert session_cookie.secure and session_cookie.path == '/'
-    assert session_cookie.has_nonstandard_attr('HttpOnly')
-    assert session_cookie.get_nonstandard_attr('SameSite') == 'Strict'
+    assert session_cookie.has_nonstandard_attr('HttpOnly') or session_cookie.has_nonstandard_attr('httponly')
+    assert str(session_cookie.get_nonstandard_attr('SameSite') or session_cookie.get_nonstandard_attr('samesite')).lower() == 'strict'
     request('/api/v1/auth/me')
     token = request('/api/v1/auth/csrf')['token']
     ticket = {'title': 'Synthetic staging smoke', 'description': 'Synthetic connectivity verification only'}
