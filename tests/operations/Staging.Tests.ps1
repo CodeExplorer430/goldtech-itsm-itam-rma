@@ -10,6 +10,14 @@ $pwsh = (Get-Command pwsh).Source
 $temp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 [IO.Directory]::CreateDirectory($temp) | Out-Null
 try {
+    $envFile = Join-Path $temp 'private environment.env'
+    $baseFile = Join-Path $temp 'base.yaml'
+    $tlsFile = Join-Path $temp 'local tls.yaml'
+    foreach ($file in @($envFile,$baseFile,$tlsFile)) { [IO.File]::WriteAllText($file, '') }
+    $arguments = @(New-StagingComposeArguments -EnvironmentFile $envFile -ComposeFile @($baseFile,$tlsFile))
+    $expected = @('compose','--project-name','goldtech-staging','--env-file',$envFile,'--file',$baseFile,'--file',$tlsFile)
+    Assert-True (($arguments -join '|') -eq ($expected -join '|')) 'Compose override order and paths with spaces must be preserved.'
+    Assert-Throws { New-StagingComposeArguments -EnvironmentFile $envFile -ComposeFile @($baseFile, (Join-Path $temp 'missing.yaml')) } 'A missing override must fail before Docker runs.'
     $answer = Invoke-BoundedProcess $pwsh @('-NoProfile', '-Command', '[Console]::Write("ready")') -TimeoutSeconds 10
     Assert-True ($answer -eq 'ready') 'Process output must survive unchanged.'
     Assert-Throws { Invoke-BoundedProcess $pwsh @('-NoProfile', '-Command', '[Console]::Error.Write("secret-value"); exit 17') -TimeoutSeconds 10 } 'Nonzero process exit must fail.'

@@ -4,6 +4,7 @@ param(
     [ValidateSet('Validate','Start','Stop','Health','Logs','Backup','Restore','Reset')]
     [string]$Action = 'Validate',
     [string]$EnvironmentFile,
+    [string[]]$ComposeFile = @(),
     [string]$BackupPath,
     [string]$RestorePath,
     [string]$RecoveryPath,
@@ -75,6 +76,16 @@ function Invoke-BoundedProcess {
     }
 }
 
+function New-StagingComposeArguments {
+    param([string]$EnvironmentFile, [string[]]$ComposeFile = @())
+    if (-not $ComposeFile.Count) { $ComposeFile = @(Join-Path $PSScriptRoot '../../infra/staging/compose.yaml') }
+    $arguments = @('compose','--project-name','goldtech-staging','--env-file',(Resolve-Path -LiteralPath $EnvironmentFile).Path)
+    foreach ($file in $ComposeFile) {
+        $arguments += @('--file',(Resolve-Path -LiteralPath $file).Path)
+    }
+    return $arguments
+}
+
 function Invoke-StagingCompose {
     param([string[]]$Arguments, [string]$InputFile, [string]$OutputFile)
     Invoke-BoundedProcess $script:Docker ($script:ComposeArguments + $Arguments) -TimeoutSeconds $TimeoutSeconds -InputFile $InputFile -OutputFile $OutputFile
@@ -111,11 +122,8 @@ function Backup-StagingDatabase([string]$Path) {
 if ($MyInvocation.InvocationName -eq '.') { return }
 try {
     if ([string]::IsNullOrWhiteSpace($EnvironmentFile)) { throw 'Supply -EnvironmentFile explicitly.' }
-    $envPath = (Resolve-Path -LiteralPath $EnvironmentFile).Path
-    $compose = Join-Path $PSScriptRoot '../../infra/staging/compose.yaml'
-    if (-not (Test-Path -LiteralPath $compose -PathType Leaf)) { throw 'Staging Compose configuration is missing.' }
+    $script:ComposeArguments = @(New-StagingComposeArguments -EnvironmentFile $EnvironmentFile -ComposeFile $ComposeFile)
     $script:Docker = (Get-Command docker -CommandType Application -ErrorAction Stop).Source
-    $script:ComposeArguments = @('compose','--project-name','goldtech-staging','--env-file',$envPath,'--file',$compose)
     Invoke-StagingCompose @('config','--quiet') | Out-Null
     switch ($Action) {
         Validate { 'PASS staging Compose configuration.' }

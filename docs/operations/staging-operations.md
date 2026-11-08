@@ -24,6 +24,16 @@ $envFile = 'C:\StagingSecrets\staging.env'
 pwsh -NoProfile -File scripts/windows/Staging.ps1 -Action Validate -EnvironmentFile $envFile
 ```
 
+For local TLS, pass the base file followed by its override in a PowerShell array:
+
+```powershell
+$composeFiles = @('infra/staging/compose.yaml', 'infra/staging/compose.local-tls.yaml')
+./scripts/windows/Staging.ps1 -Action Validate -EnvironmentFile $envFile -ComposeFile $composeFiles
+./scripts/windows/Staging.ps1 -Action Start -EnvironmentFile $envFile -ComposeFile $composeFiles -Confirm:$false
+```
+
+Supply the same ordered `-ComposeFile` array to **every** subsequent health, logs, backup, restore, reset and stop invocation for that stack. Relative paths resolve from the working directory. Omit this parameter only for the default base composition; missing files fail before Docker starts. It does not change TLS certificates, trust stores or ngrok configuration.
+
 Validation uses `docker compose config --quiet`; it does not print resolved secrets. No Docker daemon credentials are inspected. Missing files, failed commands and timeouts return exit code 1. Raw native diagnostics are suppressed because they may contain credentials.
 
 ## Start, health and stop
