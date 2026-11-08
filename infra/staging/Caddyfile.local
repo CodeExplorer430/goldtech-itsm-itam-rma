@@ -6,3 +6,12 @@ https://{$STAGING_TLS_NAME:localhost}:8080 {
     tls internal
     import /etc/caddy/routes.caddy
 }
+# Internal readiness only; this listener is never published.
+:8090 {
+    handle /health/ready {
+        reverse_proxy api:8080 {
+            header_up Host {$STAGING_HOST}
+        }
+    }
+    respond 404
+}

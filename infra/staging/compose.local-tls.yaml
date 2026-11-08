@@ -16,13 +16,13 @@ services:
   gateway:
     environment:
       STAGING_TLS_NAME: ${STAGING_TLS_NAME:-localhost}
-    tmpfs: !override [/tmp, /config]
+    tmpfs: !override [/tmp, '/config:uid=1000,gid=1000']
     volumes:
       - ./Caddyfile.local:/etc/caddy/Caddyfile:ro
       - gateway_tls:/data
     depends_on:
       tls-init: {condition: service_completed_successfully}
     healthcheck:
-      disable: true
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:8090/health/ready']
 volumes:
   gateway_tls:
