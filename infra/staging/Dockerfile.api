@@ -1,0 +1,13 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0.403@sha256:212fe4cb74627d5adf9817a4088906ae3edff1bd853bb27565d4b46731efe61e AS build
+WORKDIR /source
+COPY global.json Directory.Build.props ./
+COPY src/Goldtech.Api/Goldtech.Api.csproj src/Goldtech.Api/packages.lock.json src/Goldtech.Api/
+RUN dotnet restore src/Goldtech.Api/Goldtech.Api.csproj --locked-mode
+COPY src/Goldtech.Api/ src/Goldtech.Api/
+RUN dotnet publish src/Goldtech.Api/Goldtech.Api.csproj -c Release -o /publish --no-restore /p:UseAppHost=false
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.14@sha256:1a48394b6f29d3a32c79d9edecd4abda0ecbe8776d567dbfc4590ed6979c740c
+WORKDIR /app
+COPY --from=build /publish .
+USER $APP_UID
+ENV ASPNETCORE_HTTP_PORTS=8080
+ENTRYPOINT ["dotnet", "Goldtech.Api.dll"]

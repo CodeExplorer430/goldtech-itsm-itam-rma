@@ -1,0 +1,25 @@
+# Optional. No model is downloaded or qualified by starting this service.
+services:
+  ollama:
+    image: ollama/ollama:0.13.0@sha256:d4188c1dfa870386a14e299976aed96daeb83876b69e1a852c9d09ea76463b9f
+    profiles: [ai]
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    user: '1000:1000'
+    environment: {HOME: /models, OLLAMA_HOST: '0.0.0.0:11434', OLLAMA_MODELS: /models}
+    volumes: [ollama_models:/models]
+    networks: [inference]
+    mem_limit: 4g
+    cpus: 2
+    pids_limit: 128
+    logging:
+      driver: local
+      options: {max-size: 10m, max-file: '2'}
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+volumes:
+  ollama_models:

@@ -1,0 +1,28 @@
+# Use with compose.yaml and STAGING_HOST=localhost:3000 for local-only HTTPS.
+services:
+  tls-init:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    user: '0:0'
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: [no-new-privileges:true]
+    command: [chown, '1000:1000', /data]
+    volumes: [gateway_tls:/data]
+    network_mode: none
+    restart: 'no'
+    mem_limit: 32m
+    cpus: 0.25
+    pids_limit: 16
+  gateway:
+    environment:
+      STAGING_TLS_NAME: ${STAGING_TLS_NAME:-localhost}
+    tmpfs: !override [/tmp, /config]
+    volumes:
+      - ./Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - gateway_tls:/data
+    depends_on:
+      tls-init: {condition: service_completed_successfully}
+    healthcheck:
+      disable: true
+volumes:
+  gateway_tls:

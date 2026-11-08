@@ -1,0 +1,124 @@
+name: goldtech-staging
+x-runtime: &runtime
+  restart: unless-stopped
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: local
+    options: {max-size: 10m, max-file: '3'}
+  pids_limit: 128
+  cpus: 1
+  mem_limit: 512m
+services:
+  postgres:
+    <<: *runtime
+    user: postgres
+    image: postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_RUNTIME_PASSWORD: ${POSTGRES_RUNTIME_PASSWORD:?required}
+    volumes: [pgdata:/var/lib/postgresql, ./init-runtime.sql:/docker-entrypoint-initdb.d/10-runtime.sql:ro]
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *runtime
+    profiles: [maintenance]
+    restart: 'no'
+    build: {context: ../.., dockerfile: infra/staging/Dockerfile.api}
+    command: [--migrate]
+    environment:
+      ConnectionStrings__Database: ${STAGING_MIGRATION_CONNECTION:?required}
+      StagingRuntimeRole: true
+    networks: [database]
+    depends_on:
+      postgres: {condition: service_healthy}
+  provision:
+    <<: *runtime
+    profiles: [maintenance]
+    restart: 'no'
+    build: {context: ../.., dockerfile: infra/staging/Dockerfile.api}
+    command: [--provision]
+    environment:
+      ConnectionStrings__Database: ${STAGING_MIGRATION_CONNECTION:?required}
+      GOLDTECH_PILOT_USERNAME: ${GOLDTECH_PILOT_USERNAME:-synthetic-requester}
+      GOLDTECH_PILOT_PASSWORD: ${GOLDTECH_PILOT_PASSWORD:?required}
+      GOLDTECH_PILOT_ROLE: ${GOLDTECH_PILOT_ROLE:-Requester}
+    networks: [database]
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    <<: *runtime
+    build: {context: ../.., dockerfile: infra/staging/Dockerfile.api}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+      ConnectionStrings__Database: ${STAGING_RUNTIME_CONNECTION:?required}
+      StagingProxy__Address: ${STAGING_GATEWAY_IP:?required}
+      StagingProxy__Host: ${STAGING_HOST:?required}
+      AllowedHosts: ${STAGING_HOST:?required}
+      Logging__LogLevel__Microsoft.AspNetCore: Warning
+      Logging__LogLevel__Microsoft.EntityFrameworkCore: Warning
+    volumes: [api_keys:/home/app]
+    networks: [database, edge, inference]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, dotnet, Goldtech.Api.dll, --healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  web:
+    <<: *runtime
+    build:
+      context: ${STAGING_WEB_SOURCE:?set_client_owner_source}
+      dockerfile: ${STAGING_CLIENT_DOCKERFILE:?absolute_Dockerfile_client_path}
+    networks: [edge]
+    read_only: true
+    tmpfs: [/tmp, /config, /data]
+  landing:
+    <<: *runtime
+    build:
+      args: {BASE_PATH: /showcase/}
+      context: ${STAGING_LANDING_SOURCE:?set_client_owner_source}
+      dockerfile: ${STAGING_CLIENT_DOCKERFILE:?absolute_Dockerfile_client_path}
+    networks: [edge]
+    read_only: true
+    tmpfs: [/tmp, /config, /data]
+  gateway:
+    <<: *runtime
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    user: '1000:1000'
+    environment:
+      STAGING_HOST: ${STAGING_HOST:?required}
+    ports: ['127.0.0.1:3000:8080']
+    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', './routes.caddy:/etc/caddy/routes.caddy:ro']
+    networks:
+      edge:
+        ipv4_address: ${STAGING_GATEWAY_IP:?required}
+    read_only: true
+    tmpfs: [/tmp, /config, /data]
+    depends_on:
+      api: {condition: service_healthy}
+      web: {condition: service_started}
+      landing: {condition: service_started}
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null --header="Host: $$STAGING_HOST" http://127.0.0.1:8080/health/ready']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: ${STAGING_SUBNET:?required}
+  database: {internal: true}
+  inference: {internal: true}
+volumes:
+  pgdata:
+  api_keys:

@@ -11,6 +11,15 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
+if (args.Contains("--healthcheck"))
+{
+    using var health = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+    health.DefaultRequestHeaders.Host = Environment.GetEnvironmentVariable("StagingProxy__Host");
+    try { using var response = await health.GetAsync("http://127.0.0.1:8080/health/ready"); Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1; }
+    catch (HttpRequestException) { Environment.ExitCode = 1; }
+    catch (TaskCanceledException) { Environment.ExitCode = 1; }
+    return;
+}
 var builder = WebApplication.CreateBuilder(args);
 // Framework request messages and scopes contain raw paths, including opaque QR identifiers.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
@@ -26,11 +35,17 @@ builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429; o.AddPolicy(
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c => { c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier; c.ProblemDetails.Extensions.TryAdd("code", $"http_{c.ProblemDetails.Status}"); });
 builder.Services.AddPilotOpenApi();
 builder.Services.AddDrafting();
+var proxyOptions = builder.Configuration.GetSection("StagingProxy").Exists() ? StagingProxy.CreateOptions(builder.Configuration) : null;
+if (proxyOptions is not null)
+    builder.Services.Configure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o => o.AllowedHosts = proxyOptions.AllowedHosts.ToArray());
 var app = builder.Build();
 if (args.Contains("--migrate"))
 {
     using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<Database>().Database.MigrateAsync();
+    var migrationDatabase = scope.ServiceProvider.GetRequiredService<Database>();
+    await migrationDatabase.Database.MigrateAsync();
+    if (builder.Configuration.GetValue<bool>("StagingRuntimeRole"))
+        await migrationDatabase.Database.ExecuteSqlRawAsync("REVOKE INSERT, UPDATE, DELETE ON TABLE \"__EFMigrationsHistory\" FROM goldtech_runtime");
     return;
 }
 if (args.Contains("--provision"))
@@ -72,6 +87,7 @@ app.Use(async (ctx, next) =>
             "HTTP {Method} {Route} completed {StatusCode}; correlation {CorrelationId}", method, route, ctx.Response.StatusCode, ctx.TraceIdentifier);
     }
 });
+if (proxyOptions is not null) app.UseForwardedHeaders(proxyOptions);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.Use(async (ctx, next) => { ctx.Response.Headers["X-Correlation-ID"] = ctx.TraceIdentifier; ctx.Response.Headers.CacheControl = "no-store"; await next(); });

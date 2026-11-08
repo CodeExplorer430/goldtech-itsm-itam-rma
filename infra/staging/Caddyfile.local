@@ -1,0 +1,8 @@
+{
+    admin off
+    auto_https disable_redirects
+}
+https://{$STAGING_TLS_NAME:localhost}:8080 {
+    tls internal
+    import /etc/caddy/routes.caddy
+}
