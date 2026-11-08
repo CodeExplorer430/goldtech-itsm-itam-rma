@@ -12,16 +12,43 @@ FILES = [
     ROOT / 'docs/ai/ai-documentation-assistant.md',
     ROOT / 'specs/000-foundation/spec.md',
 ]
+SRS = ROOT / 'docs/requirements/software-requirements-specification.md'
+
+
+def export_srs() -> None:
+    """Produce both reading copies from one authoritative source."""
+    import tempfile
+    for executable in ('pandoc', 'libreoffice'):
+        if shutil.which(executable) is None:
+            raise SystemExit(f'{executable} is required for SRS exports')
+    out = ROOT / 'docs/exported'
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / 'software-requirements-specification.docx'
+    subprocess.run(['pandoc', str(SRS), '--standalone', '-o', str(target)], check=True)
+    # A private profile avoids interacting with an existing office session.
+    with tempfile.TemporaryDirectory(prefix='goldtech-srs-') as directory:
+        profile = Path(directory) / 'profile'
+        subprocess.run(['libreoffice', f'-env:UserInstallation={profile.as_uri()}',
+                        '--headless', '--convert-to', 'pdf', '--outdir', directory,
+                        str(target)], check=True)
+        pdf = Path(directory) / target.with_suffix('.pdf').name
+        if not pdf.is_file() or not pdf.stat().st_size:
+            raise SystemExit('LibreOffice did not produce a PDF')
+        shutil.copyfile(pdf, target.with_suffix('.pdf'))
+    print('Generated SRS DOCX/PDF; visually inspect both before sharing')
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--srs', action='store_true', help='Export only the SRS as DOCX and PDF')
     opts = parser.parse_args()
     if opts.check:
-        for source in FILES:
+        for source in FILES + [SRS]:
             if not source.is_file():
                 raise SystemExit(f'Missing source: {source}')
         print('PASS docs sources present; Pandoc conversion not executed')
+    elif opts.srs:
+        export_srs()
     else:
         if shutil.which('pandoc') is None:
             raise SystemExit('Pandoc is required to regenerate DOCX; see docs/engineering/docs-pipeline.md')
