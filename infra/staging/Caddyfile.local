@@ -1,5 +1,8 @@
 {
     admin off
+    servers {
+        strict_sni_host on
+    }
     auto_https disable_redirects
 }
 https://{$STAGING_TLS_NAME:localhost}:8080 {

@@ -1,0 +1,29 @@
+# Review-only blueprint. Do not apply until target-bound migration/proxy approval.
+services:
+  - type: web
+    name: goldtech-synthetic-preview
+    runtime: docker
+    plan: free
+    autoDeployTrigger: 'off'
+    dockerContext: .
+    dockerfilePath: ./infra/staging/Dockerfile.api
+    healthCheckPath: /health/ready
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Staging
+      - key: ASPNETCORE_HTTP_PORTS
+        value: 10000
+      - key: ConnectionStrings__Database
+        sync: false
+      - key: AllowedHosts
+        sync: false
+      - key: StagingProxy__Address
+        sync: false
+      - key: StagingProxy__Host
+        sync: false
+      - key: Ai__Enabled
+        value: 'false'
+      - key: Ai__AllowExternalSynthetic
+        value: 'false'
+      - key: Ai__SyntheticDataOnly
+        value: 'false'

@@ -130,3 +130,5 @@ returned exit 0. Gitleaks scans of `infra/cloud`, workflows and operations docs 
 The repository-root Python unittest discovery found zero tests and is not backend verification.
 No provider request with credentials, deployment, cloud migration, browser/device test or paid
 resource action was performed. Runtime/provider schema acceptance remains blocked on activation.
+
+The review-only `infra/cloud/render.yaml` blueprint pins the API build path, disables auto-deploy and all inference, and leaves database/host/proxy settings in the secret store. It does not provision a database or authorize applying the blueprint. Render proxy trust addresses must be observed and reviewed; arbitrary forwarded-header trust is prohibited. The deployment helper intentionally refuses Render until a target-bound migration contract exists. Syntax reference: [Render Blueprint specification](https://render.com/docs/blueprint-spec).
