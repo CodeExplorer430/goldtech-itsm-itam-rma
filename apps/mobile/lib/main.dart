@@ -1,43 +1,205 @@
 import 'package:flutter/material.dart';
+import 'services/api_service.dart';
+import 'screens/login_screen.dart';
+import 'screens/task_list_screen.dart';
+import 'screens/qr_scanner_screen.dart';
 
-void main() => runApp(const GoldtechFieldApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const GoldtechFieldApp());
+}
 
-class GoldtechFieldApp extends StatelessWidget {
-  const GoldtechFieldApp({super.key});
+class GoldtechFieldApp extends StatefulWidget {
+  final MobileApiService? apiService;
+
+  const GoldtechFieldApp({super.key, this.apiService});
+
+  @override
+  State<GoldtechFieldApp> createState() => _GoldtechFieldAppState();
+}
+
+class _GoldtechFieldAppState extends State<GoldtechFieldApp> {
+  late final MobileApiService _apiService;
+
+  @override
+  void initState() {
+    super.initState();
+    _apiService = widget.apiService ?? MobileApiService();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Goldtech Field',
-      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.indigo),
-      home: const Scaffold(
-        appBar: _FieldAppBar(),
-        body: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.qr_code_scanner, size: 60),
-                  SizedBox(height: 20),
-                  Text('Field Maintenance Companion', style: TextStyle(fontSize: 22)),
-                  SizedBox(height: 12),
-                  Text('QR scanning, asset lookup and field notes are not yet implemented.', textAlign: TextAlign.center),
-                ],
-              ),
-            ),
+      title: 'Goldtech Field Companion',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: const ColorScheme(
+          brightness: Brightness.light,
+          primary: Color(0xFF13548F), // Calm Blue-First Enterprise
+          onPrimary: Colors.white,
+          secondary: Color(0xFFBD9B48), // Gold Distinction
+          onSecondary: Colors.white,
+          error: Color(0xFFB63C45),
+          onError: Colors.white,
+          surface: Color(0xFFFFFFFF),
+          onSurface: Color(0xFF233449),
+          surfaceContainerHighest: Color(0xFFEAF1F8),
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF5F8FC), // Canvas background
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          scrolledUnderElevation: 1,
+          iconTheme: IconThemeData(color: Color(0xFF13548F)),
+          titleTextStyle: TextStyle(
+            color: Color(0xFF233449),
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
           ),
         ),
       ),
+      home: AuthGate(apiService: _apiService),
     );
   }
 }
 
-class _FieldAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _FieldAppBar();
+class AuthGate extends StatefulWidget {
+  final MobileApiService apiService;
+
+  const AuthGate({super.key, required this.apiService});
+
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  void _onAuthStateChanged() {
+    setState(() {});
+  }
+
   @override
-  Widget build(BuildContext context) => AppBar(title: const Text('Goldtech Field'));
+  Widget build(BuildContext context) {
+    if (!widget.apiService.isAuthenticated) {
+      return LoginScreen(
+        apiService: widget.apiService,
+        onLoginSuccess: _onAuthStateChanged,
+      );
+    }
+
+    return MainFieldNavigation(
+      apiService: widget.apiService,
+      onLogout: () async {
+        await widget.apiService.logout();
+        _onAuthStateChanged();
+      },
+    );
+  }
+}
+
+class MainFieldNavigation extends StatefulWidget {
+  final MobileApiService apiService;
+  final VoidCallback onLogout;
+
+  const MainFieldNavigation({
+    super.key,
+    required this.apiService,
+    required this.onLogout,
+  });
+
+  @override
+  State<MainFieldNavigation> createState() => _MainFieldNavigationState();
+}
+
+class _MainFieldNavigationState extends State<MainFieldNavigation> {
+  int _currentIndex = 0;
+
+  void _confirmLogout() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sign Out of Terminal', style: TextStyle(fontSize: 16)),
+        content: const Text(
+          'Are you sure you want to revoke this field session and return to the login screen?',
+          style: TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              widget.onLogout();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFB63C45),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screens = [
+      TaskListScreen(
+        apiService: widget.apiService,
+        onOpenScanner: () => setState(() => _currentIndex = 1),
+      ),
+      QrScannerScreen(apiService: widget.apiService),
+    ];
+
+    final username = widget.apiService.currentUsername ?? 'Technician';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Goldtech Field Terminal',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              'Active Operator: $username',
+              style: const TextStyle(fontSize: 11, color: Color(0xFF596A7E)),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout, size: 20),
+            tooltip: 'Sign Out',
+            onPressed: _confirmLogout,
+          ),
+        ],
+      ),
+      body: IndexedStack(
+        index: _currentIndex,
+        children: screens,
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: (index) => setState(() => _currentIndex = index),
+        indicatorColor: const Color(0xFF13548F).withAlpha(30),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment, color: Color(0xFF13548F)),
+            label: 'Field Tasks',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.qr_code_scanner_outlined),
+            selectedIcon: Icon(Icons.qr_code_scanner, color: Color(0xFF13548F)),
+            label: 'Scan QR',
+          ),
+        ],
+      ),
+    );
+  }
 }

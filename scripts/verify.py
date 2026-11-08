@@ -82,6 +82,14 @@ def web() -> None:
     run(['npm', 'run', 'check'], ROOT / 'apps/web')
 
 
+def landing() -> None:
+    if not (ROOT / 'apps/landing/package-lock.json').exists():
+        raise RuntimeError('No npm lockfile for apps/landing; run npm install once, review and commit package-lock.json before npm ci.')
+    run(['npm', 'ci', '--no-audit', '--no-fund'], ROOT / 'apps/landing')
+    run(['npm', 'run', 'check'], ROOT / 'apps/landing')
+    run(['npm', 'test'], ROOT / 'apps/landing')
+
+
 def mobile() -> None:
     if not (ROOT / 'apps/mobile/android').is_dir():
         raise RuntimeError('Flutter Android host missing; generate with flutter create --platforms=android .')
@@ -98,11 +106,11 @@ def desktop() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument('--scope', choices=('bootstrap', 'api', 'web', 'mobile', 'desktop', 'all'), default='bootstrap')
+    parser.add_argument('--scope', choices=('bootstrap', 'api', 'web', 'landing', 'mobile', 'desktop', 'all'), default='bootstrap')
     args = parser.parse_args()
     try:
         bootstrap()
-        selected = ['api', 'web', 'mobile', 'desktop'] if args.scope == 'all' else ([] if args.scope == 'bootstrap' else [args.scope])
+        selected = ['api', 'web', 'landing', 'mobile', 'desktop'] if args.scope == 'all' else ([] if args.scope == 'bootstrap' else [args.scope])
         for name in selected:
             globals()[name]()
     except (RuntimeError, ET.ParseError) as error:
