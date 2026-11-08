@@ -1,0 +1,41 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    High-contrast token set: same keys as Tokens.xaml, but every colour is a Windows system colour so the user's contrast theme wins.
+    Meaning is carried by text and borders, never by colour alone. ThemeService swaps this dictionary in when SystemParameters.HighContrast is on
+    (and re-applies it when the user changes the contrast theme). Verified by the smoke harness and by a unit test of the key set;
+    NOT yet checked by a person on a Windows contrast theme.
+  -->
+  <x:Static x:Key="Color.Primary" Member="SystemColors.HighlightColor" />
+  <x:Static x:Key="Color.PrimaryHover" Member="SystemColors.HotTrackColor" />
+  <x:Static x:Key="Color.Gold" Member="SystemColors.HotTrackColor" />
+  <x:Static x:Key="Color.Canvas" Member="SystemColors.WindowColor" />
+  <x:Static x:Key="Color.Surface" Member="SystemColors.WindowColor" />
+  <x:Static x:Key="Color.SurfaceSecondary" Member="SystemColors.WindowColor" />
+  <x:Static x:Key="Color.TextPrimary" Member="SystemColors.WindowTextColor" />
+  <x:Static x:Key="Color.TextSecondary" Member="SystemColors.WindowTextColor" />
+  <x:Static x:Key="Color.Border" Member="SystemColors.WindowTextColor" />
+  <x:Static x:Key="Color.Success" Member="SystemColors.WindowTextColor" />
+  <x:Static x:Key="Color.Warning" Member="SystemColors.WindowTextColor" />
+  <x:Static x:Key="Color.WarningSoft" Member="SystemColors.WindowColor" />
+  <x:Static x:Key="Color.Danger" Member="SystemColors.WindowTextColor" />
+  <x:Static x:Key="Color.DangerSoft" Member="SystemColors.WindowColor" />
+  <x:Static x:Key="Color.Focus" Member="SystemColors.HotTrackColor" />
+  <x:Static x:Key="Color.OnPrimary" Member="SystemColors.HighlightTextColor" />
+
+  <SolidColorBrush x:Key="Brush.Primary" Color="{StaticResource Color.Primary}" />
+  <SolidColorBrush x:Key="Brush.OnPrimary" Color="{StaticResource Color.OnPrimary}" />
+  <SolidColorBrush x:Key="Brush.PrimaryHover" Color="{StaticResource Color.PrimaryHover}" />
+  <SolidColorBrush x:Key="Brush.Gold" Color="{StaticResource Color.Gold}" />
+  <SolidColorBrush x:Key="Brush.Canvas" Color="{StaticResource Color.Canvas}" />
+  <SolidColorBrush x:Key="Brush.Surface" Color="{StaticResource Color.Surface}" />
+  <SolidColorBrush x:Key="Brush.SurfaceSecondary" Color="{StaticResource Color.SurfaceSecondary}" />
+  <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource Color.TextPrimary}" />
+  <SolidColorBrush x:Key="Brush.TextSecondary" Color="{StaticResource Color.TextSecondary}" />
+  <SolidColorBrush x:Key="Brush.Border" Color="{StaticResource Color.Border}" />
+  <SolidColorBrush x:Key="Brush.Success" Color="{StaticResource Color.Success}" />
+  <SolidColorBrush x:Key="Brush.Warning" Color="{StaticResource Color.Warning}" />
+  <SolidColorBrush x:Key="Brush.WarningSoft" Color="{StaticResource Color.WarningSoft}" />
+  <SolidColorBrush x:Key="Brush.Danger" Color="{StaticResource Color.Danger}" />
+  <SolidColorBrush x:Key="Brush.DangerSoft" Color="{StaticResource Color.DangerSoft}" />
+</ResourceDictionary>

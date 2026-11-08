@@ -1,0 +1,169 @@
+<UserControl x:Class="Goldtech.Desktop.Views.Rma.RmaAssessmentSections"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:core="clr-namespace:Goldtech.Desktop.Core.Rma;assembly=Goldtech.Desktop.Core">
+  <!-- DataContext: Goldtech.Desktop.Core.Rma.RmaAssessmentViewModel (Stitch D-T4 sections). No logic in code-behind. -->
+  <StackPanel>
+    <!-- 1. Intake and defect summary (read-only, from Web intake) -->
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Text="1. Intake and defect summary" Style="{StaticResource CardTitle}" />
+        <TextBlock Text="Registered by Web intake. Read-only here; this is a customer product, not a Goldtech asset." Style="{StaticResource Hint}" />
+        <Label Content="Customer / retailer reference" Target="{Binding ElementName=CustomerRefBox}" />
+        <TextBox x:Name="CustomerRefBox" AutomationProperties.Name="Customer or retailer reference" Text="{Binding Product.CustomerReference, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource Font.Mono}" />
+        <Label Content="Serial number" Target="{Binding ElementName=SerialBox}" />
+        <TextBox x:Name="SerialBox" AutomationProperties.Name="Product serial number" Text="{Binding Product.SerialNumber, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource Font.Mono}" />
+        <Label Content="Received" Target="{Binding ElementName=ReceivedBox}" />
+        <TextBox x:Name="ReceivedBox" AutomationProperties.Name="Received at" Text="{Binding Current.ReceivedAt, Mode=OneWay, StringFormat=g}" IsReadOnly="True" />
+        <Label Content="Customer-reported issue (verbatim)" Target="{Binding ElementName=IssueBox}" />
+        <TextBox x:Name="IssueBox" AutomationProperties.Name="Reported issue" Text="{Binding Current.ReportedIssue, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource Field}" />
+        <Label Content="Condition at intake (verbatim)" Target="{Binding ElementName=ConditionBox}" />
+        <TextBox x:Name="ConditionBox" AutomationProperties.Name="Condition at intake" Text="{Binding Current.IntakeCondition, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource Field}" />
+      </StackPanel>
+    </Border>
+
+    <!-- 2. Bench inspection findings and diagnosis -> the server "findings" text -->
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Text="2. Bench inspection findings and diagnosis" Style="{StaticResource CardTitle}" />
+        <TextBlock Style="{StaticResource Hint}"
+                   Text="Saved as plain readable lines in the server findings text. Type measured values in the observation; nothing is captured automatically. The server saves findings, disposition and evidence together, and needs all three." />
+        <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding RawNotice}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+        <StackPanel Visibility="{Binding ShowStructuredFindings, Converter={StaticResource BoolToVisibility}}">
+          <ItemsControl ItemsSource="{Binding FindingRows}" AutomationProperties.Name="Inspection finding rows">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,0,0,10" IsEnabled="{Binding DataContext.CanEdit, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="100" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <ui:TextBox Grid.Row="0" Grid.Column="0" Text="{Binding Area, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Area" Margin="0,0,6,6"
+                              AutomationProperties.Name="{Binding AreaName}" />
+                  <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{x:Static core:FindingRowViewModel.ResultOptions}" SelectedItem="{Binding ResultOption}"
+                            DisplayMemberPath="Label" MinWidth="110" Margin="0,0,6,6" AutomationProperties.Name="{Binding ResultName}" />
+                  <Button Grid.Row="0" Grid.Column="2" Content="Remove" CommandParameter="{Binding}" VerticalAlignment="Top"
+                          Command="{Binding DataContext.RemoveFindingRowCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                          AutomationProperties.Name="{Binding RemoveName}" />
+                  <ui:TextBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="{Binding Observation, UpdateSourceTrigger=PropertyChanged}"
+                              PlaceholderText="Observation (type measured values here)" TextWrapping="Wrap" AutomationProperties.Name="{Binding ObservationName}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="Add finding row" Command="{Binding AddFindingRowCommand}" HorizontalAlignment="Left" Margin="0,0,0,8" />
+          <Label Content="Technician diagnosis" Target="{Binding ElementName=DiagnosisBox}" />
+          <TextBox x:Name="DiagnosisBox" AutomationProperties.Name="Diagnosis" Text="{Binding DiagnosisText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" IsEnabled="{Binding CanEdit}" />
+        </StackPanel>
+
+        <StackPanel Visibility="{Binding FindingsIsRaw, Converter={StaticResource BoolToVisibility}}">
+          <Label Content="Findings (saved text, edited as plain text)" Target="{Binding ElementName=RawFindingsBox}" />
+          <TextBox x:Name="RawFindingsBox" AutomationProperties.Name="Findings, unstructured text" Text="{Binding RawFindings, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" IsEnabled="{Binding CanEdit}" />
+        </StackPanel>
+        <TextBlock Text="{Binding FindingsCounter}" Style="{StaticResource Hint}" Margin="0" />
+      </StackPanel>
+    </Border>
+
+    <!-- 3. Disposition recommendation -> the server "disposition" text (200 characters) -->
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Text="3. Disposition recommendation" Style="{StaticResource CardTitle}" />
+        <TextBlock Text="{x:Static core:ServiceReportBuilder.RecommendationNotice}" Style="{StaticResource Hint}" />
+        <StackPanel Visibility="{Binding ShowStructuredDisposition, Converter={StaticResource BoolToVisibility}}">
+          <Label Content="Recommended disposition" Target="{Binding ElementName=DispositionBox}" />
+          <ComboBox x:Name="DispositionBox" AutomationProperties.Name="Recommended disposition" ItemsSource="{x:Static core:RmaAssessmentViewModel.DispositionOptions}" SelectedItem="{Binding SelectedDispositionOption}"
+                    DisplayMemberPath="Label" IsEnabled="{Binding CanEdit}" Margin="0,0,0,8" />
+          <Label Content="Recommendation notes" Target="{Binding ElementName=NotesBox}" />
+          <TextBox x:Name="NotesBox" AutomationProperties.Name="Recommendation notes" Text="{Binding RecommendationNotes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" IsEnabled="{Binding CanEdit}" />
+          <TextBlock Text="{Binding NotesCounter}" Style="{StaticResource Hint}" Margin="0" />
+          <TextBlock Text="The label and the notes share the server's 200 character disposition field." Style="{StaticResource Hint}" />
+        </StackPanel>
+        <StackPanel Visibility="{Binding DispositionIsRaw, Converter={StaticResource BoolToVisibility}}">
+          <Label Content="Disposition (saved text, edited as plain text, 200 characters)" Target="{Binding ElementName=RawDispositionBox}" />
+          <TextBox x:Name="RawDispositionBox" AutomationProperties.Name="Disposition, unstructured text" Text="{Binding RawDisposition, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" Style="{StaticResource Field}"
+                   IsEnabled="{Binding CanEdit}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- 4. Repair and diagnostic actions (append-only) -> the server "evidence" text -->
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Text="4. Repair and diagnostic actions (evidence)" Style="{StaticResource CardTitle}" />
+        <TextBlock Style="{StaticResource Hint}"
+                   Text="Append-only: saved lines cannot be edited. New actions are saved together with the assessment; the server records who saved it and when. Parts and minutes are part of the line text." />
+        <ItemsControl ItemsSource="{Binding SavedActions}" AutomationProperties.Name="Saved repair actions">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10,6" Margin="0,0,0,6">
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel Visibility="{Binding EvidenceIsRaw, Converter={StaticResource BoolToVisibility}}">
+          <Label Content="Saved evidence text (read-only)" Target="{Binding ElementName=RawEvidenceBox}" />
+          <TextBox x:Name="RawEvidenceBox" AutomationProperties.Name="Evidence as stored" Text="{Binding Current.Evidence, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource Field}" />
+        </StackPanel>
+        <TextBlock Text="Not saved yet" Style="{StaticResource Hint}" Margin="0,4,0,4" Visibility="{Binding HasPendingActions, Converter={StaticResource BoolToVisibility}}" />
+        <ItemsControl ItemsSource="{Binding PendingActions}" AutomationProperties.Name="Repair actions not saved yet">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Remove" Margin="8,0,0,0" CommandParameter="{Binding}"
+                        Command="{Binding DataContext.RemovePendingActionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        AutomationProperties.Name="{Binding StringFormat='Remove unsaved action: {0}'}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Label Content="Action performed" Target="{Binding ElementName=RepairBox}" />
+        <TextBox x:Name="RepairBox" AutomationProperties.Name="Repair action description" Text="{Binding RepairDescription, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" IsEnabled="{Binding CanEdit}" />
+        <Label Content="Parts used (optional)" Target="{Binding ElementName=PartsBox}" />
+        <TextBox x:Name="PartsBox" AutomationProperties.Name="Parts used" Text="{Binding RepairParts, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" Margin="0,0,0,8" />
+        <Label Content="Minutes spent (optional)" Target="{Binding ElementName=MinutesBox}" />
+        <TextBox x:Name="MinutesBox" AutomationProperties.Name="Minutes spent" Text="{Binding RepairMinutesText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" Width="120"
+                 HorizontalAlignment="Left" Margin="0,0,0,8" />
+        <TextBlock Text="{Binding RepairProblem}" Style="{StaticResource LiveStatus}" />
+        <Button Content="Add action to the assessment" Command="{Binding AddRepairActionCommand}" HorizontalAlignment="Left" />
+        <TextBlock Text="{Binding EvidenceCounter}" Style="{StaticResource Hint}" Margin="0,8,0,0" />
+      </StackPanel>
+    </Border>
+
+    <!-- Save: one write for findings, disposition and evidence -->
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Text="Save assessment" Style="{StaticResource CardTitle}" />
+        <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding DraftProblem}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBlock Style="{StaticResource Hint}" Text="{Binding ServerChangeNotice}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <StackPanel Orientation="Horizontal">
+          <ui:Button Content="Save assessment (Ctrl+S)" Appearance="Primary" Command="{Binding SaveDraftCommand}" />
+          <TextBlock Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource LiveStatus}">
+                <Setter Property="Text" Value="Saved" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsDraftDirty}" Value="True">
+                    <Setter Property="Text" Value="● Unsaved changes" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>
