@@ -7710,6 +7710,54 @@
           }
         }
       },
+      "DraftProvenance": {
+        "required": [
+          "provider",
+          "external",
+          "model",
+          "modelVersion",
+          "generatedAt",
+          "durationMs"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "modelVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationMs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "qualification": {
+            "type": "string",
+            "default": "unqualified"
+          },
+          "reviewStatus": {
+            "type": "string",
+            "default": "required"
+          }
+        }
+      },
       "DraftRequest": {
         "required": [
           "task"
@@ -7791,6 +7839,16 @@
               "string"
             ],
             "format": "int64"
+          },
+          "provenance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DraftProvenance"
+              }
+            ]
           }
         }
       },
