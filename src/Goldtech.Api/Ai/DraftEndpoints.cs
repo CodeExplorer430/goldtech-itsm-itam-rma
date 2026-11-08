@@ -10,8 +10,9 @@ public static class DraftEndpoints
     public static void AddDrafting(this IServiceCollection services)
     {
         services.AddHttpClient<IAiDocumentDraftService, OllamaDraftService>(h => h.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
         services.AddSingleton(new DraftCapacity());
+        services.AddSingleton<DraftProviderCircuit>();
         services.AddScoped<IRmaNarrativeContextReader, RmaNarrativeContextReader>();
     }
     public static void MapDrafts(this WebApplication app)
@@ -64,8 +65,8 @@ public static class DraftEndpoints
             {
                 var draft = await service.DraftAsync(new DraftInput(input.Task, source, input.Language), ctx.RequestAborted);
                 if (draft.Status == "needs_clarification" || !Fidelity.Preserves(source, draft.Suggestion ?? ""))
-                    return Results.Ok(new DraftResponse("needs_clarification", null, ["fidelity_review_required"], true, source, input.SourceVersion));
-                return Results.Ok(new DraftResponse("suggested", draft.Suggestion, [], true, source, input.SourceVersion));
+                    return Results.Ok(new DraftResponse("needs_clarification", null, ["fidelity_review_required"], true, source, input.SourceVersion, draft.Provenance));
+                return Results.Ok(new DraftResponse("suggested", draft.Suggestion, [], true, source, input.SourceVersion, draft.Provenance));
             }
             catch (AiDraftFailure failure) { return Error(failure.Status, failure.Code); }
             finally { capacity.Gate.Release(); }
