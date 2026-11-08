@@ -76,6 +76,10 @@ function Invoke-BoundedProcess {
     }
 }
 
+function Get-StagingDockerExecutable {
+    return (Get-Command docker -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+}
+
 function New-StagingComposeArguments {
     param([string]$EnvironmentFile, [string[]]$ComposeFile = @())
     if (-not $ComposeFile.Count) { $ComposeFile = @(Join-Path $PSScriptRoot '../../infra/staging/compose.yaml') }
@@ -123,7 +127,7 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 try {
     if ([string]::IsNullOrWhiteSpace($EnvironmentFile)) { throw 'Supply -EnvironmentFile explicitly.' }
     $script:ComposeArguments = @(New-StagingComposeArguments -EnvironmentFile $EnvironmentFile -ComposeFile $ComposeFile)
-    $script:Docker = (Get-Command docker -CommandType Application -ErrorAction Stop).Source
+    $script:Docker = Get-StagingDockerExecutable
     Invoke-StagingCompose @('config','--quiet') | Out-Null
     switch ($Action) {
         Validate { 'PASS staging Compose configuration.' }

@@ -10,6 +10,15 @@ $pwsh = (Get-Command pwsh).Source
 $temp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 [IO.Directory]::CreateDirectory($temp) | Out-Null
 try {
+    $dockerPath = & {
+        function Get-Command {
+            param($Name, $CommandType, $ErrorAction)
+            [pscustomobject]@{ Source = '/first/docker' }
+            [pscustomobject]@{ Source = '/second/docker' }
+        }
+        Get-StagingDockerExecutable
+    }
+    Assert-True ($dockerPath -eq '/first/docker') 'Docker resolution must select exactly one executable when PATH has duplicates.'
     $envFile = Join-Path $temp 'private environment.env'
     $baseFile = Join-Path $temp 'base.yaml'
     $tlsFile = Join-Path $temp 'local tls.yaml'
