@@ -96,9 +96,21 @@ def validate_migration(run, sha):
         raise ValueError('Missing successful same-source staging migration preflight')
 
 
+def validate_environment(environment):
+    rules = environment.get('protection_rules') or []
+    if environment.get('name') != 'staging' or not any(
+        rule.get('type') == 'required_reviewers' and
+        rule.get('prevent_self_review') is True and
+        isinstance(rule.get('reviewers'), list) and bool(rule['reviewers'])
+        for rule in rules
+    ):
+        raise ValueError('Staging must require human reviewers and prevent self-review')
+
+
 def gate(sha, migration_run):
     token = os.environ['GH_TOKEN']
     base = 'https://api.github.com/repos/' + REPO
+    validate_environment(request(base + '/environments/staging', token))
     head = request(base + '/git/ref/heads/main', token)['object']['sha']
     validate_revision(sha, head)
     for workflow in ('bootstrap.yml', 'dotnet.yml'):

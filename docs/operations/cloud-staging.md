@@ -23,7 +23,14 @@ reviewed project configuration. No UI or landing source is generated here.
 
 Before enabling the workflow, a human must configure GitHub environment **staging** with
 required reviewers, prevent self-review, disallow protection bypass and permit only `main`.
-A YAML environment name does not establish those protections. Disable provider Git auto-deploys.
+A YAML environment name does not establish those protections. The release gate reads
+`GET /repos/{owner}/{repo}/environments/staging` before CI or provider operations and requires
+an existing `required_reviewers` protection rule with nonempty reviewers and
+`prevent_self_review=true`. An automatically created unprotected environment, missing metadata,
+or denied metadata access blocks deployment even when provider credentials exist. Configure
+read access to this metadata for the workflow token; do not bypass the check when unavailable.
+This metadata check does not itself create protections or substitute for GitHub enforcing the
+job approval. Disable provider Git auto-deploys.
 Set environment secrets and variables; never commit `.env`, credentials or provider API responses.
 
 | Target | Environment variables | Environment secrets |
@@ -112,6 +119,7 @@ billing. No Goldtech records may enter Render Free, temporary or expiring databa
 | Azure Container Apps | Container API with managed identity options | Consumption includes billable compute/requests beyond grants; requires separately approved subscription/network/DB design |
 
 Official sources checked 2026-11-08:
+[GitHub environment API](https://docs.github.com/en/rest/deployments/environments#get-an-environment),
 [Netlify ZIP API](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/),
 [Netlify OpenAPI](https://open-api.netlify.com/),
 [Render deploy API](https://api-docs.render.com/reference/create-deploy),
@@ -124,7 +132,7 @@ Official sources checked 2026-11-08:
 Provider-specific APIs avoid adding CLI dependencies. Revalidate schema and eligibility before
 activation; never label deployment complete without credentials and observed deployment evidence.
 
-Implementation verification on branch `feat/staging-cloud` (2026-11-08): nine focused Python
+Implementation verification on branch `feat/staging-cloud` (2026-11-08): eleven focused Python
 unit tests passed; actionlint returned exit 0; bootstrap returned PASS; `git diff --check`
 returned exit 0. Gitleaks scans of `infra/cloud`, workflows and operations docs found no leaks.
 The repository-root Python unittest discovery found zero tests and is not backend verification.

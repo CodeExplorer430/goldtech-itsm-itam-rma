@@ -14,6 +14,25 @@ class ReleaseTests(unittest.TestCase):
         cls.release = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.release)
 
+    def test_staging_requires_reviewers_and_prevents_self_review(self):
+        rule = dict(type='required_reviewers', prevent_self_review=True,
+                    reviewers=[dict(type='User', reviewer=dict(id=123))])
+        self.release.validate_environment(dict(name='staging', protection_rules=[rule]))
+        for metadata in [dict(), dict(name='staging'), dict(name='staging', protection_rules=[]),
+                         dict(name='production', protection_rules=[rule])]:
+            with self.assertRaises(ValueError):
+                self.release.validate_environment(metadata)
+        for change in [dict(reviewers=[]), dict(reviewers=None), dict(prevent_self_review=False),
+                       dict(prevent_self_review='true'), dict(type='wait_timer')]:
+            with self.assertRaises(ValueError):
+                self.release.validate_environment(dict(name='staging', protection_rules=[rule | change]))
+
+    def test_gate_rejects_unprotected_environment_before_ci_lookup(self):
+        with patch.dict('os.environ', GH_TOKEN='synthetic-token'), patch.object(self.release, 'request', return_value=dict(name='staging', protection_rules=[])) as network:
+            with self.assertRaises(ValueError):
+                self.release.gate('a' * 40, '')
+            network.assert_called_once_with('https://api.github.com/repos/' + self.release.REPO + '/environments/staging', 'synthetic-token')
+
     def test_rejects_branch_ref_and_stale_main(self):
         for sha, head in [('main', 'a' * 40), ('a' * 40, 'b' * 40)]:
             with self.assertRaises(ValueError):
