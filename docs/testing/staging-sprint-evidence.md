@@ -37,7 +37,7 @@ Documentation-only PR #42 had passing api/repository/windows checks at exact hea
 | Landing | Locked npm install, `npm run check`, `npm test` | Build passed; 4 tests passed; install audit found 0 vulnerabilities |
 | Flutter | `python3 scripts/verify.py --scope mobile` | Analyzer passed; 19 tests passed; no device acceptance inferred |
 | Workflow syntax | `actionlint` for both staging workflows | Exit 0 |
-| Secrets/whitespace | Scoped/staged Gitleaks with redaction; `git diff --check` | No leaks; clean |
+| Secrets/whitespace | Scoped/staged Gitleaks with redaction; `git diff --check` | Current tracked tree and new changes: no leaks; whitespace clean |
 
 The isolated restore matched the snapshot: 6 migrations, 2 tickets, 10 security events, 2 ticket-history rows. Archive mode was 0600. Runtime role had SELECT on tickets/history, no schema CREATE, no superuser, and no migration-history writes. Actual migration-history write and audit mutation attempts were rejected. Backup restores data; operator secrets and Data Protection keys have separate recovery responsibilities.
 
@@ -54,3 +54,5 @@ The isolated restore matched the snapshot: 6 migrations, 2 tickets, 10 security 
 - Current PR head/merge-tree/main CI evidence must be read from GitHub after publishing. Local composition is not authorization to merge unreviewed auth/schema/infrastructure changes.
 
 Private task artifacts, CA and backups remain outside Git under `/tmp/goldtech-*`; only synthetic data was created. Dedicated capture/restore/test databases remain for review. No unrelated Docker resources, global trust store, Wine/firewall configuration or ngrok agents were changed.
+
+Additional history scan of 110 pre-existing candidate commits reported 11 generic-token matches in client mock/test/design history. The current tracked tree scan (3.25 MB) found no leaks. Those historical matches were not suppressed or history-rewritten; they remain a separate review item, not a claim of credential-free history.
