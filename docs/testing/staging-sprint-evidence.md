@@ -29,7 +29,7 @@ Documentation-only PR #42 had passing api/repository/windows checks at exact hea
 | Gateway negative probes | CA-validated HTTPS requests | Wrong Host 421; spoofed forwarded headers left unauthorized 401; oversized body 413; login limit 429 |
 | PowerShell | `pwsh -NoProfile -File tests/operations/Staging.Tests.ps1` | PASS, including multiple Docker executables, bounded exits, binary archive and override order |
 | Real operations | `Staging.ps1` Validate, Backup, Reset `-WhatIf`; isolated `pg_restore` | All exit 0. Actual destructive reset was not run |
-| Cloud guards | `python3 -m unittest discover -s infra/cloud/tests -v` | 9 passed, no provider credentials/network deployment |
+| Cloud guards | `python3 -m unittest discover -s infra/cloud/tests -v` | 11 passed, no provider credentials/network deployment |
 | Qualification tests | `python3 -m unittest discover -s tests/ai -v` | 7 passed; authored reference screening is not model qualification |
 | Captured fixtures | Unchanged generator against temporary loopback TLS API and fresh `_test` DB | 29 real asserted authenticated exchanges; fixture tests 3 passed |
 | CI guard regression | `python3 -m unittest discover -s tests/ci -v` | 5 passed |
@@ -58,3 +58,13 @@ Private task artifacts, CA and backups remain outside Git under `/tmp/goldtech-*
 Additional history scan of 110 pre-existing candidate commits reported 11 generic-token matches in client mock/test/design history. The current tracked tree scan (3.25 MB) found no leaks. Those historical matches were not suppressed or history-rewritten; they remain a separate review item, not a claim of credential-free history.
 
 PR #44 initial head ff02c44 had passing backend head/merge, Windows build/unit/automated smoke, web, repository, supplemental and staging checks. Flutter strict CI correctly rejected the old 17-case inventory after the owner branch added QR path encoding and failed-logout session tests. Local strict reproduction failed, then passed all 19 after adding exactly those two names (no removals) to infra/ci/test-inventory.json. CI negative tests remained 5/5. Final-head remote results are authoritative in the PR, not inferred from this earlier run.
+
+Cloud guard follow-up e23bad0 rejects missing or auto-created unprotected staging environments before CI/provider access. It requires configured human reviewers and prevention of self-review; 11 focused tests passed. Latest probe of the unchanged HTTP-targeted ngrok agent returned external HTTPS400 while local TLS readiness stayed healthy, so tunnel interoperability remains blocked rather than inferred from agent status.
+
+## Continuation — 2026-11-14
+
+Bootstrap and current local HTTPS readiness passed again; the existing ngrok inspection endpoint was unavailable, so no external origin or restriction was inferred. PR #44 was still at ff02c44 with the two known CI failures; local 4f37484 already contained the exact 19-case mobile inventory correction and protected-environment metadata guard.
+
+The interrupted worker's original unmodified local desktop run completed 48/48, confirming that the five CI AI failures depended on ordering rather than a universal failure. CI explicitly reported `ai_circuit_open` after intentional outage/garbage scenarios accumulated in the shared provider circuit. The test class now establishes a healthy authenticated control draft in its per-case lifecycle; production breaker, failure assertions, timeout scenario, and all 48 scenario names remain unchanged. The supported integration runner explicitly disables collection parallelism. A fresh isolated `goldtech_desktop_recovery_20261114_test` database and the pinned SDK ran the complete real desktop/API harness: 48 passed, zero failed/skipped, 48 seconds. This exercises a synthetic inference test double, not model qualification or interactive Windows acceptance. Staging data was not modified.
+
+Continuation commands: `python3 /tmp/goldtech-run-desktop-recovery.py recovery` (private Docker harness invoking `python3 scripts/verify-desktop-integration.py .`), scoped desktop whitespace verification, `python3 -m unittest discover -s infra/cloud/tests -v` (11 passed), and `python3 -m unittest discover -s tests/ci -v` (5 passed). Private runner logs remain outside Git; no PostgreSQL port was published. Final-head remote CI is recorded in PR #44.
