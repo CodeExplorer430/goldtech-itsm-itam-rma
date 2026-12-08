@@ -34,6 +34,8 @@ def main():
         data = response.read()
         return json.loads(data) if data else None
 
+    request('/api/v1/auth/me', headers={'Host': 'untrusted.invalid'}, expected=421)
+
     credentials = {'username': os.environ['GOLDTECH_PILOT_USERNAME'],
         'password': os.environ['GOLDTECH_PILOT_PASSWORD'], 'useCookies': True}
     request('/api/v1/auth/me', expected=401)

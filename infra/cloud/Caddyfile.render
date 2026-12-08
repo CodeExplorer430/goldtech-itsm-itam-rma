@@ -4,6 +4,7 @@
 }
 
 :{$PORT:10000} {
+    route {
     @wrong not header Host {$StagingProxy__Host}
     respond @wrong 421
 
@@ -31,5 +32,6 @@
         root * /srv
         try_files {path} /index.html
         file_server
+    }
     }
 }
