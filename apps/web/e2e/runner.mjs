@@ -126,7 +126,7 @@ async function run() {
     await page.goto(BASE_URL);
     await page.waitForLoadState("networkidle");
 
-    const ticketLink = page.locator(`a[href="/tickets/${createdTicketId}"]`).first();
+    const ticketLink = page.locator(`a[href="/tickets/${createdTicketId}"]:visible`).first();
     await ticketLink.waitFor({ timeout: 5000 });
     console.log("✓ Persisted ticket found in high-density queue table");
 
