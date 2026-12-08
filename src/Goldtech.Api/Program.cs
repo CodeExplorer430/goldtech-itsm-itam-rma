@@ -43,9 +43,12 @@ if (args.Contains("--migrate"))
 {
     using var scope = app.Services.CreateScope();
     var migrationDatabase = scope.ServiceProvider.GetRequiredService<Database>();
+    var stagingRuntimeRole = builder.Configuration.GetValue<bool>("StagingRuntimeRole");
+    if (stagingRuntimeRole)
+        await StagingRuntimeGrants.RemoveDefaultGrantsAsync(migrationDatabase);
     await migrationDatabase.Database.MigrateAsync();
-    if (builder.Configuration.GetValue<bool>("StagingRuntimeRole"))
-        await migrationDatabase.Database.ExecuteSqlRawAsync("REVOKE INSERT, UPDATE, DELETE ON TABLE \"__EFMigrationsHistory\" FROM goldtech_runtime");
+    if (stagingRuntimeRole)
+        await StagingRuntimeGrants.ApplyAsync(migrationDatabase);
     return;
 }
 if (args.Contains("--provision"))
