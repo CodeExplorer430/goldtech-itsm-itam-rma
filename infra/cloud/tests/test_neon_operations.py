@@ -38,8 +38,7 @@ class NeonTargets(unittest.TestCase):
         statement = query.call_args.args[1]
         self.assertIn("pg_class", statement)
         self.assertIn("pg_largeobject_metadata", statement)
-        self.assertIn("pg_sequences", statement)
-        self.assertIn("last_value IS NOT NULL", statement)
+        self.assertIn("c.relkind = 'S'", statement)
         self.assertIn("c.relkind = 'f'", statement)
         self.assertIn("c.relkind IN ('r', 'p', 'm')", statement)
         self.assertIn("count(*)", statement)

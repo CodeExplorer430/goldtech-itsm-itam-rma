@@ -108,9 +108,9 @@ def require_empty_database(config):
             RAISE EXCEPTION 'disposable source database has foreign tables';
           END IF;
           IF EXISTS (
-            SELECT 1 FROM pg_sequences
-            WHERE schemaname <> 'information_schema' AND schemaname !~ '^pg_'
-              AND last_value IS NOT NULL
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE c.relkind = 'S' AND n.nspname <> 'information_schema'
+              AND n.nspname !~ '^pg_'
           ) THEN
             RAISE EXCEPTION 'disposable source database is not empty';
           END IF;
