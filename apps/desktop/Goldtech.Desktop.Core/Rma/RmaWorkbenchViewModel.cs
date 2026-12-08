@@ -143,9 +143,11 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
             return;
         }
 
-        if (Assessment.HasUnsavedInput && Assessment.Current?.CaseId != newValue.CaseId)
+        if ((Assessment.HasUnsavedInput || Assessment.IsWriting) && Assessment.Current?.CaseId != newValue.CaseId)
         {
-            ListMessage = "Save or discard the open case's unsaved changes before opening another case.";
+            ListMessage = Assessment.IsWriting
+                ? "The open case is still being saved. Wait for the answer before opening another case."
+                : "Save or discard the open case's unsaved changes before opening another case.";
             Select(oldValue);
             return;
         }

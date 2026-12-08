@@ -59,4 +59,60 @@ public class RmaSessionSafetyTests
         Assert.Null(vm.ErrorMessage);
         Assert.False(vm.IsBusy);
     }
+
+    [Fact]
+    public async Task Recommendation_notes_typed_before_a_disposition_is_chosen_count_as_unsaved_input()
+    {
+        var vm = await OpenAsync(_demo, DemoRmaAssessmentApi.AssessingCaseId);
+        Assert.Null(vm.SelectedDisposition);
+        Assert.False(vm.HasUnsavedInput);
+
+        vm.RecommendationNotes = "Replace the whole unit";
+
+        Assert.True(vm.HasUnsavedInput);
+    }
+
+    [Theory]
+    [InlineData(ApiErrorKind.Timeout, null)]
+    [InlineData(ApiErrorKind.Network, null)]
+    [InlineData(ApiErrorKind.Server, "invalid_response")]
+    public async Task An_unanswered_save_says_it_may_be_saved_and_offers_reload(ApiErrorKind kind, string? code)
+    {
+        var api = new RmaWriteAccessTests.ManualWritesApi(_demo);
+        var vm = await OpenAsync(api, DemoRmaAssessmentApi.AssessingCaseId);
+        FillDraft(vm);
+        var inFlight = vm.SaveDraftCommand.ExecuteAsync(null);
+
+        api.Pending[0].SetResult(ApiResult<RmaCase>.Fail(new ApiError(kind, "ref-1", code)));
+        await inFlight;
+
+        Assert.Contains("may already have been saved", vm.ErrorMessage);
+        Assert.Contains("ref-1", vm.ErrorMessage);
+        Assert.True(vm.HasConflict);
+        Assert.True(vm.HasUnsavedInput);
+    }
+
+    [Fact]
+    public async Task Another_case_cannot_be_opened_while_a_write_is_in_flight()
+    {
+        var api = new RmaWriteAccessTests.ManualWritesApi(_demo);
+        var workbench = new RmaWorkbenchViewModel(api, isDemo: true, TestSupport.SignedInTechnician());
+        await workbench.RefreshCommand.ExecuteAsync(null);
+        var open = workbench.Results.Single(r => r.CaseId == DemoRmaAssessmentApi.AssignedCaseId);
+        var other = workbench.Results.First(r => r.CaseId != open.CaseId);
+        workbench.SelectedResult = open;
+        var inFlight = workbench.Assessment.StartAssessmentCommand.ExecuteAsync(null); // a write with nothing typed
+        Assert.Single(api.Pending);
+
+        workbench.SelectedResult = other;
+
+        Assert.Equal(open, workbench.SelectedResult);
+        Assert.Equal(open.CaseId, workbench.Assessment.Current?.CaseId);
+        Assert.Contains("still being saved", workbench.ListMessage);
+
+        api.Pending[0].SetResult(ApiResult<RmaCase>.Fail(new ApiError(ApiErrorKind.Timeout)));
+        await inFlight;
+        workbench.SelectedResult = other;
+        Assert.Equal(other.CaseId, workbench.Assessment.Current?.CaseId);
+    }
 }

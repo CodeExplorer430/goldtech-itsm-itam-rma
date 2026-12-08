@@ -32,6 +32,7 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         }
 
         _window = window;
+        _window.ConfirmDiscard = () => true; // a failed check must not leave the run waiting on a modal question
         await FlushAsync();
         report.Pass("P2.window", "MainWindow created and shown", $"{_window.ActualWidth:0}x{_window.ActualHeight:0}, loaded={_window.IsLoaded}");
         Capture("01-login");

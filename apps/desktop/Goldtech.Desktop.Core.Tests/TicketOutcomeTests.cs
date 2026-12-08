@@ -167,4 +167,28 @@ public class TicketOutcomeTests
         Assert.Contains("After a reload", message);
         Assert.Contains("check the change history", message);
     }
+
+    [Fact]
+    public async Task Input_left_over_on_a_ticket_resolved_meanwhile_can_still_be_read_and_discarded()
+    {
+        var detail = await OpenAsync();
+        detail.ResolutionText = "Replaced the fan";
+        var ct = TestContext.Current.CancellationToken;
+        var current = (await _demo.GetDetailAsync(DemoTicketApi.InProgressTicketId, ct)).Value!.Ticket;
+        Assert.True((await _demo.SaveDiagnosisAsync(current.Id, "fan seized", "does not spin", current.ETag, "d", ct)).IsSuccess);
+        current = (await _demo.GetDetailAsync(current.Id, ct)).Value!.Ticket;
+        Assert.True((await _demo.ResolveAsync(current.Id, "done by someone else", current.ETag, "r", ct)).IsSuccess);
+
+        await detail.ReloadLatestCommand.ExecuteAsync(null);
+
+        Assert.False(detail.CanDocument);
+        Assert.True(detail.CanEditInput);
+        Assert.True(detail.DiscardInputCommand.CanExecute(null));
+
+        detail.DiscardInputCommand.Execute(null);
+
+        Assert.False(detail.HasUnsavedInput);
+        Assert.False(detail.CanEditInput);
+        Assert.False(detail.DiscardInputCommand.CanExecute(null));
+    }
 }

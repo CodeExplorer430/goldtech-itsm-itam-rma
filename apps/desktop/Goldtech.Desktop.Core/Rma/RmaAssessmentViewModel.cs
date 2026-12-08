@@ -229,6 +229,9 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             ? Task.CompletedTask
             : WriteAsync("complete", string.Empty, (etag, key) => _api.CompleteAssessmentAsync(Current!.CaseId, etag, key, default));
 
+    /// <summary>A start, save or complete has been sent and not answered yet: leaving the case would hide its result.</summary>
+    public bool IsWriting { get; private set; }
+
     /// <summary>Cancels work in flight, then clears like <see cref="Clear"/>, so a late result cannot reappear.</summary>
     public void Reset()
     {
@@ -241,6 +244,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     {
         _epoch++; // results of a write or reload that started before this point are ignored when they arrive
         IsBusy = false; // the abandoned call must not block writes on the next case or for the next user
+        IsWriting = false;
         _auxCts?.Cancel();
         IsLoading = false;
         Current = null;
@@ -260,6 +264,12 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     /// </summary>
     private async Task WriteAsync(string operation, string payload, Func<string, string, Task<ApiResult<RmaCase>>> call)
     {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsWriting = true;
         var target = Current!;
         var epoch = _epoch;
         var key = _keys.KeyFor(operation, target.ETag, payload);
@@ -267,7 +277,12 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             async () =>
             {
                 var result = await call(target.ETag, key).ConfigureAwait(true);
-                if (result.IsSuccess && epoch == _epoch)
+                if (!result.IsSuccess)
+                {
+                    return ApiResult<RmaCase>.Fail(result.Error!.ForWrite());
+                }
+
+                if (epoch == _epoch)
                 {
                     _keys.Reset();
                 }
@@ -281,6 +296,11 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
                     Apply(updated, keepEdits: false);
                 }
             }).ConfigureAwait(true);
+        if (epoch == _epoch)
+        {
+            IsWriting = false;
+        }
+
         if (ok)
         {
             await RefreshAuxiliaryAsync(target.CaseId).ConfigureAwait(true);
@@ -336,6 +356,11 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     private void ReportFailure(ApiError error)
     {
         ErrorMessage = RmaErrorText.For(error);
+        if (error.Code == ApiError.OutcomeUnknownCode)
+        {
+            HasConflict = true; // offers "Reload latest"
+        }
+
         switch (error.Kind)
         {
             case ApiErrorKind.Unauthorized:

@@ -119,6 +119,18 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public bool IsFindingsDirty => Current is not null && Findings != Current.Findings;
 
+    /// <summary>Boxes stay usable when text is left over on a ticket that left In progress, so it can be copied or removed.</summary>
+    public bool CanEditInput => CanDocument || CanDiscardInput;
+
+    private bool CanDiscardInput => CanWork && Current!.Status != TicketStatus.InProgress && HasUnsavedInput;
+
+    [RelayCommand(CanExecute = nameof(CanDiscardInput))]
+    private void DiscardInput()
+    {
+        Findings = Current!.Findings;
+        DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = string.Empty;
+    }
+
     public bool CanOpenAiEditor => CanDocument && IsAiUsable && !string.IsNullOrWhiteSpace(NewWorkLog);
 
     public string DiagnosisSummary => VerifiedDiagnosis is { } d
@@ -170,7 +182,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         foreach (var name in new[]
         {
             nameof(HasTicket), nameof(Title), nameof(ReportedProblem), nameof(StatusText), nameof(IsAssignedTechnician), nameof(CanStart),
-            nameof(CanDocument), nameof(IsFindingsDirty), nameof(DiagnosisSummary), nameof(ResolveBlockedReason),
+            nameof(CanDocument), nameof(CanEditInput), nameof(IsFindingsDirty), nameof(DiagnosisSummary), nameof(ResolveBlockedReason),
             nameof(IsAiEditorOpen), nameof(CanOpenAiEditor),
         })
         {
@@ -183,6 +195,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         SaveDiagnosisCommand.NotifyCanExecuteChanged();
         AddWorkLogCommand.NotifyCanExecuteChanged();
         ResolveCommand.NotifyCanExecuteChanged();
+        DiscardInputCommand.NotifyCanExecuteChanged();
     }
 
     public void Clear()
