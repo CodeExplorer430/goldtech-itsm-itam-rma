@@ -245,7 +245,23 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         }
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, _workspace.Token);
-        await RunAsync(() => _api.GetDetailAsync(Current.Id, cts.Token), detail => Apply(detail, keepEdits: true)).ConfigureAwait(true);
+        await RunAsync(() => _api.GetDetailAsync(Current.Id, cts.Token), ApplyReload).ConfigureAwait(true);
+    }
+
+    /// <summary>Applies a reload and, when the ticket moved on under unsaved input, says what saving that input would now do.</summary>
+    private void ApplyReload(TicketDetail detail)
+    {
+        var before = Current!;
+        var findingsWereDirty = IsFindingsDirty;
+        Apply(detail, keepEdits: true);
+        if (detail.Ticket.Version == before.Version || !HasUnsavedInput)
+        {
+            return;
+        }
+
+        ErrorMessage = findingsWereDirty && IsFindingsDirty && detail.Ticket.Findings != before.Findings
+            ? "The saved findings were changed since you started editing. Your text is kept, and saving it will replace the newer findings: check the history first."
+            : "The ticket changed since you last read it. Your input is kept: check the history before saving, because it may already be there.";
     }
 
     private void Apply(TicketDetail detail, bool keepEdits)

@@ -143,8 +143,8 @@ public sealed partial class TicketDetailViewModel
                 var written = await call(ticket.ETag, key).ConfigureAwait(true);
                 if (!written.IsSuccess)
                 {
-                    writeError = written.Error;
-                    return ApiResult<TicketDetail>.Fail(written.Error!);
+                    writeError = written.Error!.ForWrite();
+                    return ApiResult<TicketDetail>.Fail(writeError);
                 }
 
                 succeeded = true;
@@ -217,6 +217,11 @@ public sealed partial class TicketDetailViewModel
         }
 
         ErrorMessage = result.Error!.UserMessage;
+        if (result.Error.Code == ApiError.OutcomeUnknownCode || result.Error.IsMissingPrecondition)
+        {
+            HasConflict = true; // offers "Reload latest"
+        }
+
         switch (result.Error.Kind)
         {
             case ApiErrorKind.Unauthorized:
