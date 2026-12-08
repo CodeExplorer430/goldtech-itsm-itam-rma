@@ -61,6 +61,18 @@ public sealed class DemoTicketApi : ITicketApi
         }
     }
 
+    /// <summary>Mirrors the requester reopening a resolved ticket: a new work cycle, assigned again, unverified.</summary>
+    public void Reopen(Guid id)
+    {
+        lock (_gate)
+        {
+            var t = _tickets[id];
+            _diagnoses.Remove(id);
+            _tickets[id] = t with { Status = TicketStatus.Assigned, WorkCycle = t.WorkCycle + 1, VerifiedDiagnosisId = null, Version = t.Version + 1, ETag = $"\"{t.Version + 1}\"" };
+            _history[id].Add(new HistoryEntry(++_eventId, Requester, "reopen", null, DateTimeOffset.UtcNow));
+        }
+    }
+
     public Task<ApiResult<TicketPage>> ListAsync(string? cursor, int limit, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -118,7 +130,7 @@ public sealed class DemoTicketApi : ITicketApi
             var d = new Diagnosis(Guid.NewGuid(), t.WorkCycle, TechnicianId, diagnosis, evidence, DateTimeOffset.UtcNow);
             _diagnoses[id] = d;
             return t with { VerifiedDiagnosisId = d.Id };
-        }, null, ct);
+        }, System.Text.Json.JsonSerializer.Serialize(new { Text = diagnosis, Evidence = evidence }), ct); // the server keeps the record as JSON
 
     public Task<ApiResult<Ticket>> ResolveAsync(Guid id, string text, string etag, string key, CancellationToken ct) =>
         Write(id, "resolve", text, etag, key, t => t.Status == TicketStatus.InProgress && !string.IsNullOrWhiteSpace(text), t => t with { Status = TicketStatus.Resolved }, text, ct, requireDiagnosis: true);

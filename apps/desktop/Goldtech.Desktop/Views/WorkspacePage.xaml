@@ -6,6 +6,7 @@
     <StackPanel DockPanel.Dock="Top">
       <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,6" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
       <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" />
+      <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource LiveStatus}" Foreground="{DynamicResource Brush.Success}" />
     </StackPanel>
 
     <Grid>
