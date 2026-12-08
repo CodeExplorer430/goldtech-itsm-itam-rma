@@ -1,24 +1,171 @@
 {
-  "status": "UNRESOLVED",
-  "codeBasisSha": "87bf8f0abff16197ed89801385321ee5802bf537",
-  "sourceCompositionSha": "383d2df18906b0d098599dfd917aa69ab7541e66",
-  "includedFixPr": 27,
-  "includedAiQualificationPr": 28,
-  "includedAcceptanceAndFixturesPr": 29,
-  "freshVerification": {
-    "postgresMajor": 18,
-    "backendTestsPassed": 105,
-    "backendTestsFailed": 0,
-    "backendTestsSkipped": 0,
-    "buildWarnings": 0,
-    "buildErrors": 0,
-    "aiPythonTestGroupsPassed": 7,
-    "fixturePythonTestGroupsPassed": 3,
-    "openApiPaths": 38,
-    "schemaDigestSha256": "d81957a1a7927fc60e972cbd4b5c298265bd66e53ba5247ed5376c4bb69f3692"
+  "status": "CONDITIONAL_SYNTHETIC_STAGING_ONLY",
+  "codeBasisSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+  "compositionPr": 44,
+  "runtimeGuardPr": 54,
+  "humanDecisions": {
+    "syntheticAssetRmaAndStagingGrants": "accepted-with-conditions; issue-43 comment 7508469844",
+    "authenticationSessionAndCsrfTechnicalReview": "pending",
+    "externalCloudResourcesAndExposure": "not-authorized; resource IDs/access controls absent",
+    "hostedAi": "US$0 included-capacity trial authorized; unavailable; disabled",
+    "modelAccepted": false
   },
-  "humanApproval": null,
-  "modelAccepted": false,
+  "dependabot": {
+    "openAlerts": 0,
+    "historicalAlertsFixed": 44
+  },
+  "gatewayScan": {
+    "mainCaddyVersion": "2.11.9",
+    "mainComposedImageCritical": 0,
+    "mainComposedImageHigh": 2,
+    "remainingAdvisories": [
+      "CVE-2026-116587 (go-jose/v3; no fix listed)",
+      "CVE-2026-78661 (golang.org/x/net; Caddy binary remains on 0.60.0, fixed in 0.62.0)"
+    ],
+    "deployment": "not deployed",
+    "hardeningPr": 68,
+    "hardeningHeadSha": "efcec8cd251f3ebef57128cce9e38ad630ccda91",
+    "hardeningChecksAtCapture": "passed; PR 68 merged to cc92483a",
+    "healthProxyForwardedHeaderRegression": "fixed and merged in PR 68; five staging policy tests pass",
+    "hardeningMergeSha": "cc92483a899da22a8010df22fc7ca27aecd0671a",
+    "previousMainCaddyVersion": "2.10.2",
+    "previousMainComposedImageCritical": 4,
+    "previousMainComposedImageHigh": 64,
+    "reportRefreshedByPr": 69,
+    "reportHeadSha": "b4e1de4993a527ce6c084fcfbd9ad7f95f58209a",
+    "mainRenderImageId": "sha256:89ad75cacb4cf88a8dad0a77f4f98ba3d348cac046f735b5b4b836459b24d64a",
+    "mainRenderScanSha256": "00a6e7561af6975c8ee8cb894701abdd5b123a108e42734e210b1ccd8d8dc7b7",
+    "mainSbomSha256": "c03848d72bf9969c6e233bf3436d4f58f7c79414ebb473489282f7b00f79b00f"
+  },
   "productionDeploymentAuthorized": false,
-  "interpretation": "The replay fix passes in this development candidate. It is not merged into the approved main baseline. Prior acceptance packet remains exact historical383d2df evidence; all human decisions remain unresolved."
+  "remainingRisks": [
+    "shared-proxy login rate-limit bucket can be exhausted by one client",
+    "migration downgrade drops new domain data; use forward repair or verified restore",
+    "interactive Windows UI and physical Android acceptance are not established by CI",
+    "main Caddy 2.11.9 image retains two high Go dependency findings; public exposure remains disabled"
+  ],
+  "interpretation": "Engineering evidence and user-approved scope for synthetic academic staging only. Artifacts are bound to the recorded exact main SHA at capture. This is not authentication sign-off, public deployment authorization, model qualification, interactive UI/device acceptance, or a production-readiness claim.",
+  "currentMainSha": "df6a5ac61a58c4b683388504af65722e6139abec",
+  "mainPushRuns": {
+    "repository": "48023797683",
+    "apiPostgres": "48023797702",
+    "windowsClients": "48023797687",
+    "stagingConfiguration": "48023797610",
+    "supplementalEvidence": "48023797616",
+    "all": "success"
+  },
+  "previousB6Verification": {
+    "postgresMajor": 18,
+    "backendPostgresWorkflow": "success",
+    "backendTestCount": null,
+    "mainPushWorkflows": [
+      "repository",
+      "api",
+      "windows",
+      "staging configuration",
+      "supplemental contract/AI"
+    ],
+    "openApiPaths": 38,
+    "artifactRunId": "48011561281",
+    "windows": {
+      "artifactId": "16146261569",
+      "sha256": "4ed3baaa54d407804fb40c028189722817e1f3b9b08c90b25b73899f870afefc",
+      "unitTestsPassed": 662,
+      "unitTestsFailed": 0,
+      "smokeChecksPassed": 50,
+      "smokeInformational": 3,
+      "signature": "unsigned"
+    },
+    "android": {
+      "artifactId": "16146212046",
+      "sha256": "63dc7b38f013144395d8e8b4580f9539cc7f36f112469f0d3c1d83479a4b7540",
+      "unitTestsPassed": 20,
+      "unitTestsFailed": 0,
+      "minimumApi": 24,
+      "signature": "test-signed-v2"
+    },
+    "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+    "provenance": "previous verified main; artifacts are not for current main",
+    "openApiSha256HexChunks": [
+      "210e92912dd8e231",
+      "78de39f42fb3e109",
+      "10e6f25660e23ca6",
+      "53fa7de115d49276"
+    ],
+    "runtimeFixturesSha256HexChunks": [
+      "ead1906df83ba0e4",
+      "0997fd1e12509f7c",
+      "687d9f4138c5ad51",
+      "21e12b5679987801"
+    ]
+  },
+  "historicalArtifactRun": {
+    "id": "48020883640",
+    "status": "failure",
+    "reason": "Android final-main recheck failed because main advanced from cc92483a to df753dc5 before artifact retention",
+    "sourceSha": "cc92483a899da22a8010df22fc7ca27aecd0671a",
+    "windowsArtifactId": "16149293214",
+    "androidArtifactId": null,
+    "sourceIsCurrentMain": false,
+    "currentAtCapture": false
+  },
+  "currentMainArtifactRun": {
+    "id": "48024246780",
+    "status": "success",
+    "sourceSha": "df6a5ac61a58c4b683388504af65722e6139abec",
+    "allJobs": "success",
+    "sourceIsCurrentMainAtCapture": true,
+    "windows": {
+      "artifactId": "16151940291",
+      "name": "pilot-windows-df6a5ac61a58c4b683388504af65722e6139abec",
+      "bytes": 68561420,
+      "sha256HexChunks": [
+        "49803ee54b737fc3",
+        "49a0f8f77f41e31c",
+        "c8d8e573fcb890a3",
+        "4bf02ae99858f3df"
+      ],
+      "minimumPlatform": "Windows 11 24H2 x64",
+      "signature": "NotSigned",
+      "unitTests": {
+        "executed": 662,
+        "failed": 0,
+        "skipped": 0
+      },
+      "automatedSmoke": {
+        "passed": 50,
+        "informational": 3
+      }
+    },
+    "android": {
+      "artifactId": "16151142767",
+      "name": "pilot-android-df6a5ac61a58c4b683388504af65722e6139abec",
+      "bytes": 25358970,
+      "sha256HexChunks": [
+        "8a9aece3e12b51a3",
+        "bd4020051ead573d",
+        "79495480c0b7cb18",
+        "950bcfdc0241f670"
+      ],
+      "architecture": "arm64-v8a",
+      "minimumPlatform": "Android 7 / API 24",
+      "signature": "test-signed-v2; Android debug certificate",
+      "tests": {
+        "executed": 20,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "verification": [
+      "artifact checksums",
+      "archive integrity",
+      "provenance/source/run binding",
+      "Android minSdk",
+      "APK v2 signature"
+    ],
+    "interactiveWindowsUi": "not established",
+    "physicalAndroidDevice": "not established",
+    "retentionDays": 3,
+    "productionRelease": false
+  }
 }

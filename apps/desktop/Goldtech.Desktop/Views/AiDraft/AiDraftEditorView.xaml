@@ -57,15 +57,15 @@
       <StackPanel Margin="0,0,0,8">
         <Label Content="Language of your note" Target="{Binding ElementName=LanguageBox}" />
         <ComboBox x:Name="LanguageBox" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Code"
-                  SelectedValue="{Binding Language}" IsEnabled="{Binding CanConfirm}" MinWidth="160" HorizontalAlignment="Left"
+                  SelectedValue="{Binding Language}" ItemContainerStyle="{StaticResource LabelledItem}" IsEnabled="{Binding CanConfirm}" MinWidth="160" HorizontalAlignment="Left"
                   AutomationProperties.Name="Language of your note" />
       </StackPanel>
 
       <Grid>
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" MinWidth="240" />
+          <ColumnDefinition Width="*" MinWidth="180" />
           <ColumnDefinition Width="12" />
-          <ColumnDefinition Width="*" MinWidth="240" />
+          <ColumnDefinition Width="*" MinWidth="180" />
         </Grid.ColumnDefinitions>
 
         <StackPanel Grid.Column="0">
@@ -96,7 +96,7 @@
       <WrapPanel Margin="0,0,0,8">
         <Button Content="Suggest clearer wording" Command="{Binding RequestSuggestionCommand}" Margin="0,0,8,4"
                 AutomationProperties.Name="Suggest clearer wording, ask the assistant to reword your text" />
-        <Button Content="Cancel request" Command="{Binding CancelRequestCommand}" Margin="0,0,8,4"
+        <Button Content="Cancel request" Command="{Binding CancelRequestCommand}" Margin="0,0,8,4" IsCancel="True"
                 Visibility="{Binding IsRequesting, Converter={StaticResource BoolToVisibility}}"
                 AutomationProperties.Name="Cancel request, stop waiting for the suggestion" />
       </WrapPanel>

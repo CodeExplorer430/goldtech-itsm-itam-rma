@@ -1,22 +1,33 @@
 <UserControl x:Class="Goldtech.Desktop.Views.WorkspacePage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Grid Margin="12">
+  <DockPanel Margin="12">
+    <!-- Outside the scroller below: that is collapsed until a ticket is open, which is exactly when a load error must be seen. -->
+    <StackPanel DockPanel.Dock="Top">
+      <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,6" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+      <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" />
+    </StackPanel>
+
+    <Grid>
     <TextBlock Text="No ticket open. Select a ticket in the work queue." FontSize="14">
       <TextBlock.Style>
         <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
           <Setter Property="Visibility" Value="Collapsed" />
           <Style.Triggers>
-            <DataTrigger Binding="{Binding HasTicket}" Value="False">
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding HasTicket}" Value="False" />
+                <Condition Binding="{Binding IsLoading}" Value="False" />
+              </MultiDataTrigger.Conditions>
               <Setter Property="Visibility" Value="Visible" />
-            </DataTrigger>
+            </MultiDataTrigger>
           </Style.Triggers>
         </Style>
       </TextBlock.Style>
     </TextBlock>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasTicket, Converter={StaticResource BoolToVisibility}}">
-      <StackPanel>
+      <StackPanel MaxWidth="1280">
         <!-- Header -->
         <Border Style="{StaticResource Card}">
           <StackPanel>
@@ -29,9 +40,6 @@
               </TextBlock>
             </WrapPanel>
             <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextPrimary}" />
-            <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0"
-                         Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
-            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" />
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
                         Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}">
               <Button Content="Reload latest (keeps your input)" Command="{Binding ReloadLatestCommand}" AutomationProperties.Name="Reload latest ticket version" />
@@ -69,9 +77,9 @@
                   <Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsCommand}" />
                   <Ellipse Width="6" Height="6" Margin="12,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Gold}"
                            Visibility="{Binding IsFindingsDirty, Converter={StaticResource BoolToVisibility}}" />
-                  <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Findings save state">
+                  <TextBlock Margin="6,0,0,0" VerticalAlignment="Center">
                     <TextBlock.Style>
-                      <Style TargetType="TextBlock">
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource LiveStatus}">
                         <Setter Property="Text" Value="Saved" />
                         <Style.Triggers>
                           <DataTrigger Binding="{Binding IsFindingsDirty}" Value="True">
@@ -107,7 +115,8 @@
               <StackPanel>
                 <TextBlock Text="Work log and audit trail" Style="{StaticResource CardTitle}" />
                 <TextBlock Text="Append-only entries, attributed by the server." Style="{StaticResource Hint}" />
-                <ItemsControl ItemsSource="{Binding WorkLogs}" AutomationProperties.Name="Work log entries">
+                <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=WorkLogList}" Text="No work log entries yet." />
+                <ItemsControl x:Name="WorkLogList" ItemsSource="{Binding WorkLogs}" AutomationProperties.Name="Work log entries">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
                       <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,6">
@@ -132,15 +141,18 @@
                 <TextBlock Text="{Binding AiUnavailableReason}" Style="{StaticResource LiveStatus}" Margin="0,4,0,0" />
                 <ContentControl Content="{Binding AiEditor}" IsTabStop="False" Margin="0,8,0,0" />
                 <Expander Header="Full audit history" Margin="0,12,0,0">
-                  <ItemsControl ItemsSource="{Binding History}" AutomationProperties.Name="Audit history">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <TextBlock TextWrapping="Wrap" Margin="0,4,0,0">
-                          <Run Text="{Binding At, Mode=OneWay, StringFormat=g}" /><Run Text="  ·  " /><Run Text="{Binding Actor, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" /><Run Text="  ·  " /><Run Text="{Binding Summary, Mode=OneWay}" />
-                        </TextBlock>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                  <StackPanel>
+                    <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=AuditList}" Text="No audit entries for this ticket." />
+                    <ItemsControl x:Name="AuditList" ItemsSource="{Binding History}" AutomationProperties.Name="Audit history">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock TextWrapping="Wrap" Margin="0,4,0,0">
+                            <Run Text="{Binding At, Mode=OneWay, StringFormat=g}" /><Run Text="  ·  " /><Run Text="{Binding Actor, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" /><Run Text="  ·  " /><Run Text="{Binding Summary, Mode=OneWay}" />
+                          </TextBlock>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
                 </Expander>
               </StackPanel>
             </Border>
@@ -163,7 +175,7 @@
                 <Label Content="Completed repair / resolution summary" Target="{Binding ElementName=ResolutionBox}" />
                 <TextBox x:Name="ResolutionBox" Text="{Binding ResolutionText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
                          IsEnabled="{Binding CanDocument}" AutomationProperties.Name="Resolution summary" />
-                <TextBlock Text="{Binding ResolveBlockedReason}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding ResolveBlockedReason}" Style="{StaticResource LiveStatus}" FontSize="14" Foreground="{DynamicResource Brush.Warning}" />
                 <Button Content="Resolve ticket" Command="{Binding ResolveCommand}" HorizontalAlignment="Stretch" AutomationProperties.Name="Resolve ticket" />
               </StackPanel>
             </Border>
@@ -171,5 +183,6 @@
         </Grid>
       </StackPanel>
     </ScrollViewer>
-  </Grid>
+    </Grid>
+  </DockPanel>
 </UserControl>
