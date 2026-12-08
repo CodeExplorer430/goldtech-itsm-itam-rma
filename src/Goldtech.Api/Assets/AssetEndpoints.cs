@@ -119,7 +119,9 @@ public static class AssetEndpoints
         {
             if (prior.RequestHash != hash) return Error(409, "idempotency_mismatch");
             c.Response.Headers.ETag = $"\"{prior.Version}\"";
-            return Results.Content(prior.Response, "application/json", statusCode: id.HasValue ? 200 : 201);
+            var replay = JsonSerializer.Deserialize<AssetView>(prior.Response, Json)!;
+            if (!c.User.IsInRole("AssetAdmin")) replay = replay with { QrToken = null };
+            return Results.Content(JsonSerializer.Serialize(replay, Json), "application/json", statusCode: id.HasValue ? 200 : 201);
         }
         if (prior is not null) db.Remove(prior);
         try

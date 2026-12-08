@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Goldtech.Api.Assets;
 using Goldtech.Api.Data;
+using Goldtech.Api.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -35,6 +37,34 @@ public sealed class AssetTechnicalTests(PilotFixture f)
         Assert.Equal(HttpStatusCode.OK, assigned.StatusCode); return (path, assigned.Headers.ETag!.ToString());
     }
     private static object Install(string slot, string serial = "Synthetic serial") => new { newComponent = new { category = "Memory", serialNumber = serial }, slot, notes = "Synthetic installation observed" };
+    [Fact]
+    public async Task InspectionReplayHidesQrWhenAssetAdminRoleIsRemoved()
+    {
+        var (path, etag) = await AssignedAsset();
+        using var technician = f.Client(f.TechnicianId);
+        using var scope = f.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var user = (await users.FindByIdAsync(f.TechnicianId.ToString()))!;
+        Assert.True((await users.AddToRoleAsync(user, "AssetAdmin")).Succeeded);
+        var input = new { observation = "Synthetic inspection, display not tested", conditionObserved = "Unknown" };
+        var key = Guid.NewGuid().ToString();
+        var first = await Post(technician, path + "/inspections", input, etag, key);
+        try
+        {
+            Assert.True((await Body(first)).TryGetProperty("qrToken", out _));
+        }
+        finally
+        {
+            Assert.True((await users.RemoveFromRoleAsync(user, "AssetAdmin")).Succeeded);
+        }
+
+        var replay = await Post(technician, path + "/inspections", input, etag, key);
+        var replayBody = await Body(replay);
+        Assert.False(replayBody.TryGetProperty("qrToken", out _));
+        Assert.Equal(first.Headers.ETag, replay.Headers.ETag);
+        Assert.Single((await Body(await technician.GetAsync(path + "/inspections"))).GetProperty("items").EnumerateArray());
+    }
+
     [Fact]
     public async Task InspectionsAreScopedImmutableAndDoNotInferAuthoritativeCondition()
     {
