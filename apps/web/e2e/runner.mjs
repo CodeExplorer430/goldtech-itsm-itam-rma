@@ -37,6 +37,7 @@ async function run() {
 
   let createdTicketId = null;
   let juanRequesterId = null;
+  let markTechnicianId = null;
 
   try {
     // -------------------------------------------------------------
@@ -156,7 +157,12 @@ async function run() {
     await page.click('button[type="submit"]');
     await page.waitForSelector('text=mark.technician');
     await page.waitForSelector('text=Technician');
-    console.log("✓ Logged in as mark.technician");
+    const techMe = await page.evaluate(async () => {
+      const res = await fetch("/api/v1/auth/me", { credentials: "include" });
+      return res.json();
+    });
+    markTechnicianId = techMe.id;
+    console.log(`✓ Logged in as mark.technician (${markTechnicianId})`);
 
     await page.goto(`${BASE_URL}/manual-intake`);
     await page.waitForSelector('h1:has-text("Operator-Assisted Service Intake")');
@@ -253,10 +259,32 @@ async function run() {
     await page.screenshot({ path: path.join(screenshotsDir, "07-offline-resilience.png") });
 
     // -------------------------------------------------------------
-    // Flow 9: AI Refinement Unavailable Fail-Closed (Preserves Input)
+    // Flow 9: AI Pre-Send Consent Gate & Unavailable Fail-Closed (Preserves Input)
     // -------------------------------------------------------------
-    console.log("\n[Test 9] Verify AI unavailable preserves manual input without fallback");
+    console.log("\n[Test 9] Verify AI pre-send consent gate blocks unconsented send and 503 preserves input");
+    let aiRequestsBeforeConsent = 0;
+    const aiReqListener = (req) => {
+      if (req.url().includes("/api/v1/ai/document-drafts")) {
+        aiRequestsBeforeConsent++;
+      }
+    };
+    page.on("request", aiReqListener);
     await page.click('button:has-text("Refine Description")');
+    await page.waitForTimeout(300);
+    if (aiRequestsBeforeConsent !== 0) {
+      throw new Error("AI request was sent without explicit pre-send consent!");
+    }
+    console.log("✓ Pre-send boundary gate blocked transmission until explicit consent");
+
+    await page.check("#ai-presend-consent");
+    const [aiResp] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes("/api/v1/ai/document-drafts") && res.request().method() === "POST"),
+      page.click('button:has-text("Send for AI Refinement")'),
+    ]);
+    page.off("request", aiReqListener);
+    if (aiResp.status() !== 503 && aiResp.status() !== 502 && aiResp.status() !== 403) {
+      throw new Error(`Expected unavailable/disabled status when server AI unconfigured, got ${aiResp.status()}`);
+    }
     await page.waitForSelector('[role="alert"]', { timeout: 8000 });
     const descAfterAiFail = await page.inputValue("#ticket-desc-input");
     if (descAfterAiFail !== "This submission should fail cleanly without fake success.") {
@@ -345,8 +373,145 @@ async function run() {
     await page.waitForSelector('h1:has-text("Operational Service Metrics")');
     await page.screenshot({ path: path.join(screenshotsDir, "10-executive-summary.png") });
 
+    // -------------------------------------------------------------
+    // Flow 13: PR #77 Requester Privacy, Technical Hiding & Stale Concurrency
+    // -------------------------------------------------------------
+    console.log("\n[Test 13] Verify PR #77 requester privacy, internal worklog filtering, and 412 conflict");
+    await page.click('button:has-text("Sign Out")');
+    await page.waitForSelector("#auth-username");
+
+    await page.fill("#auth-username", "sarah.supervisor");
+    await page.fill("#auth-password", "SupervisorPass123!");
+    await page.click('button[type="submit"]');
+    await page.waitForSelector("text=sarah.supervisor", { timeout: 8000 });
+
+    const assignCheck = await page.evaluate(async ({ ticketId, techId }) => {
+      const csrfRes = await fetch("/api/v1/auth/csrf", { credentials: "include" });
+      const csrfData = await csrfRes.json();
+      const csrf = csrfData.token;
+
+      const tRes = await fetch(`/api/v1/tickets/${ticketId}`, { credentials: "include" });
+      const tJson = await tRes.json();
+
+      // Verify stale ETag returns 412 Precondition Failed
+      const staleRes = await fetch(`/api/v1/tickets/${ticketId}/assign`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-TOKEN": csrf,
+          "Idempotency-Key": "e2e-stale-assign-check",
+          "If-Match": '"999999"',
+        },
+        body: JSON.stringify({ technicianId: techId, note: "stale assign" }),
+      });
+
+      // Perform real assignment with internal supervisor note
+      const assignRes = await fetch(`/api/v1/tickets/${ticketId}/assign`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-TOKEN": csrf,
+          "Idempotency-Key": "e2e-real-assign-check",
+          "If-Match": `"${tJson.version}"`,
+        },
+        body: JSON.stringify({ technicianId: techId, note: "Internal supervisor triage note" }),
+      });
+      return { staleStatus: staleRes.status, assignStatus: assignRes.status };
+    }, { ticketId: createdTicketId, techId: markTechnicianId });
+
+    if (assignCheck.staleStatus !== 412) {
+      throw new Error(`Expected 412 stale version guard, got HTTP ${assignCheck.staleStatus}`);
+    }
+    if (assignCheck.assignStatus !== 200) {
+      throw new Error(`Expected 200 assign, got HTTP ${assignCheck.assignStatus}`);
+    }
+    console.log("✓ Verified HTTP 412 stale concurrency rejection and real ticket assignment");
+
+    // Sign in as assigned mark.technician, start work and append internal worklog
+    await page.click('button:has-text("Sign Out")');
+    await page.waitForSelector("#auth-username");
+    await page.fill("#auth-username", "mark.technician");
+    await page.fill("#auth-password", "TechnicianPass123!");
+    await page.click('button[type="submit"]');
+    await page.waitForSelector("text=mark.technician", { timeout: 8000 });
+
+    const techCheck = await page.evaluate(async (ticketId) => {
+      const csrfRes = await fetch("/api/v1/auth/csrf", { credentials: "include" });
+      const csrf = (await csrfRes.json()).token;
+
+      let tRes = await fetch(`/api/v1/tickets/${ticketId}`, { credentials: "include" });
+      let tJson = await tRes.json();
+
+      const startRes = await fetch(`/api/v1/tickets/${ticketId}/start`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-TOKEN": csrf,
+          "Idempotency-Key": "e2e-start-work-check",
+          "If-Match": `"${tJson.version}"`,
+        },
+        body: JSON.stringify({ note: "Internal diagnostic bench note" }),
+      });
+
+      tRes = await fetch(`/api/v1/tickets/${ticketId}`, { credentials: "include" });
+      tJson = await tRes.json();
+
+      const logRes = await fetch(`/api/v1/tickets/${ticketId}/worklogs`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-TOKEN": csrf,
+          "Idempotency-Key": "e2e-worklog-check",
+          "If-Match": `"${tJson.version}"`,
+        },
+        body: JSON.stringify({ text: "Internal multimeter continuity fault on J3" }),
+      });
+      return { startStatus: startRes.status, logStatus: logRes.status };
+    }, createdTicketId);
+
+    if (techCheck.startStatus !== 200 || techCheck.logStatus !== 200) {
+      throw new Error(`Expected 200 start/worklog, got ${JSON.stringify(techCheck)}`);
+    }
+    console.log("✓ Technician started ticket and logged internal worklog");
+
+    // Sign in as requester Juan and confirm PR #77 redaction + 403 /diagnosis
+    await page.click('button:has-text("Sign Out")');
+    await page.waitForSelector("#auth-username");
+    await page.fill("#auth-username", "juan.requester");
+    await page.fill("#auth-password", "RequesterPass123!");
+    await page.click('button[type="submit"]');
+    await page.waitForSelector("text=juan.requester", { timeout: 8000 });
+
+    await page.goto(`${BASE_URL}/tickets/${createdTicketId}`);
+    await page.waitForSelector("text=Requester Privacy Policy", { timeout: 8000 });
+    await page.waitForSelector("text=Technical text withheld per requester privacy policy", { timeout: 8000 });
+
+    const bodyText = await page.locator("main").innerText();
+    for (const secretNote of [
+      "Internal supervisor triage note",
+      "Internal diagnostic bench note",
+      "Internal multimeter continuity fault on J3",
+    ]) {
+      if (bodyText.includes(secretNote)) {
+        throw new Error(`Requester view leaked internal technical note: ${secretNote}`);
+      }
+    }
+
+    const diagStatus = await page.evaluate(async (ticketId) => {
+      const res = await fetch(`/api/v1/tickets/${ticketId}/diagnosis`, { credentials: "include" });
+      return res.status;
+    }, createdTicketId);
+    if (diagStatus !== 403) {
+      throw new Error(`Expected 403 on requester direct diagnosis read, got ${diagStatus}`);
+    }
+    console.log("✓ PR #77 requester privacy verified: internal notes hidden, assign/start withheld cleanly, /diagnosis returned 403");
+
     console.log("\n============================================================");
-    console.log("✅ ALL 12 BROWSER E2E TESTS PASSED WITH AUTHENTIC BACKEND & DB!");
+    console.log("✅ ALL 13 BROWSER E2E TESTS PASSED WITH AUTHENTIC BACKEND & DB!");
     console.log("============================================================");
   } finally {
     await browser.close();

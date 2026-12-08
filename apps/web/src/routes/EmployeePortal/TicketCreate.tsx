@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   Sparkles,
@@ -19,10 +19,15 @@ import {
   shouldRotateCommandKey,
 } from "../../lib/api-client";
 import {
+  AiCapabilityResponse,
+  AiCapabilityState,
   buildDraftRequest,
   createAcceptedDraftOrigin,
+  formatAiDraftError,
   interpretDraftResponse,
   MAX_AI_SOURCE_TEXT_LENGTH,
+  requiresPreSendConsent,
+  resolveAiCapabilityState,
   validateAiSourceText,
 } from "../../lib/ai-draft";
 import {
@@ -38,6 +43,7 @@ import { Button } from "../../components/ui/Button";
 import {
   AiDraftReviewModal,
   LANGUAGE_LABELS,
+  PreSendAiBoundaryNotice,
   ProvenanceDisclosure,
 } from "./AiDraftReviewModal";
 
@@ -67,14 +73,67 @@ export const TicketCreate: React.FC = () => {
     provenance: DraftProvenance | null;
   } | null>(null);
   const [acceptedDraftOrigin, setAcceptedDraftOrigin] = useState<DraftOriginInput | null>(null);
+  const [aiCapability, setAiCapability] = useState<AiCapabilityState>(() =>
+    resolveAiCapabilityState(null)
+  );
+  const [isCapabilityChecking, setIsCapabilityChecking] = useState(true);
+  const [hasPreSendConsent, setHasPreSendConsent] = useState(false);
+  const [consentPromptHighlighted, setConsentPromptHighlighted] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const res = await apiClient<AiCapabilityResponse>("/api/v1/ai/capabilities", {
+          method: "GET",
+          timeoutMs: 4000,
+          signal: controller.signal,
+        });
+        if (!active) return;
+        setAiCapability(resolveAiCapabilityState(res.data));
+      } catch {
+        if (!active) return;
+        // Fallback when /api/v1/ai/capabilities is absent/404 or unreachable: treat boundary as unknown.
+        setAiCapability(resolveAiCapabilityState(null));
+      } finally {
+        if (active) setIsCapabilityChecking(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
+
+  const aiDisabled = !aiCapability.enabled;
+  const consentRequired = requiresPreSendConsent(aiCapability);
 
   const handleAiRefine = async () => {
+    if (aiDisabled) {
+      setErrorMsg(
+        "AI documentation assistant is disabled by server configuration. Your manual description remains usable."
+      );
+      return;
+    }
+
     const validationError = validateAiSourceText(description);
     if (validationError) {
       setErrorMsg(validationError);
       return;
     }
 
+    if (consentRequired && !hasPreSendConsent) {
+      setConsentPromptHighlighted(true);
+      setErrorMsg(
+        "Pre-send consent required: confirm the Pre-Send AI Processing Boundary Notice opt-in checkbox before sending text for AI refinement."
+      );
+      return;
+    }
+
+    setConsentPromptHighlighted(false);
     setErrorMsg(null);
     setClarificationNotice(null);
     setIsAiLoading(true);
@@ -115,18 +174,22 @@ export const TicketCreate: React.FC = () => {
         "AI refinement returned no suggestion for the provided text. Please proceed with manual editing."
       );
     } catch (err) {
-      if (err instanceof ApiError && err.status === 503) {
-        setErrorMsg(
-          "AI documentation assistant is unconfigured on the server. Please draft manually."
-        );
-      } else {
-        setErrorMsg(
+      const apiErr = err instanceof ApiError ? err : null;
+      setErrorMsg(
+        formatAiDraftError(
+          apiErr?.status,
+          apiErr?.code,
           formatApiError(err, "AI refinement endpoint unavailable. Manual editing preserved.")
-        );
-      }
+        )
+      );
     } finally {
       setIsAiLoading(false);
     }
+  };
+
+  const handleCloseAiModal = () => {
+    setAiModalOpen(false);
+    setHasPreSendConsent(false);
   };
 
   const handleApplyAiRefinement = () => {
@@ -136,6 +199,7 @@ export const TicketCreate: React.FC = () => {
       setClarificationNotice(null);
     }
     setAiModalOpen(false);
+    setHasPreSendConsent(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -322,8 +386,9 @@ export const TicketCreate: React.FC = () => {
                     key={lang}
                     type="button"
                     aria-pressed={aiLanguage === lang}
+                    disabled={aiDisabled}
                     onClick={() => setAiLanguage(lang)}
-                    className={`px-1.5 py-0.5 text-3xs font-medium rounded transition-colors cursor-pointer ${
+                    className={`px-1.5 py-0.5 text-3xs font-medium rounded transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                       aiLanguage === lang
                         ? "bg-white text-brand-primary shadow-2xs"
                         : "text-text-secondary hover:text-text-primary"
@@ -339,6 +404,7 @@ export const TicketCreate: React.FC = () => {
                 variant="outline"
                 size="sm"
                 onClick={handleAiRefine}
+                disabled={aiDisabled}
                 isLoading={isAiLoading}
                 className="gap-1 text-brand-primary border-brand-primary/30 hover:bg-brand-primary/5 h-6 text-3xs"
               >
@@ -363,6 +429,22 @@ export const TicketCreate: React.FC = () => {
               }
             }}
             className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary leading-relaxed focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring font-sans"
+          />
+
+          <PreSendAiBoundaryNotice
+            capability={aiCapability}
+            isCapabilityChecking={isCapabilityChecking}
+            hasConsent={hasPreSendConsent}
+            onConsentChange={(checked) => {
+              setHasPreSendConsent(checked);
+              if (checked) {
+                setConsentPromptHighlighted(false);
+              }
+            }}
+            consentPromptHighlighted={consentPromptHighlighted}
+            isAiLoading={isAiLoading}
+            canSendText={Boolean(description.trim())}
+            onSendForRefinement={handleAiRefine}
           />
 
           {clarificationNotice && (
@@ -430,7 +512,7 @@ export const TicketCreate: React.FC = () => {
 
       <AiDraftReviewModal
         isOpen={aiModalOpen}
-        onClose={() => setAiModalOpen(false)}
+        onClose={handleCloseAiModal}
         language={aiLanguage}
         originalText={aiSourceSnapshot || description}
         editableSuggestion={editableRefinedDesc}

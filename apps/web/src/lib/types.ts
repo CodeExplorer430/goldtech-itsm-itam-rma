@@ -102,7 +102,7 @@ export interface Ticket {
   status: TicketStatus;
   version: number;
   createdAt: string;
-  findings?: string | null;
+  findings?: string | string[] | null;
   workCycle?: number;
   verifiedDiagnosisId?: string | null;
 }

@@ -12,7 +12,7 @@ import {
   Play,
   FileText,
 } from "lucide-react";
-import { HistoryPage, Ticket, TicketEvent, TicketStatus } from "../../lib/types";
+import { Diagnosis, HistoryPage, Ticket, TicketEvent, TicketStatus } from "../../lib/types";
 import {
   apiClient,
   ApiError,
@@ -26,13 +26,27 @@ import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 
+function formatTicketFindings(findings: Ticket["findings"]): string {
+  if (Array.isArray(findings)) {
+    return findings
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+      .join("\n");
+  }
+  return typeof findings === "string" ? findings.trim() : "";
+}
+
 export const TicketDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { isTechnician } = useAuth();
+  const { isTechnician, isSupervisor } = useAuth();
+  const canReadTechnical = isTechnician || isSupervisor;
 
   const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
   const [history, setHistory] = useState<TicketEvent[]>([]);
+  const [historyNextCursor, setHistoryNextCursor] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMoreHistory, setIsLoadingMoreHistory] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
 
@@ -53,15 +67,60 @@ export const TicketDetail: React.FC = () => {
       setTicket(ticketRes.data);
 
       const historyRes = await apiClient<HistoryPage>(
-        `/api/v1/tickets/${id}/history?limit=50`
+        `/api/v1/tickets/${id}/history?limit=25`
       );
       setHistory(historyRes.data.items);
+      setHistoryNextCursor(historyRes.data.nextCursor ?? null);
+
+      // Never call /diagnosis for requesters; backend enforces 403 for non-technical roles.
+      if (canReadTechnical && ticketRes.data.verifiedDiagnosisId) {
+        try {
+          const diagRes = await apiClient<Diagnosis>(`/api/v1/tickets/${id}/diagnosis`);
+          setDiagnosis(diagRes.data && typeof diagRes.data.id === "string" ? diagRes.data : null);
+        } catch (diagErr) {
+          if (diagErr instanceof ApiError && (diagErr.status === 403 || diagErr.status === 404)) {
+            setDiagnosis(null);
+          } else {
+            throw diagErr;
+          }
+        }
+      } else {
+        setDiagnosis(null);
+      }
     } catch (err) {
       setErrorMsg(formatApiError(err, "Failed to retrieve ticket record from server."));
     } finally {
       setIsLoading(false);
     }
-  }, [id]);
+  }, [id, canReadTechnical]);
+
+  const loadMoreHistory = async () => {
+    if (!id || historyNextCursor === null || isLoadingMoreHistory) return;
+    setIsLoadingMoreHistory(true);
+    setErrorMsg(null);
+    try {
+      const params = new URLSearchParams({
+        limit: "25",
+        after: String(historyNextCursor),
+      });
+      const historyRes = await apiClient<HistoryPage>(
+        `/api/v1/tickets/${id}/history?${params.toString()}`
+      );
+      setHistory((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const olderOrNewItems = historyRes.data.items.filter((item) => !seen.has(item.id));
+        return [...prev, ...olderOrNewItems];
+      });
+      const returnedNextCursor = historyRes.data.nextCursor ?? null;
+      const stuckOrEmpty =
+        historyRes.data.items.length === 0 || returnedNextCursor === historyNextCursor;
+      setHistoryNextCursor(stuckOrEmpty ? null : returnedNextCursor);
+    } catch (err) {
+      setErrorMsg(formatApiError(err, "Failed to retrieve additional audit history."));
+    } finally {
+      setIsLoadingMoreHistory(false);
+    }
+  };
 
   useEffect(() => {
     fetchTicketData();
@@ -169,6 +228,9 @@ export const TicketDetail: React.FC = () => {
     );
   }
 
+  const findingsText = formatTicketFindings(ticket.findings);
+  const hasVerifiedDiagnosis = Boolean(ticket.verifiedDiagnosisId && diagnosis);
+
   return (
     <div className="max-w-3xl mx-auto space-y-4">
       {/* Back button & Version Bar */}
@@ -268,6 +330,65 @@ export const TicketDetail: React.FC = () => {
           {ticket.description}
         </div>
       </div>
+
+      {/* Requester Privacy Notice vs. Technical Assessment Summary */}
+      {!canReadTechnical ? (
+        <div
+          role="note"
+          className="rounded-xl border border-border-default bg-surface-secondary p-4 text-xs text-text-secondary space-y-1"
+        >
+          <h2 className="text-xs font-bold uppercase tracking-wider text-text-primary">
+            Requester Privacy Policy
+          </h2>
+          <p className="text-3xs leading-relaxed">
+            Internal technical findings, verified diagnosis records, and unverified worklogs stay
+            hidden from requesters. Intake details, status lifecycle updates, and final resolution
+            summaries remain visible.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+            Technical Findings &amp; Verified Diagnosis
+          </h2>
+          <div className="space-y-2 text-xs">
+            <div>
+              <span className="text-3xs uppercase font-semibold text-text-secondary block mb-1">
+                Internal Findings
+              </span>
+              {findingsText ? (
+                <p className="rounded-lg bg-canvas p-3 text-xs leading-relaxed text-text-primary whitespace-pre-wrap border border-border-default">
+                  {findingsText}
+                </p>
+              ) : (
+                <p className="text-3xs italic text-text-secondary">
+                  No internal technical findings recorded yet.
+                </p>
+              )}
+            </div>
+            <div className="pt-2 border-t border-border-default">
+              <span className="text-3xs uppercase font-semibold text-text-secondary block mb-1">
+                Verified Diagnosis
+              </span>
+              {hasVerifiedDiagnosis && diagnosis ? (
+                <div className="rounded-lg bg-canvas p-3 text-xs space-y-1.5 border border-border-default">
+                  <p className="text-text-primary whitespace-pre-wrap">{diagnosis.text}</p>
+                  <p className="text-3xs text-text-secondary font-mono">
+                    Evidence: {diagnosis.evidence}
+                  </p>
+                  <p className="text-3xs text-text-secondary font-mono">
+                    Work Cycle {diagnosis.workCycle} • Verified {new Date(diagnosis.at).toLocaleString()}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-3xs italic text-text-secondary">
+                  No verified diagnosis recorded for the active work cycle.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Requester Lifecycle Actions (Close / Reopen) */}
       {ticket.status === "Resolved" && (
@@ -422,13 +543,37 @@ export const TicketDetail: React.FC = () => {
                     by {event.actorId.slice(0, 8)}... at {new Date(event.at).toLocaleString()}
                   </span>
                 </div>
-                {event.text && (
-                  <p className="text-3xs text-text-primary bg-canvas p-1.5 rounded border border-border-default font-mono">
+                {event.text == null ? (
+                  <p className="text-3xs italic text-text-secondary bg-canvas p-1.5 rounded border border-border-default">
+                    {canReadTechnical
+                      ? "No event details recorded."
+                      : "Technical text withheld per requester privacy policy"}
+                  </p>
+                ) : event.text.trim().length > 0 ? (
+                  <p className="text-3xs text-text-primary bg-canvas p-1.5 rounded border border-border-default font-mono whitespace-pre-wrap">
                     {event.text}
+                  </p>
+                ) : (
+                  <p className="text-3xs italic text-text-secondary bg-canvas p-1.5 rounded border border-border-default">
+                    No event details recorded.
                   </p>
                 )}
               </div>
             ))}
+          </div>
+        )}
+
+        {historyNextCursor !== null && (
+          <div className="pt-2 text-center">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadMoreHistory}
+              isLoading={isLoadingMoreHistory}
+              className="text-xs"
+            >
+              Load More History
+            </Button>
           </div>
         )}
       </div>

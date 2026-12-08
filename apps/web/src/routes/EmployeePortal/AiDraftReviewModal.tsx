@@ -1,5 +1,10 @@
-import React from "react";
-import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, Info, ShieldAlert, Sparkles } from "lucide-react";
+import {
+  AiCapabilityState,
+  isUnqualifiedProvenance,
+  requiresPreSendConsent,
+} from "../../lib/ai-draft";
 import { AiDraftLanguage, DraftProvenance } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 import { Modal } from "../../components/ui/Modal";
@@ -15,12 +20,21 @@ export const ProvenanceDisclosure: React.FC<{
   requiresUserReview?: boolean;
 }> = ({ provenance, requiresUserReview = true }) => {
   if (!provenance && !requiresUserReview) return null;
+  const isUnqualified = isUnqualifiedProvenance(provenance);
 
   return (
-    <div className="rounded-md border border-border-default bg-surface-secondary/70 p-2.5 text-3xs text-text-secondary space-y-1">
-      <div className="flex items-center gap-1.5 font-semibold text-text-primary">
-        <Info className="h-3.5 w-3.5 text-brand-primary shrink-0" />
-        <span>AI Provenance &amp; Review Disclosure</span>
+    <div className="rounded-md border border-border-default bg-surface-secondary/70 p-2.5 text-3xs text-text-secondary space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-text-primary">
+          <Info className="h-3.5 w-3.5 text-brand-primary shrink-0" />
+          <span>AI Provenance &amp; Review Disclosure</span>
+        </div>
+        {isUnqualified && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-status-warning/40 bg-status-warning/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7a4b00]">
+            <AlertTriangle className="h-3 w-3 shrink-0" />
+            <span>Unqualified</span>
+          </span>
+        )}
       </div>
       {provenance ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5">
@@ -37,7 +51,9 @@ export const ProvenanceDisclosure: React.FC<{
           </div>
           <div>
             <span className="font-semibold text-text-primary">Qualification:</span>{" "}
-            {provenance.qualification || "unqualified"}
+            <span className={isUnqualified ? "font-semibold text-[#7a4b00]" : undefined}>
+              {provenance.qualification || "unqualified"}
+            </span>
           </div>
           <div>
             <span className="font-semibold text-text-primary">Review Status:</span>{" "}
@@ -49,6 +65,129 @@ export const ProvenanceDisclosure: React.FC<{
           <span className="font-semibold text-text-primary">Review Required:</span>{" "}
           Human verification is required before applying or submitting.
         </div>
+      )}
+      {isUnqualified && (
+        <div
+          role="status"
+          data-testid="unqualified-model-warning"
+          className="flex items-start gap-2 rounded-md border border-status-warning/50 bg-status-warning/15 px-2.5 py-2 text-3xs font-medium text-[#7a4b00]"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-status-warning" />
+          <span>Experimental / Unqualified Model — verify facts manually before saving</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface PreSendAiBoundaryNoticeProps {
+  capability: AiCapabilityState;
+  isCapabilityChecking: boolean;
+  hasConsent: boolean;
+  onConsentChange: (checked: boolean) => void;
+  consentPromptHighlighted: boolean;
+  isAiLoading: boolean;
+  canSendText: boolean;
+  onSendForRefinement: () => void;
+}
+
+export const PreSendAiBoundaryNotice: React.FC<PreSendAiBoundaryNoticeProps> = ({
+  capability,
+  isCapabilityChecking,
+  hasConsent,
+  onConsentChange,
+  consentPromptHighlighted,
+  isAiLoading,
+  canSendText,
+  onSendForRefinement,
+}) => {
+  const aiDisabled = !capability.enabled;
+  const consentRequired = requiresPreSendConsent(capability);
+  const boundaryBadge = aiDisabled
+    ? "AI Disabled"
+    : isCapabilityChecking
+      ? "Checking AI Boundary..."
+      : !capability.externalBoundaryUnknown && capability.external === false
+        ? `Local-Only${capability.provider ? ` (${capability.provider})` : ""}`
+        : capability.external === true
+          ? `External Staging Provider${capability.provider ? ` (${capability.provider})` : ""}`
+          : "External / Unverified Boundary";
+
+  return (
+    <div
+      data-testid="ai-presend-boundary-notice"
+      className={`mt-2 rounded-lg border p-3 text-3xs space-y-2 transition-colors ${
+        aiDisabled
+          ? "border-border-default bg-surface-secondary/70 text-text-secondary"
+          : consentPromptHighlighted && consentRequired && !hasConsent
+            ? "border-status-warning bg-status-warning/10 text-text-primary"
+            : "border-border-default bg-surface-secondary/60 text-text-secondary"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-text-primary">
+          <ShieldAlert className="h-3.5 w-3.5 text-brand-primary shrink-0" />
+          <span>Pre-Send AI Processing Boundary Notice</span>
+        </div>
+        <span className="rounded-full border border-border-default bg-white px-2 py-0.5 text-[10px] font-medium text-text-primary">
+          {boundaryBadge}
+        </span>
+      </div>
+
+      {aiDisabled ? (
+        <p className="leading-relaxed">
+          AI documentation drafting is currently disabled on the server. Manual ticket description entry remains fully available.
+        </p>
+      ) : (
+        <>
+          <p className="leading-relaxed">
+            {consentRequired
+              ? "Your ticket description text will be transmitted to the configured AI drafting service (local model or external staging provider when server boundary is external or unverified). Avoid including sensitive credentials or confidential data. Original input is always preserved if declined, cancelled, or on service errors."
+              : `Server capability certifies local-only AI processing${
+                  capability.provider ? ` (${capability.provider})` : ""
+                }. Your description text stays on the configured local host. Human review is required before saving.`}
+          </p>
+
+          {!capability.qualified && (
+            <p className="font-medium text-[#7a4b00]">
+              Model qualification notice: current models are experimental/unqualified; verify all facts manually before saving.
+            </p>
+          )}
+
+          {consentRequired && (
+            <div className="space-y-2 pt-1">
+              <label
+                htmlFor="ai-presend-consent"
+                className="flex items-start gap-2 rounded-md border border-border-default bg-white p-2 text-xs text-text-primary cursor-pointer"
+              >
+                <input
+                  id="ai-presend-consent"
+                  type="checkbox"
+                  checked={hasConsent}
+                  onChange={(e) => onConsentChange(e.target.checked)}
+                  className="mt-0.5 h-3.5 w-3.5 rounded border-border-default text-brand-primary focus:ring-2 focus:ring-focus-ring"
+                />
+                <span>
+                  I consent to transmit my ticket description text to the configured AI drafting service (local or external staging provider) for refinement.
+                </span>
+              </label>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onSendForRefinement}
+                  disabled={!hasConsent || isAiLoading || !canSendText}
+                  isLoading={isAiLoading}
+                  className="gap-1.5 text-brand-primary border-brand-primary/40 hover:bg-brand-primary/5 h-7 text-3xs"
+                >
+                  <Sparkles className="h-3 w-3 text-brand-primary" />
+                  <span>Send for AI Refinement</span>
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -79,6 +218,20 @@ export const AiDraftReviewModal: React.FC<AiDraftReviewModalProps> = ({
   requiresUserReview,
   onApply,
 }) => {
+  const [hasReviewedFacts, setHasReviewedFacts] = useState(false);
+
+  useEffect(() => {
+    setHasReviewedFacts(false);
+  }, [isOpen, originalText, provenance]);
+
+  const handleSuggestionChange = (value: string) => {
+    setHasReviewedFacts(false);
+    onChangeSuggestion(value);
+  };
+
+  const applyDisabled =
+    (requiresUserReview && !hasReviewedFacts) || !editableSuggestion.trim();
+
   return (
     <Modal
       isOpen={isOpen}
@@ -122,11 +275,29 @@ export const AiDraftReviewModal: React.FC<AiDraftReviewModalProps> = ({
               id="ai-draft-revision"
               rows={6}
               value={editableSuggestion}
-              onChange={(e) => onChangeSuggestion(e.target.value)}
+              onChange={(e) => handleSuggestionChange(e.target.value)}
               className="w-full rounded-md border border-brand-gold bg-white p-2.5 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
         </div>
+
+        {requiresUserReview && (
+          <label
+            htmlFor="ai-draft-review-confirm"
+            className="flex items-start gap-2 rounded-md border border-border-default bg-surface-secondary/60 p-2.5 text-xs text-text-primary cursor-pointer"
+          >
+            <input
+              id="ai-draft-review-confirm"
+              type="checkbox"
+              checked={hasReviewedFacts}
+              onChange={(e) => setHasReviewedFacts(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 rounded border-border-default text-brand-primary focus:ring-2 focus:ring-focus-ring"
+            />
+            <span>
+              I have compared the original input and proposed revision, and verified all hardware identifiers, quantities, dates, negations, and symptoms.
+            </span>
+          </label>
+        )}
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-border-default">
           <Button variant="ghost" size="sm" onClick={onClose}>
@@ -136,10 +307,11 @@ export const AiDraftReviewModal: React.FC<AiDraftReviewModalProps> = ({
             variant="primary"
             size="sm"
             onClick={onApply}
+            disabled={applyDisabled}
             className="gap-1.5 bg-brand-primary"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>Apply Refinement to Form</span>
+            <span>Apply Reviewed Draft</span>
           </Button>
         </div>
       </div>

@@ -6,10 +6,13 @@ import {
   AssetView,
   CaseDto,
   CasePage,
+  HistoryPage,
   IntakeRequest,
   RegisterAsset,
   ServiceCommand,
   ServiceReport,
+  Ticket,
+  TicketEvent,
 } from "../types";
 
 describe("OpenAPI Asset & RMA adapter contracts", () => {
@@ -137,5 +140,57 @@ describe("OpenAPI Asset & RMA adapter contracts", () => {
       isDraft: false,
     };
     expect(report.isDraft).toBe(false);
+
+    const redactedTicket: Ticket = {
+      id: "55555555-5555-5555-5555-555555555555",
+      requesterId: "66666666-6666-6666-6666-666666666666",
+      reportedBy: "juan.requester",
+      technicianId: "77777777-7777-7777-7777-777777777777",
+      title: "Workstation cannot reach network printer",
+      description: "Printer queue stays offline after reboot.",
+      sourceChannel: "Web",
+      status: "InProgress",
+      version: 3,
+      createdAt: "2026-12-08T01:00:00Z",
+      findings: [],
+      workCycle: 1,
+      verifiedDiagnosisId: null,
+    };
+    expect(redactedTicket.findings).toEqual([]);
+    expect(redactedTicket.verifiedDiagnosisId).toBeNull();
+
+    const redactedEvents: TicketEvent[] = [
+      {
+        id: 1,
+        ticketId: redactedTicket.id,
+        actorId: redactedTicket.requesterId,
+        action: "create",
+        text: redactedTicket.description,
+        at: "2026-12-08T01:00:00Z",
+      },
+      {
+        id: 2,
+        ticketId: redactedTicket.id,
+        actorId: "88888888-8888-8888-8888-888888888888",
+        action: "assign",
+        text: null,
+        at: "2026-12-08T01:05:00Z",
+      },
+      {
+        id: 3,
+        ticketId: redactedTicket.id,
+        actorId: "77777777-7777-7777-7777-777777777777",
+        action: "start",
+        text: null,
+        at: "2026-12-08T01:10:00Z",
+      },
+    ];
+    const redactedHistory: HistoryPage = {
+      items: redactedEvents,
+      nextCursor: 3,
+    };
+    expect(redactedHistory.items[1].text).toBeNull();
+    expect(redactedHistory.items[2].text).toBeNull();
+    expect(redactedHistory.nextCursor).toBe(3);
   });
 });

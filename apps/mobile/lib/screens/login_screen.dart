@@ -93,21 +93,32 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   // App Branding Header
                   Center(
-                    child: Image.asset(
-                      'assets/brand/goldtech-logo.png',
-                      height: 64,
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        width: 64,
+                    child: Container(
+                      padding: theme.brightness == Brightness.dark
+                          ? const EdgeInsets.symmetric(horizontal: 14, vertical: 8)
+                          : EdgeInsets.zero,
+                      decoration: BoxDecoration(
+                        color: theme.brightness == Brightness.dark
+                            ? Colors.white
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Image.asset(
+                        'assets/brand/goldtech-logo.png',
                         height: 64,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Icon(
-                          Icons.build_circle_outlined,
-                          size: 36,
-                          color: colorScheme.onPrimary,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Icon(
+                            Icons.build_circle_outlined,
+                            size: 36,
+                            color: colorScheme.onPrimary,
+                          ),
                         ),
                       ),
                     ),
