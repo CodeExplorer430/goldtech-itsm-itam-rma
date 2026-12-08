@@ -881,6 +881,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "List visible tickets. Requester views return empty findings and a null verifiedDiagnosisId.",
         "operationId": "get_api_v1_tickets",
         "parameters": [
           {
@@ -1133,6 +1134,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "Read a visible ticket. Requester views return empty findings and a null verifiedDiagnosisId.",
         "operationId": "get_api_v1_tickets_id",
         "parameters": [
           {
@@ -1258,6 +1260,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "Read visible history. Requesters see intake, assignment and status changes, and resolution. Internal events are filtered before pagination. Assignment and start text is withheld.",
         "operationId": "get_api_v1_tickets_id_history",
         "parameters": [
           {
@@ -1401,6 +1404,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "Read accepted draft origins. Requesters see only their own ticket-description originals. Assigned technicians and supervisors can read technical origins.",
         "operationId": "get_api_v1_tickets_id_draft-origins",
         "parameters": [
           {
@@ -1540,6 +1544,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "Read the current diagnosis as the assigned technician or supervisor. Returns 403 for requester-only access to a visible ticket and 404 outside ticket scope.",
         "operationId": "get_api_v1_tickets_id_diagnosis",
         "parameters": [
           {
