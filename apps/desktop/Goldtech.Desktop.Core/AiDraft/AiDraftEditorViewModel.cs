@@ -209,6 +209,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         NeedsRecordReload = false;
         SessionExpired = false;
         Warnings.Clear();
+        ProcessingNotice = null;
         OnPropertyChanged(nameof(HasWarnings));
         State = AiDraftEditorState.Requesting;
         ApiResult<AiDraftResult> result;
@@ -349,6 +350,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         }
 
         var draft = result.Value!;
+        ProcessingNotice = AiDraftMessages.Processing(draft.External, draft.Unqualified);
         foreach (var warning in draft.Warnings)
         {
             Warnings.Add(AiDraftMessages.Warning(AiDraftText.Sanitize(warning)));

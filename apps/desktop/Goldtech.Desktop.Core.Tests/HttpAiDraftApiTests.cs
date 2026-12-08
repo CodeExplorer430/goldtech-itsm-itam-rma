@@ -84,6 +84,22 @@ public class HttpAiDraftApiTests
         Assert.Empty(handler.Violations);
     }
 
+    [Theory]
+    [InlineData("""{"external":true,"provider":"p","model":"m"}""", true)]
+    [InlineData("""{"external":false,"provider":"p","model":"m"}""", false)]
+    [InlineData("null", null)]
+    [InlineData(null, null)]
+    public async Task Only_the_external_flag_is_read_from_provenance(string? provenance, bool? expected)
+    {
+        var body = provenance is null ? Ok() : Ok()[..^1] + ",\"provenance\":" + provenance + "}";
+        var (api, _) = Api(_ => Json(body));
+
+        var result = await api.DraftAsync(Request(), Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(expected, result.Value!.External);
+    }
+
     [Fact]
     public async Task Suggested_response_maps_every_field_including_the_server_echo()
     {
