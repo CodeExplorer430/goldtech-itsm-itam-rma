@@ -16,6 +16,15 @@ The three PRs remain drafts and are unmerged. Required `repository`, `api` and `
 
 Frozen OpenAPI v1 for PR #77: 38 paths; `docs/api/openapi-v1.json` SHA-256 `60b974c8467a86ef374513cf1c444265ba25e5f761e8f59d1fc84f4957281b03`. Generated runtime fixtures SHA-256 `85391e10e205068684b85c68217b1e84a27448e499b77bcd1fd21ccbe0dabe44`.
 
+Exact-main artifact run [48097250363](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/48097250363) completed successfully for source/coordinator SHA `ba6abd9ea8b9f4a670720752a8acbda83f2eea54` after all required main checks passed. Artifact manifests bind output hashes, workflow inputs, test evidence and provenance to that SHA. Both packages are private GitHub workflow artifacts, retained for three days; neither is a public release.
+
+| Artifact | ID | SHA-256 | Platform/signature | Test evidence |
+| --- | --- | --- | --- | --- |
+| [Windows x64 ZIP](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/48097250363) | `16183409119` | `18574458fa1d7ff5e9b3a74d5cd04eb41ff2f317d00f85e6112fbec334df7001` | Windows 11 24H2 x64 minimum; self-contained .NET 10.0.15; **unsigned** | 662 desktop unit tests, 0 failed/skipped; automated Windows smoke 61 passed, 11 informational |
+| [Android arm64 APK](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/48097250363) | `16185930146` | `cc90af9b100adab52d37b86fda921ea5068d3677d061d53fac3a8e5eaf9d6a79` | Android 7 / API 24 minimum; **test-signed** v2 with Android debug certificate | 20 mobile tests, 0 failed/skipped; Flutter 3.47.5 |
+
+I downloaded the artifacts and verified each SHA-256 against the manifest and `SHA256SUMS`; the Windows ZIP passed archive integrity. These packages were built from current merged main, so they do not contain PR #67's unmerged client changes. Automated smoke is not interactive Windows UI acceptance; the APK was not installed on a physical device.
+
 ## Security and schema evidence
 
 - **Identity and sessions:** opaque CSPRNG session tokens are stored as SHA-256 hashes, expire after eight hours, recheck account enablement/security stamp and are revoked on logout. Browser sessions use Secure, HttpOnly, SameSite=Strict cookies, exact-origin checks and CSRF tokens. Native clients use bearer sessions. Evidence is in `src/Goldtech.Api/Identity/` and `tests/Goldtech.Api.Tests/RetryAndSessionTests.cs`, including expiry, logout revocation and failed-login revocation.
