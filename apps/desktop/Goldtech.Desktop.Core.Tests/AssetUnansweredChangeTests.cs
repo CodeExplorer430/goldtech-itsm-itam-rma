@@ -163,4 +163,24 @@ public partial class AssetComponentChangeTests
         Assert.Null(form.ErrorMessage);
         Assert.False(form.HasConflict);
     }
+
+    [Fact]
+    public async Task Discard_keeps_the_key_so_entering_the_same_change_again_is_a_replay()
+    {
+        var recorder = new RecordingAssetApi(_demo) { LoseNextAnswer = true };
+        var (_, form) = await OpenReplacementAsync(recorder);
+        var slot = form.SelectedRemoval!;
+        await form.SubmitCommand.ExecuteAsync(null);
+
+        form.DiscardCommand.Execute(null);
+        form.SelectedRemoval = slot;
+        form.RemovedCondition = "Fails SMART self-test";
+        form.InstalledCategory = "SSD";
+        form.InstalledSerial = DemoAssetRepairApi.SpareSsdSerial;
+        await form.SubmitCommand.ExecuteAsync(null);
+
+        Assert.Equal(recorder.Keys[0], recorder.Keys[1]);
+        Assert.Equal(recorder.ETags[0], recorder.ETags[1]);
+        Assert.Equal(1, _demo.WriteCount);
+    }
 }

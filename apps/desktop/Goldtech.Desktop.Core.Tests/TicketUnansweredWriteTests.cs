@@ -111,6 +111,7 @@ public class TicketUnansweredWriteTests
         await send();
 
         Assert.Equal(2, _detail.WorkLogs.Count(w => w.Text == Note));
+        Assert.NotEqual(_api.Keys[0], _api.Keys[^1]);
     }
 
     [Fact]
@@ -273,5 +274,159 @@ public class TicketUnansweredWriteTests
 
         Assert.Equal(written + 1, _demo.WriteCount);
         Assert.NotEqual(_api.Keys[^2], _api.Keys[^1]);
+    }
+
+    /// <summary>The box holding a write's text, so a test can empty it and type the same thing again.</summary>
+    private (Func<string> Read, Action<string> Type) Box(string write) => write switch
+    {
+        "findings" => (() => _detail.Findings, v => _detail.Findings = v),
+        "diagnosis" => (() => _detail.EvidenceText, v => _detail.EvidenceText = v),
+        "resolve" => (() => _detail.ResolutionText, v => _detail.ResolutionText = v),
+        _ => (() => _detail.NewWorkLog, v => _detail.NewWorkLog = v),
+    };
+
+    [Theory]
+    [InlineData("findings")]
+    [InlineData("worklog")]
+    [InlineData("diagnosis")]
+    [InlineData("resolve")]
+    public async Task A_retry_with_the_box_untouched_or_edited_without_emptying_is_the_same_request(string write)
+    {
+        var send = await PrepareAsync(write);
+        var (read, type) = Box(write);
+        var text = read();
+        _api.LoseNextAnswer = new ApiError(ApiErrorKind.Timeout);
+        await send();
+        var written = _demo.WriteCount;
+        var (key, etag) = (_api.Keys[^1], _api.ETags[^1]);
+
+        _api.LoseNextAnswer = new ApiError(ApiErrorKind.Timeout);
+        await send();
+        Assert.Equal((key, etag), (_api.Keys[^1], _api.ETags[^1]));
+        type(text + " more");
+        type(text);
+        await send();
+
+        Assert.Equal((key, etag), (_api.Keys[^1], _api.ETags[^1]));
+        Assert.Equal(written, _demo.WriteCount);
+    }
+
+    [Theory]
+    [InlineData("findings")]
+    [InlineData("worklog")]
+    [InlineData("diagnosis")]
+    [InlineData("resolve")]
+    public async Task Text_typed_again_into_an_emptied_box_is_new_work_and_the_first_attempt_is_still_reported(string write)
+    {
+        var send = await PrepareAsync(write);
+        var (read, type) = Box(write);
+        var text = read();
+        _api.LoseNextAnswer = new ApiError(ApiErrorKind.Timeout);
+        await send();
+        var written = _demo.WriteCount;
+
+        type(string.Empty);
+        type(text);
+        await send();
+
+        Assert.NotEqual(_api.Keys[^2], _api.Keys[^1]);
+        Assert.Equal(_api.ETags[^2], _api.ETags[^1]); // so the server refuses it as stale instead of recording it twice
+        Assert.Equal(written, _demo.WriteCount);
+        Assert.True(_detail.HasConflict);
+
+        await _detail.ReloadLatestCommand.ExecuteAsync(null);
+
+        Assert.Contains("Recorded", _detail.StatusMessage);
+        Assert.Equal(text, read());
+    }
+
+    [Theory]
+    [InlineData("worklog")]
+    [InlineData("diagnosis")]
+    [InlineData("resolve")]
+    public async Task An_attempt_that_never_arrived_is_not_mistaken_for_the_same_text_typed_again(string write)
+    {
+        var send = await PrepareAsync(write);
+        var (read, type) = Box(write);
+        var text = read();
+        var written = _demo.WriteCount;
+        _demo.NextError = new ApiError(ApiErrorKind.Timeout);
+        await send();
+
+        type(string.Empty);
+        type(text);
+        await send();
+
+        Assert.Equal(written + 1, _demo.WriteCount);
+        Assert.Null(_detail.StatusMessage);
+        Assert.Null(_detail.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task An_attempt_the_version_has_moved_past_is_dropped_so_a_later_identical_note_is_not_reported_as_it()
+    {
+        var send = await PrepareAsync("worklog");
+        _demo.NextError = new ApiError(ApiErrorKind.Timeout);
+        await send();
+        _detail.NewWorkLog = string.Empty;
+        _demo.BumpVersion(DemoTicketApi.InProgressTicketId);
+        await _detail.ReloadLatestCommand.ExecuteAsync(null);
+
+        _detail.NewWorkLog = Note;
+        await send();
+
+        Assert.Single(_detail.WorkLogs, w => w.Text == Note);
+        Assert.Null(_detail.StatusMessage);
+    }
+
+    [Fact]
+    public async Task An_accepted_draft_after_the_note_was_emptied_is_a_new_request()
+    {
+        var accept = await PrepareAsync("ai-draft");
+        var note = _detail.NewWorkLog;
+        _api.LoseNextAnswer = new ApiError(ApiErrorKind.Timeout);
+        await accept();
+        _detail.AiEditor!.DiscardCommand.Execute(null);
+
+        _detail.NewWorkLog = string.Empty;
+        _detail.NewWorkLog = note;
+        _detail.OpenAiEditorCommand.Execute(null);
+        var editor = _detail.AiEditor!;
+        await editor.RequestSuggestionCommand.ExecuteAsync(null);
+        editor.FactsConfirmed = true;
+        await editor.AcceptCommand.ExecuteAsync(null);
+
+        Assert.NotEqual(_api.Keys[0], _api.Keys[^1]);
+    }
+
+    [Fact]
+    public async Task A_stale_version_refusal_repeats_until_the_reload_and_then_goes_through()
+    {
+        var send = await PrepareAsync("worklog");
+        var written = _demo.WriteCount;
+        _demo.BumpVersion(DemoTicketApi.InProgressTicketId);
+        await send();
+        await send();
+        Assert.Equal((_api.Keys[0], _api.ETags[0]), (_api.Keys[1], _api.ETags[1]));
+        Assert.Equal(written, _demo.WriteCount);
+
+        await _detail.ReloadLatestCommand.ExecuteAsync(null);
+        await send();
+
+        Assert.NotEqual(_api.Keys[0], _api.Keys[^1]);
+        Assert.NotEqual(_api.ETags[0], _api.ETags[^1]);
+        Assert.Equal(written + 1, _demo.WriteCount);
+    }
+
+    [Fact]
+    public async Task Two_identical_work_logs_saved_one_after_the_other_are_both_recorded()
+    {
+        var send = await PrepareAsync("worklog");
+        await send();
+        _detail.NewWorkLog = Note;
+        await send();
+
+        Assert.NotEqual(_api.Keys[0], _api.Keys[1]);
+        Assert.Equal(2, _detail.WorkLogs.Count(w => w.Text == Note));
     }
 }

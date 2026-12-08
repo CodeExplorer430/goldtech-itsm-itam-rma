@@ -15,6 +15,9 @@ public sealed partial class TicketDetailViewModel
     // replay would report success for work that was not recorded again.
     private readonly Dictionary<(string Operation, string Payload), Sent> _unanswered = [];
 
+    // Unanswered writes whose input was emptied or discarded: never sent again, only looked for in the history.
+    private readonly List<(string Operation, Sent Sent)> _detached = [];
+
     /// <summary>True after a save whose follow-up read failed: the loaded history and version are behind the server's.</summary>
     private bool _stale;
 
@@ -24,6 +27,36 @@ public sealed partial class TicketDetailViewModel
     private sealed record Sent(string ETag, string Key, long After, Func<string?, bool> Shows, Action Shown);
 
     private sealed record DiagnosisAudit(string? Text, string? Evidence);
+
+    partial void OnFindingsChanged(string value) => DetachIfEmptied(value, "findings");
+
+    partial void OnDiagnosisTextChanged(string value) => DetachIfEmptied(value, "diagnosis");
+
+    partial void OnEvidenceTextChanged(string value) => DetachIfEmptied(value, "diagnosis");
+
+    partial void OnNewWorkLogChanged(string value) => DetachIfEmptied(value, HistoryEntry.WorkLogAction);
+
+    partial void OnResolutionTextChanged(string value) => DetachIfEmptied(value, "resolve");
+
+    private void DetachIfEmptied(string value, string operation)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Detach(o => o == operation);
+        }
+    }
+
+    /// <summary>What is typed from here on is new work, even if it reads the same: both key caches forget the old attempt.</summary>
+    private void Detach(Func<string, bool> operations)
+    {
+        foreach (var request in _unanswered.Keys.Where(r => operations(r.Operation)).ToList())
+        {
+            _detached.Add((request.Operation, _unanswered[request] with { Shown = () => { } })); // never clears newer input
+            _unanswered.Remove(request);
+        }
+
+        _keys.Reset();
+    }
 
     [RelayCommand(CanExecute = nameof(CanStart), AllowConcurrentExecutions = true)]
     private Task StartAsync() =>
@@ -242,6 +275,7 @@ public sealed partial class TicketDetailViewModel
                 _unanswered.Remove(request);
                 _keys.Reset();
                 clearInput();
+                _detached.RemoveAll(d => d.Sent.ETag == sent.ETag); // this write used up that version: they were never applied
                 return await _api.GetDetailAsync(ticket.Id, workspace).ConfigureAwait(true);
             },
             detail =>
@@ -296,22 +330,30 @@ public sealed partial class TicketDetailViewModel
     // "recorded only once" message protects a repeat; page from the newest entry if tickets ever grow that long.
     private void Reconcile()
     {
-        var landed = _unanswered
-            .Where(u => History.Any(h => h.Id > u.Value.After && h.ActorId == _session.User?.Id && h.Action == u.Key.Operation && u.Value.Shows(h.Text)))
-            .ToList();
+        bool Recorded(string operation, Sent sent) =>
+            History.Any(h => h.Id > sent.After && h.ActorId == _session.User?.Id && h.Action == operation && sent.Shows(h.Text));
+
+        var attached = _unanswered.Where(u => Recorded(u.Key.Operation, u.Value)).ToList();
+        var landed = attached.Select(u => (u.Key.Operation, Sent: u.Value)).Concat(_detached.Where(d => Recorded(d.Operation, d.Sent))).ToList();
+        foreach (var (request, _) in attached)
+        {
+            _unanswered.Remove(request);
+        }
+
+        // Once the version has moved on, an attempt the history does not show can never be applied.
+        _detached.RemoveAll(d => d.Sent.ETag != Current!.ETag || landed.Contains(d));
         if (landed.Count == 0)
         {
             return;
         }
 
-        foreach (var (request, sent) in landed)
+        foreach (var (_, sent) in landed)
         {
-            _unanswered.Remove(request);
             sent.Shown();
         }
 
         _keys.Reset();
-        var what = landed.Select(u => u.Key.Operation switch
+        var what = landed.Select(u => u.Operation switch
         {
             "start" => "start of work",
             HistoryEntry.WorkLogAction => "work log note",

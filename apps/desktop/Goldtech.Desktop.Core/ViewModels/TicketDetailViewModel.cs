@@ -157,8 +157,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     {
         Findings = Current!.Findings;
         DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = string.Empty;
-        _unanswered.Clear(); // what is typed from here on is new work
-        _keys.Reset();
+        Detach(_ => true); // also what has no box, or whose box now shows the saved text
     }
 
     public bool CanOpenAiEditor => CanDocument && IsAiUsable && !string.IsNullOrWhiteSpace(NewWorkLog);
@@ -247,6 +246,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         IsReadOnly = false;
         _keys.Reset();
         _unanswered.Clear();
+        _detached.Clear();
         _stale = false;
     }
 
