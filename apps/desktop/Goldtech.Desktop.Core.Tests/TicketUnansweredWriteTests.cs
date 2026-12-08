@@ -1,6 +1,7 @@
 using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Demo;
+using Goldtech.Desktop.Core.Models;
 using Goldtech.Desktop.Core.ViewModels;
 
 namespace Goldtech.Desktop.Core.Tests;
@@ -181,6 +182,24 @@ public class TicketUnansweredWriteTests
 
         Assert.NotEqual(_api.Keys[^2], _api.Keys[^1]);
         Assert.Equal(written + 1, _demo.WriteCount);
+    }
+
+    [Fact]
+    public async Task An_older_identical_note_is_never_taken_for_one_sent_while_the_history_was_out_of_date()
+    {
+        var send = await PrepareAsync("worklog");
+        var refresh = new TaskCompletionSource<ApiResult<TicketDetail>>();
+        refresh.SetResult(ApiResult<TicketDetail>.Fail(new ApiError(ApiErrorKind.Network)));
+        _api.HeldDetail = refresh;
+        await send(); // recorded, but the read that would show it failed
+        _detail.NewWorkLog = Note; // the same work done again
+        _demo.NextError = new ApiError(ApiErrorKind.Network); // and this one never reaches the server
+        await send();
+
+        await _detail.ReloadLatestCommand.ExecuteAsync(null);
+
+        Assert.Equal(Note, _detail.NewWorkLog);
+        Assert.DoesNotContain("Recorded", _detail.StatusMessage ?? string.Empty);
     }
 
     [Fact]
