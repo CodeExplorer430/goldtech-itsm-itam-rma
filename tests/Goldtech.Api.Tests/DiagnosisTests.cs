@@ -70,7 +70,7 @@ public sealed partial class TicketTests
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.NotEqual(firstDiagnosisId, (await Body(second)).GetProperty("verifiedDiagnosisId").GetGuid());
         Assert.Equal(HttpStatusCode.OK, (await Post(tech, $"/api/v1/tickets/{id}/resolve", new { text = "Synthetic connector repair recorded" }, second.Headers.ETag!.ToString())).StatusCode);
-        var detail = await Body(await requester.GetAsync($"/api/v1/tickets/{id}"));
+        var detail = await Body(await tech.GetAsync($"/api/v1/tickets/{id}"));
         Assert.Equal("Cable continuity not yet checked.", detail.GetProperty("findings").GetString());
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<Database>();
