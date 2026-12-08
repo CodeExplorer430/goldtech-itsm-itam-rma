@@ -1,6 +1,8 @@
 import importlib.util
+import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 script = Path(__file__).resolve().parents[2] / 'scripts' / 'seed-synthetic-staging.py'
 spec = importlib.util.spec_from_file_location('staging_seed', script)
@@ -22,6 +24,25 @@ class SeedSafetyTests(unittest.TestCase):
         ]:
             with self.subTest(connection=connection), self.assertRaises(ValueError):
                 seed.validate_target(connection, confirmation)
+
+    def test_neon_connection_must_match_the_resolved_direct_endpoint(self):
+        host = 'ep-example.c-5.ap-southeast-1.aws.neon.tech'
+        confirmation = f'{host}:5432/goldtech_synthetic'
+        connection = f'Host={host};Port=5432;Database=goldtech_synthetic;Username=operator;Password="'
+        with self.assertRaises(ValueError):
+            seed.validate_target(connection, confirmation, neon_host=host)
+        connection = connection.removesuffix('"') + 'synthetic'
+        self.assertEqual(seed.validate_target(connection, confirmation, neon_host=host)['host'], host)
+        for bad in (connection.replace(host, 'db.example.com'), connection.replace('5432', '15432'),
+                    connection + ';SSL Mode=Disable', connection.replace(host, host + ',db.example.com')):
+            with self.assertRaises(ValueError):
+                seed.validate_target(bad, confirmation, neon_host=host)
+
+    def test_neon_preflight_rejects_unrelated_labels_even_with_embedded_newlines(self):
+        label = f'{seed.PREFIX}A001 Barcode scanner'
+        with patch.object(seed, 'read_sql', return_value=json.dumps([label + '\n' + label])):
+            with self.assertRaisesRegex(ValueError, 'unrelated'):
+                seed.preflight_seed_inventory({}, synthetic_only=True)
 
     def test_dataset_inventory_is_stable_and_reserved(self):
         self.assertEqual(len(seed.PEOPLE), 36)

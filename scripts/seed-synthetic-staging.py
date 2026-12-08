@@ -1,4 +1,4 @@
-"""Populate a dedicated loopback staging database through the Goldtech API."""
+"""Populate a dedicated synthetic staging database through a loopback Goldtech API."""
 import argparse
 import fcntl
 import http.client
@@ -31,7 +31,7 @@ ASSETS = '/assets'
 RMA = '/product-service-cases'
 
 
-def validate_target(connection, confirmation):
+def validate_target(connection, confirmation, *, neon_host=None):
     pairs = {}
     for part in connection.split(';'):
         if not part:
@@ -43,11 +43,12 @@ def validate_target(connection, confirmation):
             raise ValueError('Expected an explicit staging connection with unique unquoted fields')
         pairs[key] = value
     if (set(pairs) != {'host', 'port', 'database', 'username', 'password'}
-            or pairs['host'] != '127.0.0.1' or pairs['database'] != 'goldtech_synthetic'
+            or pairs['host'] != (neon_host or '127.0.0.1') or pairs['database'] != 'goldtech_synthetic'
             or not re.fullmatch(r'[1-9][0-9]{0,4}', pairs['port'])
             or int(pairs['port']) > 65535
+            or (neon_host and pairs['port'] != '5432')
             or confirmation != f"{pairs['host']}:{pairs['port']}/{pairs['database']}"):
-        raise ValueError('Only an explicitly confirmed loopback goldtech_synthetic database is accepted')
+        raise ValueError('Connection does not match the verified synthetic staging endpoint')
     return pairs
 
 
@@ -69,29 +70,39 @@ def validate_account_names(actual, expected, require_all=False):
         raise ValueError('Unexpected reserved-domain demo accounts; inspect staging before domain writes')
 
 
-def preflight_seed_inventory(target):
-    prefix = PREFIX.replace("'", "''")
+def preflight_seed_inventory(target, *, synthetic_only=False):
     expected_assets = {f'{PREFIX}A{i:03} ' + ('Receiving desktop', 'Barcode scanner', 'Dispatch label printer',
                                              'Inventory laptop', 'Sales monitor')[i % 5]
                        for i in range(1, TOTALS['assets'] + 1)}
     expected_tickets = {f'{PREFIX}T{i:03} {ISSUES[i % len(ISSUES)][0]}'
                         for i in range(1, TOTALS['tickets'] + 1)}
     expected_rma = {f'{PREFIX}R{i:03}' for i in range(1, TOTALS['rma_cases'] + 1)}
-    for query, expected in (
-        (f'''SELECT "Description" FROM "InternalAssets" WHERE left("Description", length('{prefix}')) = '{prefix}' ''',
-         expected_assets),
-        (f'''SELECT "Title" FROM "Tickets" WHERE left("Title", length('{prefix}')) = '{prefix}' ''',
-         expected_tickets),
-        (f'''SELECT p."CustomerReference" FROM "CustomerProducts" p JOIN "ProductServiceCases" c
-             ON c."ProductId"=p."Id" WHERE left(p."CustomerReference", length('{prefix}')) = '{prefix}' ''',
-         expected_rma)):
-        validate_seed_inventory(read_sql(target, query).splitlines(), expected)
+    for relation, label, expected in (
+        ('"InternalAssets"', '"Description"', expected_assets),
+        ('"Tickets"', '"Title"', expected_tickets),
+        ('"CustomerProducts" p', 'p."CustomerReference"', expected_rma),
+    ):
+        query = f"SELECT {label} FROM {relation}"
+        if label == 'p."CustomerReference"':
+            join = 'LEFT JOIN' if synthetic_only else 'JOIN'
+            query += f' {join} "ProductServiceCases" c ON c."ProductId"=p."Id"'
+        if not synthetic_only:
+            query += f" WHERE left({label}, length('{PREFIX}')) = '{PREFIX}'"
+        labels = (json.loads(read_sql(target, f"SELECT coalesce(json_agg(label), '[]') "
+                                              f"FROM ({query}) AS labels(label)"))
+                  if synthetic_only else read_sql(target, query).splitlines())
+        if synthetic_only and not set(labels) <= expected:
+            raise ValueError('Cloud seed target contains unrelated business records')
+        validate_seed_inventory(labels, expected)
 
 
 def read_sql(target, query):
     env = {key: value for key, value in os.environ.items() if not key.startswith('PG')}
     env['PGPASSWORD'] = target['password']
     env['PGOPTIONS'] = '-c default_transaction_read_only=on'
+    if target['host'] != '127.0.0.1':
+        env.update(PGSSLMODE='verify-full', PGSSLROOTCERT='system', PGCHANNELBINDING='require',
+                   PGGSSENCMODE='disable')
     result = subprocess.run(
         ['psql', '-XwAt', '-v', 'ON_ERROR_STOP=1', '-h', target['host'], '-p', target['port'],
          '-U', target['username'], '-d', target['database'], '-c', query],
@@ -145,7 +156,7 @@ def provision(target, app_env, passwords):
                            stderr=subprocess.DEVNULL)
 
 
-def account_ids(target):
+def account_ids(target, *, require_all=True):
     records = read_sql(target, """
         SELECT coalesce(json_object_agg(name, data), '{}') FROM (
           SELECT lower(u."UserName") AS name,
@@ -158,11 +169,11 @@ def account_ids(target):
         ) AS accounts
         """)
     accounts = json.loads(records)
-    validate_account_names(set(accounts), {name for name, _ in PEOPLE}, require_all=True)
-    if any(name not in accounts or not accounts[name]['enabled'] or accounts[name]['roles'] != [role]
-           for name, role in PEOPLE):
+    validate_account_names(set(accounts), {name for name, _ in PEOPLE}, require_all=require_all)
+    if any(not accounts[name]['enabled'] or accounts[name]['roles'] != [role]
+           for name, role in PEOPLE if name in accounts):
         raise ValueError('Existing demo provision does not have the expected account roles')
-    return {name: accounts[name]['id'] for name, _ in PEOPLE}
+    return {name: account['id'] for name, account in accounts.items()}
 
 
 class ApiError(ValueError):
@@ -388,34 +399,55 @@ def run_seed(api, users, passwords):
     print(json.dumps(counts, sort_keys=True))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--confirm-target', required=True)
-    parser.add_argument('--expected-system-identifier', required=True)
-    parser.add_argument('--credentials', required=True, type=Path)
-    args = parser.parse_args()
-    migration = os.environ.get('ConnectionStrings__Database', '')
-    runtime = os.environ.get('STAGING_RUNTIME_CONNECTION', '')
-    target = validate_target(migration, args.confirm_target)
-    runtime_target = validate_target(runtime, args.confirm_target)
-    if target['username'] == 'goldtech_runtime' or runtime_target['username'] != 'goldtech_runtime':
-        raise ValueError('Separate migration and goldtech_runtime identities are required')
-    if not DLL.is_file():
-        raise ValueError('Build the Release API before starting the seed')
-    expected_accounts = {name for name, _ in PEOPLE}
-    existing_accounts = read_sql(target, """SELECT lower("UserName") FROM "AspNetUsers"
-                                       WHERE lower("UserName") LIKE '%@goldtech.example'""").splitlines()
-    validate_account_names(set(existing_accounts), expected_accounts)
-    if read_sql(runtime_target, """SELECT (current_setting('server_version_num')::int / 10000)::text
+def verify_local_database(target, runtime, system_identifier):
+    if read_sql(runtime, """SELECT (current_setting('server_version_num')::int / 10000)::text
                     || '/' || current_user || '/' || current_database()""") != '18/goldtech_runtime/goldtech_synthetic':
         raise ValueError('Runtime database metadata did not match the dedicated staging target')
     identity = read_sql(target, """SELECT current_setting('cluster_name') || chr(9)
                                  || coalesce(current_setting('goldtech.seed_target', true), '') || chr(9)
                                  || (SELECT system_identifier::text FROM pg_control_system())""").split('\t')
-    validate_cluster_identity(*identity, args.expected_system_identifier)
-    preflight_seed_inventory(target)
+    validate_cluster_identity(*identity, system_identifier)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--confirm-target', required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--expected-system-identifier')
+    mode.add_argument('--neon', action='store_true')
+    parser.add_argument('--credentials', required=True, type=Path)
+    args = parser.parse_args()
+    migration = os.environ.get('ConnectionStrings__Database', '')
+    runtime = os.environ.get('STAGING_RUNTIME_CONNECTION', '')
+    if args.neon:
+        from seed_neon_target import resolve, verify_database
+        host, marker = resolve(args.confirm_target, os.environ.get('GOLDTECH_NEON_APPROVED_SEED_TARGET', ''))
+        connection_confirmation = f'{host}:5432/goldtech_synthetic'
+        target = validate_target(migration, connection_confirmation, neon_host=host)
+        runtime_target = validate_target(runtime, connection_confirmation, neon_host=host)
+        tls = ';SSL Mode=VerifyFull;Channel Binding=Require;GSS Encryption Mode=Disable'
+        migration, runtime = (';'.join(f'{field}="{value}"' for field, value in values.items()) + tls
+                              for values in (target, runtime_target))
+    else:
+        target = validate_target(migration, args.confirm_target)
+        runtime_target = validate_target(runtime, args.confirm_target)
+    if target['username'] == 'goldtech_runtime' or runtime_target['username'] != 'goldtech_runtime':
+        raise ValueError('Separate migration and goldtech_runtime identities are required')
+    if not DLL.is_file():
+        raise ValueError('Build the Release API before starting the seed')
+    if args.neon:
+        migrations = sorted(path.name.removesuffix('.Designer.cs') for path in
+                            (ROOT / 'src/Goldtech.Api/Data/Migrations').glob('*.Designer.cs'))
+        verify_database(read_sql, target, runtime_target, marker, migrations)
+        account_ids(target, require_all=False)
+    else:
+        verify_local_database(target, runtime_target, args.expected_system_identifier)
+    account_filter = '' if args.neon else """ WHERE lower("UserName") LIKE '%@goldtech.example'"""
+    existing_accounts = read_sql(target, 'SELECT lower("UserName") FROM "AspNetUsers"' + account_filter)
+    validate_account_names(set(existing_accounts.splitlines()), {name for name, _ in PEOPLE})
+    preflight_seed_inventory(target, synthetic_only=args.neon)
     env = {key: value for key, value in os.environ.items() if not key.startswith(
-        ('ASPNETCORE_', 'DOTNET_', 'StagingProxy', 'Kestrel', 'Logging__', 'Ai__'))}
+        ('ASPNETCORE_', 'DOTNET_', 'StagingProxy', 'Kestrel', 'Logging__', 'Ai__', 'NEON_', 'GOLDTECH_NEON_'))}
     with open_credentials(args.credentials) as file, tempfile.TemporaryDirectory(prefix='goldtech-seed-') as scratch:
         passwords = credentials(file, args.confirm_target)
         cert, key = Path(scratch) / 'cert.pem', Path(scratch) / 'key.pem'
@@ -423,7 +455,7 @@ def main():
                         '-out', str(cert), '-days', '1', '-subj', '/CN=localhost',
                         '-addext', 'subjectAltName=DNS:localhost'], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True, timeout=15)
-        provision(target, env, passwords)
+        provision(target, env | {'ConnectionStrings__Database': migration}, passwords)
         users = account_ids(target)
         with socket.socket() as address:
             address.bind(('127.0.0.1', 0))
