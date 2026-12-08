@@ -41,7 +41,8 @@ def resolve(selected, approved, lookup=neon_get):
 def verify_database(read_sql, migration, runtime, marker, expected_migrations):
     identity_sql = """
         SELECT concat_ws('|', current_setting('server_version_num')::int / 10000,
-          current_user, current_database(), current_setting('goldtech.seed_target', true))
+          current_user, current_database(),
+          (SELECT marker FROM goldtech_operations.seed_target WHERE singleton))
     """
     for connection in (migration, runtime):
         if read_sql(connection, identity_sql) != f"18|{connection['username']}|{DATABASE}|{marker}":
