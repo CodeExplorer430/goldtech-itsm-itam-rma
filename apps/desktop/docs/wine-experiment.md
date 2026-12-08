@@ -55,6 +55,10 @@ Failures found and fixed on the way the same day:
 - The "Internal asset repair" nav icon (`DesktopTower24`) rendered blank; replaced with `Wrench24`.
 - Screenshots had omitted the window background, which made dark mode look broken; the harness now renders the window.
 
+## Run 7 (2026-12-08, same code, real API): PASS (experimental)
+Run id `20261208T053013Z`. Demo harness as in run 6; Tier 3 against PR #44 `fac3e81` (fake model): 38 PASS / 0 FAIL / 1 INFO.
+The run before it, `20261208T052428Z`, was blocked on a host at load average 22 (blank Tier 1 screenshot, `Win32Exception` creating a window); it passed unchanged once load dropped.
+
 ## Limits that matter
 - **150% scaling was NOT exercised.** With `LogPixels=144` WPF still reported `dpiScale=1.00 (96 ppi)`, so both runs rendered at 100%. Per-monitor DPI behavior is unverified everywhere.
 - Chorded shortcuts were verified by registration + command execution, not OS-level keystrokes (synthesized key events cannot carry modifier state). Only unmodified F2 went through the real routed-input path.

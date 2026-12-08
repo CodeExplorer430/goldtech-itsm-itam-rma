@@ -44,6 +44,13 @@ RMA writes offered to non-assigned roles (now `IsAssignedTechnician`); half-fill
 ## Contract adoption notes (see `contract-mapping.md`)
 Everything the contract does not publish was either dropped or represented as readable text in the free-text fields the contract does publish (RMA findings, evidence, disposition; asset change notes). Those text formats are **client conventions** awaiting backend/Web confirmation.
 
+## 2026-12-08 design fidelity pass (branch `feat/wpf-design-fidelity`, code `7c40ca4`)
+- `-warnaserror` Release cross-build: 0 warnings, 0 errors. Core.Tests without backend: 662 passed, 0 failed, 48 skipped.
+- Real API: 48/48 `Kind=Integration` (with `GOLDTECH_IT_SLOW=1`) against PR #44 `fac3e81`, PostgreSQL 18 container, **fake model**, loopback TLS. PR #44 needs `Ai__Model` set before `composed-backend.sh up`.
+- Wine run `20261208T053013Z`: demo harness 49 PASS / 0 FAIL / 4 INFO at both settings, real-API harness 38 PASS / 0 FAIL / 1 INFO. See `wine-experiment.md`.
+- Screenshots (synthetic demo data, Wine): `screenshots/`.
+- Not run: native Windows, real 125/150% scaling, screen reader, ngrok or shared gateway, real model.
+
 ## Reproduction
 ```
 # unit/contract/lint (no backend)
