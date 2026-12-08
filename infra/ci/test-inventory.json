@@ -967,6 +967,7 @@
     "5108cf424b63ab684b7fe60791c462477f4ffa53b6f40dc4069dc4aa07b429dc",
     "511d1d1f2465474699d0eaaa67d77d902d75b6adc0c5a279431dfddbe21e9d83",
     "51effe17db95ed0236e945b7209c9585523178e2ac646bd45a71e0e6fd86a43a",
+    "52164a755490c03eae3549176f8870685b99c529e971fe85a5064dbc4afedcd9",
     "526053e50a80767c4dd834af8cd37e13e8cadef199dbc943e7f33208ea59e194",
     "52b00bd8f090dd4d43846d51db6d415d765d164e972d1c9db3d049305e30b3c0",
     "52cd840c1c6e07087f359ab00406964c8df42a6cbbbfe91b5b35b290410d2b8b",
@@ -1317,6 +1318,7 @@
     "b8ccc1aac9f423376eee783c9e8f45a9cfcace0373236c70a66fa541b29bc0ac",
     "b8f888b16543c1b02634e1c4849dc7fa0d9330f442835dd92e0537661553303c",
     "b928160222476309a5451dc00b05af30a50d756ab58b7183b586ccd9898fd6ab",
+    "b93ce8ad22e2cac0914aa3a032e8a7eaa088175b419c2b476095c68d6001af9c",
     "b94b27ae44e8b339f4aee905ddea1783914f1be4f6bde00e528ac0ddc07e82df",
     "babd88b78797b50d83df2835c584d9be5bd137251a6d0019ab9a57e7e9e40fad",
     "baf0a22be87f01c471db93da211cea43b073c5bdd0d9962c34c2db5ad9321117",
@@ -1563,7 +1565,7 @@
     "ff900b65015d2402599da5ec1428a1f9f5d89f44f8009ae5d6d1320546b05587",
     "fffb6f3005d8f42fc0dccdbcb01a2b57d4ea18b3222e771e4a2450b17e65eb1c"
   ],
-  "desktop-unit-count": 862,
+  "desktop-unit-count": 864,
   "desktop-integration": [
     "Goldtech.Desktop.Core.Tests.AiDraftIntegrationTests.Fake_model_edited_suggestion_is_saved_as_edited_with_the_original_note_as_its_origin",
     "Goldtech.Desktop.Core.Tests.AiDraftIntegrationTests.Fake_model_failures_are_ai_specific_messages_and_write_nothing(note: \"Swapped fan; SIMULATE-GARBAGE spins now.\", expectedWording: \"could not use\")",
