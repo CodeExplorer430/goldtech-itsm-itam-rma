@@ -37,8 +37,9 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
 
     public ComponentChangeViewModel(
         IAssetRepairApi api, InternalAsset asset, IReadOnlyList<InstalledComponent> installed, Action<ApiError> onError, Func<Task> refreshAsset,
-        SessionState? session = null)
+        SessionState? session = null, IReadOnlyList<ComponentChangeRecord>? records = null)
     {
+        _records = records ?? [];
         _session = session;
         _api = api;
         Asset = asset;
@@ -199,12 +200,29 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         }
     }
 
-    /// <summary>Takes a newer read of the asset and its parts. Input is kept; an older read never replaces a newer one.</summary>
-    public void Update(InternalAsset fresh, IReadOnlyList<InstalledComponent> installed)
+    /// <summary>
+    /// Takes a newer read of the asset, its parts and its change records. Input is kept, unless the records show that the
+    /// unanswered change it holds was recorded after all; an older read never replaces a newer one.
+    /// </summary>
+    public void Update(InternalAsset fresh, IReadOnlyList<InstalledComponent> installed, IReadOnlyList<ComponentChangeRecord>? records = null)
     {
         if (fresh.Id != Asset.Id || fresh.Version < Asset.Version)
         {
             return;
+        }
+
+        var unanswered = IsUnansweredInput; // read before the part list changes under the input
+        _records = records ?? _records;
+        if (Landed())
+        {
+            _unanswered = null;
+            if (unanswered)
+            {
+                unanswered = false;
+                _keys.Reset();
+                ClearInput();
+                StatusMessage = "The latest records show that the change was recorded. Nothing needs to be sent again.";
+            }
         }
 
         var keep = SelectedRemoval?.InstallationId;
@@ -216,7 +234,9 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
             SelectedRemoval = installed.FirstOrDefault(c => c.InstallationId == id);
             if (SelectedRemoval is null)
             {
-                ErrorMessage = "The part you chose to remove is no longer installed on this asset. Choose again.";
+                const string gone = "The part you chose to remove is no longer installed on this asset. Choose again.";
+                ErrorMessage = unanswered ? $"{_unanswered!.Warning} {gone}" : gone;
+                HasConflict |= unanswered;
                 return;
             }
         }
@@ -266,6 +286,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanDiscard))]
     private void Discard()
     {
+        _unanswered = null;
         ClearInput();
         HasConflict = false;
         ErrorMessage = null;
@@ -296,20 +317,26 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
 
         var change = BuildChange();
         var target = Asset;
-        var key = _keys.KeyFor("component-change", target.ETag, change.Signature);
+        var etag = RetryETag(change) ?? target.ETag;
+        var key = _keys.KeyFor("component-change", etag, change.Signature);
         IsBusy = true;
         StatusMessage = null;
         try
         {
-            var result = await _api.RecordComponentChangeAsync(target.Id, change, target.ETag, key, default).ConfigureAwait(true);
+            var result = await _api.RecordComponentChangeAsync(target.Id, change, etag, key, default).ConfigureAwait(true);
             if (!result.IsSuccess)
             {
                 Fail(result.Error!);
+                Remember(result.Error!, change, etag);
                 return;
             }
 
+            _unanswered = null;
             _keys.Reset();
-            Asset = result.Value!; // the response carries the new ETag: the next write starts from it
+            if (result.Value!.Version >= Asset.Version)
+            {
+                Asset = result.Value; // the response carries the new ETag; a replayed answer may be older than a later read
+            }
             ErrorMessage = null;
             HasConflict = false;
             ClearInput();
@@ -340,6 +367,11 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         try
         {
             var result = await _api.GetAssetAsync(Asset.Id, default).ConfigureAwait(true);
+            if (!IsSessionActive)
+            {
+                return; // the session ended while reading: publish nothing
+            }
+
             if (!result.IsSuccess)
             {
                 Fail(result.Error!, write: false);
@@ -457,5 +489,6 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         OnPropertyChanged(nameof(NotesTooLong));
         SubmitCommand.NotifyCanExecuteChanged();
         DiscardCommand.NotifyCanExecuteChanged();
+        ShowUnanswered();
     }
 }

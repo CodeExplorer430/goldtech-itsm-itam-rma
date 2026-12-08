@@ -361,11 +361,21 @@ internal sealed class RecordingAssetApi(DemoAssetRepairApi inner) : IAssetRepair
         return inner.GetRecordsAsync(id, ct);
     }
 
-    public Task<ApiResult<InternalAsset>> RecordComponentChangeAsync(InternalAssetId id, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct)
+    /// <summary>When set, the next change is applied by the demo server but its answer never arrives.</summary>
+    public bool LoseNextAnswer { get; set; }
+
+    public async Task<ApiResult<InternalAsset>> RecordComponentChangeAsync(InternalAssetId id, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct)
     {
         Keys.Add(idempotencyKey);
         ETags.Add(etag);
         Changes.Add(change);
-        return inner.RecordComponentChangeAsync(id, change, etag, idempotencyKey, ct);
+        var result = await inner.RecordComponentChangeAsync(id, change, etag, idempotencyKey, ct);
+        if (!LoseNextAnswer)
+        {
+            return result;
+        }
+
+        LoseNextAnswer = false;
+        return ApiResult<InternalAsset>.Fail(new ApiError(ApiErrorKind.Network));
     }
 }

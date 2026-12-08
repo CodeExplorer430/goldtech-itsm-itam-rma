@@ -39,6 +39,11 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(SessionState.IsSignedIn))
             {
+                if (session.IsSignedIn)
+                {
+                    ForgetExpiredSession();
+                }
+
                 OnPropertyChanged(nameof(IsReadOnly)); // write access follows the session: re-evaluate every command
             }
         };
@@ -87,6 +92,25 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     /// <summary>The open AI editor for the work-log note, or null. While it is open every other write on the ticket is disabled.</summary>
     [ObservableProperty]
     private AiDraftEditorViewModel? aiEditor;
+
+    /// <summary>A write has been sent and not answered yet: leaving the ticket would hide its result.</summary>
+    public bool IsWriting
+    {
+        get => _isWriting;
+        private set => SetProperty(ref _isWriting, value);
+    }
+
+    private bool _isWriting;
+
+    private void ForgetExpiredSession()
+    {
+        if (ApiError.SaysSessionExpired(ErrorMessage))
+        {
+            ErrorMessage = null;
+        }
+
+        AiEditor?.ForgetExpiredSession();
+    }
 
     public bool HasTicket => Current is not null;
 
@@ -203,6 +227,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         _workspace.Cancel();
         _workspace = new CancellationTokenSource();
         IsBusy = false;
+        IsWriting = false;
         IsLoading = false;
         CloseAiEditor();
         Current = null;

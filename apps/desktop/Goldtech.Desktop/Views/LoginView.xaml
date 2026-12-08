@@ -19,7 +19,7 @@
           <PasswordBox x:Name="PasswordBox" Margin="0,0,0,12" AutomationProperties.Name="Password" />
 
           <Button Content="Sign in" IsDefault="True" Click="OnSignInClick" HorizontalAlignment="Stretch"
-                  IsEnabled="{Binding Login.IsBusy, Converter={StaticResource InvertBool}}" AutomationProperties.Name="Sign in" />
+                  IsEnabled="{Binding Login.CanSignIn}" AutomationProperties.Name="Sign in" />
           <ProgressBar IsIndeterminate="True" Height="3" Margin="0,8,0,0"
                        Visibility="{Binding Login.IsBusy, Converter={StaticResource BoolToVisibility}}" />
           <TextBlock Text="{Binding Login.ErrorMessage}" Style="{StaticResource ErrorText}" />

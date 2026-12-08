@@ -39,6 +39,10 @@ internal static class ApiCall
         {
             return ApiResult<T>.Fail(new ApiError(ApiErrorKind.Timeout));
         }
+        catch (StaleSessionException)
+        {
+            return ApiResult<T>.Fail(new ApiError(ApiErrorKind.StaleSession));
+        }
         catch (HttpRequestException)
         {
             return ApiResult<T>.Fail(new ApiError(ApiErrorKind.Network));

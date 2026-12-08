@@ -140,6 +140,7 @@ public sealed partial class TicketDetailViewModel
             async () =>
             {
                 ran = true;
+                IsWriting = true;
                 var written = await call(ticket.ETag, key).ConfigureAwait(true);
                 if (!written.IsSuccess)
                 {
@@ -160,6 +161,11 @@ public sealed partial class TicketDetailViewModel
                     Apply(detail, keepEdits: operation != "findings"); // other saves must not discard typed findings
                 }
             }).ConfigureAwait(true);
+        if (ran && !workspace.IsCancellationRequested)
+        {
+            IsWriting = false;
+        }
+
         if (succeeded && ErrorMessage is not null && !workspace.IsCancellationRequested)
         {
             ErrorMessage = "Saved, but refreshing the ticket failed. Reload to see the latest state. " + ErrorMessage;
