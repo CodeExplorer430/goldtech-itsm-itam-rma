@@ -216,5 +216,8 @@
 
     <views:LoginView Grid.Row="1" Grid.RowSpan="4"
                      Visibility="{Binding ShowLogin, Converter={StaticResource BoolToVisibility}}" />
+
+    <!-- Declared last so it stays above both the workbench and the sign-in cover. -->
+    <views:ConnectionStatus Grid.Row="3" VerticalAlignment="Top" IsHitTestVisible="False" />
   </Grid>
 </ui:FluentWindow>

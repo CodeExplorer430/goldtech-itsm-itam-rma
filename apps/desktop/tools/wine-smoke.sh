@@ -223,6 +223,7 @@ for pct in 100 150; do
   over_deadline && { fail "deadline reached before harness@${pct}%"; break; }
   dpi=$([ "$pct" = 100 ] && echo 96 || echo 144)
   wine reg add 'HKCU\Software\Wine\Fonts' /v LogPixels /t REG_DWORD /d "$dpi" /f >/dev/null 2>&1
+  wine reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d "$dpi" /f >/dev/null 2>&1
   hout="$OUT/harness-$pct"; mkdir -p "$hout"
   log "Tier 2: harness @ ${pct}% (LogPixels=$dpi)"
   timeout 150 wine "$SMOKE_EXE" --demo --out "$(winpath "$hout")" --timeout-seconds 100 > "$hout/stdout.log" 2> "$hout/stderr.log"
@@ -243,6 +244,9 @@ except Exception: print("no"); sys.exit()
 print("yes" if any(c["id"]=="P2.window" and c["status"]=="PASS" for c in d["checks"]) else "no")
 PY
 )
+  # A "150%" run that quietly stayed at 100% would claim scaling coverage that never happened.
+  want="dpiScale=$([ "$pct" = 100 ] && echo 1.00 || echo 1.50)"
+  if [ "${H_OUTCOME[$pct]}" = "PASS" ] && [[ "${H_SCALE[$pct]}" != "$want"* ]]; then fail "harness@${pct}%: ran at ${H_SCALE[$pct]}, not $want"; fi
   if [ "${H_OUTCOME[$pct]}" = "PASS" ] && [ "${H_EXIT[$pct]}" = 0 ]; then :
   elif [ "$reached" = "yes" ]; then fail "harness@${pct}%: checks failed (exit ${H_EXIT[$pct]}, last ${H_LAST[$pct]})"
   else block "harness@${pct}%: WPF/main window never came up (exit ${H_EXIT[$pct]}, outcome ${H_OUTCOME[$pct]}, last ${H_LAST[$pct]}): $(tail_err "$hout/stderr.log" | head -3 | tr '\n' ' ')"

@@ -22,7 +22,7 @@ public partial class LoginView : UserControl
     // PasswordBox.Password is not bindable: the value goes straight to the command and the box is cleared at once.
     private async void OnSignInClick(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not ShellViewModel shell)
+        if (DataContext is not ShellViewModel shell || !shell.Login.CanSignIn)
         {
             return;
         }

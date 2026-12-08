@@ -11,13 +11,16 @@ public enum WorkbenchSection { Queue, Workspace, Module }
 /// <summary>Root view model: session gate, queue-to-workspace wiring, sign-out.</summary>
 public sealed partial class ShellViewModel : ObservableObject
 {
+    private const string StillSavingMessage = "The open ticket is still being saved. Wait for the answer before opening another one.";
+
     private readonly SessionState _session;
     private readonly IAuthApi _auth;
     private Guid? _lastUserId;
     private string _signOutWarning = string.Empty;
 
-    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null)
+    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null, ServerActivity? activity = null)
     {
+        Activity = activity ?? new ServerActivity();
         Modules = modules ?? [];
         Queue = queue;
         Detail = detail;
@@ -36,17 +39,26 @@ public sealed partial class ShellViewModel : ObservableObject
             OpenWorkspaceCommand.NotifyCanExecuteChanged();
             if (queue.SelectedTicket is { } ticket && ticket.Id != Detail.Current?.Id)
             {
-                if (Detail.HasUnsavedInput)
+                if (Detail.IsWriting || Detail.HasUnsavedInput)
                 {
-                    // Opening another ticket clears the workspace; keep the technician's unsaved input and say why instead.
+                    // Opening another ticket clears the workspace: keep unsaved input and the answer to a write, and say why instead.
                     var current = queue.Tickets.FirstOrDefault(t => t.Id == Detail.Current!.Id);
-                    queue.ErrorMessage = "Save or clear the unsaved input in the open ticket before opening another one.";
+                    queue.ErrorMessage = Detail.IsWriting
+                        ? StillSavingMessage
+                        : "Save or clear the unsaved input in the open ticket before opening another one.";
                     queue.SelectedTicket = current;
                     return;
                 }
 
                 queue.ErrorMessage = null;
                 _ = Detail.LoadCommand.ExecuteAsync(ticket.Id);
+            }
+        };
+        detail.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TicketDetailViewModel.IsWriting) && !detail.IsWriting && queue.ErrorMessage == StillSavingMessage)
+            {
+                queue.ErrorMessage = null;
             }
         };
         session.PropertyChanged += (_, e) =>
@@ -80,6 +92,9 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>Where credentials are sent, shown on the sign-in screen so a wrong server is noticed.</summary>
     public string ServerLabel { get; }
+
+    /// <summary>Requests in flight, for the progress bar and the slow-server notice.</summary>
+    public ServerActivity Activity { get; }
 
     [ObservableProperty]
     private WorkbenchSection section = WorkbenchSection.Queue;
@@ -154,6 +169,15 @@ public sealed partial class ShellViewModel : ObservableObject
         : _signOutWarning;
 
     public string UserLabel => _session.User is { } u ? $"{string.Join(", ", u.Roles)} · {u.Id.ToString("N")[..8]}" : "Not signed in";
+
+    /// <summary>True while a token is held that the server may still accept.</summary>
+    public bool HasServerSession => _session.AccessToken is not null;
+
+    /// <summary>
+    /// For closing the app and Windows log-off: asks the server to end the session within the limit. It changes no state, so it
+    /// is safe to run off the UI thread, and it never throws.
+    /// </summary>
+    public Task EndServerSessionAsync(TimeSpan? limit = null) => HasServerSession ? _auth.TryLogoutAsync(limit) : Task.CompletedTask;
 
     private void OnSignedIn()
     {

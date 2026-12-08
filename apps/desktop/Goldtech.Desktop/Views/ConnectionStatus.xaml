@@ -1,0 +1,22 @@
+<UserControl x:Class="Goldtech.Desktop.Views.ConnectionStatus"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+  <StackPanel>
+    <ProgressBar IsIndeterminate="True" Height="3" AutomationProperties.Name="Waiting for the server to answer a change"
+                 Visibility="{Binding Activity.IsWriting, Converter={StaticResource BoolToVisibility}}" />
+    <Border Background="{DynamicResource Brush.WarningSoft}" Padding="12,4">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Activity.IsSlow}" Value="False">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <TextBlock Text="{Binding Activity.Notice}" Style="{StaticResource LiveStatus}" Foreground="{DynamicResource Brush.Warning}"
+                 TextWrapping="Wrap" />
+    </Border>
+  </StackPanel>
+</UserControl>

@@ -124,22 +124,55 @@ public partial class MainWindow : FluentWindow
 
     public ShellViewModel Shell { get; }
 
-    /// <summary>Asks before unsaved input is thrown away. Replaceable so the smoke harness never opens a modal dialog.</summary>
+    /// <summary>Asks before unsaved input is thrown away. The smoke harness stubs it except in its checks of this real dialog.</summary>
     public Func<bool> ConfirmDiscard { get; set; } = () => System.Windows.MessageBox.Show(
         "There is unsaved input. It will be lost.\n\nDiscard it?", "Goldtech Workbench",
         System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes;
 
     private bool _discardAccepted;
+    private bool _logoutStarted;
 
     private bool MayDiscard() => _discardAccepted || !Shell.HasUnsavedInput || ConfirmDiscard();
 
+    // Windows waits for this answer and the process ends soon after, so log-off gets a shorter limit than closing the window.
+    private static readonly TimeSpan LogOffLimit = TimeSpan.FromSeconds(2);
+
     /// <summary>Windows is logging off or shutting down. False keeps the session so the technician can save first.</summary>
-    public bool ConfirmEndSession() => _discardAccepted = MayDiscard(); // remembered so closing does not ask again
+    public bool ConfirmEndSession()
+    {
+        if (!(_discardAccepted = MayDiscard())) // remembered so closing does not ask again
+        {
+            return false;
+        }
+
+        // The one bounded wait on the UI thread: without it the process is gone before the request leaves. The request runs on
+        // the thread pool, so it cannot deadlock on this thread.
+        _logoutStarted = true;
+        Task.Run(() => Shell.EndServerSessionAsync(LogOffLimit)).Wait(LogOffLimit);
+        return true;
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {
         e.Cancel = !MayDiscard();
         base.OnClosing(e);
+        if (e.Cancel || _logoutStarted || !Shell.HasServerSession)
+        {
+            return;
+        }
+
+        // Close once more after the server was told. The wait is bounded and does not block, and a second close is never refused.
+        _logoutStarted = _discardAccepted = true;
+        e.Cancel = true;
+        _ = LogOutThenCloseAsync();
+    }
+
+    private async Task LogOutThenCloseAsync()
+    {
+        await Dispatcher.Yield(); // Hide and Close are not allowed while OnClosing is still running
+        Hide();
+        await Shell.EndServerSessionAsync();
+        Close();
     }
 
     private async void OnSignOutClick(object sender, RoutedEventArgs e)

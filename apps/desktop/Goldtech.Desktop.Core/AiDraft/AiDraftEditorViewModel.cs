@@ -209,6 +209,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         NeedsRecordReload = false;
         SessionExpired = false;
         Warnings.Clear();
+        ProcessingNotice = null;
         OnPropertyChanged(nameof(HasWarnings));
         State = AiDraftEditorState.Requesting;
         ApiResult<AiDraftResult> result;
@@ -349,6 +350,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         }
 
         var draft = result.Value!;
+        ProcessingNotice = AiDraftMessages.Processing(draft.External, draft.Unqualified);
         foreach (var warning in draft.Warnings)
         {
             Warnings.Add(AiDraftMessages.Warning(AiDraftText.Sanitize(warning)));
@@ -386,6 +388,21 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
     {
         AiMessage = message;
         State = AiDraftEditorState.Failed;
+    }
+
+    /// <summary>The user signed in again: drop the messages that only asked for that. The text and any proposal stay.</summary>
+    public void ForgetExpiredSession()
+    {
+        if (SessionExpired)
+        {
+            SessionExpired = false;
+            AiMessage = null;
+        }
+
+        if (ApiError.SaysSessionExpired(SaveErrorMessage))
+        {
+            SaveErrorMessage = null;
+        }
     }
 
     /// <summary>The host closed the editor without a user decision (another ticket, sign-out): stop any request and drop its result.</summary>

@@ -14,6 +14,8 @@ public enum ApiErrorKind
     Network,
     Timeout,
     Server,
+    /// <summary>A 401 for a token that is no longer the session's: it says nothing about the current session.</summary>
+    StaleSession,
 }
 
 /// <summary>Error from the API. Carries only a machine code and correlation id, never record content or tokens.</summary>
@@ -21,6 +23,11 @@ public sealed record ApiError(ApiErrorKind Kind, string? CorrelationId = null, s
 {
     /// <summary>Client-side code for a write that got no usable answer: the server may or may not have saved it.</summary>
     public const string OutcomeUnknownCode = "write_outcome_unknown";
+
+    private const string SessionExpiredText = "Your session has expired or the sign-in was rejected. Sign in again; unsaved input is kept.";
+
+    /// <summary>True for a message that only asked the user to sign in again, so it ends with the next sign-in.</summary>
+    public static bool SaysSessionExpired(string? message) => message?.Contains(SessionExpiredText, StringComparison.Ordinal) == true;
 
     /// <summary>428: the request carried no version precondition, so the server changed nothing.</summary>
     public bool IsMissingPrecondition => Code is "precondition_required" or "http_428";
@@ -38,11 +45,12 @@ public sealed record ApiError(ApiErrorKind Kind, string? CorrelationId = null, s
             var text = Kind switch
             {
                 _ when Code == OutcomeUnknownCode =>
-                    "No usable answer came from the server, so this may already have been saved. Retrying now, without reloading, will not record it twice. "
-                    + "After a reload a retry makes a second entry, so reload and check the history before saving again. Your input is kept.",
+                    "No usable answer came from the server, so this may already have been saved. Sending the same text again repeats the first request, "
+                    + "so it is not recorded twice, even after a reload. Reload and check the history before you change it. Your input is kept.",
                 _ when IsMissingPrecondition =>
                     "Nothing was saved: the server did not receive the record version. Reload the latest version and try again; if it happens again, report it.",
-                ApiErrorKind.Unauthorized => "Your session has expired or the sign-in was rejected. Sign in again; unsaved input is kept.",
+                ApiErrorKind.Unauthorized => SessionExpiredText,
+                ApiErrorKind.StaleSession => "This request was sent before you signed in again, so it was not carried out. Your input is kept: try again.",
                 ApiErrorKind.Forbidden => "You do not have permission for this action.",
                 ApiErrorKind.NotFound => "The record was not found or is no longer accessible.",
                 ApiErrorKind.StaleVersion => "The ticket was changed by someone else. Reload the latest version, then review your input.",

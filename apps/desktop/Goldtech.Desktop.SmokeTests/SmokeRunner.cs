@@ -32,9 +32,10 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         }
 
         _window = window;
+        var realConfirm = _window.ConfirmDiscard; // put back for the session checks at the end
         _window.ConfirmDiscard = () => true; // a failed check must not leave the run waiting on a modal question
         await FlushAsync();
-        report.Pass("P2.window", "MainWindow created and shown", $"{_window.ActualWidth:0}x{_window.ActualHeight:0}, loaded={_window.IsLoaded}");
+        report.Pass("P2.window", "MainWindow created and shown", $"{_window.ActualWidth:0}x{_window.ActualHeight:0}, loaded={_window.IsLoaded}, workArea={SystemParameters.WorkArea.Width:0}x{SystemParameters.WorkArea.Height:0}");
         Capture("01-login");
         CheckFluentControls();
         if (options.Real)
@@ -56,6 +57,7 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         await CheckDarkThemeAsync();
         await CheckOsKeyDeliveryAsync();
         CheckScale();
+        await CheckSessionEndAsync(realConfirm);
     }
 
     private void CheckResources()

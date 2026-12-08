@@ -30,7 +30,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         nameof(IsDraftDirty), nameof(ServerChangeNotice),
         nameof(DraftProblem), nameof(CompleteBlockedReason), nameof(ReadOnlyReason), nameof(RepairProblem), nameof(NotesCounter),
         nameof(FindingsCounter), nameof(EvidenceCounter), nameof(Product), nameof(SelectedDispositionOption), nameof(ReleasedText),
-        nameof(ShowStructuredFindings), nameof(ShowStructuredDisposition), nameof(HasPendingActions), nameof(RawNotice),
+        nameof(ShowStructuredFindings), nameof(ShowStructuredDisposition), nameof(HasPendingActions), nameof(RawNotice), nameof(CanDiscardInput),
     ];
 
     private readonly IRmaAssessmentApi _api;
@@ -52,6 +52,11 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             {
                 if (e.PropertyName is nameof(SessionState.User) or nameof(SessionState.IsSignedIn))
                 {
+                    if (e.PropertyName == nameof(SessionState.IsSignedIn) && session.IsSignedIn)
+                    {
+                        ForgetExpiredSession();
+                    }
+
                     Refresh();
                 }
             };
@@ -380,77 +385,12 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
                 _session?.ReportExpired();
                 break;
             case ApiErrorKind.Forbidden:
+            case ApiErrorKind.NotFound: // reassigned or removed: the server will not take this input any more
                 IsReadOnly = true;
                 break;
             case ApiErrorKind.StaleVersion:
                 HasConflict = true;
                 break;
-        }
-    }
-
-    /// <summary>History and report come from the server after every load or write; a failure here never blocks the assessment.</summary>
-    private async Task RefreshAuxiliaryAsync(Guid caseId)
-    {
-        _auxCts?.Cancel();
-        var cts = _auxCts = new CancellationTokenSource();
-        try
-        {
-            var historyResult = await _api.GetHistoryAsync(caseId, cts.Token).ConfigureAwait(true);
-            if (Superseded(cts, caseId))
-            {
-                return;
-            }
-
-            if (historyResult.IsSuccess)
-            {
-                History = historyResult.Value!.Entries;
-                HistoryLoaded = true;
-                HistoryMessage = historyResult.Value.IsTruncated ? "Only the first events are shown (history is read in bounded pages)." : null;
-            }
-            else
-            {
-                History = [];
-                HistoryLoaded = false;
-                HistoryMessage = "History could not be loaded. " + RmaErrorText.For(historyResult.Error!);
-                ExpireIfUnauthorized(historyResult.Error!);
-            }
-
-            var reportResult = await _api.GetReportAsync(caseId, cts.Token).ConfigureAwait(true);
-            if (Superseded(cts, caseId))
-            {
-                return;
-            }
-
-            if (reportResult.IsSuccess && reportResult.Value!.Record.CaseId == caseId)
-            {
-                Report = ServiceReportBuilder.Build(reportResult.Value);
-                ReportMessage = null;
-            }
-            else
-            {
-                Report = null;
-                ReportMessage = reportResult.IsSuccess
-                    ? "The server returned a report for another case."
-                    : "The report could not be loaded. " + RmaErrorText.For(reportResult.Error!);
-                if (!reportResult.IsSuccess)
-                {
-                    ExpireIfUnauthorized(reportResult.Error!);
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // superseded by a newer load or a reset
-        }
-    }
-
-    private bool Superseded(CancellationTokenSource cts, Guid caseId) => cts.IsCancellationRequested || Current?.CaseId != caseId;
-
-    private void ExpireIfUnauthorized(ApiError error)
-    {
-        if (error.Kind == ApiErrorKind.Unauthorized)
-        {
-            _session?.ReportExpired();
         }
     }
 
@@ -499,5 +439,6 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         SaveDraftCommand.NotifyCanExecuteChanged();
         AddRepairActionCommand.NotifyCanExecuteChanged();
         CompleteEvaluationCommand.NotifyCanExecuteChanged();
+        DiscardInputCommand.NotifyCanExecuteChanged();
     }
 }

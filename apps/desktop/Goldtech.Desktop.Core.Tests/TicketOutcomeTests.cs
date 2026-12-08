@@ -50,7 +50,7 @@ public class TicketOutcomeTests
 
         Assert.Contains("may already have been saved", detail.ErrorMessage);
         Assert.Contains("check the history", detail.ErrorMessage);
-        Assert.Contains("second entry", detail.ErrorMessage);
+        Assert.Contains("not recorded twice, even after a reload", detail.ErrorMessage);
         Assert.Contains("ref-1", detail.ErrorMessage);
         Assert.True(detail.HasConflict); // offers Reload
         Assert.Equal(Note, detail.NewWorkLog);
@@ -159,13 +159,13 @@ public class TicketOutcomeTests
     [InlineData(ApiErrorKind.Timeout, null)]
     [InlineData(ApiErrorKind.Network, null)]
     [InlineData(ApiErrorKind.Server, "invalid_response")]
-    public void An_unanswered_component_change_warns_that_a_reload_ends_the_safe_retry(ApiErrorKind kind, string? code)
+    public void An_unanswered_component_change_says_the_same_content_stays_safe_to_resubmit(ApiErrorKind kind, string? code)
     {
         var message = Assets.AssetRepairMessages.For(new ApiError(kind, Code: code), write: true);
 
         Assert.Contains("may or may not be recorded", message);
-        Assert.Contains("After a reload", message);
-        Assert.Contains("check the change history", message);
+        Assert.Contains("not recorded twice, even after a reload", message);
+        Assert.Contains("Check the change history", message);
     }
 
     [Fact]

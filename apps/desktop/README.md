@@ -11,7 +11,7 @@ Specs: `specs/002-wpf-technician-workbench/` (Draft). Design mapping and gap rep
 
 ## Run
 
-- Real API: set `GOLDTECH_API_BASE` (HTTPS; plain HTTP only for localhost; default `https://localhost:7443/`), start the app, sign in with an operator-provisioned Technician account. The session token lives in memory only.
+- Real API: set `GOLDTECH_API_BASE`, or put `goldtech.settings.json` containing `{ "apiBaseUrl": "https://..." }` beside the executable (the variable wins; a wrong file stops the app). HTTPS; plain HTTP only for localhost; default `https://localhost:7443/`, start the app, sign in with an operator-provisioned Technician account. The session token lives in memory only.
 - Demo preview: `Goldtech.Desktop.exe --demo` uses a synthetic in-memory adapter with a visible DEMO banner (account `technician.demo`, any password). Not integration evidence.
 
 ## Layout

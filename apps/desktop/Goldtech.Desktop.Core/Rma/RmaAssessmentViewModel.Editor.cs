@@ -83,6 +83,16 @@ public sealed partial class RmaAssessmentViewModel
         || (Current is not null && !string.IsNullOrWhiteSpace(RepairDescription + RepairParts + RepairMinutesText))
         || (Current is not null && !DispositionIsRaw && SelectedDisposition is null && !string.IsNullOrWhiteSpace(RecommendationNotes));
 
+    /// <summary>True when input is left on a case that can no longer take it: only discarding it releases the case list.</summary>
+    public bool CanDiscardInput => IsSignedIn && !IsBusy && !CanEdit && HasUnsavedInput;
+
+    [RelayCommand(CanExecute = nameof(CanDiscardInput))]
+    private void DiscardInput()
+    {
+        RepairDescription = RepairParts = RepairMinutesText = string.Empty;
+        Apply(Current!, keepEdits: false);
+    }
+
     /// <summary>Why the draft cannot be saved as typed, or null. Checked before any request is sent.</summary>
     public string? DraftProblem
     {
@@ -153,6 +163,11 @@ public sealed partial class RmaAssessmentViewModel
             if (IsDraftDirty)
             {
                 return "Save the assessment first; completion uses the saved record.";
+            }
+
+            if (HasUnsavedInput)
+            {
+                return "Add or clear the typed repair action or notes first; completion would leave them out.";
             }
 
             return Current.HasSavedAssessment ? null : "Save findings, a recommended disposition and repair or diagnostic evidence before completing.";
@@ -232,14 +247,12 @@ public sealed partial class RmaAssessmentViewModel
     private void Apply(RmaCase c, bool keepEdits)
     {
         var previous = Current;
-        // A save whose answer was lost may have landed: its action lines are now server state and must not be added again.
-        var landed = keepEdits && PendingActions.Count > 0 && BuildEvidence() == c.Evidence;
         Current = c;
         if (keepEdits)
         {
-            if (landed)
+            if (previous is not null)
             {
-                PendingActions.Clear();
+                DropLandedActions(previous.Evidence, c.Evidence);
             }
 
             // Saved action lines are server state; typed findings, disposition and pending actions stay. A server text that
@@ -261,6 +274,35 @@ public sealed partial class RmaAssessmentViewModel
         }
 
         Refresh();
+    }
+
+    /// <summary>
+    /// A save whose answer was lost may have landed: each pending line the server gained since the last read is server state now
+    /// and must not be added again. Matched one for one, so an action performed twice is still added the second time.
+    /// </summary>
+    private void DropLandedActions(string before, string after)
+    {
+        var gained = ActionLines(after);
+        foreach (var line in ActionLines(before))
+        {
+            gained.Remove(line);
+        }
+
+        foreach (var line in PendingActions.ToList())
+        {
+            if (gained.Remove(line))
+            {
+                PendingActions.Remove(line);
+            }
+        }
+    }
+
+    private static List<string> ActionLines(string evidence)
+    {
+        var decoded = AssessmentTextCodec.DecodeEvidence(evidence);
+        return decoded.IsRaw
+            ? [.. evidence.Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)).Select(l => l[2..])]
+            : [.. decoded.Actions];
     }
 
     private void ApplyFindings(string text)
