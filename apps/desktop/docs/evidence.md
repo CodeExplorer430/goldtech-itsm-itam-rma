@@ -54,6 +54,28 @@ Everything the contract does not publish was either dropped or represented as re
 - Known issues seen in the Windows renders: the queue grid shows a horizontal scrollbar at about 1044 px; the high-contrast shot is a simulated token swap with mismatched button colours and needs a real Windows contrast theme.
 - Not run: human walkthrough, 125/150% scaling, screen reader, ngrok or shared gateway, real model.
 
+## 2026-12-08 security, session and runtime completion
+
+State when written: main `ba6abd9` (contains #51, #54, #72). #73 (session safety, head `824a0c9`) and #74 (AI disclosure, head `b327a72`) are **open**, waiting for human review. This section replaces the older summary table above for current status.
+
+| Evidence level | `ba6abd9` via #72 (`f5ce60c`) | #73 `824a0c9` | #74 `b327a72` |
+|---|---|---|---|
+| Windows compile, unit, automated smoke (CI run) | pass (48036343948) | pass (48039160049) | pass (48039883252) |
+| Unit tests (Linux, SDK 10.0.404) | 662/662 | 721/721 | 732/732 |
+| Real API integration (local composed backend candidate `fac3e81`, fake model) | not rerun at this head | 48/48 | 48/48 |
+| Real API integration (CI, backend from the same tree) | pass | pass | pass |
+| Self-contained publish, runtime 10.0.15 | yes (package built at `e89daf6`, unsigned) | CI publish | CI publish |
+| Wine smoke, demo data (experimental) | PASS | PASS | PASS |
+| Interactive Windows 11 | **NOT RUN** | **NOT RUN** | **NOT RUN** |
+| Real DPI 125/150 %, contrast themes, Narrator | **NOT RUN** | **NOT RUN** | **NOT RUN** |
+
+- Vulnerabilities: the 44 desktop alerts (11 advisories in the .NET 10.0.14 runtime packs) are closed by SDK 10.0.404 (#53) plus the runtime floor check (#54). Open Dependabot alerts on 2026-12-08: 0. No suppressions.
+- Smoke sizes: the CI runner's work area is 1024x720, so wide layouts are only exercised under Wine. Window-size simulations of 125/150 % screens are not DPI tests.
+- Packaging: `tools/package-windows.py`; two publishes of one commit from separate directories on one machine were byte-identical (checked at `f8a2557`, SDK 10.0.403). Unsigned: no certificate exists.
+- Not verified: the close, sign-out, log-off and crash dialogs added by #73 have no automated or interactive test; no external AI provider was exercised; web and mobile user interfaces were not run.
+- Finding for the backend owner: a requester can read internal diagnosis and work-log text through `/tickets/{id}/history`. Confirm that is intended.
+- Release: no package is a release candidate until #73 is merged and the Windows checklist (`windows-acceptance-checklist.md`) is recorded.
+
 ## Reproduction
 ```
 # unit/contract/lint (no backend)
