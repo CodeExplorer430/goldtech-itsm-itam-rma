@@ -11,15 +11,18 @@ db="$name-db"
 image="$name-api"
 network_created=false
 db_created=false
+image_created=false
 cleanup() {
     if "$db_created"; then docker rm -f -v "$db" >/dev/null; fi
     if "$network_created"; then docker network rm "$name" >/dev/null; fi
+    if "$image_created"; then docker image rm "$image" >/dev/null; fi
     rm -rf -- "$work"
 }
 trap cleanup EXIT
 
 docker build --quiet --label "org.opencontainers.image.revision=$GITHUB_SHA" \
     -t "$image" -f infra/staging/Dockerfile.api .
+image_created=true
 image_id=$(docker image inspect "$image" --format '{{.Id}}')
 postgres=$(sed -nE 's/^    image: (postgres:18[^ ]+)$/\1/p' infra/staging/compose.yaml)
 [[ "$postgres" =~ ^postgres:18.*@sha256:[0-9a-f]{64}$ ]]
@@ -58,8 +61,17 @@ find src/Goldtech.Api/Data/Migrations -maxdepth 1 -name '[0-9]*.Designer.cs' -pr
     sed 's/\.Designer\.cs$//' | LC_ALL=C sort > "$work/expected"
 [[ -s "$work/expected" ]]
 cmp "$work/expected" "$work/ids"
+[[ "$(docker exec -e PGPASSWORD="$runtime_pass" "$db" psql -XwAt -h 127.0.0.1 \
+    -U goldtech_runtime -d goldtech_synthetic -c 'SELECT current_user')" == goldtech_runtime ]]
 [[ "$(sql goldtech_synthetic "
 SELECT NOT has_schema_privilege('goldtech_runtime','public','CREATE')
+  AND NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='public' AND c.relowner='goldtech_runtime'::regrole)
+  AND NOT EXISTS (SELECT FROM unnest(ARRAY[
+      'Events','SecurityEvents','Diagnoses','DraftOrigins','AssetHistory',
+      'AssetInspections','ComponentChanges','ProductServiceEvents']) AS audit(name)
+      WHERE has_table_privilege('goldtech_runtime',format('public.%I',audit.name),
+            'UPDATE,DELETE,TRUNCATE'))
   AND NOT pg_has_role('goldtech_runtime','postgres','MEMBER')
   AND has_table_privilege('goldtech_runtime','public.\"Events\"','SELECT')
   AND has_table_privilege('goldtech_runtime','public.\"Events\"','INSERT')

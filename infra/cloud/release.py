@@ -105,14 +105,6 @@ def package(root, output):
                 archive.write(path, path.relative_to(root))
 
 
-def validate_migration(run, sha):
-    if any(run.get(key) != value for key, value in {
-        'head_sha': sha, 'head_branch': 'main', 'event': 'workflow_dispatch', 'status': 'completed',
-        'conclusion': 'success', 'path': '.github/workflows/staging-migrate.yml'
-    }.items()):
-        raise ValueError('Missing successful same-source staging migration preflight')
-
-
 def validate_environment(environment):
     rules = environment.get('protection_rules') or []
     if environment.get('name') != 'staging' or not any(
@@ -150,16 +142,11 @@ def verify_main(sha, token):
     validate_revision(sha, request(main_ref, token)['object']['sha'])
 
 
-def gate(sha, migration_run):
+def gate(sha):
     token = os.environ['GH_TOKEN']
     base = 'https://api.github.com/repos/' + REPO
     validate_environment(request(base + '/environments/staging', token))
     verify_main(sha, token)
-    if migration_run:
-        if not migration_run.isdigit():
-            raise ValueError('Migration evidence must be a workflow run ID')
-        run = request(base + '/actions/runs/' + migration_run, token)
-        validate_migration(run, sha)
 
 
 def vercel_files(artifact):
@@ -212,7 +199,7 @@ def deploy(args):
     if digest != Path(args.artifact + '.sha256').read_text().strip():
         raise ValueError('Artifact checksum mismatch')
     files = vercel_files(artifact_bytes)
-    gate(args.sha, None)
+    gate(args.sha)
     team_id = os.environ['VERCEL_TEAM_ID']
     project_id = os.environ['VERCEL_PROJECT_ID']
     token = os.environ['VERCEL_TOKEN']
@@ -267,12 +254,11 @@ def main():
     parser.add_argument('--provider', choices=['vercel', 'render'], required=True)
     parser.add_argument('--artifact', default='landing.zip')
     parser.add_argument('--directory', default='apps/landing/dist')
-    parser.add_argument('--migration-run', default='')
     args = parser.parse_args()
     try:
         if args.command == 'gate':
             validate_target_binding(args.provider)
-            gate(args.sha, args.migration_run if args.provider == 'render' else None)
+            gate(args.sha)
         elif args.command == 'package':
             package(Path(args.directory), Path(args.artifact))
             Path(args.artifact + '.sha256').write_text(hashlib.sha256(Path(args.artifact).read_bytes()).hexdigest())

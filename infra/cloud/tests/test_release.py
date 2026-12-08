@@ -33,7 +33,7 @@ class ReleaseTests(unittest.TestCase):
     def test_gate_rejects_unprotected_environment_before_ci_lookup(self):
         with patch.dict('os.environ', GH_TOKEN='synthetic-token'), patch.object(self.release, 'request', return_value=dict(name='staging', protection_rules=[])) as network:
             with self.assertRaises(ValueError):
-                self.release.gate('a' * 40, '')
+                self.release.gate('a' * 40)
             network.assert_called_once_with('https://api.github.com/repos/' + self.release.REPO + '/environments/staging', 'synthetic-token')
 
     def test_rejects_branch_ref_and_stale_main(self):
@@ -171,15 +171,6 @@ class ReleaseTests(unittest.TestCase):
                     self.release.package(root, archive)
             finally:
                 archive.unlink(missing_ok=True)
-
-    def test_migration_requires_same_source_manual_success(self):
-        sha = 'a' * 40
-        run = dict(head_sha=sha, head_branch='main', event='workflow_dispatch', status='completed', conclusion='success', path='.github/workflows/staging-migrate.yml')
-        self.release.validate_migration(run, sha)
-        for change in [dict(head_sha='b' * 40), dict(head_branch='feature'), dict(event='pull_request'),
-                       dict(conclusion='failure'), dict(path='other.yml')]:
-            with self.assertRaises(ValueError):
-                self.release.validate_migration(run | change, sha)
 
     def test_fabricated_render_evidence_cannot_pass_cli(self):
         sha = 'a' * 40
