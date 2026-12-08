@@ -22,6 +22,8 @@
                   IsEnabled="{Binding Login.CanSignIn}" AutomationProperties.Name="Sign in" />
           <ProgressBar IsIndeterminate="True" Height="3" Margin="0,8,0,0"
                        Visibility="{Binding Login.IsBusy, Converter={StaticResource BoolToVisibility}}" />
+          <Button Content="Cancel sign-in" Command="{Binding Login.SignInCancelCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                  Visibility="{Binding Login.IsBusy, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Cancel sign-in" />
           <TextBlock Text="{Binding Login.ErrorMessage}" Style="{StaticResource ErrorText}" />
           <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0">
             <Run Text="Server: " /><Run Text="{Binding ServerLabel, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" />

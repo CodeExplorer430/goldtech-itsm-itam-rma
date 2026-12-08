@@ -19,7 +19,7 @@ public partial class App : Application
         base.OnStartup(e);
         Theme = new ThemeService(this);
         Theme.Attach();
-        var build = WorkbenchServices.Build(e.Args, Environment.GetEnvironmentVariable);
+        var build = WorkbenchServices.Build(e.Args, Environment.GetEnvironmentVariable, AppContext.BaseDirectory);
         if (build.Services is null)
         {
             MessageBox.Show(build.Problem, "Goldtech Workbench configuration", MessageBoxButton.OK, MessageBoxImage.Error);

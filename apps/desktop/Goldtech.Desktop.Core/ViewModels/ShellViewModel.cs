@@ -18,8 +18,9 @@ public sealed partial class ShellViewModel : ObservableObject
     private Guid? _lastUserId;
     private string _signOutWarning = string.Empty;
 
-    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null)
+    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null, ServerActivity? activity = null)
     {
+        Activity = activity ?? new ServerActivity();
         Modules = modules ?? [];
         Queue = queue;
         Detail = detail;
@@ -91,6 +92,9 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>Where credentials are sent, shown on the sign-in screen so a wrong server is noticed.</summary>
     public string ServerLabel { get; }
+
+    /// <summary>Requests in flight, for the progress bar and the slow-server notice.</summary>
+    public ServerActivity Activity { get; }
 
     [ObservableProperty]
     private WorkbenchSection section = WorkbenchSection.Queue;

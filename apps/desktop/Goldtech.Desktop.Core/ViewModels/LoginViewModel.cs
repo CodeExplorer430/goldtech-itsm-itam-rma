@@ -39,7 +39,7 @@ public sealed partial class LoginViewModel : ObservableObject
     /// <summary>False while a sign-in or sign-out is running; the view must not take the password then.</summary>
     public bool CanSignIn => !IsBusy && !_session.IsSigningOut;
 
-    [RelayCommand]
+    [RelayCommand(IncludeCancelCommand = true)]
     private async Task SignInAsync(string? password, CancellationToken ct)
     {
         if (!CanSignIn)

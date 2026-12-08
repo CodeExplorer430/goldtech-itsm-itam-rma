@@ -32,7 +32,8 @@ public class CompositionTests
 
         // HttpClient does not expose its handler; read the one actually in use rather than trusting a registration.
         var outer = typeof(HttpMessageInvoker).GetField("_handler", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(client);
-        var sockets = Assert.IsType<SocketsHttpHandler>(Assert.IsType<BearerHandler>(outer).InnerHandler);
+        var activity = Assert.IsType<ActivityHandler>(Assert.IsType<BearerHandler>(outer).InnerHandler);
+        var sockets = Assert.IsType<SocketsHttpHandler>(activity.InnerHandler);
 
         Assert.False(sockets.AllowAutoRedirect);
         Assert.False(sockets.UseCookies);
