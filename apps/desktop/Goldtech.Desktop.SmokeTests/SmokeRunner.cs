@@ -222,6 +222,13 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         {
             var focused = OsInput.TryFocus(hwnd);
             await FlushAsync();
+            if (OsInput.Foreground != hwnd)
+            {
+                // SendInput goes to whatever has focus: never type into another program on a person's desktop.
+                report.Info("P10.os-key", "Real OS-level F5 NOT TESTED: the app window is not in the foreground", $"focusRequested={focused}");
+                return;
+            }
+
             var sent = OsInput.SendKey(0x74); // VK_F5
             await WaitUntilAsync(() => received > 0);
             report.Info("P10.os-key", "Real OS-level F5 (SendInput) reaches the window; host dependent",

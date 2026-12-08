@@ -6,7 +6,8 @@
     python3 apps/desktop/tools/package-windows.py <publish> -o <out> [--source <checkout that was published>]
     python3 apps/desktop/tools/package-windows.py --self-check
 
-The package is UNSIGNED. Zip bytes are only comparable between machines that use the same zlib build.
+Publish into an empty directory: every file in it except *.pdb is shipped. gitDirty and dotnetSdk describe the machine at
+packaging time, so package right after publishing. The package is UNSIGNED. Zip bytes are only comparable between machines that use the same zlib build.
 """
 import argparse
 import hashlib
@@ -65,8 +66,8 @@ def package(publish, out, commit, dirty, sdk):
     version = product_version(os.path.join(publish, app + ".dll"))
     # The SDK appends +<commit> to the version; a mismatch means the provenance would describe another build.
     built_from = version.partition("+")[2]
-    if built_from and commit and not commit.startswith(built_from):
-        raise SystemExit(f"{app}.dll was built from {built_from}, but --source is at {commit}")
+    if not built_from or not commit.startswith(built_from):
+        raise SystemExit(f"{app}.dll was built from '{built_from or 'an unknown commit'}', but --source is at {commit}")
 
     os.makedirs(out, exist_ok=True)
     name = f"{app}-{version.partition('+')[0]}-win-x64.zip"
@@ -132,6 +133,8 @@ def self_check():
             return False
 
         assert refused("ffff"), "a build from another commit was accepted"
+        write("App.dll", b"MZ" + "ProductVersion\0\x001.2.3\0".encode("utf-16-le"))
+        assert refused("abc123def"), "a build that records no commit was accepted"
         write("App.runtimeconfig.json", b'{"runtimeOptions":{}}')
         assert refused("abc123def"), "a framework-dependent publish was accepted"
     print("self-check OK")

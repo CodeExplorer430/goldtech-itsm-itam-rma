@@ -67,28 +67,9 @@ public sealed class ThemeService(Application app)
         ApplyAccent();
     }
 
-    // WPF-UI's high-contrast palettes hard-code the primary button of one contrast theme; paint it with the user's own colours.
-    private void ApplyContrastButtons()
-    {
-        foreach (var state in new[] { "", "PointerOver", "Pressed" })
-        {
-            if (IsHighContrast)
-            {
-                app.Resources["AccentButtonBackground" + state] = SystemColors.HighlightBrush;
-                app.Resources["AccentButtonForeground" + state] = SystemColors.HighlightTextBrush;
-            }
-            else
-            {
-                app.Resources.Remove("AccentButtonBackground" + state);
-                app.Resources.Remove("AccentButtonForeground" + state);
-            }
-        }
-    }
-
     // Fluent accent = Goldtech blue instead of the user's Windows accent; in high contrast, the system highlight.
     private void ApplyAccent()
     {
-        ApplyContrastButtons();
         if (app.TryFindResource("Color.Primary") is not Color primary)
         {
             return;
@@ -103,6 +84,19 @@ public sealed class ThemeService(Application app)
         else
         {
             ApplicationAccentColorManager.Apply(primary, _current);
+        }
+
+        PaintPrimaryButtons();
+    }
+
+    // A reloaded WPF-UI theme dictionary paints the primary button with the Windows accent, and its high-contrast palettes
+    // hard-code one contrast theme. So set the button colours after every accent change.
+    private void PaintPrimaryButtons()
+    {
+        foreach (var (state, fill) in new[] { ("", "Default"), ("PointerOver", "Secondary"), ("Pressed", "Tertiary") })
+        {
+            app.Resources["AccentButtonBackground" + state] = IsHighContrast ? SystemColors.HighlightBrush : app.FindResource($"AccentFillColor{fill}Brush");
+            app.Resources["AccentButtonForeground" + state] = IsHighContrast ? SystemColors.HighlightTextBrush : app.FindResource("TextOnAccentFillColorPrimaryBrush");
         }
     }
 

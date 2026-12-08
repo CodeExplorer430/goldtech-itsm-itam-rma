@@ -132,7 +132,7 @@
       </Grid>
     </DockPanel>
 
-    <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
+    <GridSplitter Grid.Column="1" Width="6" Background="{DynamicResource Brush.Border}" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
 
     <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" DataContext="{Binding Queue.SelectedTicket}">
       <Grid>

@@ -257,7 +257,7 @@ internal sealed partial class SmokeRunner
                 problems.Count == 0 ? $"editorWidth={editor.ActualWidth:0} state={model.State}" : string.Join("; ", problems.Take(8)));
 
             var cancel = Descendants<Button>(editor).FirstOrDefault(b => b.Content is "Cancel request");
-            Check($"Q8.escape.{width:0}", "Escape cancels an AI request: 'Cancel request' is the cancel button", cancel is { IsCancel: true },
+            Check($"Q8.escape.{width:0}", "'Cancel request' is marked IsCancel (a real Escape press is on the manual checklist)", cancel is { IsCancel: true },
                 $"found={cancel is not null} isCancel={cancel?.IsCancel}");
             model.DiscardCommand.Execute(null);
             detail.NewWorkLog = string.Empty;
