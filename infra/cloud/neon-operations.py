@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Rehearse Goldtech migration and encrypted restore on an expiring Neon child."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import stat
+import subprocess
+import sys
+import tempfile
+from urllib.parse import unquote, urlsplit
+
+
+PROJECT = "proud-union-14853659"
+DURABLE = "br-billowing-bar-bi2x7s9z"
+PREFIX = "goldtech-migration-rehearsal-"
+DATABASE = "goldtech_synthetic"
+OWNER = "goldtech_synthetic_owner"
+RUNTIME = "goldtech_runtime"
+class RehearsalError(ValueError):
+    """An operator-facing failure with a sanitized message."""
+
+
+ROOT = Path(__file__).resolve().parents[2]
+POSTGRES = "postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15"
+HISTORY = """SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1"""
+AUDIT = ("Events", "SecurityEvents", "Diagnoses", "DraftOrigins", "AssetHistory",
+         "AssetInspections", "ComponentChanges", "ProductServiceEvents")
+
+
+def require(condition, message):
+    if not condition:
+        raise RehearsalError(message)
+
+
+def run(args, label, *, env=None, data=None):
+    try:
+        return subprocess.run(args, check=True, capture_output=True, input=data, env=env,
+                              timeout=180).stdout
+    except subprocess.CalledProcessError as error:
+        state = re.search(rb"(?m)^ERROR:  ([0-9A-Z]{5}):", error.stderr or b"")
+        suffix = f" (SQLSTATE {state[1].decode()})" if state else ""
+        raise RehearsalError(f"{label} failed{suffix}") from None
+    except (subprocess.SubprocessError, OSError):
+        raise RehearsalError(f"{label} failed") from None
+
+
+def neon(*args):
+    return json.loads(run(["neon", *args, "--output", "json"], "Neon lookup"))
+
+
+def verify_branch(branch, branch_id):
+    expires = branch.get("expires_at")
+    require(isinstance(expires, str)
+            and datetime.fromisoformat(expires) > datetime.now(timezone.utc)
+            and branch["id"] == branch_id != DURABLE and branch["parent_id"] == DURABLE
+            and branch["name"].startswith(PREFIX), "Expected an unexpired rehearsal child of the staging branch")
+
+
+def connection(url, host, role):
+    parsed = urlsplit(url.strip())
+    require(parsed.scheme == "postgresql" and parsed.hostname == host and parsed.port in (None, 5432)
+            and parsed.username == role and parsed.path == f"/{DATABASE}" and not parsed.fragment
+            and bool(parsed.password), "Neon credential does not match the discovered direct endpoint")
+    return dict(PGHOST=host, PGPORT="5432", PGDATABASE=DATABASE, PGUSER=role,
+                PGPASSWORD=unquote(parsed.password), PGSSLMODE="verify-full",
+                PGSSLROOTCERT="system", PGCHANNELBINDING="require", PGGSSENCMODE="disable",
+                PGCONNECT_TIMEOUT="20")
+
+
+def pg_env(config):
+    return {k: v for k, v in os.environ.items() if not k.startswith("PG")} | config
+
+
+def sql(config, query, label="PostgreSQL assertion"):
+    return run(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"], label,
+               env=pg_env(config), data=query.encode()).decode().strip()
+
+
+def credentials(branch, host, role):
+    url = run(["neon", "connection-string", branch, "--project-id", PROJECT,
+               "--database-name", DATABASE, "--role-name", role, "--ssl", "verify-full"],
+              "Neon credential resolution").decode()
+    return connection(url, host, role)
+
+
+def manifest_exists(config):
+    return sql(config, """SELECT to_regclass('public."__EFMigrationsHistory"') IS NOT NULL;""") == "t"
+
+
+def dump_scopes(config):
+    scopes = ["--schema=public"]
+    if sql(config, "SELECT to_regnamespace('goldtech_operations') IS NOT NULL;") == "t":
+        scopes.append("--schema=goldtech_operations")
+    return scopes
+
+
+def snapshot(config):
+    schema = run(["pg_dump", "--schema-only", "--no-acl", "--no-owner", *dump_scopes(config)],
+                 "Schema verification", env=pg_env(config))
+    return normalized_schema(schema), sql(config, HISTORY + ";") if manifest_exists(config) else ""
+
+
+def normalized_schema(schema):
+    return [line for line in schema.splitlines()
+            if line and not line.startswith((b"--", b"\\restrict ", b"\\unrestrict ", b"SET "))]
+
+
+def backup_restore(config, archive, passphrase):
+    require(re.match(rb"pg_dump \(PostgreSQL\) 18\.", run(["pg_dump", "--version"], "PostgreSQL client version")),
+            "Put the PostgreSQL 18 client tools first on PATH")
+    # Plaintext is held in memory and sent to the restore container over stdin.
+    dump = run(["pg_dump", "--format=custom", "--no-acl", "--no-owner", *dump_scopes(config)],
+               "Direct TLS PostgreSQL backup", env=pg_env(config))
+    gpg = ["gpg", "--batch", "--no-options", "--pinentry-mode", "loopback",
+           "--passphrase-file", str(passphrase)]
+    encrypted = run([*gpg, "--symmetric", "--cipher-algo", "AES256"], "Backup encryption", data=dump)
+    with archive.open("xb") as file:
+        file.write(encrypted)
+    recovered = run([*gpg, "--decrypt", str(archive)], "Backup decryption")
+    require(recovered == dump, "Recovered backup differs from original archive")
+
+    name = "goldtech-neon-restore-" + secrets.token_hex(6)
+    local = ["docker", "exec", "-i", name]
+    run(["docker", "run", "-d", "--name", name, "--network", "none",
+         "-e", "POSTGRES_HOST_AUTH_METHOD=trust", POSTGRES], "Isolated restore container")
+    try:
+        # The init server accepts sockets before bootstrap is complete. TCP is final-server-only.
+        run([*local, "sh", "-ec",
+             'for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -U postgres >/dev/null && exit 0; sleep 1; done; exit 1'],
+            "Restore database readiness")
+        run([*local, "psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", "postgres",
+             "-c", "DROP SCHEMA public RESTRICT"], "Prepare empty isolated restore schema")
+        run([*local, "pg_restore", "--exit-on-error", "--no-acl", "--no-owner",
+             "-U", "postgres", "-d", "postgres"], "Restore encrypted backup", data=recovered)
+        restored_schema = run([*local, "pg_dump", "--schema-only", "--no-acl", "--no-owner",
+                               *dump_scopes(config), "-U", "postgres"], "Restored schema verification")
+        source_schema, source_history = snapshot(config)
+        restored_history = ""
+        if source_history:
+            restored_history = run([*local, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
+                                    "-U", "postgres", "-c", HISTORY], "Restored migration history").decode().strip()
+        require(normalized_schema(restored_schema) == source_schema and source_history == restored_history,
+                "Restored schema or EF history differs from the source")
+    finally:
+        run(["docker", "rm", "-f", name], "Restore container cleanup")
+    return hashlib.sha256(archive.read_bytes()).hexdigest()
+
+
+def migrate(args, config):
+    escaped = {k: '"' + v.replace('"', '""') + '"' for k, v in config.items()}
+    conn = (f'Host={escaped["PGHOST"]};Database={DATABASE};Username={OWNER};'
+            f'Password={escaped["PGPASSWORD"]};SSL Mode=VerifyFull;Channel Binding=Require;'
+            'GSS Encryption Mode=Disable;Include Error Detail=false')
+    env = pg_env({}) | {"ConnectionStrings__Database": conn, "StagingRuntimeRole": "true"}
+    if args.image:
+        require(re.fullmatch(r"[a-z0-9./_-]+@sha256:[a-f0-9]{64}", args.image),
+                "Expected an immutable migration image reference")
+        command = ["docker", "run", "--rm", "--entrypoint", "dotnet",
+                   "-e", "ConnectionStrings__Database", "-e", "StagingRuntimeRole",
+                   args.image, "Goldtech.Api.dll", "--migrate"]
+    else:
+        command = ["dotnet", str(args.dll.resolve()), "--migrate"]
+    run(command, "EF migration and runtime grants", env=env)
+
+
+def runtime_assertions(runtime):
+    tables = ",".join(f"('{table}')" for table in AUDIT)
+    policy = f"""
+        SELECT current_user = '{RUNTIME}'
+          AND current_database() = '{DATABASE}'
+          AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+          AND NOT pg_has_role(current_user, 'neon_superuser', 'MEMBER')
+          AND NOT has_schema_privilege('public', 'CREATE')
+          AND NOT has_schema_privilege('goldtech_operations', 'CREATE')
+          AND NOT has_table_privilege('goldtech_operations.seed_target', 'INSERT,UPDATE,DELETE,TRUNCATE')
+          AND NOT has_database_privilege(current_database(), 'CREATE')
+          AND NOT EXISTS (
+            SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+             WHERE n.nspname='public' AND pg_has_role(c.relowner, 'MEMBER'))
+          AND NOT EXISTS (
+            SELECT FROM (VALUES {tables}) AS audit(name)
+             WHERE NOT has_table_privilege(format('public.%I', name), 'SELECT')
+                OR NOT has_table_privilege(format('public.%I', name), 'INSERT')
+                OR has_table_privilege(format('public.%I', name), 'UPDATE,DELETE,TRUNCATE'))
+        FROM pg_roles WHERE rolname=current_user;
+    """
+    require(sql(runtime, policy) == "t", "Runtime role privilege check failed")
+
+
+def eligible_backup_directory(path):
+    require(path.is_absolute() and path.is_dir() and not path.is_symlink(),
+            "Use an existing absolute owner-only backup directory")
+    info = path.stat()
+    require(info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o700,
+            "Backup directory must be owned by the operator with mode 0700")
+    return Path(tempfile.mkdtemp(prefix="neon-rehearsal-", dir=path))
+
+
+def rehearse(args):
+    require(re.fullmatch(r"br-[a-z0-9-]+", args.branch) and args.branch != DURABLE,
+            "Durable staging is forbidden by the rehearsal command")
+    project = neon("projects", "get", PROJECT)
+    require(project["id"] == PROJECT and project["pg_version"] == 18
+            and project["region_id"] == "aws-ap-southeast-1", "Unexpected staging Neon project")
+    result = neon("branches", "get", args.branch, "--project-id", PROJECT)
+    verify_branch(result, args.branch)
+    endpoints = neon("api", f"/projects/{PROJECT}/endpoints")["endpoints"]
+    matching = [e for e in endpoints if e["branch_id"] == args.branch and e["type"] == "read_write"]
+    require(len(matching) == 1, "Expected one direct read-write endpoint for the rehearsal branch")
+    host = matching[0]["host"]
+    require(host.endswith(".neon.tech") and "-pooler." not in host, "Expected the direct Neon endpoint")
+
+    owner = credentials(args.branch, host, OWNER)
+    identity = sql(owner, """SELECT current_database(), current_user,
+        current_setting('server_version_num'), current_setting('transaction_read_only');""")
+    database, role, version, read_only = identity.split("|")
+    require(database == DATABASE and role == OWNER and version.startswith("18") and read_only == "off",
+            "Unexpected database identity or version")
+
+    backups = eligible_backup_directory(args.backup_directory)
+    passphrase = backups / "recovery-key"
+    with passphrase.open("x") as file:
+        file.write(secrets.token_hex(32) + "\n")
+    require(sql(owner, f"SELECT to_regrole('{RUNTIME}') IS NULL;") == "t",
+            "Expected a fresh branch without the runtime role")
+    pre = backup_restore(owner, backups / "pre-migration.dump.gpg", passphrase)
+
+    runtime_password = secrets.token_hex(24)
+    marker = f"goldtech-neon-synthetic-v1/{PROJECT}/{args.branch}/{DATABASE}"
+    sql(owner, f"""
+        BEGIN;
+        CREATE ROLE {RUNTIME} LOGIN PASSWORD '{runtime_password}' NOINHERIT
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+        REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+        GRANT CONNECT ON DATABASE {DATABASE} TO {RUNTIME};
+        GRANT USAGE ON SCHEMA public TO {RUNTIME};
+        CREATE SCHEMA goldtech_operations;
+        REVOKE ALL ON SCHEMA goldtech_operations FROM PUBLIC;
+        CREATE TABLE goldtech_operations.seed_target (
+            singleton boolean PRIMARY KEY CHECK (singleton),
+            marker text NOT NULL
+        );
+        INSERT INTO goldtech_operations.seed_target VALUES (true, '{marker}');
+        GRANT USAGE ON SCHEMA goldtech_operations TO {RUNTIME};
+        GRANT SELECT ON goldtech_operations.seed_target TO {RUNTIME};
+        COMMIT;
+    """, "Create rehearsal runtime role and marker")
+    for _ in range(2):
+        migrate(args, owner)
+    expected = sorted(path.stem for path in (ROOT / "src/Goldtech.Api/Data/Migrations").glob("20*.cs")
+                      if ".Designer." not in path.name)
+    runtime = owner | {"PGUSER": RUNTIME, "PGPASSWORD": runtime_password}
+    ids = sql(runtime, HISTORY + ";").splitlines()
+    require(expected and ids == expected, "EF migration history differs from approved source")
+    require(sql(runtime, "SELECT marker FROM goldtech_operations.seed_target WHERE singleton;") == marker,
+            "Seed marker mismatch")
+    runtime_assertions(runtime)
+    post = backup_restore(owner, backups / "post-migration.dump.gpg", passphrase)
+    return {"mode": "disposable_rehearsal", "project_id": PROJECT, "branch_id": args.branch,
+            "database": DATABASE, "postgres_version_num": version, "archive_sha256": pre,
+            "post_migration_archive_sha256": post, "restore_verified": True,
+            "runtime_grants_verified": True, "migrations": ids}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--branch", required=True)
+    parser.add_argument("--backup-directory", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--image")
+    source.add_argument("--dll", type=Path)
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        print(json.dumps(rehearse(args), sort_keys=True))
+    except (ValueError, TypeError, KeyError, OSError) as error:
+        reason = str(error) if isinstance(error, RehearsalError) else type(error).__name__
+        print("Neon rehearsal halted:", reason, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
