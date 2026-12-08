@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.Input;
 using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Api;
@@ -9,40 +10,101 @@ namespace Goldtech.Desktop.Core.ViewModels;
 /// <summary>The workspace's writes: the ticket commands, the AI editor's accept path and the one guarded write they share.</summary>
 public sealed partial class TicketDetailViewModel
 {
-    // Writes that got no usable answer, by operation. The server looks the Idempotency-Key up before it checks If-Match or the
-    // ticket's state, so while the content is unchanged a retry is the exact first request, even after a reload: it replays a
-    // write that landed and answers 412 for one that never did.
-    private readonly Dictionary<string, (string Payload, string ETag, string Key)> _unanswered = [];
+    // Writes that got no usable answer. The server looks the Idempotency-Key up before it checks If-Match or the ticket's
+    // state, so a repeat is the exact first request. It is kept only while no newer history entry shows it: after that, a
+    // replay would report success for work that was not recorded again.
+    private readonly Dictionary<(string Operation, string Payload), Sent> _unanswered = [];
+
+    /// <param name="After">Newest history entry known when first sent.</param>
+    /// <param name="Shows">Whether a history entry's text is this write.</param>
+    /// <param name="Shown">Clears the input that is still waiting for it.</param>
+    private sealed record Sent(string ETag, string Key, long After, Func<string?, bool> Shows, Action Shown);
+
+    private sealed record DiagnosisAudit(string? Text, string? Evidence);
 
     [RelayCommand(CanExecute = nameof(CanStart), AllowConcurrentExecutions = true)]
     private Task StartAsync() =>
-        !CanStart ? Task.CompletedTask : WriteAsync("start", string.Empty, (etag, key) => _api.StartAsync(Current!.Id, etag, key, default), () => { });
+        !CanStart ? Task.CompletedTask : WriteAsync("start", string.Empty, _ => true, (etag, key) => _api.StartAsync(Current!.Id, etag, key, default), () => { });
 
     private bool CanSaveFindings() => CanDocument && IsFindingsDirty && !string.IsNullOrWhiteSpace(Findings);
 
     [RelayCommand(CanExecute = nameof(CanSaveFindings), AllowConcurrentExecutions = true)]
-    private Task SaveFindingsAsync() =>
-        !CanSaveFindings() ? Task.CompletedTask : WriteAsync("findings", Findings, (etag, key) => _api.SaveFindingsAsync(Current!.Id, Findings, etag, key, default), () => { });
+    private Task SaveFindingsAsync()
+    {
+        if (!CanSaveFindings())
+        {
+            return Task.CompletedTask;
+        }
+
+        var text = Findings;
+        return WriteAsync("findings", text, t => t == text, (etag, key) => _api.SaveFindingsAsync(Current!.Id, text, etag, key, default), () => { },
+            shown: () => Findings = Findings == text ? Current!.Findings : Findings);
+    }
 
     private bool CanSaveDiagnosis() => CanDocument && !string.IsNullOrWhiteSpace(DiagnosisText) && !string.IsNullOrWhiteSpace(EvidenceText);
 
     [RelayCommand(CanExecute = nameof(CanSaveDiagnosis), AllowConcurrentExecutions = true)]
-    private Task SaveDiagnosisAsync() =>
-        !CanSaveDiagnosis()
-            ? Task.CompletedTask
-            : WriteAsync("diagnosis", DiagnosisText + "\u001f" + EvidenceText, (etag, key) => _api.SaveDiagnosisAsync(Current!.Id, DiagnosisText, EvidenceText, etag, key, default), () => DiagnosisText = EvidenceText = string.Empty);
+    private Task SaveDiagnosisAsync()
+    {
+        if (!CanSaveDiagnosis())
+        {
+            return Task.CompletedTask;
+        }
+
+        var (diagnosis, evidence) = (DiagnosisText, EvidenceText);
+        return WriteAsync("diagnosis", diagnosis + "\u001f" + evidence, t => IsDiagnosis(t, diagnosis, evidence),
+            (etag, key) => _api.SaveDiagnosisAsync(Current!.Id, diagnosis, evidence, etag, key, default),
+            () =>
+            {
+                if (DiagnosisText == diagnosis && EvidenceText == evidence)
+                {
+                    DiagnosisText = EvidenceText = string.Empty;
+                }
+            });
+    }
+
+    /// <summary>The server's history keeps a diagnosis as its serialized record, so text and evidence can be compared.</summary>
+    private static bool IsDiagnosis(string? json, string diagnosis, string evidence)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<DiagnosisAudit>(json ?? "null") is { } record && record.Text == diagnosis && record.Evidence == evidence;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     private bool CanAddWorkLog() => CanDocument && !string.IsNullOrWhiteSpace(NewWorkLog);
 
     [RelayCommand(CanExecute = nameof(CanAddWorkLog), AllowConcurrentExecutions = true)]
-    private Task AddWorkLogAsync() =>
-        !CanAddWorkLog() ? Task.CompletedTask : WriteAsync("worklogs", NewWorkLog, (etag, key) => _api.AddWorkLogAsync(Current!.Id, NewWorkLog, etag, key, default), () => NewWorkLog = string.Empty);
+    private Task AddWorkLogAsync()
+    {
+        if (!CanAddWorkLog())
+        {
+            return Task.CompletedTask;
+        }
+
+        var text = NewWorkLog;
+        return WriteAsync("worklogs", text, t => t == text, (etag, key) => _api.AddWorkLogAsync(Current!.Id, text, etag, key, default),
+            () => NewWorkLog = NewWorkLog == text ? string.Empty : NewWorkLog);
+    }
 
     private bool CanResolve() => CanDocument && ResolveBlockedReason is null;
 
     [RelayCommand(CanExecute = nameof(CanResolve), AllowConcurrentExecutions = true)]
-    private Task ResolveAsync() =>
-        !CanResolve() ? Task.CompletedTask : WriteAsync("resolve", ResolutionText, (etag, key) => _api.ResolveAsync(Current!.Id, ResolutionText, etag, key, default), () => ResolutionText = string.Empty);
+    private Task ResolveAsync()
+    {
+        if (!CanResolve())
+        {
+            return Task.CompletedTask;
+        }
+
+        var text = ResolutionText;
+        return WriteAsync("resolve", text, t => t == text, (etag, key) => _api.ResolveAsync(Current!.Id, text, etag, key, default),
+            () => ResolutionText = ResolutionText == text ? string.Empty : ResolutionText);
+    }
 
     /// <summary>Opens the AI editor on the work-log note being typed. Nothing is sent until the user asks for a suggestion.</summary>
     [RelayCommand(CanExecute = nameof(CanOpenAiEditor))]
@@ -81,15 +143,26 @@ public sealed partial class TicketDetailViewModel
             return Task.FromResult<ApiError?>(new ApiError(ApiErrorKind.Forbidden));
         }
 
+        void ClearNote()
+        {
+            if (editor is not null && NewWorkLog == editor.OriginalText)
+            {
+                NewWorkLog = string.Empty;
+            }
+        }
+
         return WriteAsync(
             "worklogs",
             WorkLogPayload(text, origin),
+            t => t == text,
             (etag, key) => _api.AddWorkLogAsync(ticket.Id, text, etag, key, default, origin),
-            () =>
+            ClearNote,
+            shown: () =>
             {
-                if (editor is not null && NewWorkLog == editor.OriginalText)
+                ClearNote();
+                if (AiEditor == editor && editor?.WorkingText == text)
                 {
-                    NewWorkLog = string.Empty;
+                    CloseAiEditor(); // accepting it again would record it twice
                 }
             });
     }
@@ -132,14 +205,18 @@ public sealed partial class TicketDetailViewModel
     /// One guarded write: busy flag blocks duplicate submits; the idempotency key is reused only for an identical retry;
     /// on success the ticket is re-read (history, diagnosis, new ETag); on any failure the user's input is kept.
     /// Returns null only when the write itself succeeded (a failed follow-up refresh is reported separately).
+    /// <paramref name="shown"/> replaces <paramref name="clearInput"/> when a later read, not the answer, shows the write.
     /// </summary>
-    private async Task<ApiError?> WriteAsync(string operation, string payload, Func<string, string, Task<ApiResult<Ticket>>> call, Action clearInput)
+    private async Task<ApiError?> WriteAsync(
+        string operation, string payload, Func<string?, bool> shows, Func<string, string, Task<ApiResult<Ticket>>> call, Action clearInput, Action? shown = null)
     {
         var ticket = Current!;
         var workspace = _workspace.Token;
-        var (etag, key) = _unanswered.TryGetValue(operation, out var sent) && sent.Payload == payload
-            ? (sent.ETag, sent.Key)
-            : (ticket.ETag, _keys.KeyFor(operation, ticket.ETag, payload));
+        var request = (operation, payload);
+        var repeat = _unanswered.TryGetValue(request, out var first);
+        var sent = repeat
+            ? first! with { Shown = shown ?? clearInput }
+            : new Sent(ticket.ETag, _keys.KeyFor(operation, ticket.ETag, payload), History.Select(h => h.Id).DefaultIfEmpty().Max(), shows, shown ?? clearInput);
         var ran = false;
         var succeeded = false;
         ApiError? writeError = null;
@@ -148,18 +225,18 @@ public sealed partial class TicketDetailViewModel
             {
                 ran = true;
                 IsWriting = true;
-                var written = await call(etag, key).ConfigureAwait(true);
+                var written = await call(sent.ETag, sent.Key).ConfigureAwait(true);
                 if (!written.IsSuccess)
                 {
                     writeError = written.Error!.ForWrite();
                     workspace.ThrowIfCancellationRequested();
-                    Remember(operation, writeError, (payload, etag, key));
+                    Remember(request, writeError, sent);
                     return ApiResult<TicketDetail>.Fail(writeError);
                 }
 
                 succeeded = true;
                 workspace.ThrowIfCancellationRequested(); // cleared meanwhile: the keys and input are no longer this write's
-                _unanswered.Remove(operation);
+                _unanswered.Remove(request);
                 _keys.Reset();
                 clearInput();
                 return await _api.GetDetailAsync(ticket.Id, workspace).ConfigureAwait(true);
@@ -169,6 +246,11 @@ public sealed partial class TicketDetailViewModel
                 if (Current?.Id == detail.Ticket.Id)
                 {
                     Apply(detail, keepEdits: operation != "findings"); // other saves must not discard typed findings
+                    if (repeat && succeeded)
+                    {
+                        // The answer may be the first request's replayed: never let it pass for a second record.
+                        StatusMessage = "Saved. This repeated your earlier unanswered attempt, so it is recorded only once: check the history.";
+                    }
                 }
             }).ConfigureAwait(true);
         if (ran && !workspace.IsCancellationRequested)
@@ -189,16 +271,46 @@ public sealed partial class TicketDetailViewModel
         return writeError ?? new ApiError(ApiErrorKind.Rejected, Code: ran ? "not_saved" : "busy");
     }
 
-    private void Remember(string operation, ApiError error, (string Payload, string ETag, string Key) sent)
+    private void Remember((string, string) request, ApiError error, Sent sent)
     {
         if (error.Code == ApiError.OutcomeUnknownCode)
         {
-            _unanswered[operation] = sent;
+            _unanswered[request] = sent;
         }
         else if (error.Kind is ApiErrorKind.StaleVersion or ApiErrorKind.Rejected or ApiErrorKind.Validation)
         {
-            _unanswered.Remove(operation); // answered: the first request was never recorded
+            _unanswered.Remove(request); // answered: this request was never recorded; one with other content still may be
         }
+    }
+
+    /// <summary>Forgets every unanswered write the history now shows, clears the input waiting for it and says so.</summary>
+    // shortcut: HttpTicketApi reads at most 5000 history entries, so a longer ticket is not reconciled and only the
+    // "recorded only once" message protects a repeat; page from the newest entry if tickets ever grow that long.
+    private void Reconcile()
+    {
+        var landed = _unanswered
+            .Where(u => History.Any(h => h.Id > u.Value.After && h.ActorId == _session.User?.Id && h.Action == u.Key.Operation && u.Value.Shows(h.Text)))
+            .ToList();
+        if (landed.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var (request, sent) in landed)
+        {
+            _unanswered.Remove(request);
+            sent.Shown();
+        }
+
+        _keys.Reset();
+        var what = landed.Select(u => u.Key.Operation switch
+        {
+            "start" => "start of work",
+            HistoryEntry.WorkLogAction => "work log note",
+            "resolve" => "resolution",
+            var other => other,
+        }).Distinct();
+        StatusMessage = $"Recorded: your earlier unanswered {string.Join(" and ", what)} is in the history. Enter it again only if you did the work again.";
     }
 
     private async Task RunAsync(Func<Task<ApiResult<TicketDetail>>> call, Action<TicketDetail> onSuccess)
@@ -236,6 +348,7 @@ public sealed partial class TicketDetailViewModel
 
     private void HandleResult(ApiResult<TicketDetail> result, Action<TicketDetail> onSuccess)
     {
+        StatusMessage = null;
         if (result.IsSuccess)
         {
             ErrorMessage = null;

@@ -89,6 +89,10 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     [ObservableProperty]
     private string? errorMessage;
 
+    /// <summary>Good news worth reading, such as an unanswered save the record turned out to hold.</summary>
+    [ObservableProperty]
+    private string? statusMessage;
+
     /// <summary>The open AI editor for the work-log note, or null. While it is open every other write on the ticket is disabled.</summary>
     [ObservableProperty]
     private AiDraftEditorViewModel? aiEditor;
@@ -153,6 +157,8 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     {
         Findings = Current!.Findings;
         DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = string.Empty;
+        _unanswered.Clear(); // what is typed from here on is new work
+        _keys.Reset();
     }
 
     public bool CanOpenAiEditor => CanDocument && IsAiUsable && !string.IsNullOrWhiteSpace(NewWorkLog);
@@ -236,6 +242,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         WorkLogs.Clear();
         Findings = DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = string.Empty;
         ErrorMessage = null;
+        StatusMessage = null;
         HasConflict = false;
         IsReadOnly = false;
         _keys.Reset();
@@ -316,6 +323,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
         Replace(History, detail.History);
         Replace(WorkLogs, detail.History.Where(h => h.IsWorkLog).ToList());
+        Reconcile();
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IReadOnlyList<T> source)
