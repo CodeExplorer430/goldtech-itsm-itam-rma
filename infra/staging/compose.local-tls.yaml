@@ -1,7 +1,7 @@
 # Use with compose.yaml and STAGING_HOST=localhost:3000 for local-only HTTPS.
 services:
   tls-init:
-    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    build: {context: ../.., dockerfile: infra/staging/Dockerfile.gateway}
     user: '0:0'
     cap_drop: [ALL]
     cap_add: [CHOWN]
