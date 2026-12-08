@@ -193,6 +193,9 @@ public sealed partial class ShellViewModel : ObservableObject
         _ = Queue.RefreshCommand.ExecuteAsync(null);
     }
 
+    /// <summary>How long Sign out waits for the server before signing out locally and saying it was not confirmed.</summary>
+    public TimeSpan SignOutLimit { get; init; } = TimeSpan.FromSeconds(15);
+
     /// <summary>
     /// Ends the session on the server, then discards the token and the user's data whatever the answer. The workbench is covered
     /// while waiting; a logout the server did not confirm is reported on the sign-in screen.
@@ -203,9 +206,19 @@ public sealed partial class ShellViewModel : ObservableObject
         _session.IsSigningOut = true;
         try
         {
-            var logout = await _auth.LogoutAsync(CancellationToken.None).ConfigureAwait(true);
+            ApiResult<bool>? logout = null;
+            using var limit = new CancellationTokenSource(SignOutLimit);
+            try
+            {
+                logout = await _auth.LogoutAsync(limit.Token).WaitAsync(limit.Token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                // Not confirmed in time: say so below. The server session expires on its own.
+            }
+
             // 401 means the server no longer accepts this session, so there is nothing left to warn about.
-            _signOutWarning = logout.IsSuccess || logout.Error!.Kind == ApiErrorKind.Unauthorized
+            _signOutWarning = logout is not null && (logout.IsSuccess || logout.Error!.Kind == ApiErrorKind.Unauthorized)
                 ? string.Empty
                 : "Signed out on this computer, but the server did not confirm it. The server session may stay active until it expires.";
             _session.SignOut();

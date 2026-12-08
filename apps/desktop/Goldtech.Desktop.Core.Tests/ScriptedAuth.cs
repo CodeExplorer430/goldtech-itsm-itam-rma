@@ -14,8 +14,10 @@ internal sealed class ScriptedAuth : IAuthApi
 
     public int Logouts { get; private set; }
 
-    public Task<ApiResult<LoginResult>> LoginAsync(string username, string password, CancellationToken ct) =>
-        Task.FromResult(ApiResult<LoginResult>.Ok(new LoginResult("scripted-token", DateTimeOffset.UtcNow.AddHours(1))));
+    public Func<CancellationToken, Task<ApiResult<LoginResult>>> Login { get; set; } =
+        _ => Task.FromResult(ApiResult<LoginResult>.Ok(new LoginResult("scripted-token", DateTimeOffset.UtcNow.AddHours(1))));
+
+    public Task<ApiResult<LoginResult>> LoginAsync(string username, string password, CancellationToken ct) => Login(ct);
 
     public Task<ApiResult<CurrentUser>> MeAsync(CancellationToken ct) => Me(ct);
 

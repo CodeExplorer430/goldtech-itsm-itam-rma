@@ -1,6 +1,8 @@
 using System.Net;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Composition;
+using Goldtech.Desktop.Core.Demo;
+using Goldtech.Desktop.Core.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Goldtech.Desktop.Core.Tests;
@@ -147,5 +149,52 @@ public sealed class CloudReadinessTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
         Assert.False(activity.IsSlow);
         Assert.False(activity.IsWriting);
+    }
+
+    private static ShellViewModel Shell(ScriptedAuth auth, SessionState session, TimeSpan signOutLimit)
+    {
+        var tickets = new DemoTicketApi();
+        return new ShellViewModel(
+            new WorkQueueViewModel(tickets, session), new TicketDetailViewModel(tickets, session), new LoginViewModel(auth, session), session, auth, string.Empty, "t")
+        {
+            SignOutLimit = signOutLimit,
+        };
+    }
+
+    [Fact]
+    public async Task Sign_out_does_not_wait_for_a_server_that_never_answers()
+    {
+        var session = TestSupport.SignedInTechnician();
+        var auth = new ScriptedAuth { Logout = _ => new TaskCompletionSource<ApiResult<bool>>().Task };
+        var shell = Shell(auth, session, TimeSpan.FromMilliseconds(30));
+
+        await shell.SignOutCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(session.IsSignedIn);
+        Assert.False(session.IsSigningOut);
+        Assert.Contains("did not confirm", shell.LoginNotice);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_new_sign_in_keeps_the_expired_notice()
+    {
+        var session = TestSupport.SignedInTechnician();
+        var auth = new ScriptedAuth
+        {
+            Login = async ct =>
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                throw new InvalidOperationException("unreachable");
+            },
+        };
+        var shell = Shell(auth, session, TimeSpan.FromSeconds(1));
+        session.ReportExpired();
+        shell.Login.Username = "technician.demo";
+
+        var pending = shell.Login.SignInCommand.ExecuteAsync("pw");
+        shell.Login.SignInCancelCommand.Execute(null);
+        await pending;
+
+        Assert.Contains("expired", shell.LoginNotice);
     }
 }

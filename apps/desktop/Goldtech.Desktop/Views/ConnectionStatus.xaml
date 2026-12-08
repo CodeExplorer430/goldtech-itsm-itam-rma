@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Focusable="False">
   <StackPanel>
-    <ProgressBar IsIndeterminate="True" Height="3" AutomationProperties.Name="Waiting for the server to answer a change"
+    <ProgressBar IsIndeterminate="True" Height="3" AutomationProperties.Name="Waiting for the server to answer"
                  Visibility="{Binding Activity.IsWriting, Converter={StaticResource BoolToVisibility}}" />
     <Border Background="{DynamicResource Brush.WarningSoft}" Padding="12,4">
       <Border.Style>

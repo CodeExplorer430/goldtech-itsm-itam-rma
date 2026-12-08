@@ -90,12 +90,13 @@ public sealed partial class LoginViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
+            // Without a token nothing changed, and an "expired" notice with its kept input must stay.
             if (tokenIssued)
             {
                 await _auth.TryLogoutAsync().ConfigureAwait(true);
+                _session.SignOut();
             }
 
-            _session.SignOut();
             ErrorMessage = "Sign-in cancelled.";
         }
         finally

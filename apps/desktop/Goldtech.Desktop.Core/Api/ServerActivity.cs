@@ -5,7 +5,7 @@ namespace Goldtech.Desktop.Core.Api;
 /// <summary>What the window may truthfully say about requests in flight. It never retries or cancels anything.</summary>
 public sealed class ServerActivity : ObservableObject
 {
-    public const string SlowMessage = "The server is taking longer than usual. It may be starting up; this can take a minute.";
+    public const string SlowMessage = "Still waiting for the server. After an idle period it can take a minute to start.";
 
     private int _writes;
     private int _slow;
