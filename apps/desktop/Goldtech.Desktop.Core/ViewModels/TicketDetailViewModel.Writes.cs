@@ -9,6 +9,11 @@ namespace Goldtech.Desktop.Core.ViewModels;
 /// <summary>The workspace's writes: the ticket commands, the AI editor's accept path and the one guarded write they share.</summary>
 public sealed partial class TicketDetailViewModel
 {
+    // Writes that got no usable answer, by operation. The server looks the Idempotency-Key up before it checks If-Match or the
+    // ticket's state, so while the content is unchanged a retry is the exact first request, even after a reload: it replays a
+    // write that landed and answers 412 for one that never did.
+    private readonly Dictionary<string, (string Payload, string ETag, string Key)> _unanswered = [];
+
     [RelayCommand(CanExecute = nameof(CanStart), AllowConcurrentExecutions = true)]
     private Task StartAsync() =>
         !CanStart ? Task.CompletedTask : WriteAsync("start", string.Empty, (etag, key) => _api.StartAsync(Current!.Id, etag, key, default), () => { });
@@ -25,7 +30,7 @@ public sealed partial class TicketDetailViewModel
     private Task SaveDiagnosisAsync() =>
         !CanSaveDiagnosis()
             ? Task.CompletedTask
-            : WriteAsync("diagnosis", DiagnosisText + "\n" + EvidenceText, (etag, key) => _api.SaveDiagnosisAsync(Current!.Id, DiagnosisText, EvidenceText, etag, key, default), () => DiagnosisText = EvidenceText = string.Empty);
+            : WriteAsync("diagnosis", DiagnosisText + "\u001f" + EvidenceText, (etag, key) => _api.SaveDiagnosisAsync(Current!.Id, DiagnosisText, EvidenceText, etag, key, default), () => DiagnosisText = EvidenceText = string.Empty);
 
     private bool CanAddWorkLog() => CanDocument && !string.IsNullOrWhiteSpace(NewWorkLog);
 
@@ -132,7 +137,9 @@ public sealed partial class TicketDetailViewModel
     {
         var ticket = Current!;
         var workspace = _workspace.Token;
-        var key = _keys.KeyFor(operation, ticket.ETag, payload);
+        var (etag, key) = _unanswered.TryGetValue(operation, out var sent) && sent.Payload == payload
+            ? (sent.ETag, sent.Key)
+            : (ticket.ETag, _keys.KeyFor(operation, ticket.ETag, payload));
         var ran = false;
         var succeeded = false;
         ApiError? writeError = null;
@@ -141,15 +148,18 @@ public sealed partial class TicketDetailViewModel
             {
                 ran = true;
                 IsWriting = true;
-                var written = await call(ticket.ETag, key).ConfigureAwait(true);
+                var written = await call(etag, key).ConfigureAwait(true);
                 if (!written.IsSuccess)
                 {
                     writeError = written.Error!.ForWrite();
+                    workspace.ThrowIfCancellationRequested();
+                    Remember(operation, writeError, (payload, etag, key));
                     return ApiResult<TicketDetail>.Fail(writeError);
                 }
 
                 succeeded = true;
                 workspace.ThrowIfCancellationRequested(); // cleared meanwhile: the keys and input are no longer this write's
+                _unanswered.Remove(operation);
                 _keys.Reset();
                 clearInput();
                 return await _api.GetDetailAsync(ticket.Id, workspace).ConfigureAwait(true);
@@ -177,6 +187,18 @@ public sealed partial class TicketDetailViewModel
         }
 
         return writeError ?? new ApiError(ApiErrorKind.Rejected, Code: ran ? "not_saved" : "busy");
+    }
+
+    private void Remember(string operation, ApiError error, (string Payload, string ETag, string Key) sent)
+    {
+        if (error.Code == ApiError.OutcomeUnknownCode)
+        {
+            _unanswered[operation] = sent;
+        }
+        else if (error.Kind is ApiErrorKind.StaleVersion or ApiErrorKind.Rejected or ApiErrorKind.Validation)
+        {
+            _unanswered.Remove(operation); // answered: the first request was never recorded
+        }
     }
 
     private async Task RunAsync(Func<Task<ApiResult<TicketDetail>>> call, Action<TicketDetail> onSuccess)

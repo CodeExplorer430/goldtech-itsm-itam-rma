@@ -239,6 +239,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         HasConflict = false;
         IsReadOnly = false;
         _keys.Reset();
+        _unanswered.Clear();
     }
 
     /// <summary>Opens a ticket. A newer selection supersedes an in-flight load; the older result is discarded.</summary>

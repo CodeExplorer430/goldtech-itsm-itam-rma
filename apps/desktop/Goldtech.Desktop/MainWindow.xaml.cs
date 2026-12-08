@@ -124,7 +124,7 @@ public partial class MainWindow : FluentWindow
 
     public ShellViewModel Shell { get; }
 
-    /// <summary>Asks before unsaved input is thrown away. Replaceable so the smoke harness never opens a modal dialog.</summary>
+    /// <summary>Asks before unsaved input is thrown away. The smoke harness stubs it except in its checks of this real dialog.</summary>
     public Func<bool> ConfirmDiscard { get; set; } = () => System.Windows.MessageBox.Show(
         "There is unsaved input. It will be lost.\n\nDiscard it?", "Goldtech Workbench",
         System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes;
