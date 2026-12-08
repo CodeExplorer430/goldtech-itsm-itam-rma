@@ -1,0 +1,228 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-synthesis: none;
+  --brand-primary: #13548f;
+  --brand-strong: #13548f;
+  --brand-primary-hover: #0c426f;
+  --on-brand: #ffffff;
+  --on-brand-muted: #d9ebfb;
+  --brand-gold: #bd9b48;
+  --brand-gold-soft: #f6f0e0;
+  --gold-ink: #6f571d;
+  --canvas: #f5f8fc;
+  --surface: #ffffff;
+  --surface-secondary: #eaf1f8;
+  --ink: #233449;
+  --ink-muted: #596a7e;
+  --placeholder: #78879a;
+  --border: #d9e3ef;
+  --landing-card-border: #b8cce1;
+  --landing-hero-border: #83b2d6;
+  --landing-hero-surface: #13548f;
+  --success: #267451;
+  --warning: #925a0d;
+  --danger: #b63c45;
+  --danger-hover: #982d37;
+  --focus: #2174c8;
+}
+
+:root[data-theme="dark"] {
+  --brand-primary: #79bdf1;
+  --brand-strong: #175b8f;
+  --brand-primary-hover: #246fa8;
+  --on-brand: #ffffff;
+  --on-brand-muted: #cfe8fa;
+  --brand-gold: #d2b66a;
+  --brand-gold-soft: #332d1e;
+  --gold-ink: #ecd790;
+  --canvas: #0d151f;
+  --surface: #131e2a;
+  --surface-secondary: #1b2a3a;
+  --ink: #edf4fb;
+  --ink-muted: #a9bacb;
+  --placeholder: #8fa1b3;
+  --border: #2a3d50;
+  --landing-card-border: #2a3d50;
+  --landing-hero-border: #3f6e91;
+  --landing-hero-surface: #104264;
+  --success: #6fc99a;
+  --warning: #e5b76a;
+  --danger: #ff8790;
+  --danger-hover: #9e3340;
+  --focus: #79bdf1;
+}
+
+@theme inline {
+  --color-brand: var(--brand-primary);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-hover: var(--brand-primary-hover);
+  --color-on-brand: var(--on-brand);
+  --color-on-brand-muted: var(--on-brand-muted);
+  --color-gold: var(--brand-gold);
+  --color-gold-soft: var(--brand-gold-soft);
+  --color-gold-ink: var(--gold-ink);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-placeholder: var(--placeholder);
+  --color-line: var(--border);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-focus: var(--focus);
+}
+
+.landing-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 12% 16%, color-mix(in srgb, var(--brand-primary) 20%, transparent), transparent 34%),
+    radial-gradient(circle at 88% 68%, color-mix(in srgb, var(--brand-gold) 16%, transparent), transparent 32%);
+}
+
+.landing-background::before,
+.landing-background::after {
+  position: absolute;
+  z-index: 0;
+  width: 72vmax;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 42%, transparent);
+  border-top-color: color-mix(in srgb, var(--brand-gold) 62%, transparent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  content: "";
+  animation: landing-signal-orbit 34s linear infinite;
+}
+
+.landing-background::before {
+  top: -46vmax;
+  right: -24vmax;
+}
+
+.landing-background::after {
+  bottom: -50vmax;
+  left: -30vmax;
+  width: 82vmax;
+  border-color: color-mix(in srgb, var(--brand-gold) 46%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--brand-primary) 58%, transparent);
+  border-left-color: transparent;
+  animation-duration: 42s;
+  animation-direction: reverse;
+}
+
+.landing-background svg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.landing-route {
+  fill: none;
+  stroke: color-mix(in srgb, var(--brand-primary) 48%, transparent);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-dasharray: 16 28;
+  animation: landing-route-travel 24s linear infinite;
+}
+
+.landing-route--secondary {
+  stroke: color-mix(in srgb, var(--brand-primary) 34%, transparent);
+  stroke-dasharray: 5 24;
+  animation-duration: 28s;
+  animation-direction: reverse;
+}
+
+.landing-route--gold {
+  stroke: color-mix(in srgb, var(--brand-gold) 54%, transparent);
+  stroke-width: 1.45;
+  stroke-dasharray: 10 34;
+  animation-duration: 30s;
+  animation-direction: reverse;
+}
+
+.landing-route--quiet {
+  opacity: 0.78;
+  stroke-dasharray: 6 38;
+  animation-duration: 36s;
+}
+
+.landing-route--short {
+  stroke-dasharray: 4 20;
+  animation-duration: 22s;
+}
+
+.landing-translucent-surface {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+
+.landing-boundary-surface {
+  background: color-mix(in srgb, var(--brand-strong) 90%, transparent);
+}
+
+.landing-footer-surface {
+  background: color-mix(in srgb, var(--canvas) 90%, transparent);
+}
+
+.landing-nav-link {
+  position: relative;
+  padding-block: 0.65rem;
+  transition: color 180ms ease;
+}
+
+.landing-nav-link::after {
+  position: absolute;
+  right: 0;
+  bottom: 0.3rem;
+  left: 0;
+  height: 1px;
+  background: var(--brand-gold);
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.landing-nav-link:hover::after,
+.landing-nav-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+@keyframes landing-route-travel {
+  to {
+    stroke-dashoffset: -440;
+  }
+}
+
+@keyframes landing-signal-orbit {
+  to {
+    rotate: 1turn;
+  }
+}
+
+* {
+  scrollbar-color: color-mix(in srgb, var(--brand-primary) 38%, var(--border)) var(--canvas);
+  scrollbar-width: thin;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  .landing-background::before,
+  .landing-background::after {
+    animation: none;
+  }
+}

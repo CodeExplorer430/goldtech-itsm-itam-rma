@@ -1,0 +1,17 @@
+{
+  "kind": "observed-local-synthetic-staging-not-release",
+  "backendSourceTree": "60f5ccd8a723a6373fbd19e09071540cb3f717e8",
+  "clientSourceRevision": "5685405bf097e7c040c97e2c24677d8e70f3aa3a",
+  "contractSha256": "210e92912dd8e23178de39f42fb3e10910e6f25660e23ca653fa7de115d49276",
+  "runtimeImageIds": {
+    "api": "sha256:0c7a9010a1eb93d2eff5d5d61d31587387323f519099c4b4f96ab5c22fc82754",
+    "gateway": "sha256:98101183d3269d6c9662731243e4a060e287e5d6b9a11a24674a752926194e69",
+    "web": "sha256:050d2a1c57ff9ed9f9038ad8e044d7ff55c0f9eb80d64ab97e0954e538ce95cf",
+    "landing": "sha256:c2a16c571971f2399e891e303cfda99c5489b40c0af6b3ed5d33f6412ea22af0",
+    "postgres": "sha256:bd1890816ae0b8ad4644f05728570d4be774e1f1490d7232f5084b52ea335183"
+  },
+  "publicGateway": "loopback port 3000 only",
+  "externalTunnelAcceptance": "BLOCKED: access restrictions unverified",
+  "cloudDeployment": "NOT_PERFORMED",
+  "modelQualification": "UNQUALIFIED"
+}

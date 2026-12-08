@@ -1,0 +1,11 @@
+{
+  "provenance": "Synthetic shape example only; actual API values come from authorized persisted records",
+  "asset": {"id": "00000000-0000-4000-8000-000000000001", "serviceTag": "GT-AST-000001", "description": "Synthetic host", "specifications": "RAM16GB", "condition": "Not tested", "location": "Pilot lab", "custodianId": null, "technicianId": null},
+  "sourceAssetVersion": 1,
+  "generatedAt": "2026-11-03T00:00:00Z",
+  "coverage": {"mode": "bounded_snapshot_page", "limit": 25, "componentAfter": null, "inspectionAfter": 0, "changeAfter": 0},
+  "currentComponents": {"items": [], "nextCursor": null},
+  "inspections": {"items": [], "nextCursor": null},
+  "componentChanges": {"items": [], "nextCursor": null},
+  "physicalFields": {"technicianSignature": "", "requesterSignature": "", "approval": ""}
+}

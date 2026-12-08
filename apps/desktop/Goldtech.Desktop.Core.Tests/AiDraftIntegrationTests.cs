@@ -18,10 +18,27 @@ namespace Goldtech.Desktop.Core.Tests;
 /// </summary>
 [Trait("Kind", "Integration")]
 [Trait("Model", "FakeOllama")]
-public class AiDraftIntegrationTests(BackendFixture fx)
+public class AiDraftIntegrationTests(BackendFixture fx) : IAsyncLifetime
 {
     private const string Taglish = "Hindi pa tested ang PC-004. Possible cable fault; 2 cables observed";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        if (!fx.Composed)
+        {
+            return;
+        }
+
+        // A healthy real request isolates deliberate provider faults between test cases.
+        using var response = await fx.Requester.Http.PostAsJsonAsync("api/v1/ai/document-drafts",
+            new { task = "refine_ticket", sourceText = "Synthetic integration control.", language = "en" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("suggested", body.GetProperty("status").GetString());
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private void Require() => Assert.SkipUnless(fx.Composed, "Set GOLDTECH_IT_COMPOSED=1 with the composed backend (tools/composed-backend.sh) to run these checks.");
 

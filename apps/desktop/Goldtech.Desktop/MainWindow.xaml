@@ -2,8 +2,10 @@
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:local="clr-namespace:Goldtech.Desktop"
                  xmlns:views="clr-namespace:Goldtech.Desktop.Views"
                  Title="Goldtech Technical Service Workbench"
+                 Icon="pack://application:,,,/Goldtech.Desktop;component/Assets/goldtech.ico"
                  Width="1440" Height="860" MinWidth="1000" MinHeight="600"
                  Background="{DynamicResource Brush.Canvas}"
                  ExtendsContentIntoTitleBar="True"
@@ -22,6 +24,18 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Views/ModuleTemplates.xaml" />
       </ResourceDictionary.MergedDictionaries>
+      <local:CurrentModuleConverter x:Key="CurrentModule" />
+      <!-- Rail labels hide when the window is narrow; each entry keeps its accessible name and gets a tooltip. -->
+      <Style x:Key="NavLabel" TargetType="TextBlock">
+        <Setter Property="Margin" Value="10,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+            <Setter Property="Visibility" Value="Collapsed" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
     </ResourceDictionary>
   </Window.Resources>
 
@@ -34,9 +48,13 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <ui:TitleBar Grid.Row="0" Title="Goldtech Technical Service Workbench" />
+    <ui:TitleBar Grid.Row="0" Title="Goldtech Technical Service Workbench">
+      <ui:TitleBar.Icon>
+        <ui:ImageIcon Source="pack://application:,,,/Goldtech.Desktop;component/Assets/goldtech-mark.png" Width="18" Height="18" />
+      </ui:TitleBar.Icon>
+    </ui:TitleBar>
 
-    <Border Grid.Row="1" Background="{DynamicResource Brush.WarningSoft}" Padding="12,6">
+    <Border Grid.Row="1" Background="{DynamicResource Brush.WarningSoft}" Padding="12,4">
       <Border.Style>
         <Style TargetType="Border">
           <Style.Triggers>
@@ -46,52 +64,125 @@
           </Style.Triggers>
         </Style>
       </Border.Style>
-      <TextBlock Text="{Binding DataSourceNotice}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}"
-                 TextWrapping="Wrap" />
+      <DockPanel>
+        <ui:SymbolIcon Symbol="Warning16" Margin="0,0,8,0" Foreground="{DynamicResource Brush.Warning}" />
+        <TextBlock Text="{Binding DataSourceNotice}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}"
+                   TextWrapping="Wrap" />
+      </DockPanel>
     </Border>
 
-    <Border Grid.Row="2" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="8,6">
+    <!-- Command bar: where you are, then only the actions that work on this page. -->
+    <Border Grid.Row="2" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{DynamicResource Brush.Surface}"
+            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="12,6">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock Text="{Binding UserLabel}" Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
           <Button Content="Sign out" Command="{Binding SignOutCommand}" AutomationProperties.Name="Sign out" />
         </StackPanel>
         <StackPanel Orientation="Horizontal">
-          <Button Content="Refresh (F5)" Command="{Binding Queue.RefreshCommand}" Margin="0,0,8,0" AutomationProperties.Name="Refresh queue" />
-          <Button Content="Open workspace (F2)" Command="{Binding OpenWorkspaceCommand}" Margin="0,0,8,0" AutomationProperties.Name="Open workspace for the selected ticket" />
-          <Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsShortcutCommand}" Margin="0,0,8,0" AutomationProperties.Name="Save findings" />
-          <Button Content="Queue (Alt+Q)" Command="{Binding ShowQueueSectionCommand}" AutomationProperties.Name="Show queue" />
+          <TextBlock FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center"
+                     MinWidth="150" Margin="0,0,16,0">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Text" Value="Work queue" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding ShowWorkspace}" Value="True">
+                    <Setter Property="Text" Value="Ticket workspace" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding ShowModule}" Value="True">
+                    <Setter Property="Text" Value="{Binding ActiveModule.Title}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <StackPanel Orientation="Horizontal" Visibility="{Binding ShowQueue, Converter={StaticResource BoolToVisibility}}">
+            <ui:Button Content="Open workspace (F2)" Appearance="Primary" Icon="{ui:SymbolIcon DocumentEdit24}" Command="{Binding OpenWorkspaceCommand}"
+                       Margin="0,0,8,0" AutomationProperties.Name="Open workspace for the selected ticket" />
+            <Button Content="Refresh (F5)" Command="{Binding Queue.RefreshCommand}" AutomationProperties.Name="Refresh queue" />
+          </StackPanel>
+          <ui:Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsShortcutCommand}" AutomationProperties.Name="Save findings"
+                     Visibility="{Binding ShowWorkspace, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>
       </DockPanel>
     </Border>
 
     <Grid Grid.Row="3" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="190" />
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
       <Border Grid.Column="0" Background="{DynamicResource Brush.SurfaceSecondary}" Padding="8">
-        <StackPanel>
-          <TextBlock Text="WORKBENCH OPERATIONS" Style="{StaticResource Hint}" FontWeight="SemiBold" Margin="8,4,0,8" />
-          <Button Content="Work queue" Command="{Binding ShowQueueSectionCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                  Margin="0,0,0,4" AutomationProperties.Name="Navigate to work queue" />
-          <Button Content="Ticket workspace" Command="{Binding OpenWorkspaceCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                  Margin="0,0,0,4" AutomationProperties.Name="Navigate to ticket workspace" />
-          <TextBlock Text="OTHER AREAS" Style="{StaticResource Hint}" FontWeight="SemiBold" Margin="8,12,0,8" />
-          <ItemsControl ItemsSource="{Binding Modules}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,4"
-                        Command="{Binding DataContext.OpenModuleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                        CommandParameter="{Binding}" ToolTip="{Binding Capability.Reason}"
-                        AutomationProperties.Name="{Binding Title, StringFormat=Navigate to {0}}">
-                  <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Width" Value="220" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                <Setter Property="Width" Value="60" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <Button Style="{StaticResource NavItem}" Command="{Binding ShowQueueSectionCommand}" local:Nav.IsCurrent="{Binding ShowQueue}"
+                    ToolTip="Work queue (Alt+Q)" AutomationProperties.Name="Navigate to work queue">
+              <StackPanel Orientation="Horizontal">
+                <ui:SymbolIcon Symbol="TaskListSquareLtr24" FontSize="18" />
+                <TextBlock Text="Work queue" Style="{StaticResource NavLabel}" />
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource NavItem}" Command="{Binding OpenWorkspaceCommand}" local:Nav.IsCurrent="{Binding ShowWorkspace}"
+                    ToolTip="Ticket workspace (F2)" AutomationProperties.Name="Navigate to ticket workspace">
+              <StackPanel Orientation="Horizontal">
+                <ui:SymbolIcon Symbol="DocumentEdit24" FontSize="18" />
+                <TextBlock Text="Ticket workspace" Style="{StaticResource NavLabel}" />
+              </StackPanel>
+            </Button>
+            <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="4,8" />
+            <ItemsControl ItemsSource="{Binding Modules}" IsTabStop="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Style="{StaticResource NavItem}"
+                          Command="{Binding DataContext.OpenModuleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                          CommandParameter="{Binding}"
+                          AutomationProperties.Name="{Binding Title, StringFormat=Navigate to {0}}"
+                          AutomationProperties.HelpText="{Binding Capability.Reason}">
+                    <local:Nav.IsCurrent>
+                      <MultiBinding Converter="{StaticResource CurrentModule}">
+                        <Binding />
+                        <Binding Path="DataContext.ActiveModule" RelativeSource="{RelativeSource AncestorType=Window}" />
+                        <Binding Path="DataContext.ShowModule" RelativeSource="{RelativeSource AncestorType=Window}" />
+                      </MultiBinding>
+                    </local:Nav.IsCurrent>
+                    <Button.ToolTip>
+                      <StackPanel MaxWidth="320">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Capability.Reason}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Button.ToolTip>
+                    <StackPanel Orientation="Horizontal">
+                      <ui:SymbolIcon FontSize="18">
+                        <ui:SymbolIcon.Style>
+                          <Style TargetType="ui:SymbolIcon">
+                            <Setter Property="Symbol" Value="Wrench24" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding Kind}" Value="Rma">
+                                <Setter Property="Symbol" Value="BoxArrowLeft24" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </ui:SymbolIcon.Style>
+                      </ui:SymbolIcon>
+                      <TextBlock Text="{Binding Title}" Style="{StaticResource NavLabel}" MaxWidth="150" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
       </Border>
 
       <Grid Grid.Column="1">
@@ -104,7 +195,18 @@
     </Grid>
 
     <Border Grid.Row="4" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{DynamicResource Brush.SurfaceSecondary}" Padding="12,4">
-      <TextBlock Text="{Binding Queue.Summary}" Foreground="{DynamicResource Brush.TextSecondary}" />
+      <!-- The queue count says nothing about a module page, so it is hidden there (the bar keeps its height). -->
+      <TextBlock Text="{Binding Queue.Summary}" Foreground="{DynamicResource Brush.TextSecondary}">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding ShowModule}" Value="True">
+                <Setter Property="Visibility" Value="Hidden" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
     </Border>
 
     <views:LoginView Grid.Row="1" Grid.RowSpan="4"

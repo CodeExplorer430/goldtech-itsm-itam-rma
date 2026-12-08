@@ -23,7 +23,8 @@ public class WorkQueueViewModelTests
         Assert.Equal(3, vm.Tickets.Count);
         Assert.Null(vm.ErrorMessage);
         Assert.False(vm.IsLoading);
-        Assert.Contains("Assigned", vm.Tickets.Single(t => t.Id == DemoTicketApi.AssignedTicketId).StatusText);
+        // Plain label: the view draws the icon, because Unicode glyphs render as empty boxes without the symbol font.
+        Assert.Equal("Assigned", vm.Tickets.Single(t => t.Id == DemoTicketApi.AssignedTicketId).StatusText);
     }
 
     [Fact]

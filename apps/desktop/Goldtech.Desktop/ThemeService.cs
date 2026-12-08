@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using Microsoft.Win32;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
@@ -6,20 +7,21 @@ using Wpf.Ui.Controls;
 namespace Goldtech.Desktop;
 
 /// <summary>
-/// Chooses between the light design tokens and the high-contrast token set. High contrast follows the Windows setting
-/// (<see cref="SystemParameters.HighContrast"/>) and is re-applied when the user switches contrast theme, because the
-/// system colours are copied into the brushes when the dictionary loads. Meaning never depends on colour alone.
+/// Chooses the light, dark or high-contrast token set. High contrast follows the Windows setting
+/// (<see cref="SystemParameters.HighContrast"/>) and wins over light/dark, which follows the Windows app theme. Re-applied when
+/// the user changes either, because system colours are copied into the brushes when a dictionary loads.
+/// Meaning never depends on colour alone.
 /// </summary>
 public sealed class ThemeService(Application app)
 {
-    private const string LightTokens = "pack://application:,,,/Goldtech.Desktop;component/Themes/Tokens.xaml";
-    private const string HighContrastTokens = "pack://application:,,,/Goldtech.Desktop;component/Themes/Tokens.HighContrast.xaml";
+    private ApplicationTheme _current = ApplicationTheme.Light;
 
-    public bool IsHighContrast { get; private set; }
+    public bool IsHighContrast => _current == ApplicationTheme.HighContrast;
 
-    /// <summary>Applies the current system setting and keeps following it for the life of the application.</summary>
+    /// <summary>Applies the current system settings and keeps following them for the life of the application.</summary>
     public void Attach()
     {
+        ApplyAccent();
         Apply(SystemParameters.HighContrast);
         SystemParameters.StaticPropertyChanged += (_, e) =>
         {
@@ -28,27 +30,29 @@ public sealed class ThemeService(Application app)
                 app.Dispatcher.InvokeAsync(() => Apply(SystemParameters.HighContrast));
             }
         };
-        SystemEvents.UserPreferenceChanged += (_, _) =>
-        {
-            if (SystemParameters.HighContrast)
-            {
-                app.Dispatcher.InvokeAsync(() => Apply(true));
-            }
-        };
+        SystemEvents.UserPreferenceChanged += (_, _) => app.Dispatcher.InvokeAsync(() => Apply(SystemParameters.HighContrast));
     }
 
+    public void Apply(bool highContrast) =>
+        Apply(highContrast ? ApplicationTheme.HighContrast : SystemUsesDarkApps() ? ApplicationTheme.Dark : ApplicationTheme.Light);
+
     /// <summary>Swaps the token dictionary and the WPF-UI theme. Safe to call repeatedly (also used by the smoke harness).</summary>
-    public void Apply(bool highContrast)
+    public void Apply(ApplicationTheme theme)
     {
-        if (!highContrast && !IsHighContrast)
+        if (theme == _current && theme != ApplicationTheme.HighContrast)
         {
             return; // Light is what App.xaml already loaded: leave the proven startup path untouched.
         }
 
+        var file = theme switch
+        {
+            ApplicationTheme.HighContrast => "Tokens.HighContrast.xaml",
+            ApplicationTheme.Dark => "Tokens.Dark.xaml",
+            _ => "Tokens.xaml",
+        };
         var merged = app.Resources.MergedDictionaries;
-        var index = merged.ToList().FindIndex(d => d.Source?.OriginalString.Contains("Themes/Tokens", StringComparison.OrdinalIgnoreCase) == true
-                                                   && d.Source.OriginalString.Contains("Styles", StringComparison.OrdinalIgnoreCase) == false);
-        var tokens = new ResourceDictionary { Source = new Uri(highContrast ? HighContrastTokens : LightTokens, UriKind.Absolute) };
+        var index = merged.ToList().FindIndex(d => d.Source?.OriginalString.Contains("Themes/Tokens", StringComparison.OrdinalIgnoreCase) == true);
+        var tokens = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Goldtech.Desktop;component/Themes/{file}", UriKind.Absolute) };
         if (index >= 0)
         {
             merged[index] = tokens;
@@ -58,7 +62,20 @@ public sealed class ThemeService(Application app)
             merged.Add(tokens);
         }
 
-        ApplicationThemeManager.Apply(highContrast ? ApplicationTheme.HighContrast : ApplicationTheme.Light, WindowBackdropType.None, updateAccent: false);
-        IsHighContrast = highContrast;
+        _current = theme;
+        ApplicationThemeManager.Apply(theme, WindowBackdropType.None, updateAccent: false);
+        ApplyAccent();
     }
+
+    // Fluent accent = Goldtech blue instead of the user's Windows accent. High contrast keeps the system colours.
+    private void ApplyAccent()
+    {
+        if (!IsHighContrast && app.TryFindResource("Color.Primary") is Color primary)
+        {
+            ApplicationAccentColorManager.Apply(primary, _current);
+        }
+    }
+
+    private static bool SystemUsesDarkApps() =>
+        Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
 }
