@@ -20,10 +20,14 @@
         <!-- Header -->
         <Border Style="{StaticResource Card}">
           <StackPanel>
-            <TextBlock FontFamily="{StaticResource Font.Mono}" Foreground="{DynamicResource Brush.Primary}" FontWeight="SemiBold">
-              <Run Text="{Binding Current.ShortId, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding StatusText, Mode=OneWay}" />
-              <Run Text="  ·  work cycle " /><Run Text="{Binding Current.WorkCycle, Mode=OneWay}" />
-            </TextBlock>
+            <WrapPanel Margin="0,0,0,4">
+              <TextBlock Text="{Binding Current.ShortId, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <ContentControl Content="{Binding Current}" ContentTemplate="{StaticResource StatusBadge}" IsTabStop="False" Margin="0,0,8,0" />
+              <TextBlock Style="{StaticResource Hint}" Margin="0" VerticalAlignment="Center">
+                <Run Text="Work cycle " /><Run Text="{Binding Current.WorkCycle, Mode=OneWay}" />
+              </TextBlock>
+            </WrapPanel>
             <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextPrimary}" />
             <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0"
                          Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
@@ -63,13 +67,15 @@
                          IsEnabled="{Binding CanDocument}" AutomationProperties.Name="Preliminary findings" />
                 <StackPanel Orientation="Horizontal">
                   <Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsCommand}" />
-                  <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Findings save state">
+                  <Ellipse Width="6" Height="6" Margin="12,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Gold}"
+                           Visibility="{Binding IsFindingsDirty, Converter={StaticResource BoolToVisibility}}" />
+                  <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Findings save state">
                     <TextBlock.Style>
                       <Style TargetType="TextBlock">
                         <Setter Property="Text" Value="Saved" />
                         <Style.Triggers>
                           <DataTrigger Binding="{Binding IsFindingsDirty}" Value="True">
-                            <Setter Property="Text" Value="● Unsaved changes" />
+                            <Setter Property="Text" Value="Unsaved changes" />
                           </DataTrigger>
                         </Style.Triggers>
                       </Style>
