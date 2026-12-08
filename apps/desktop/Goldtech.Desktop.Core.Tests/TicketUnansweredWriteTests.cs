@@ -380,6 +380,23 @@ public class TicketUnansweredWriteTests
     }
 
     [Fact]
+    public async Task An_attempt_already_behind_the_version_when_its_box_is_emptied_is_not_looked_for()
+    {
+        var send = await PrepareAsync("worklog");
+        _demo.NextError = new ApiError(ApiErrorKind.Timeout);
+        await send();
+        TypeDiagnosis();
+        await _detail.SaveDiagnosisCommand.ExecuteAsync(null); // uses up the version the lost note was sent on
+
+        _detail.NewWorkLog = string.Empty;
+        _detail.NewWorkLog = Note;
+        await send();
+
+        Assert.Single(_detail.WorkLogs, w => w.Text == Note);
+        Assert.Null(_detail.StatusMessage);
+    }
+
+    [Fact]
     public async Task An_accepted_draft_after_the_note_was_emptied_is_a_new_request()
     {
         var accept = await PrepareAsync("ai-draft");

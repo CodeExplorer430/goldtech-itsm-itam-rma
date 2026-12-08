@@ -51,7 +51,12 @@ public sealed partial class TicketDetailViewModel
     {
         foreach (var request in _unanswered.Keys.Where(r => operations(r.Operation)).ToList())
         {
-            _detached.Add((request.Operation, _unanswered[request] with { Shown = () => { } })); // never clears newer input
+            // Sent on a version since used up, it was never applied: looking for it would find a later identical entry.
+            if (_unanswered[request].ETag == Current?.ETag)
+            {
+                _detached.Add((request.Operation, _unanswered[request] with { Shown = () => { } })); // never clears newer input
+            }
+
             _unanswered.Remove(request);
         }
 
