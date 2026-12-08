@@ -5,6 +5,8 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>Goldtech.Desktop.SmokeTests</RootNamespace>
+    <!-- Windows reads DPI awareness from the running exe, so the host needs the app's manifest to test it. -->
+    <ApplicationManifest>..\Goldtech.Desktop\app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Goldtech.Desktop\Goldtech.Desktop.csproj" />

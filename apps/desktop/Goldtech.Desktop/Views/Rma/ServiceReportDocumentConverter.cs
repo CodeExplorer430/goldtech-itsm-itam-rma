@@ -24,15 +24,16 @@ public sealed class ServiceReportDocumentConverter : IValueConverter
         doc.Blocks.Add(new Paragraph(new Run(report.Title)) { FontSize = 18, FontWeight = FontWeights.SemiBold });
         if (report.Watermark is { } watermark)
         {
-            var danger = Application.Current?.TryFindResource("Brush.Danger") as Brush ?? Brushes.Black;
-            doc.Blocks.Add(new Paragraph(new Run(watermark))
+            var mark = new Paragraph(new Run(watermark))
             {
                 FontWeight = FontWeights.Bold,
-                Foreground = danger,
-                BorderBrush = danger,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(6),
-            });
+            };
+            // References, not a looked-up brush, so the watermark follows a theme change while the report is on screen.
+            mark.SetResourceReference(TextElement.ForegroundProperty, "Brush.Danger");
+            mark.SetResourceReference(Block.BorderBrushProperty, "Brush.Danger");
+            doc.Blocks.Add(mark);
         }
 
         foreach (var section in report.Sections)

@@ -24,7 +24,10 @@
         <TextBlock Text="Technical status history" Style="{StaticResource CardTitle}" />
         <TextBlock Text="Immutable server events: every saved revision is kept." Style="{StaticResource Hint}" />
         <TextBlock Text="{Binding HistoryMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Polite" />
-        <ItemsControl ItemsSource="{Binding History}" AutomationProperties.Name="Technical status history">
+        <StackPanel Visibility="{Binding HistoryLoaded, Converter={StaticResource BoolToVisibility}}">
+          <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=StatusHistoryList}" Text="No status events recorded for this case." />
+        </StackPanel>
+        <ItemsControl x:Name="StatusHistoryList" ItemsSource="{Binding History}" AutomationProperties.Name="Technical status history">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <StackPanel Margin="0,4,0,0">
@@ -44,8 +47,23 @@
         <TextBlock Text="Service and defect report" Style="{StaticResource CardTitle}" />
         <TextBlock Text="Built by the server from the saved record. Signature fields are blank and signed on paper." Style="{StaticResource Hint}" />
         <TextBlock Text="{Binding ReportMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Polite" />
-        <FlowDocumentScrollViewer x:Name="ReportViewer" Document="{Binding Report, Converter={StaticResource ReportDocument}}" Height="360"
-                                  BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" AutomationProperties.Name="Service report preview" />
+        <Grid>
+          <FlowDocumentScrollViewer x:Name="ReportViewer" Document="{Binding Report, Converter={StaticResource ReportDocument}}" Height="360"
+                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" AutomationProperties.Name="Service report preview" />
+          <!-- Worded to be true both while loading and after a failure (ReportMessage above says why). -->
+          <TextBlock Text="The preview appears here when the server returns the report." HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Report}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </Grid>
         <Button Content="Print service report" Command="ApplicationCommands.Print" CommandTarget="{Binding ElementName=ReportViewer}"
                 HorizontalAlignment="Left" Margin="0,8,0,0" />
       </StackPanel>

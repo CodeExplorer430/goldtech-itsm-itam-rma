@@ -35,22 +35,42 @@ public partial class MainWindow : FluentWindow
         Shell = shell;
         DataContext = shell;
         InitializeComponent();
+        // At 125% or 150% scaling a small screen is narrower or shorter than the design minimum; the window must still fit it.
+        var area = SystemParameters.WorkArea;
+        MinWidth = Math.Min(MinWidth, area.Width);
+        MinHeight = Math.Min(MinHeight, area.Height);
+        Width = Math.Min(Width, area.Width);
+        Height = Math.Min(Height, area.Height);
         // Ctrl+F focuses the queue filter; this is view focus behavior, not business logic.
         InputBindings.Add(new KeyBinding(new FocusSearchCommand(this), Key.F, ModifierKeys.Control));
         shell.PropertyChanged += OnShellChanged;
     }
 
-    // After a section or module switch the previously focused control is hidden, so keyboard and screen-reader users would be left
-    // outside the new page. Move focus to the first control of the page that just appeared.
+    // After a section or module switch, or after sign-in, the previously focused control is hidden, so keyboard and screen-reader users
+    // would be left outside the new page. Move focus into the page that just appeared.
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
         FadeInPage(e.PropertyName);
-        if (e.PropertyName is nameof(ShellViewModel.ShowWorkspace) or nameof(ShellViewModel.ShowModule) or nameof(ShellViewModel.ActiveModule))
+        if (e.PropertyName is nameof(ShellViewModel.ShowWorkspace) or nameof(ShellViewModel.ShowModule) or nameof(ShellViewModel.ActiveModule)
+            or nameof(ShellViewModel.ShowLogin))
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
                 FrameworkElement? page = Shell.ShowModule ? ModuleHost : Shell.ShowWorkspace ? WorkspaceHost : null;
-                if (page is not null && !Shell.ShowLogin)
+                if (Shell.ShowLogin)
+                {
+                    return; // the login view focuses itself
+                }
+
+                if (page is null)
+                {
+                    // Leave focus alone if something on the queue already took it (Ctrl+F right after Alt+Q).
+                    if (!(FocusManager.GetFocusedElement(this) is Visual focused && QueuePage.IsAncestorOf(focused)))
+                    {
+                        QueuePage.FocusQueue();
+                    }
+                }
+                else
                 {
                     // A page with nothing focusable (read-only ticket, empty list) still takes focus so it does not stay on a hidden control.
                     if (FirstFocusable(page) is { } first)

@@ -5,7 +5,7 @@
        here; the unit of work is the asset and its ETag. The API decides who may read or write. -->
   <!-- Horizontal scrolling stays Disabled: with Auto the content is measured at infinite width and the star columns grow to the longest text. -->
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="12">
-    <StackPanel>
+    <StackPanel MaxWidth="1280">
       <!-- Header -->
       <Border Style="{StaticResource Card}">
         <StackPanel>
@@ -156,7 +156,8 @@
               <StackPanel>
                 <TextBlock Text="Component changes" Style="{StaticResource CardTitle}" />
                 <TextBlock Text="Append-only. Actor and time are set by the server, newest first. The note is the readable record of the change." Style="{StaticResource Hint}" />
-                <ItemsControl ItemsSource="{Binding ComponentChanges}" AutomationProperties.Name="Component changes">
+                <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=ChangeList}" Text="No component changes recorded for this asset." />
+                <ItemsControl x:Name="ChangeList" ItemsSource="{Binding ComponentChanges}" AutomationProperties.Name="Component changes">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
                       <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,6">
@@ -172,7 +173,8 @@
                 </ItemsControl>
 
                 <TextBlock Text="Asset history" FontWeight="SemiBold" Margin="0,12,0,4" />
-                <ItemsControl ItemsSource="{Binding AssetHistory}" AutomationProperties.Name="Asset history">
+                <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=AssetHistoryList}" Text="No history entries for this asset." />
+                <ItemsControl x:Name="AssetHistoryList" ItemsSource="{Binding AssetHistory}" AutomationProperties.Name="Asset history">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
                       <TextBlock TextWrapping="Wrap" Margin="0,2,0,0">
@@ -184,7 +186,8 @@
 
                 <TextBlock Text="Inspections (read-only)" FontWeight="SemiBold" Margin="0,12,0,4" />
                 <TextBlock Text="Recorded in the field app. Condition observed is an observation, not a diagnosis." Style="{StaticResource Hint}" />
-                <ItemsControl ItemsSource="{Binding Inspections}" AutomationProperties.Name="Inspections">
+                <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=InspectionList}" Text="No inspections recorded for this asset." />
+                <ItemsControl x:Name="InspectionList" ItemsSource="{Binding Inspections}" AutomationProperties.Name="Inspections">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
                       <TextBlock TextWrapping="Wrap" Margin="0,2,0,0">
