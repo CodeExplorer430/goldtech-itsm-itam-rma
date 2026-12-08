@@ -112,7 +112,29 @@ public class RmaSessionSafetyTests
 
         api.Pending[0].SetResult(ApiResult<RmaCase>.Fail(new ApiError(ApiErrorKind.Timeout)));
         await inFlight;
+        Assert.False(workbench.Assessment.IsWriting);
+        Assert.DoesNotContain("still being saved", workbench.ListMessage ?? string.Empty);
         workbench.SelectedResult = other;
         Assert.Equal(other.CaseId, workbench.Assessment.Current?.CaseId);
+    }
+
+    [Fact]
+    public async Task Reloading_after_a_save_that_did_land_does_not_keep_the_repair_actions_as_still_to_be_added()
+    {
+        var api = new RmaWriteAccessTests.ManualWritesApi(_demo);
+        var vm = await OpenAsync(api, DemoRmaAssessmentApi.AssessingCaseId);
+        FillDraft(vm);
+        var draft = vm.BuildDraft();
+        var inFlight = vm.SaveDraftCommand.ExecuteAsync(null);
+        var ct = TestContext.Current.CancellationToken;
+        Assert.True((await _demo.SaveAssessmentAsync(vm.Current!.CaseId, draft, vm.Current.ETag, "k", ct)).IsSuccess);
+        api.Pending[0].SetResult(ApiResult<RmaCase>.Fail(new ApiError(ApiErrorKind.Timeout)));
+        await inFlight;
+
+        await vm.ReloadLatestCommand.ExecuteAsync(null);
+
+        Assert.Empty(vm.PendingActions);
+        Assert.Equal(draft.Evidence, vm.BuildDraft().Evidence);
+        Assert.False(vm.IsDraftDirty);
     }
 }

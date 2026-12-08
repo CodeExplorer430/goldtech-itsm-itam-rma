@@ -146,7 +146,7 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
         if ((Assessment.HasUnsavedInput || Assessment.IsWriting) && Assessment.Current?.CaseId != newValue.CaseId)
         {
             ListMessage = Assessment.IsWriting
-                ? "The open case is still being saved. Wait for the answer before opening another case."
+                ? StillSavingMessage
                 : "Save or discard the open case's unsaved changes before opening another case.";
             Select(oldValue);
             return;
@@ -180,8 +180,15 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
     }
 
     /// <summary>Keeps the list row in step with the server record after a start, save or complete.</summary>
+    private const string StillSavingMessage = "The open case is still being saved. Wait for the answer before opening another case.";
+
     private void OnAssessmentChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(RmaAssessmentViewModel.IsWriting) && !Assessment.IsWriting && ListMessage == StillSavingMessage)
+        {
+            ListMessage = null;
+        }
+
         if (e.PropertyName != nameof(RmaAssessmentViewModel.Current) || Assessment.Current is not { } current)
         {
             return;

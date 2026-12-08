@@ -119,10 +119,10 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public bool IsFindingsDirty => Current is not null && Findings != Current.Findings;
 
-    /// <summary>Boxes stay usable when text is left over on a ticket that left In progress, so it can be copied or removed.</summary>
+    /// <summary>Boxes stay usable when text is left over on a ticket that can no longer take it, so it can be copied or removed.</summary>
     public bool CanEditInput => CanDocument || CanDiscardInput;
 
-    private bool CanDiscardInput => CanWork && Current!.Status != TicketStatus.InProgress && HasUnsavedInput;
+    private bool CanDiscardInput => _session.IsSignedIn && HasTicket && !IsBusy && !IsAiEditorOpen && !CanDocument && HasUnsavedInput;
 
     [RelayCommand(CanExecute = nameof(CanDiscardInput))]
     private void DiscardInput()
