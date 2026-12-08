@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Protected `main` | `847b04c296c7372723e7669d4b71e6e4bfa4b6f5` | Current merged source |
 | PR #77 ticket privacy | Merged at `847b04c` from `a12a8102545c5a4d383659774436baaf363ca629` | Human synthetic-staging approval recorded on [issue #43](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7523206551) |
-| PR #76 migration evidence gate | Draft; its branch now includes merged main `847b04c` | The refreshed evidence packet was pushed after rebasing; current-head CI is rerunning; no deploy |
+| PR #76 Render fail-closed gate | Draft; its branch includes merged main `847b04c` | Removed the self-asserted JSON checker; Render deployment remains disabled; current-head CI is rerunning |
 | PR #78 Render single-origin staging | Draft, head `c1d7d19ca5b44a95e89e948c2e90cb09a10c4458` | Head checks passed before main advanced; human proxy/ingress review remains open |
 | PR #81 synthetic seed | Draft, head `8344910b736b521c11383e6a8b5e271191461a31` | Isolated local seed verified; durable Neon untouched |
 
@@ -47,6 +47,7 @@ I downloaded both artifacts, checked each `SHA256SUMS`, and verified Windows ZIP
 - **Synthetic seed:** local PostgreSQL 18.4 accepted an idempotent API seed with 36 fictional users, 85 internal assets, 120 tickets and 24 external product-service cases. A rerun preserved counts and command/event totals; server tags and QR tokens remained unique. Data is local only.
 - **Sensitive content and AI:** no real company records or credentials entered prompts or fixtures. Hugging Face returned no included capacity and `$0` prepaid balance; no hosted request was sent and no model is qualified. AI stays disabled. Signatures, warranty decisions and purchasing approvals remain external.
 - **Host guard:** current source rejects a non-configured Host with 421 before routing. The isolated Caddy 2.11.9 test returned 421 for `untrusted.invalid` and reached the upstream path for configured `goldtech.test`. A shared local container with unknown source label returned 400; it was not altered or treated as provenance evidence.
+- **Migration release evidence:** an independent review reproduced a false success from fabricated matching proof/target JSON (exit 0). PR #76 removes that CLI command and regression test now rejects it; Render remains denied by `validate_target_binding`. No `.github/workflows/staging-migrate.yml` exists, so there is currently no authentic migration artifact to verify.
 
 ## Unresolved release gates
 

@@ -6,6 +6,8 @@ Current `main` is `847b04c296c7372723e7669d4b71e6e4bfa4b6f5`; all five required 
 
 PR #78 (`c1d7d19`) remains draft. It removes the unsupported Free-tier `ipAllowList` setting and documents public Render ingress; its head checks passed before main advanced. No Goldtech Render service or protected staging environment exists. No deploy has been attempted.
 
+The independent review reproduced a false success in PR #76’s local JSON-only Render evidence checker. That checker was removed and Render remains fail-closed. There is no migration workflow/artifact yet; a future verifier must fetch authenticated GitHub run metadata and its artifact and bind it to independently configured provider/database identities.
+
 ## Decision and evidence
 
 | Boundary | Current evidence | Remaining gate |

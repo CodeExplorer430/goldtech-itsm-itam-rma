@@ -1,5 +1,8 @@
 import importlib.util
+import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -178,29 +181,26 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.release.validate_migration(run | change, sha)
 
-    def test_render_migration_evidence_binds_release_and_database(self):
-        target = dict(source_sha='a' * 40, image_digest='sha256:' + 'b' * 64,
-                      service_id='srv-demo123', project_id='synthetic-demo-123',
-                      branch_id='br-demo123', database='goldtech_synthetic')
-        proof = target | dict(run_id=42, postgres_major=18, backup_sha256='c' * 64,
+    def test_fabricated_render_evidence_cannot_pass_cli(self):
+        sha = 'a' * 40
+        target = dict(source_sha=sha, image_digest='sha256:' + 'b' * 64,
+                      service_id='srv-fake123', project_id='fake-project-123',
+                      branch_id='br-fake123', database='goldtech_synthetic')
+        proof = target | dict(run_id=1, postgres_major=18, backup_sha256='c' * 64,
                               restore_verified=True, runtime_grants_verified=True,
                               migrations_verified=True)
-        self.release.validate_render_migration_evidence(proof, target, 42)
-        invalid_values = dict(source_sha='d' * 40, image_digest='sha256:' + 'd' * 64,
-                              service_id='srv-other', project_id='other-project',
-                              branch_id='br-other', database='postgres', run_id=43,
-                              postgres_major=17, backup_sha256='', restore_verified='true',
-                              runtime_grants_verified=False, migrations_verified=1)
-        for key, value in invalid_values.items():
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                self.release.validate_render_migration_evidence(proof | {key: value}, target, 42)
-        with self.assertRaises(ValueError):
-            self.release.validate_render_migration_evidence(
-                proof | dict(database='postgres'), target | dict(database='postgres'), 42)
-        for key in proof:
-            with self.subTest(missing=key), self.assertRaises(ValueError):
-                self.release.validate_render_migration_evidence(
-                    {k: v for k, v in proof.items() if k != key}, target, 42)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target_file, proof_file = root / 'target.json', root / 'proof.json'
+            target_file.write_text(json.dumps(target))
+            proof_file.write_text(json.dumps(proof))
+            result = subprocess.run(
+                [sys.executable, str(MODULE), 'check-render-evidence', '--sha', sha,
+                 '--provider', 'render', '--migration-run', '1', '--migration-evidence',
+                 str(proof_file), '--render-target', str(target_file)],
+                capture_output=True, text=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('invalid choice', result.stderr)
 
     def test_deploy_rejects_tampered_artifact_before_network(self):
         from types import SimpleNamespace

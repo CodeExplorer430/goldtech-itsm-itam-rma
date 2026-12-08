@@ -113,34 +113,6 @@ def validate_migration(run, sha):
         raise ValueError('Missing successful same-source staging migration preflight')
 
 
-def validate_render_migration_evidence(proof, target, run_id):
-    """Compare protected preflight evidence with independently selected release inputs."""
-    patterns = {
-        'source_sha': r'[0-9a-f]{40}',
-        'image_digest': r'sha256:[0-9a-f]{64}',
-        'service_id': r'srv-[a-z0-9]+',
-        'project_id': r'[a-z0-9]+(?:-[a-z0-9]+)+',
-        'branch_id': r'br-[a-z0-9]+(?:-[a-z0-9]+)*',
-        'database': r'goldtech_synthetic',
-    }
-    if not isinstance(proof, dict) or not isinstance(target, dict):
-        raise ValueError('Expected structured migration evidence and release target')
-    for field, pattern in patterns.items():
-        value = target.get(field)
-        if not isinstance(value, str) or not re.fullmatch(pattern, value) or proof.get(field) != value:
-            raise ValueError(f'Migration evidence target mismatch: {field}')
-    if type(run_id) is not int or run_id < 1 or type(proof.get('run_id')) is not int or proof['run_id'] != run_id:
-        raise ValueError('Migration evidence must match its workflow run ID')
-    if type(proof.get('postgres_major')) is not int or proof['postgres_major'] != 18:
-        raise ValueError('Migration evidence must identify PostgreSQL 18')
-    backup = proof.get('backup_sha256')
-    if not isinstance(backup, str) or not re.fullmatch(r'[0-9a-f]{64}', backup):
-        raise ValueError('Migration evidence must include the verified backup digest')
-    for field in ('restore_verified', 'runtime_grants_verified', 'migrations_verified'):
-        if proof.get(field) is not True:
-            raise ValueError(f'Required migration verification missing: {field}')
-
-
 def validate_environment(environment):
     rules = environment.get('protection_rules') or []
     if environment.get('name') != 'staging' or not any(
@@ -290,27 +262,15 @@ def deploy(args):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['gate', 'package', 'deploy', 'check-render-evidence'])
+    parser.add_argument('command', choices=['gate', 'package', 'deploy'])
     parser.add_argument('--sha', required=True)
     parser.add_argument('--provider', choices=['vercel', 'render'], required=True)
     parser.add_argument('--artifact', default='landing.zip')
     parser.add_argument('--directory', default='apps/landing/dist')
     parser.add_argument('--migration-run', default='')
-    parser.add_argument('--migration-evidence', type=Path)
-    parser.add_argument('--render-target', type=Path)
     args = parser.parse_args()
     try:
-        if args.command == 'check-render-evidence':
-            if (args.provider != 'render' or not args.migration_run.isascii()
-                    or not args.migration_run.isdecimal()
-                    or args.migration_evidence is None or args.render_target is None):
-                raise ValueError('Render target, proof file and workflow run ID required')
-            target = json.loads(args.render_target.read_text())
-            if not isinstance(target, dict) or target.get('source_sha') != args.sha:
-                raise ValueError('Render target must match the requested source SHA')
-            validate_render_migration_evidence(
-                json.loads(args.migration_evidence.read_text()), target, int(args.migration_run))
-        elif args.command == 'gate':
+        if args.command == 'gate':
             validate_target_binding(args.provider)
             gate(args.sha, args.migration_run if args.provider == 'render' else None)
         elif args.command == 'package':
