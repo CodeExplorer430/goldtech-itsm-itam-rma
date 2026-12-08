@@ -22,5 +22,11 @@ Tester: ________  Date: ________  Commit: ________  Windows build: ________
 | 10 | Keyboard only (mouse unplugged): sign in, pick a ticket, F2, edit, Ctrl+S, Ctrl+Enter, Alt+Q, Ctrl+F, open both modules, AI editor, press Escape during a request, sign out. | Everything works. Focus is always visible, never trapped (including in the ticket grid) and never behind the sign-in screen. Escape cancels the request. | [ ] | [ ] |
 | 11 | Wide screen (1920 px or wider), maximized, every page. | Forms keep a readable width; no stretched or detached controls. | [ ] | [ ] |
 | 12 | Two monitors with different scaling: drag the window between them in both directions, with the ticket workspace and AI editor open. | The app rescales without blurry text, clipped content or a window larger than the screen. | [ ] | [ ] |
+| 13 | Type a work log, then close the window; repeat with **Sign out**; repeat with Windows **Sign out** from the Start menu. Answer No, then Yes. | Each asks before discarding. No keeps the text; Yes discards it. Windows sign-out is held while the question is open. | [ ] | [ ] |
+| 14 | Explorer (large and small icons), taskbar, Alt+Tab, window corner. | The gold Goldtech "G" is shown everywhere, readable at the small sizes. | [ ] | [ ] |
+| 15 | **About** from the sign-in screen and from the status bar; close it with Escape. | Product name, version, commit, server host and "not code-signed". Focus returns to where it was. | [ ] | [ ] |
+| 16 | Put `goldtech.settings.json` with the staging `apiBaseUrl` beside the exe and sign in; then with an `http://` address. | The sign-in screen shows the staging host. The wrong address stops the app with a clear message. | [ ] | [ ] |
+| 17 | Against staging after it has been idle: sign in. | A bar shows; after about 8 s a notice says the server may be starting. **Cancel sign-in** works. No second request is sent. | [ ] | [ ] |
+| 18 | Run as a standard (non-administrator) user from an unzipped folder. | Starts without elevation. SmartScreen may warn because the build is unsigned. | [ ] | [ ] |
 
 Notes and defects (screenshot per failure, no personal or customer data):
