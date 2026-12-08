@@ -48,12 +48,27 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <ui:TitleBar Grid.Row="0" Title="Goldtech Technical Service Workbench">
-      <ui:TitleBar.Icon>
-        <ui:ImageIcon Source="pack://application:,,,/Goldtech.Desktop;component/Assets/goldtech-mark.png" Width="18" Height="18"
-                      RenderOptions.BitmapScalingMode="HighQuality" />
-      </ui:TitleBar.Icon>
-    </ui:TitleBar>
+    <StackPanel Grid.Row="0">
+      <ui:TitleBar Title="Goldtech Technical Service Workbench">
+        <ui:TitleBar.Icon>
+          <ui:ImageIcon Source="pack://application:,,,/Goldtech.Desktop;component/Assets/goldtech-mark.png" Width="18" Height="18"
+                        RenderOptions.BitmapScalingMode="HighQuality" />
+        </ui:TitleBar.Icon>
+      </ui:TitleBar>
+      <!-- Repeated unexpected errors. Here so the sign-in view never covers it; there is nothing to dismiss. -->
+      <Border Background="{DynamicResource Brush.DangerSoft}" Padding="12,0,12,6">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding Errors.RestartAdvice}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <TextBlock Text="{Binding Errors.RestartAdvice}" Style="{StaticResource ErrorText}" FontWeight="SemiBold" />
+      </Border>
+    </StackPanel>
 
     <Border Grid.Row="1" Background="{DynamicResource Brush.WarningSoft}" Padding="12,4">
       <Border.Style>

@@ -96,6 +96,9 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Requests in flight, for the progress bar and the slow-server notice.</summary>
     public ServerActivity Activity { get; }
 
+    /// <summary>Per process, not per session: signing in again does not repair the window.</summary>
+    public HandledErrors Errors { get; } = new();
+
     [ObservableProperty]
     private WorkbenchSection section = WorkbenchSection.Queue;
 

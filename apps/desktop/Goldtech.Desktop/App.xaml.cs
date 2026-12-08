@@ -44,6 +44,7 @@ public partial class App : Application
         if (_reportingError)
         {
             e.Handled = true;
+            _build!.Shell.Errors.Record();
             return;
         }
 
@@ -55,6 +56,7 @@ public partial class App : Application
         }
 
         e.Handled = true;
+        _build!.Shell.Errors.Record();
 
         _reportingError = true;
         MessageBox.Show(
