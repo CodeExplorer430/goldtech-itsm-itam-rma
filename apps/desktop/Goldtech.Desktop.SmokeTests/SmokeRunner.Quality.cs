@@ -81,6 +81,8 @@ internal sealed partial class SmokeRunner
 
         try
         {
+            desktop.Theme.Apply(Wpf.Ui.Appearance.ApplicationTheme.Light); // the baseline must be the theme restored to below
+            await FlushAsync();
             var before = string.Join(" ", AccentColours().Select(a => $"{a.Key}={a.Colour}"));
             desktop.Theme.Apply(true);
             await FlushAsync();
