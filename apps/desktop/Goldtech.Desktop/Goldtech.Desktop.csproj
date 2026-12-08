@@ -6,6 +6,11 @@
     <RootNamespace>Goldtech.Desktop</RootNamespace>
     <ApplicationIcon>Assets\goldtech.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Product>Goldtech Technical Service Workbench</Product>
+    <Company>Goldtech</Company>
+    <Copyright>Copyright (c) 2026 Goldtech</Copyright>
+    <Description>Technician workbench for Goldtech service tickets, internal asset repair and RMA technical assessment.</Description>
   </PropertyGroup>
   <ItemGroup>
     <!-- Mark cropped from goldtech-logo-reference.png in the Stitch project. -->
