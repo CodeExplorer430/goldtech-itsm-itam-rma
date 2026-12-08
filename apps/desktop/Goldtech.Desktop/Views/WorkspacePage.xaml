@@ -1,15 +1,26 @@
 <UserControl x:Class="Goldtech.Desktop.Views.WorkspacePage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Grid Margin="12">
+  <DockPanel Margin="12">
+    <!-- Outside the scroller below: that is collapsed until a ticket is open, which is exactly when a load error must be seen. -->
+    <StackPanel DockPanel.Dock="Top">
+      <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,6" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+      <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" />
+    </StackPanel>
+
+    <Grid>
     <TextBlock Text="No ticket open. Select a ticket in the work queue." FontSize="14">
       <TextBlock.Style>
         <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
           <Setter Property="Visibility" Value="Collapsed" />
           <Style.Triggers>
-            <DataTrigger Binding="{Binding HasTicket}" Value="False">
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding HasTicket}" Value="False" />
+                <Condition Binding="{Binding IsLoading}" Value="False" />
+              </MultiDataTrigger.Conditions>
               <Setter Property="Visibility" Value="Visible" />
-            </DataTrigger>
+            </MultiDataTrigger>
           </Style.Triggers>
         </Style>
       </TextBlock.Style>
@@ -29,9 +40,6 @@
               </TextBlock>
             </WrapPanel>
             <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextPrimary}" />
-            <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0"
-                         Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
-            <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" />
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
                         Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}">
               <Button Content="Reload latest (keeps your input)" Command="{Binding ReloadLatestCommand}" AutomationProperties.Name="Reload latest ticket version" />
@@ -171,5 +179,6 @@
         </Grid>
       </StackPanel>
     </ScrollViewer>
-  </Grid>
+    </Grid>
+  </DockPanel>
 </UserControl>
