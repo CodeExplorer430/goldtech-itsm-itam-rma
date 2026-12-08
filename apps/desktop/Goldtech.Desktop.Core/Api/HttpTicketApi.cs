@@ -51,8 +51,9 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
             async (response, token) => ApiCall.IsNoContent(response) ? null : await ApiCall.ReadStrictAsync<Diagnosis>(response, token).ConfigureAwait(false),
             ct).ConfigureAwait(false);
         // A requester-only viewer may read the ticket but not its technical record. Any other refusal still fails the load.
-        return diagnosis.IsSuccess || diagnosis.Error is { Kind: ApiErrorKind.Forbidden, Code: "technical_history_forbidden" }
-            ? ApiResult<TicketDetail>.Ok(new TicketDetail(ticket.Value!, diagnosis.Value, history.Value!))
+        var withheld = diagnosis.Error is { Kind: ApiErrorKind.Forbidden, Code: "technical_history_forbidden" };
+        return diagnosis.IsSuccess || withheld
+            ? ApiResult<TicketDetail>.Ok(new TicketDetail(ticket.Value!, diagnosis.Value, history.Value!, withheld))
             : ApiResult<TicketDetail>.Fail(diagnosis.Error!);
     }
 

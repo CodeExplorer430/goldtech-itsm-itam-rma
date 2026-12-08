@@ -164,7 +164,9 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public string DiagnosisSummary => VerifiedDiagnosis is { } d
         ? $"Verified {d.At:g} (cycle {d.WorkCycle}): {d.Text}"
-        : "No verified diagnosis saved for this work cycle.";
+        : _diagnosisWithheld ? "Diagnosis details are not shown to you for this ticket." : "No verified diagnosis saved for this work cycle.";
+
+    private bool _diagnosisWithheld;
 
     /// <summary>Why Resolve is unavailable, or null when it can be attempted. Resolution needs a saved verified diagnosis.</summary>
     public string? ResolveBlockedReason
@@ -235,6 +237,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         IsWriting = false;
         IsLoading = false;
         CloseAiEditor();
+        _diagnosisWithheld = false;
         Current = null;
         VerifiedDiagnosis = null;
         History.Clear();
@@ -315,6 +318,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     {
         _stale = false;
         var findingsWereDirty = IsFindingsDirty;
+        _diagnosisWithheld = detail.DiagnosisWithheld; // before Current, whose change refreshes the summary
         Current = detail.Ticket;
         AiEditor?.UpdateSourceVersion(detail.Ticket.Version);
         VerifiedDiagnosis = detail.VerifiedDiagnosis;

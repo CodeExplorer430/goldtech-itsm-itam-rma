@@ -2,6 +2,7 @@ using System.Net;
 using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Models;
+using Goldtech.Desktop.Core.ViewModels;
 
 namespace Goldtech.Desktop.Core.Tests;
 
@@ -73,6 +74,28 @@ public class HttpTicketApiTests
         Assert.Equal(loads, result.IsSuccess);
         Assert.Null(result.Value?.VerifiedDiagnosis);
         Assert.Equal(loads ? null : ApiErrorKind.Forbidden, result.Error?.Kind);
+    }
+
+    [Fact]
+    public async Task A_withheld_diagnosis_is_said_to_be_hidden_not_missing_until_a_ticket_that_shows_it()
+    {
+        var withheld = true;
+        var handler = new StubHandler(r => r.RequestUri!.AbsolutePath switch
+        {
+            var p when p.EndsWith("/diagnosis") => withheld
+                ? StubHandler.Json("""{"code":"technical_history_forbidden"}""", HttpStatusCode.Forbidden)
+                : new HttpResponseMessage(HttpStatusCode.NoContent),
+            var p when p.EndsWith("/history") => StubHandler.Json("""{"items":[],"nextCursor":null}"""),
+            _ => StubHandler.Json(TicketJson(), etag: "\"3\""),
+        });
+        var detail = new TicketDetailViewModel(new HttpTicketApi(StubHandler.Client(handler)), TestSupport.SignedInTechnician());
+
+        await detail.LoadCommand.ExecuteAsync(Id);
+        Assert.Equal("Diagnosis details are not shown to you for this ticket.", detail.DiagnosisSummary);
+
+        withheld = false;
+        await detail.LoadCommand.ExecuteAsync(Id);
+        Assert.Equal("No verified diagnosis saved for this work cycle.", detail.DiagnosisSummary);
     }
 
     [Fact]
