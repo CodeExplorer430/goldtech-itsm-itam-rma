@@ -22,12 +22,12 @@ No public registration or role administration exists. Accounts are provisioned b
 | `POST /api/v1/tickets` | Requester creates own ticket; Technician or Supervisor may record manual intake for another existing enabled requester |
 | `GET /api/v1/tickets` | Resource-scoped, bounded paginated queue/history |
 | `GET /api/v1/tickets/{id}` | Owner, assigned technician or supervisor; returns current ETag |
-| `GET /api/v1/tickets/{id}/history` | Same resource scope; actor-attributed retained history |
+| `GET /api/v1/tickets/{id}/history` | Requester-safe history for owners; full history for assigned technicians and supervisors |
 | `POST /api/v1/tickets/{id}/assign` | Supervisor assigns eligible technician in Open or Assigned |
 | `POST /api/v1/tickets/{id}/start` | Assigned technician: Assigned → InProgress |
 | `POST /api/v1/tickets/{id}/worklogs` | Assigned technician appends technical text |
 | `POST /api/v1/tickets/{id}/findings` | Assigned Technician in InProgress records findings with `{text}` |
-| `GET /api/v1/tickets/{id}/diagnosis` | Same ticket read scope; current typed diagnosis or 204; ticket ETag |
+| `GET /api/v1/tickets/{id}/diagnosis` | Assigned technician or supervisor; current typed diagnosis or 204; ticket ETag |
 | `POST /api/v1/tickets/{id}/diagnosis` | Assigned Technician in InProgress saves a verified diagnosis revision with `{diagnosis,evidence}` |
 | `POST /api/v1/tickets/{id}/resolve` | Assigned technician: InProgress → Resolved; narrative and saved current-cycle verified diagnosis required |
 | `POST /api/v1/tickets/{id}/close` | Requester owner: Resolved → Closed |
@@ -37,12 +37,14 @@ Creation accepts nonblank `title` (at most 200 characters), nonblank `descriptio
 
 Create returns 201; other successful ticket commands return 200. Both return a ticket and its current ETag. Ticket shape is `{id,requesterId,reportedBy,technicianId,title,description,sourceChannel,status,version,createdAt,findings,workCycle,verifiedDiagnosisId}`; title is trimmed, description preserved. Detail returns the same shape and ETag. History returns `{items:[event],nextCursor:number|null}` with events shaped `{id,ticketId,actorId,action,text,at}` ordered by increasing event ID. Consult generated OpenAPI for the machine-readable contract. Original descriptions and append-only work logs/history are retained; no generic status setter, deletion or AI-triggered mutation exists.
 
+Ticket lists, details, command receipts and replayed receipts preserve the same shape. For a requester-only view, `findings` is empty and `verifiedDiagnosisId` is null. The history includes intake, assignment, start, resolution, close and reopen. Assignment and start text is null. Work logs, findings, diagnoses and future internal events are filtered before pagination. Requesters can read their own accepted ticket-description originals through `GET /api/v1/tickets/{id}/draft-origins`. Only assigned technicians and supervisors can see technical originals. Existing audit and draft records are preserved. Review resolution text as requester-visible content.
+
 
 ## Diagnosis and work-cycle invariant
 
 Findings and diagnosis are separate operations. Both require assigned Technician ownership, InProgress status, the current `If-Match` and `Idempotency-Key`. Saving findings clears the active verification link so an earlier diagnosis cannot silently certify changed findings. A saved diagnosis explicitly includes `diagnosis` and `evidence` and retains its revision and author. A free-text finding, work log, AI suggestion or resolution narrative is not verified diagnosis.
 
-`GET /api/v1/tickets/{id}/diagnosis` returns 200 with the current saved diagnosis `{id,ticketId,workCycle,verifiedBy,text,evidence,at}`, 204 when no current diagnosis exists, or 404 when the ticket is inaccessible. Its ETag is the ticket version, not a separate diagnosis version. WPF can display the saved diagnosis without parsing nested history text JSON.
+`GET /api/v1/tickets/{id}/diagnosis` returns 200 with the current saved diagnosis `{id,ticketId,workCycle,verifiedBy,text,evidence,at}`, 204 when no current diagnosis exists, 403 `technical_history_forbidden` for requester-only access to a visible ticket, or 404 when the ticket is inaccessible. Its ETag is the ticket version, not a separate diagnosis version. WPF can display the saved diagnosis without parsing nested history text JSON.
 
 Resolution keeps the established `{text}` request body. It returns 409 `diagnosis_required` when no saved verified diagnosis belongs to the current `workCycle`; clients must retrieve the updated ticket after saving diagnosis and use its new ETag when resolving. `workCycle` starts at 1. Reopening increments `workCycle` and clears `verifiedDiagnosisId`; prior diagnosis revisions remain history and cannot satisfy the new cycle. The API never invents completed tests, repairs or diagnoses.
 
@@ -60,7 +62,7 @@ Existing-ticket mutations require `If-Match` containing the quoted numeric versi
 
 Ticket commands require an `Idempotency-Key`. Keys must be nonblank and at most 128 characters. Keys are scoped by actor and operation (including ticket ID) and retained for 24 hours. Retry the same request with the same key after a network failure; an identical committed request replays its result without duplicate writes. Reusing a key with changed payload or a changed `If-Match` returns 409. Preserve the original ETag on retries of the original command. Ticket/version/history/audit/idempotency writes share one transaction. Login/logout security events commit alongside session creation/removal. Ticket audit and security-event records reject update/delete through both application checks and PostgreSQL immutability triggers.
 
-Errors use Problem Details with a stable machine-readable code and correlation identifier. Unauthenticated requests return 401; inaccessible ticket IDs return 404; forbidden actions on visible resources return 403. Validation errors return 400. Ticket codes are `invalid_page`, `invalid_cursor`, `invalid_ticket`, `invalid_requester`, `invalid_text`, `invalid_diagnosis`, `invalid_technician`, `idempotency_key_required` (400); `manual_intake_forbidden`, `assignment_forbidden`, `technician_required`, `requester_required` (403); `not_found` (404); `invalid_transition`, `diagnosis_required`, `idempotency_mismatch`, `conflict` (409); `stale_version` (412); and `precondition_required` (428). Generic framework/authentication errors use `http_<status>` as code; cookie anti-forgery failures return 400. Every response carries `X-Correlation-ID`; Problem Details includes `correlationId`. Clients must not parse human error text. Never include confidential record contents or infrastructure details in errors.
+Errors use Problem Details with a stable machine-readable code and correlation identifier. Unauthenticated requests return 401; inaccessible ticket IDs return 404; forbidden actions on visible resources return 403. Validation errors return 400. Ticket codes are `invalid_page`, `invalid_cursor`, `invalid_ticket`, `invalid_requester`, `invalid_text`, `invalid_diagnosis`, `invalid_technician`, `idempotency_key_required` (400); `manual_intake_forbidden`, `assignment_forbidden`, `technician_required`, `requester_required`, `technical_history_forbidden` (403); `not_found` (404); `invalid_transition`, `diagnosis_required`, `idempotency_mismatch`, `conflict` (409); `stale_version` (412); and `precondition_required` (428). Generic framework/authentication errors use `http_<status>` as code; cookie anti-forgery failures return 400. Every response carries `X-Correlation-ID`; Problem Details includes `correlationId`. Clients must not parse human error text. Never include confidential record contents or infrastructure details in errors.
 
 ## Health and future slices
 
