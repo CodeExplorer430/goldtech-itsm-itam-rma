@@ -384,7 +384,10 @@ void main() {
 
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         expect(body.keys.toSet(), {'observation', 'conditionObserved'});
-        expect(body['observation'], 'Thermal paste and cabling verified.');
+        expect(
+          body['observation'],
+          'Checklist: Power=Pass, Cabling=Pass, Cleanliness=Pass. Thermal paste and cabling verified.',
+        );
         expect(body['conditionObserved'], 'Good');
 
         attempt++;
@@ -501,6 +504,32 @@ void main() {
       await expectLater(() => api.logout(), throwsA(isA<ApiException>()));
       expect(api.isAuthenticated, isTrue);
       expect(storage.token, 'opaque_test_bearer_token');
+    });
+
+    test('MobileApiService rejects cleartext http:// baseUrl and triggers onUnauthorized on 401', () async {
+      expect(
+        () => MobileApiService(baseUrl: 'http://localhost:7080'),
+        throwsArgumentError,
+      );
+
+      var unauthorizedFired = false;
+      final mockClient = MockClient((request) async {
+        return http.Response(
+          jsonEncode({'title': 'Unauthorized', 'status': 401, 'code': 'unauthenticated'}),
+          401,
+          headers: {'content-type': 'application/problem+json'},
+        );
+      });
+
+      final api = MobileApiService(
+        authToken: 'token',
+        client: mockClient,
+        onUnauthorized: () => unauthorizedFired = true,
+      );
+
+      await expectLater(api.getFieldTasks, throwsA(isA<ApiException>()));
+      expect(unauthorizedFired, isTrue);
+      expect(api.isAuthenticated, isFalse);
     });
   });
 }

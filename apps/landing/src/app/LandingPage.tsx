@@ -12,10 +12,11 @@ import { useEffect, useState } from "react";
 import { BrandLogo } from "../components/BrandLogo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { DownloadPanel } from "../components/DownloadPanel";
-import { fetchReleaseManifest, getArtifact } from "../services/releaseManifest";
+import { fetchReleaseManifest, getArtifact, isSafeDistributionUrl } from "../services/releaseManifest";
 import { ReleaseManifest } from "../types/release";
 
-const PORTAL_URL = import.meta.env.VITE_PORTAL_URL || "http://localhost:5173";
+const RAW_PORTAL_URL = (import.meta.env.VITE_PORTAL_URL || "").trim();
+const PORTAL_URL = isSafeDistributionUrl(RAW_PORTAL_URL) ? RAW_PORTAL_URL : "https://localhost:5173";
 
 function LandingBackground() {
   return (

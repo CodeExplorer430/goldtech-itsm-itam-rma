@@ -29,9 +29,8 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
   bool _isSubmitting = false;
   String? _submissionError;
 
-  /// Stable idempotency key for this submission attempt; reused across retries
-  /// and rotated only after a successful commit.
-  late String _idempotencyKey;
+  String _idempotencyKey = '';
+  String _pendingFingerprint = '';
 
   @override
   void initState() {
@@ -63,6 +62,14 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
       version: widget.asset.version,
     );
 
+    final apiBody = submission.toApiJson();
+    final fingerprint =
+        '${submission.assetId}::${submission.version}::${apiBody['conditionObserved']}::${apiBody['observation']}';
+    if (_pendingFingerprint.isNotEmpty && _pendingFingerprint != fingerprint) {
+      _idempotencyKey = MobileApiService.generateIdempotencyKey(prefix: 'insp');
+    }
+    _pendingFingerprint = fingerprint;
+
     final statusColors = FieldStatusColors.of(context);
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -73,6 +80,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
       );
 
       if (!mounted) return;
+      _pendingFingerprint = '';
       _idempotencyKey = MobileApiService.generateIdempotencyKey(prefix: 'insp');
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -84,6 +92,15 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
 
       Navigator.pop(context, updatedAsset);
     } catch (e) {
+      if (e is ApiException &&
+          e.statusCode >= 400 &&
+          e.statusCode < 500 &&
+          e.statusCode != 401 &&
+          e.statusCode != 408 &&
+          e.statusCode != 429) {
+        _pendingFingerprint = '';
+        _idempotencyKey = MobileApiService.generateIdempotencyKey(prefix: 'insp');
+      }
       if (!mounted) return;
       setState(() {
         _submissionError = e.toString();

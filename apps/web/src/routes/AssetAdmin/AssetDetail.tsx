@@ -97,17 +97,26 @@ export const AssetDetail: React.FC = () => {
         }),
       ]);
 
+      const failedSubSections: string[] = [];
       if (histRes.status === "fulfilled") {
         setHistory(histRes.value.data.items || []);
+      } else {
+        failedSubSections.push("custody/history");
       }
       if (compRes.status === "fulfilled") {
         setComponents(compRes.value.data.items || []);
+      } else {
+        failedSubSections.push("installed components");
       }
       if (changeRes.status === "fulfilled") {
         setComponentChanges(changeRes.value.data.items || []);
+      } else {
+        failedSubSections.push("component changes");
       }
       if (inspRes.status === "fulfilled") {
         setInspections(inspRes.value.data.items || []);
+      } else {
+        failedSubSections.push("field inspections");
       }
       if (reportRes.status === "fulfilled") {
         setTechnicalReport(reportRes.value.data);
@@ -117,10 +126,15 @@ export const AssetDetail: React.FC = () => {
           reportRes.reason instanceof ApiError &&
           reportRes.reason.status === 404
         ) {
-          setTechnicalNotice(
-            "Extended technical report endpoint is not enabled on this backend instance."
-          );
+          failedSubSections.push("technical report (endpoint not enabled)");
+        } else {
+          failedSubSections.push("technical report");
         }
+      }
+      if (failedSubSections.length > 0) {
+        setTechnicalNotice(
+          `Partial record load: unable to retrieve ${failedSubSections.join(", ")}. Authoritative asset summary remains loaded.`
+        );
       }
     } catch (err) {
       setAsset(null);
@@ -275,7 +289,11 @@ export const AssetDetail: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link to="/assets" className="text-text-secondary hover:text-text-primary print:hidden">
+          <Link
+            to="/assets"
+            aria-label="Back to Asset Catalog"
+            className="text-text-secondary hover:text-text-primary print:hidden"
+          >
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>

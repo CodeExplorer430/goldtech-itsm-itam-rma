@@ -129,7 +129,7 @@ export const RmaIntake: React.FC = () => {
     <div className="max-w-3xl mx-auto space-y-4">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Link to="/rma" className="text-text-secondary hover:text-text-primary">
+        <Link to="/rma" aria-label="Back to RMA Desk" className="text-text-secondary hover:text-text-primary">
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>

@@ -268,9 +268,16 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
+    widget.apiService.onUnauthorized = _handleUnauthorized;
     if (!widget.apiService.isAuthenticated && widget.apiService.hasSessionStorage) {
       _restoreAndVerifySession();
     }
+  }
+
+  void _handleUnauthorized() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() {});
   }
 
   Future<void> _restoreAndVerifySession() async {
@@ -391,7 +398,10 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
         apiService: widget.apiService,
         onOpenScanner: () => setState(() => _currentIndex = 1),
       ),
-      QrScannerScreen(apiService: widget.apiService),
+      QrScannerScreen(
+        apiService: widget.apiService,
+        isActive: _currentIndex == 1,
+      ),
     ];
 
     final username = widget.apiService.currentUsername ?? 'Technician';

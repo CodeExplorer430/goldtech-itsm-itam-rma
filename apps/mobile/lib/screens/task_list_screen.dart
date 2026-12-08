@@ -27,10 +27,16 @@ class _TaskListScreenState extends State<TaskListScreen> {
     _tasksFuture = widget.apiService.getFieldTasks();
   }
 
-  void _loadTasks() {
+  Future<void> _loadTasks() async {
+    final future = widget.apiService.getFieldTasks();
     setState(() {
-      _tasksFuture = widget.apiService.getFieldTasks();
+      _tasksFuture = future;
     });
+    try {
+      await future;
+    } catch (_) {
+      // Error surfaced via FutureBuilder state.
+    }
   }
 
   Future<void> _openAssetDetail(FieldTaskModel task) async {
@@ -180,7 +186,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
           }
 
           return RefreshIndicator(
-            onRefresh: () async => _loadTasks(),
+            onRefresh: _loadTasks,
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
               itemCount: tasks.length,

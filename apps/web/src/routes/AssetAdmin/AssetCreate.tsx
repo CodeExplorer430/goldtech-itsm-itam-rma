@@ -125,7 +125,7 @@ export const AssetCreate: React.FC = () => {
     <div className="max-w-3xl mx-auto space-y-4">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Link to="/assets" className="text-text-secondary hover:text-text-primary">
+        <Link to="/assets" aria-label="Back to Asset Catalog" className="text-text-secondary hover:text-text-primary">
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>

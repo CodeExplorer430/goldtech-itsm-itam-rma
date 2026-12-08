@@ -6,22 +6,40 @@ import 'asset_detail_screen.dart';
 
 class QrScannerScreen extends StatefulWidget {
   final MobileApiService apiService;
+  final bool isActive;
 
-  const QrScannerScreen({super.key, required this.apiService});
+  const QrScannerScreen({
+    super.key,
+    required this.apiService,
+    this.isActive = true,
+  });
 
   @override
   State<QrScannerScreen> createState() => _QrScannerScreenState();
 }
 
 class _QrScannerScreenState extends State<QrScannerScreen> {
-  final MobileScannerController _controller = MobileScannerController(
+  late final MobileScannerController _controller = MobileScannerController(
     detectionSpeed: DetectionSpeed.normal,
     facing: CameraFacing.back,
     torchEnabled: false,
+    autoStart: widget.isActive,
   );
 
   bool _isProcessing = false;
   String? _errorMessage;
+
+  @override
+  void didUpdateWidget(covariant QrScannerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive != oldWidget.isActive) {
+      if (widget.isActive) {
+        _controller.start();
+      } else {
+        _controller.stop();
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -200,20 +218,28 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
             },
           ),
 
-          // Stitch 240x240dp Reticle Viewport
-          Center(
-            child: AnimatedContainer(
-              duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 180),
-              width: 240,
-              height: 240,
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: _isProcessing ? const Color(0xFFE7C26B) : Colors.white,
-                  width: 2.5,
+          // Stitch 240x240dp Reticle Viewport (hidden when camera has error)
+          ValueListenableBuilder<MobileScannerState>(
+            valueListenable: _controller,
+            builder: (context, state, _) {
+              if (state.error != null) {
+                return const SizedBox.shrink();
+              }
+              return Center(
+                child: AnimatedContainer(
+                  duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 180),
+                  width: 240,
+                  height: 240,
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: _isProcessing ? const Color(0xFFE7C26B) : Colors.white,
+                      width: 2.5,
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
+              );
+            },
           ),
 
           // Bottom Guidance Bar (dark scrim over live viewfinder)

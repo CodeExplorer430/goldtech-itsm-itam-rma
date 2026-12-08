@@ -76,13 +76,24 @@ export const RmaRelease: React.FC = () => {
         apiClient<ServiceReport>(`/api/v1/product-service-cases/${id}/report`),
       ]);
 
+      const failedSections: string[] = [];
       if (histRes.status === "fulfilled") {
         setHistory(histRes.value.data.items || []);
+      } else {
+        failedSections.push("service history");
       }
       if (reportRes.status === "fulfilled") {
         setServiceReport(reportRes.value.data);
       } else {
         setServiceReport(null);
+        if (!(reportRes.reason instanceof ApiError && reportRes.reason.status === 404)) {
+          failedSections.push("printable report");
+        }
+      }
+      if (failedSections.length > 0) {
+        setErrorMessage(
+          `Partial load: failed to fetch ${failedSections.join(" and ")}. Case status remains current.`
+        );
       }
     } catch (err) {
       setCaseDto(null);
@@ -242,7 +253,11 @@ export const RmaRelease: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link to="/rma" className="text-text-secondary hover:text-text-primary print:hidden">
+          <Link
+            to="/rma"
+            aria-label="Back to RMA Desk"
+            className="text-text-secondary hover:text-text-primary print:hidden"
+          >
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
@@ -344,6 +359,8 @@ export const RmaRelease: React.FC = () => {
               </h2>
               <form onSubmit={handleAssignTechnician} className="flex flex-col sm:flex-row gap-2">
                 <input
+                  id="rma-assign-technician"
+                  aria-label="Enabled Technician UUID"
                   type="text"
                   required
                   placeholder="Enter enabled Technician UUID..."

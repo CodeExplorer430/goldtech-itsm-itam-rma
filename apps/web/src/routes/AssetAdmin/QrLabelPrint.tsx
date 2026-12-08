@@ -105,7 +105,7 @@ export const QrLabelPrint: React.FC = () => {
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
-          <Link to="/assets" className="text-text-secondary hover:text-text-primary">
+          <Link to="/assets" aria-label="Back to Asset Catalog" className="text-text-secondary hover:text-text-primary">
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>

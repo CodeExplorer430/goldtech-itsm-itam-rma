@@ -159,6 +159,7 @@ export const RmaList: React.FC = () => {
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-text-secondary" />
           <input
             type="text"
+            aria-label="Search RMA service cases"
             placeholder="Search RMA reference, customer reference, model, or serial..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}

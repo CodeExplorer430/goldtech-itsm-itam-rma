@@ -22,8 +22,15 @@ class InspectionSubmission {
 
   /// OpenAPI `InspectAsset` schema: `{ "observation": string, "conditionObserved": string }`.
   Map<String, dynamic> toApiJson() {
+    final checklistSummary =
+        'Checklist: Power=${powerTestPassed ? 'Pass' : 'Fail'}, '
+        'Cabling=${cablingIntact ? 'Pass' : 'Fail'}, '
+        'Cleanliness=${cleanlinessPassed ? 'Pass' : 'Fail'}.';
+    final notes = observations.trim();
+    final combined = notes.isEmpty ? checklistSummary : '$checklistSummary $notes';
+    final bounded = combined.length > 4000 ? combined.substring(0, 4000) : combined;
     return {
-      'observation': observations.trim(),
+      'observation': bounded,
       'conditionObserved': conditionRating.trim(),
     };
   }

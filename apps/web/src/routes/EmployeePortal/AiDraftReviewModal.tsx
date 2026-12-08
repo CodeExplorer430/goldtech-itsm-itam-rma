@@ -88,7 +88,7 @@ export const AiDraftReviewModal: React.FC<AiDraftReviewModalProps> = ({
       maxWidth="xl"
     >
       <div className="space-y-3">
-        <div className="rounded-md border border-brand-primary/20 bg-brand-primary/5 p-3 text-xs text-brand-primary leading-relaxed">
+        <div className="rounded-md border border-brand-gold/40 bg-brand-gold-soft/60 p-3 text-xs text-[#5a4300] leading-relaxed">
           <strong>Human Review Guardrail:</strong> AI cannot diagnose issues or invent unperformed tests. Verify all hardware facts and symptoms.
         </div>
 
@@ -115,14 +115,15 @@ export const AiDraftReviewModal: React.FC<AiDraftReviewModalProps> = ({
           </div>
 
           <div>
-            <span className="block text-3xs font-bold uppercase tracking-wider text-brand-primary mb-1">
+            <label htmlFor="ai-draft-revision" className="block text-3xs font-bold uppercase tracking-wider text-brand-primary mb-1">
               Proposed Revision ({LANGUAGE_LABELS[language]})
-            </span>
+            </label>
             <textarea
+              id="ai-draft-revision"
               rows={6}
               value={editableSuggestion}
               onChange={(e) => onChangeSuggestion(e.target.value)}
-              className="w-full rounded-md border border-brand-primary/40 bg-white p-2.5 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              className="w-full rounded-md border border-brand-gold bg-white p-2.5 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
         </div>

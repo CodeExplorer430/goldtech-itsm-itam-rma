@@ -14,7 +14,7 @@ export const Badge: React.FC<BadgeProps> = ({ children, variant = "default", cla
     warning: "bg-status-warning/10 text-status-warning border-status-warning/20",
     danger: "bg-status-danger/10 text-status-danger border-status-danger/20",
     info: "bg-brand-primary/10 text-brand-primary border-brand-primary/20",
-    gold: "bg-brand-gold-soft text-brand-gold border-brand-gold/30",
+    gold: "bg-brand-gold-soft text-[#765a09] border-brand-gold/40",
     neutral: "bg-surface-secondary text-text-secondary border-border-default",
   };
 

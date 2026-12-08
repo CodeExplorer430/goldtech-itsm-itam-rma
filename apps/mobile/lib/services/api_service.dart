@@ -36,6 +36,7 @@ class MobileApiService {
   String? _currentUsername;
   final http.Client _client;
   final SessionStorage? _sessionStorage;
+  void Function()? onUnauthorized;
 
   MobileApiService({
     this.baseUrl = 'https://localhost:7080',
@@ -43,10 +44,16 @@ class MobileApiService {
     String? username,
     http.Client? client,
     SessionStorage? sessionStorage,
+    this.onUnauthorized,
   })  : _authToken = authToken,
         _currentUsername = username,
         _client = client ?? http.Client(),
-        _sessionStorage = sessionStorage;
+        _sessionStorage = sessionStorage {
+    final parsed = Uri.tryParse(baseUrl);
+    if (parsed == null || parsed.scheme.toLowerCase() != 'https' || parsed.host.isEmpty) {
+      throw ArgumentError.value(baseUrl, 'baseUrl', 'MobileApiService requires an explicit HTTPS baseUrl.');
+    }
+  }
 
   String? get authToken => _authToken;
   String? get currentUsername => _currentUsername;
@@ -147,6 +154,7 @@ class MobileApiService {
   }) async {
     if (response.statusCode == 401 && revokeSessionOn401) {
       await _clearSession();
+      onUnauthorized?.call();
     }
 
     String title = fallbackTitle;

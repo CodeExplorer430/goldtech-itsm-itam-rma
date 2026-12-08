@@ -70,14 +70,14 @@ export function DownloadPanel({
         <div className="flex min-w-0 items-center gap-3">
           <span
             className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${
-              wide ? "bg-on-brand/10 text-gold" : "bg-surface-secondary text-brand"
+              wide ? "bg-on-brand/10 text-[#ffd87f]" : "bg-surface-secondary text-brand"
             }`}
           >
             <Icon className="size-5" aria-hidden="true" />
           </span>
           <div>
             <h3 className="text-base leading-6 tracking-[-0.01em] sm:text-lg">
-              <strong className={wide ? "text-gold" : "text-gold-ink"}>{platform}</strong>
+              <strong className={wide ? "text-[#ffd87f]" : "text-gold-ink"}>{platform}</strong>
               <span> — </span>
               <span className="font-semibold">{title}</span>
             </h3>

@@ -163,6 +163,7 @@ export const AssetList: React.FC = () => {
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-text-secondary" />
           <input
             type="text"
+            aria-label="Search internal assets"
             placeholder="Search service tag, description, location, custodian UUID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}

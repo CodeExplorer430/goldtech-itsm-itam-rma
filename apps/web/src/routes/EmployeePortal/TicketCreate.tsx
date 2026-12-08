@@ -189,7 +189,7 @@ export const TicketCreate: React.FC = () => {
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       <div className="flex items-center gap-3">
-        <Link to="/" className="text-text-secondary hover:text-text-primary">
+        <Link to="/" aria-label="Back to Ticket Queue" className="text-text-secondary hover:text-text-primary">
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
@@ -321,6 +321,7 @@ export const TicketCreate: React.FC = () => {
                   <button
                     key={lang}
                     type="button"
+                    aria-pressed={aiLanguage === lang}
                     onClick={() => setAiLanguage(lang)}
                     className={`px-1.5 py-0.5 text-3xs font-medium rounded transition-colors cursor-pointer ${
                       aiLanguage === lang
