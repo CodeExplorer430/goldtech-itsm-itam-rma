@@ -23,6 +23,7 @@ REQUIRED = [
     'apps/web/src/App.tsx', 'apps/desktop/Goldtech.Desktop/App.xaml',
     'apps/mobile/pubspec.yaml', 'apps/mobile/lib/main.dart',
     'tests/ai/evaluation-cases.json', '.github/workflows/bootstrap.yml',
+    'tests/seed/test_staging_seed.py',
 ]
 FORBIDDEN_NAMES = {'id_rsa', 'id_ed25519', 'service-account.json', '.env', 'key.properties'}
 
