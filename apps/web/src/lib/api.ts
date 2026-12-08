@@ -1,4 +1,4 @@
-const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://localhost:7080";
+const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "";
 
 export type HealthResponse = {
   service: string;
