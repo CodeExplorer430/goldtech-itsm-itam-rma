@@ -76,6 +76,33 @@ State when written: main `ba6abd9` (contains #51, #54, #72). #73 (session safety
 - Finding for the backend owner: a requester can read internal diagnosis and work-log text through `/tickets/{id}/history`. Confirm that is intended.
 - Release: no package is a release candidate until #73 is merged and the Windows checklist (`windows-acceptance-checklist.md`) is recorded.
 
+## 2026-12-08 release candidate stack (#73, #74, #79, #80)
+
+State when written: main `ba6abd9`; all four pull requests **open and unmerged**. Candidate head is `0ec3526` (#80), which contains the other three. This section replaces the table above for current status.
+
+| Head | Contains | CI (14 pass, 6 skipped each) | Unit tests |
+|---|---|---|---|
+| `15eb78d` (#73) | session safety | pass | 828 |
+| `687e486` (#74) | + AI processing notice | pass | 846 |
+| `30357d8` (#79) | + hosted-API settings, slow-server feedback | pass | 864 |
+| `0ec3526` (#80) | + icon, About, queue layout | pass | 865 |
+
+Evidence at `0ec3526`, by class:
+
+- Linux, SDK 10.0.404: `-warnaserror` build 0 warnings, 0 errors; unit 865/865.
+- Real API, **local** backend built from main `ba6abd9`, synthetic data, **fake model**, loopback TLS: integration 48/48 including the slow-model timeout.
+- Native Windows, automated (CI run 48084683398, 1024x720, 100% scale): compile, unit, self-contained publish, demo smoke 67 PASS / 0 FAIL / 11 INFO. The close and sign-out message boxes are answered for real; the log-off message is **simulated**.
+- Wine, experimental (run `20261208T144340Z`): demo harness PASS at 100% and at 150%, real-API harness PASS (sign-in, queue, ticket, assets, asset detail, RMA list and case; read paths only).
+  - Since #79 the 150% tier really reports `dpiScale=1.50`; the earlier runs above did not. This is Wine scaling, not Windows DPI evidence.
+- Package from `0ec3526`, built locally: `Goldtech.Desktop-1.0.0-win-x64.zip`, SHA-256 `ac3d978aad7351a31190ce987010a6b1cbebb2c76448d65181efcbdba3126ba9`, 405 files, runtime 10.0.15, clean tree, **unsigned**. It is a candidate from an unmerged commit, not a release.
+
+Not done:
+
+- **BLOCKED:** acceptance against the hosted Neon-backed API and a qualified model: no staging endpoint or accounts exist yet.
+- **NOT RUN:** interactive Windows 11, real 125/150% DPI, contrast themes, Narrator, Explorer and taskbar icons, a real log-off (`windows-acceptance-checklist.md`).
+- Known limit: after a lost answer, if the technician clears the box without reloading and types the same text again, the first request is repeated, so one entry is recorded; the screen says to check the history.
+- The release package must be rebuilt from the merged main commit.
+
 ## Reproduction
 ```
 # unit/contract/lint (no backend)
