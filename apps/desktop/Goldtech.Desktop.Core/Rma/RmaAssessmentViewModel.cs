@@ -50,7 +50,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         {
             session.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(SessionState.User))
+                if (e.PropertyName is nameof(SessionState.User) or nameof(SessionState.IsSignedIn))
                 {
                     Refresh();
                 }
@@ -122,10 +122,12 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     /// <summary>The "Start assessment" command is offered to the assigned technician for an assigned case; the server still checks assignment and role.</summary>
     public bool ShowStart => Stage == CaseStage.Assigned && IsAssignedTechnician && !IsReadOnly;
 
-    public bool CanStart => ShowStart && !IsBusy;
+    public bool CanStart => ShowStart && !IsBusy && IsSignedIn;
 
     /// <summary>Editing is offered only to the assigned technician while the assessment is in progress and the server has not refused the account.</summary>
-    public bool CanEdit => Stage == CaseStage.Assessing && IsAssignedTechnician && !IsReadOnly && !IsBusy;
+    public bool CanEdit => Stage == CaseStage.Assessing && IsAssignedTechnician && !IsReadOnly && !IsBusy && IsSignedIn;
+
+    private bool IsSignedIn => _session?.IsSignedIn ?? true;
 
     /// <summary>Why nothing can be edited right now, or null while the assigned technician has the assessment in progress.</summary>
     public string? ReadOnlyReason => Current is null
@@ -188,7 +190,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     [RelayCommand]
     private async Task ReloadLatestAsync()
     {
-        if (Current is not { } c || IsBusy)
+        if (Current is not { } c || IsBusy || !IsSignedIn)
         {
             return;
         }
@@ -230,15 +232,15 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     /// <summary>Cancels work in flight, then clears like <see cref="Clear"/>, so a late result cannot reappear.</summary>
     public void Reset()
     {
-        _epoch++; // results of a write or reload that started before this point are ignored when they arrive
         _loadCts?.Cancel();
         _loadCts = null; // the cancelled load must not report a message or touch state after the reset
         Clear();
-        IsBusy = false; // the abandoned call must not block the next user's writes
     }
 
     public void Clear()
     {
+        _epoch++; // results of a write or reload that started before this point are ignored when they arrive
+        IsBusy = false; // the abandoned call must not block writes on the next case or for the next user
         _auxCts?.Cancel();
         IsLoading = false;
         Current = null;

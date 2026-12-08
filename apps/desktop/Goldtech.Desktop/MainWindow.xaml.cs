@@ -124,6 +124,32 @@ public partial class MainWindow : FluentWindow
 
     public ShellViewModel Shell { get; }
 
+    /// <summary>Asks before unsaved input is thrown away. Replaceable so the smoke harness never opens a modal dialog.</summary>
+    public Func<bool> ConfirmDiscard { get; set; } = () => System.Windows.MessageBox.Show(
+        "There is unsaved input. It will be lost.\n\nDiscard it?", "Goldtech Workbench",
+        System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes;
+
+    private bool _discardAccepted;
+
+    private bool MayDiscard() => _discardAccepted || !Shell.HasUnsavedInput || ConfirmDiscard();
+
+    /// <summary>Windows is logging off or shutting down. False keeps the session so the technician can save first.</summary>
+    public bool ConfirmEndSession() => _discardAccepted = MayDiscard(); // remembered so closing does not ask again
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        e.Cancel = !MayDiscard();
+        base.OnClosing(e);
+    }
+
+    private async void OnSignOutClick(object sender, RoutedEventArgs e)
+    {
+        if (Shell.SignOutCommand.CanExecute(null) && MayDiscard())
+        {
+            await Shell.SignOutCommand.ExecuteAsync(null);
+        }
+    }
+
     private sealed class FocusSearchCommand(MainWindow window) : ICommand
     {
         public event EventHandler? CanExecuteChanged

@@ -12,7 +12,7 @@ namespace Goldtech.Desktop.Core.Rma;
 /// cases), a local filter over the loaded cases, and the assessment of the opened case. WPF never registers, assigns, releases
 /// or returns products; Web owns intake and return.
 /// </summary>
-public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleReset
+public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleReset, IModuleUnsavedInput
 {
     public const string BoundaryNotice =
         "Customer or retailer product under RMA. Not Goldtech IT infrastructure: no internal asset tag, custody or asset history. "
@@ -143,7 +143,7 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
             return;
         }
 
-        if (Assessment.IsDraftDirty && Assessment.Current?.CaseId != newValue.CaseId)
+        if (Assessment.HasUnsavedInput && Assessment.Current?.CaseId != newValue.CaseId)
         {
             ListMessage = "Save or discard the open case's unsaved changes before opening another case.";
             Select(oldValue);
@@ -152,6 +152,8 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
 
         OpenCaseCommand.Execute(newValue);
     }
+
+    public bool HasUnsavedInput => Assessment.HasUnsavedInput;
 
     /// <summary>Drops cases, the open case and any unsaved draft; cancels in-flight work (sign-out or user switch).</summary>
     public void Reset()
