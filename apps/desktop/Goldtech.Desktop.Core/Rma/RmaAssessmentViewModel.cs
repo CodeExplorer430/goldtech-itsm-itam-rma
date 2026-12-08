@@ -30,7 +30,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         nameof(IsDraftDirty), nameof(ServerChangeNotice),
         nameof(DraftProblem), nameof(CompleteBlockedReason), nameof(ReadOnlyReason), nameof(RepairProblem), nameof(NotesCounter),
         nameof(FindingsCounter), nameof(EvidenceCounter), nameof(Product), nameof(SelectedDispositionOption), nameof(ReleasedText),
-        nameof(ShowStructuredFindings), nameof(ShowStructuredDisposition), nameof(HasPendingActions), nameof(RawNotice),
+        nameof(ShowStructuredFindings), nameof(ShowStructuredDisposition), nameof(HasPendingActions), nameof(RawNotice), nameof(CanDiscardInput),
     ];
 
     private readonly IRmaAssessmentApi _api;
@@ -385,6 +385,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
                 _session?.ReportExpired();
                 break;
             case ApiErrorKind.Forbidden:
+            case ApiErrorKind.NotFound: // reassigned or removed: the server will not take this input any more
                 IsReadOnly = true;
                 break;
             case ApiErrorKind.StaleVersion:
@@ -438,5 +439,6 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         SaveDraftCommand.NotifyCanExecuteChanged();
         AddRepairActionCommand.NotifyCanExecuteChanged();
         CompleteEvaluationCommand.NotifyCanExecuteChanged();
+        DiscardInputCommand.NotifyCanExecuteChanged();
     }
 }
