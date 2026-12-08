@@ -51,6 +51,20 @@
               <TextBlock Text="{Binding ListMessage}" Style="{StaticResource LiveStatus}" Margin="0,8,0,8" />
               <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="420" AutomationProperties.Name="Service cases"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="AutomationProperties.Name">
+                      <Setter.Value>
+                        <MultiBinding StringFormat="{}{0}, {1}, serial {2}, {3}">
+                          <Binding Path="Reference" />
+                          <Binding Path="Model" />
+                          <Binding Path="SerialNumber" />
+                          <Binding Path="StageText" Mode="OneWay" />
+                        </MultiBinding>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                   <DataTemplate>
                     <StackPanel Margin="0,4">

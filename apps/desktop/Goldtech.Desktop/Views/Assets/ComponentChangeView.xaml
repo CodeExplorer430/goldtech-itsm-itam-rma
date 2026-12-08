@@ -30,7 +30,13 @@
           <TextBlock Text="Part to remove (optional)" FontWeight="SemiBold" />
           <Label Content="Installed _part" Target="{Binding ElementName=RemovalPicker}" />
           <ComboBox x:Name="RemovalPicker" ItemsSource="{Binding InstalledComponents}" SelectedItem="{Binding SelectedRemoval}" DisplayMemberPath="Display"
-                    AutomationProperties.Name="Installed part to remove" />
+                    AutomationProperties.Name="Installed part to remove">
+            <ComboBox.ItemContainerStyle>
+              <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Display}" />
+              </Style>
+            </ComboBox.ItemContainerStyle>
+          </ComboBox>
           <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=RemovalPicker}" Text="No installed parts to remove." Margin="0,4,0,0" />
           <Button Content="Clear selection" Command="{Binding ClearRemovalCommand}" HorizontalAlignment="Left" Margin="0,4,0,0"
                   AutomationProperties.Name="Clear selection of the part to remove" />
@@ -89,9 +95,10 @@
       <TextBox x:Name="PreviewBox" Text="{Binding NotesPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="90"
                MaxHeight="260" VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Font.Mono}" Background="{DynamicResource Brush.SurfaceSecondary}"
                AutomationProperties.Name="Recorded note preview" />
+      <!-- Not a live region: it changes on every keystroke. Being too long is announced by the blocked reason below. -->
       <TextBlock Text="{Binding NotesCounter}" Margin="0,4,0,0">
         <TextBlock.Style>
-          <Style TargetType="TextBlock" BasedOn="{StaticResource LiveStatus}">
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
             <Style.Triggers>
               <DataTrigger Binding="{Binding NotesTooLong}" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />

@@ -14,6 +14,15 @@
     </Style>
     <Style x:Key="QueueRow" TargetType="DataGridRow" BasedOn="{StaticResource DefaultDataGridRowStyle}">
       <Setter Property="MinHeight" Value="36" />
+      <Setter Property="AutomationProperties.Name">
+        <Setter.Value>
+          <MultiBinding StringFormat="Ticket {0}, {1}, {2}">
+            <Binding Path="ShortId" Mode="OneWay" />
+            <Binding Path="Title" />
+            <Binding Path="StatusText" Mode="OneWay" />
+          </MultiBinding>
+        </Setter.Value>
+      </Setter>
       <!-- WPF UI's template gives the selection pill its own column, which widens a selected row and forces a horizontal scrollbar. -->
       <!-- shortcut: no row header or row details; restore those presenters if the queue ever needs them. -->
       <Setter Property="Template">
@@ -59,7 +68,7 @@
           <ui:TextBox x:Name="SearchBox" Grid.Column="0" Margin="0,0,8,0" PlaceholderText="Filter loaded tickets (Ctrl+F)"
                       Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filter loaded tickets" />
           <ComboBox Grid.Column="1" ItemsSource="{Binding StatusOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                    SelectedValue="{Binding StatusFilter}" SelectedIndex="0" AutomationProperties.Name="Status filter" />
+                    SelectedValue="{Binding StatusFilter}" SelectedIndex="0" ItemContainerStyle="{StaticResource LabelledItem}" AutomationProperties.Name="Status filter" />
         </Grid>
         <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
                    Text="The API has no search or status filter yet, so these filters apply to the tickets loaded so far." />
@@ -75,7 +84,7 @@
       <DataGrid ItemsSource="{Binding Tickets}" SelectedItem="{Binding SelectedTicket, Mode=TwoWay}"
                 AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
                 GridLinesVisibility="Horizontal" CanUserAddRows="False" HorizontalScrollBarVisibility="Auto"
-                RowStyle="{StaticResource QueueRow}" ColumnHeaderStyle="{StaticResource QueueHeader}" AutomationProperties.Name="Ticket queue">
+                x:Name="TicketGrid" PreviewKeyDown="OnGridKeyDown" RowStyle="{StaticResource QueueRow}" ColumnHeaderStyle="{StaticResource QueueHeader}" AutomationProperties.Name="Ticket queue">
         <DataGrid.Columns>
           <DataGridTextColumn Header="Ticket" Binding="{Binding ShortId}" Width="76" />
           <DataGridTextColumn Header="Subject" Binding="{Binding Title}" Width="*" MinWidth="130" />

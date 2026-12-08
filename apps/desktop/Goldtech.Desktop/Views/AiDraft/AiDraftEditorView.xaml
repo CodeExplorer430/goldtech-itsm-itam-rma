@@ -57,7 +57,7 @@
       <StackPanel Margin="0,0,0,8">
         <Label Content="Language of your note" Target="{Binding ElementName=LanguageBox}" />
         <ComboBox x:Name="LanguageBox" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Code"
-                  SelectedValue="{Binding Language}" IsEnabled="{Binding CanConfirm}" MinWidth="160" HorizontalAlignment="Left"
+                  SelectedValue="{Binding Language}" ItemContainerStyle="{StaticResource LabelledItem}" IsEnabled="{Binding CanConfirm}" MinWidth="160" HorizontalAlignment="Left"
                   AutomationProperties.Name="Language of your note" />
       </StackPanel>
 

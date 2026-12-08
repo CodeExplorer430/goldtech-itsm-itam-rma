@@ -77,9 +77,9 @@
                   <Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsCommand}" />
                   <Ellipse Width="6" Height="6" Margin="12,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Gold}"
                            Visibility="{Binding IsFindingsDirty, Converter={StaticResource BoolToVisibility}}" />
-                  <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Findings save state">
+                  <TextBlock Margin="6,0,0,0" VerticalAlignment="Center">
                     <TextBlock.Style>
-                      <Style TargetType="TextBlock">
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource LiveStatus}">
                         <Setter Property="Text" Value="Saved" />
                         <Style.Triggers>
                           <DataTrigger Binding="{Binding IsFindingsDirty}" Value="True">
@@ -175,7 +175,7 @@
                 <Label Content="Completed repair / resolution summary" Target="{Binding ElementName=ResolutionBox}" />
                 <TextBox x:Name="ResolutionBox" Text="{Binding ResolutionText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
                          IsEnabled="{Binding CanDocument}" AutomationProperties.Name="Resolution summary" />
-                <TextBlock Text="{Binding ResolveBlockedReason}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding ResolveBlockedReason}" Style="{StaticResource LiveStatus}" FontSize="14" Foreground="{DynamicResource Brush.Warning}" />
                 <Button Content="Resolve ticket" Command="{Binding ResolveCommand}" HorizontalAlignment="Stretch" AutomationProperties.Name="Resolve ticket" />
               </StackPanel>
             </Border>
