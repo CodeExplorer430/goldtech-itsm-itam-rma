@@ -58,5 +58,16 @@ jobs:
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
-      - name: Build WPF Windows target
-        run: dotnet build apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj --configuration Release
+      - name: Run locked native Windows unit tests, publish and automated smoke
+        shell: pwsh
+        run: ./apps/desktop/tools/verify-windows.ps1
+      - name: Verify published Windows runtime is patched
+        shell: pwsh
+        run: |
+          $publish = 'apps/desktop/TestResults/windows/publish'
+          foreach ($entry in @('app/Goldtech.Desktop', 'smoke/Goldtech.Desktop.SmokeTests')) {
+            $libraries = (Get-Content "$publish/$entry.deps.json" -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name
+            if ($libraries -notcontains 'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.15') {
+              throw "Expected patched runtime in $entry"
+            }
+          }
