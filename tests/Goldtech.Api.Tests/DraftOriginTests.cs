@@ -58,7 +58,8 @@ public sealed partial class TicketTests
         var key = Guid.NewGuid().ToString(); var accepted = await Post(tech, $"/api/v1/tickets/{id}/worklogs", input, version, key);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Post(tech, $"/api/v1/tickets/{id}/worklogs", input, version, key)).StatusCode);
-        var origin = Assert.Single((await Body(await requester.GetAsync($"/api/v1/tickets/{id}/draft-origins"))).GetProperty("items").EnumerateArray());
+        Assert.Empty((await Body(await requester.GetAsync($"/api/v1/tickets/{id}/draft-origins"))).GetProperty("items").EnumerateArray());
+        var origin = Assert.Single((await Body(await tech.GetAsync($"/api/v1/tickets/{id}/draft-origins"))).GetProperty("items").EnumerateArray());
         Assert.Equal("Possible cable fault. Not yet tested.", origin.GetProperty("sourceText").GetString());
         Assert.Equal((await Body(accepted)).GetProperty("version").GetInt64(), origin.GetProperty("acceptedTicketVersion").GetInt64());
         Assert.Equal(f.TechnicianId, origin.GetProperty("actorId").GetGuid());
