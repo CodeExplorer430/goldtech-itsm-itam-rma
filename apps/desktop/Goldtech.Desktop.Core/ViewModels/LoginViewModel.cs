@@ -17,6 +17,13 @@ public sealed partial class LoginViewModel : ObservableObject
     {
         _auth = auth;
         _session = session;
+        session.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SessionState.IsSigningOut))
+            {
+                OnPropertyChanged(nameof(CanSignIn));
+            }
+        };
     }
 
     [ObservableProperty]
@@ -26,12 +33,16 @@ public sealed partial class LoginViewModel : ObservableObject
     private string? errorMessage;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSignIn))]
     private bool isBusy;
+
+    /// <summary>False while a sign-in or sign-out is running; the view must not take the password then.</summary>
+    public bool CanSignIn => !IsBusy && !_session.IsSigningOut;
 
     [RelayCommand]
     private async Task SignInAsync(string? password, CancellationToken ct)
     {
-        if (IsBusy || _session.IsSigningOut)
+        if (!CanSignIn)
         {
             return;
         }
@@ -43,6 +54,7 @@ public sealed partial class LoginViewModel : ObservableObject
         }
 
         IsBusy = true;
+        var tokenIssued = false; // from here until SignIn, every way out must end the server session
         try
         {
             var login = await _auth.LoginAsync(Username.Trim(), password, ct).ConfigureAwait(true);
@@ -55,9 +67,11 @@ public sealed partial class LoginViewModel : ObservableObject
             }
 
             _session.SetPendingToken(login.Value!.AccessToken);
+            tokenIssued = true;
             var me = await _auth.MeAsync(ct).ConfigureAwait(true);
             if (!me.IsSuccess)
             {
+                await _auth.TryLogoutAsync().ConfigureAwait(true);
                 _session.SignOut();
                 ErrorMessage = me.Error!.UserMessage;
                 return;
@@ -65,7 +79,7 @@ public sealed partial class LoginViewModel : ObservableObject
 
             if (!me.Value!.IsTechnician && !me.Value.Roles.Contains("Supervisor"))
             {
-                await _auth.LogoutAsync(ct).ConfigureAwait(true);
+                await _auth.TryLogoutAsync().ConfigureAwait(true);
                 _session.SignOut();
                 ErrorMessage = "This workbench is for technicians and supervisors.";
                 return;
@@ -76,6 +90,11 @@ public sealed partial class LoginViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
+            if (tokenIssued)
+            {
+                await _auth.TryLogoutAsync().ConfigureAwait(true);
+            }
+
             _session.SignOut();
             ErrorMessage = "Sign-in cancelled.";
         }
