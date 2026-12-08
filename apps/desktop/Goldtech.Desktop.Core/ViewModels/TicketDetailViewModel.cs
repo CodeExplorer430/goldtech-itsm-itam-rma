@@ -26,8 +26,8 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     private readonly SessionState _session;
     private readonly AiDraftServices _ai;
     private readonly IdempotencyKeys _keys = new();
-    private CancellationTokenSource? _loadCts;
-    private int _epoch;
+    // Lifetime of what the workspace shows: cancelled by Clear(), so nothing started before it can reach the next ticket or user.
+    private CancellationTokenSource _workspace = new();
 
     /// <param name="ai">AI documentation seam. Null means AI is not configured: the editor is unavailable, never demo.</param>
     public TicketDetailViewModel(ITicketApi api, SessionState session, AiDraftServices? ai = null)
@@ -180,8 +180,10 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public void Clear()
     {
-        _epoch++; // results of calls started before this point must not touch the next ticket or user
+        _workspace.Cancel();
+        _workspace = new CancellationTokenSource();
         IsBusy = false;
+        IsLoading = false;
         CloseAiEditor();
         Current = null;
         VerifiedDiagnosis = null;
@@ -198,9 +200,9 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     [RelayCommand]
     public async Task LoadAsync(Guid id, CancellationToken ct)
     {
-        _loadCts?.Cancel();
-        var cts = _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Clear();
+        var workspace = _workspace.Token;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, workspace);
         IsLoading = true;
         try
         {
@@ -212,14 +214,14 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            if (ReferenceEquals(_loadCts, cts))
+            if (!workspace.IsCancellationRequested)
             {
                 ErrorMessage = "Cancelled.";
             }
         }
         finally
         {
-            if (ReferenceEquals(_loadCts, cts))
+            if (!workspace.IsCancellationRequested)
             {
                 IsLoading = false;
             }
@@ -235,7 +237,8 @@ public sealed partial class TicketDetailViewModel : ObservableObject
             return;
         }
 
-        await RunAsync(() => _api.GetDetailAsync(Current.Id, ct), detail => Apply(detail, keepEdits: true)).ConfigureAwait(true);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, _workspace.Token);
+        await RunAsync(() => _api.GetDetailAsync(Current.Id, cts.Token), detail => Apply(detail, keepEdits: true)).ConfigureAwait(true);
     }
 
     private void Apply(TicketDetail detail, bool keepEdits)

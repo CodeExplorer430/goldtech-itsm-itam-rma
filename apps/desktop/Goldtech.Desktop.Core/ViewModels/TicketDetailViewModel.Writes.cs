@@ -71,7 +71,7 @@ public sealed partial class TicketDetailViewModel
             return Task.FromResult<ApiError?>(new ApiError(ApiErrorKind.Forbidden));
         }
 
-        return WriteCoreAsync(
+        return WriteAsync(
             "worklogs",
             WorkLogPayload(text, origin),
             (etag, key) => _api.AddWorkLogAsync(ticket.Id, text, etag, key, default, origin),
@@ -121,14 +121,12 @@ public sealed partial class TicketDetailViewModel
     /// <summary>
     /// One guarded write: busy flag blocks duplicate submits; the idempotency key is reused only for an identical retry;
     /// on success the ticket is re-read (history, diagnosis, new ETag); on any failure the user's input is kept.
+    /// Returns null only when the write itself succeeded (a failed follow-up refresh is reported separately).
     /// </summary>
-    private Task WriteAsync(string operation, string payload, Func<string, string, Task<ApiResult<Ticket>>> call, Action clearInput) =>
-        WriteCoreAsync(operation, payload, call, clearInput);
-
-    /// <summary>The guarded write. Returns null only when the write itself succeeded (a failed follow-up refresh is reported separately).</summary>
-    private async Task<ApiError?> WriteCoreAsync(string operation, string payload, Func<string, string, Task<ApiResult<Ticket>>> call, Action clearInput)
+    private async Task<ApiError?> WriteAsync(string operation, string payload, Func<string, string, Task<ApiResult<Ticket>>> call, Action clearInput)
     {
         var ticket = Current!;
+        var workspace = _workspace.Token;
         var key = _keys.KeyFor(operation, ticket.ETag, payload);
         var ran = false;
         var succeeded = false;
@@ -145,9 +143,10 @@ public sealed partial class TicketDetailViewModel
                 }
 
                 succeeded = true;
+                workspace.ThrowIfCancellationRequested(); // cleared meanwhile: the keys and input are no longer this write's
                 _keys.Reset();
                 clearInput();
-                return await _api.GetDetailAsync(ticket.Id, default).ConfigureAwait(true);
+                return await _api.GetDetailAsync(ticket.Id, workspace).ConfigureAwait(true);
             },
             detail =>
             {
@@ -156,7 +155,7 @@ public sealed partial class TicketDetailViewModel
                     Apply(detail, keepEdits: false);
                 }
             }).ConfigureAwait(true);
-        if (succeeded && ErrorMessage is not null)
+        if (succeeded && ErrorMessage is not null && !workspace.IsCancellationRequested)
         {
             ErrorMessage = "Saved, but refreshing the ticket failed. Reload to see the latest state. " + ErrorMessage;
         }
@@ -177,25 +176,25 @@ public sealed partial class TicketDetailViewModel
         }
 
         IsBusy = true;
-        var epoch = _epoch;
+        var workspace = _workspace.Token;
         try
         {
             var result = await call().ConfigureAwait(true);
-            if (epoch == _epoch)
+            if (!workspace.IsCancellationRequested)
             {
                 HandleResult(result, onSuccess);
             }
         }
         catch (OperationCanceledException)
         {
-            if (epoch == _epoch)
+            if (!workspace.IsCancellationRequested)
             {
                 ErrorMessage = "Cancelled.";
             }
         }
         finally
         {
-            if (epoch == _epoch)
+            if (!workspace.IsCancellationRequested)
             {
                 IsBusy = false;
             }
