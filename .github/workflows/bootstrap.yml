@@ -19,6 +19,8 @@ jobs:
           persist-credentials: false
       - name: Run structural checks (not a full build)
         run: python3 scripts/verify.py --scope bootstrap
+      - name: Run synthetic seed safety tests
+        run: python3 -m unittest discover -s tests/seed -p 'test_*.py'
       - name: Scan source for secrets
         run: >-
           docker run --rm -v "$PWD:/repo:ro"

@@ -12,7 +12,7 @@ This is the backend-owned integration baseline for the user-approved academic pi
 | Assignment | Supervisor, Open/Assigned only | Technician intake does not imply assignment permission. |
 | Findings | POST `/api/v1/tickets/{id}/findings` with `{text}` | Assigned Technician, InProgress, current ETag and retry key. Saving findings clears active diagnosis verification; save a fresh diagnosis afterward. |
 | Diagnosis | POST `/api/v1/tickets/{id}/diagnosis` with `{diagnosis,evidence}` | Assigned Technician saves a current-cycle verified revision; retain uncertainty and actual evidence. |
-| Saved diagnosis read | GET `/api/v1/tickets/{id}/diagnosis`; 200 typed `{id,ticketId,workCycle,verifiedBy,text,evidence,at}`, 204 absent, 404 inaccessible; ticket ETag | Use for WPF display; no parsing nested history JSON and no broader ticket visibility. |
+| Saved diagnosis read | GET `/api/v1/tickets/{id}/diagnosis`; 200 typed `{id,ticketId,workCycle,verifiedBy,text,evidence,at}`, 204 absent, 403 requester-only, 404 inaccessible; ticket ETag | Use for WPF display; no parsing nested history JSON and no broader ticket visibility. |
 | Resolution | Existing POST `/resolve` with `{text}` | Existing body remains valid, but 409 `diagnosis_required` requires saving current-cycle diagnosis first. Refresh ETag afterward. |
 | Reopen | Resolved → Assigned, same Technician | WorkCycle increments, VerifiedDiagnosisId clears, historical diagnoses remain; start and diagnose again before resolution. |
 | Ticket response | Adds `findings`, `workCycle`, `verifiedDiagnosisId` | Tolerate additive fields; use current verification link/cycle rather than searching old narrative text. |
