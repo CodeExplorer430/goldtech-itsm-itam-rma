@@ -220,6 +220,47 @@ public class AiDraftProvenanceTests
         Assert.Equal(["some_new_server_notice"], vm.Warnings);
     }
 
+    [Theory]
+    [InlineData(true, "external AI service")]
+    [InlineData(false, "local AI service")]
+    [InlineData(null, null)]
+    public async Task The_user_is_told_only_whether_processing_was_local_or_external(bool? external, string? expected)
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, external)));
+
+        if (expected is null)
+        {
+            Assert.Null(vm.ProcessingNotice);
+        }
+        else
+        {
+            Assert.Contains(expected, vm.ProcessingNotice, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task The_processing_notice_of_an_earlier_suggestion_is_cleared_by_the_next_request()
+    {
+        var vm = NewEditor();
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, true)));
+
+        await Request(vm, ApiResult<AiDraftResult>.Fail(new ApiError(ApiErrorKind.Server, Code: "ai_unavailable")));
+
+        Assert.Null(vm.ProcessingNotice);
+    }
+
+    [Fact]
+    public async Task An_oversized_unknown_warning_is_cut_short()
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [new string('x', 5000)], true, Echo, 7)));
+
+        Assert.Equal(201, Assert.Single(vm.Warnings).Length);
+    }
+
     [Fact]
     public async Task A_busy_host_save_is_reported_without_losing_the_text()
     {
@@ -253,6 +294,8 @@ public class AiDraftProvenanceTests
     [InlineData(ApiErrorKind.Server, "ai_timeout", "timed out")]
     [InlineData(ApiErrorKind.Server, "ai_unavailable", "unavailable")]
     [InlineData(ApiErrorKind.Server, "ai_configuration", "unavailable")]
+    [InlineData(ApiErrorKind.Server, "ai_disabled", "turned off")]
+    [InlineData(ApiErrorKind.Server, "ai_circuit_open", "paused")]
     [InlineData(ApiErrorKind.Server, "ai_invalid_output", "could not use")]
     [InlineData(ApiErrorKind.Server, "ai_context_too_large", "too long")]
     [InlineData(ApiErrorKind.Server, "source_version_required", "ticket version")]

@@ -30,6 +30,10 @@ public sealed partial class AiDraftEditorViewModel
     [ObservableProperty]
     private bool sessionExpired;
 
+    /// <summary>Whether the last answer was produced locally or externally; null when the server did not say.</summary>
+    [ObservableProperty]
+    private string? processingNotice;
+
     partial void OnLanguageChanged(string value)
     {
         if (!AiDraftLanguages.IsKnown(value))

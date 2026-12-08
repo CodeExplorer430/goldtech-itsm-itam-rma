@@ -43,6 +43,8 @@ public static class AiDraftMessages
             { Kind: ApiErrorKind.Validation } => "The assistant rejected the request. The text must not be blank or longer than the limit.",
             { Kind: ApiErrorKind.RateLimited } => "The assistant is busy. Wait a moment before asking again.",
             { Code: "ai_invalid_output" } => "The assistant returned an answer the server could not use.",
+            { Code: "ai_disabled" } => "AI suggestions are turned off on the server.",
+            { Code: "ai_circuit_open" } => "AI suggestions are paused after repeated failures. Try again later.",
             { Code: "source_version_required" } => "The request was missing the ticket version. Reload the ticket, then request again.",
             _ => "The AI assistant is unavailable right now.",
         };
@@ -65,7 +67,16 @@ public static class AiDraftMessages
         "fidelity_review_required" => "The assistant changed more than punctuation, so its wording was not offered. Review your original text and edit it yourself.",
         "remove_sensitive_input" => "Your text looks like it contains a password, key or token. Remove it before asking again.",
         "instruction_like_source" => "Your text contains wording that looks like instructions to the assistant. Rephrase it as a plain note before asking again.",
-        _ => code,
+        _ => code.Length <= MaxUnknownWarning ? code : code[..MaxUnknownWarning] + "…",
+    };
+
+    private const int MaxUnknownWarning = 200;
+
+    public static string? Processing(bool? external) => external switch
+    {
+        true => "This answer was processed by an external AI service.",
+        false => "This answer was processed by the local AI service.",
+        _ => null,
     };
 
     private static string WithReference(string text, ApiError error) =>
