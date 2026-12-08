@@ -16,7 +16,9 @@ services:
         value: Staging
       - key: ConnectionStrings__Database
         sync: false
-      - key: StagingProxy__Host
+      - key: RenderIngress__Host
+        sync: false
+      - key: RenderIngress__ProxyAddress
         sync: false
       - key: Ai__Enabled
         value: 'false'
