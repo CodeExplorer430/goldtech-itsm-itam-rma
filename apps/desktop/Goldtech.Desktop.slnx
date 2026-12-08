@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj" />
+  <Project Path="Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj" />
+  <Project Path="Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj" />
+  <Project Path="Goldtech.Desktop/Goldtech.Desktop.csproj" />
+</Solution>

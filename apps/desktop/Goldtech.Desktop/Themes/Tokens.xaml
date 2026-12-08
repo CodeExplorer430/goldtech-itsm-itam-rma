@@ -1,0 +1,36 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Semantic tokens from Stitch project "Goldtech Enterprise Fluent System" DESIGN.md (light). Proposal values, not official brand colors. -->
+  <Color x:Key="Color.Primary">#13548F</Color>
+  <Color x:Key="Color.PrimaryHover">#0C426F</Color>
+  <Color x:Key="Color.Gold">#BD9B48</Color>
+  <Color x:Key="Color.Canvas">#F5F8FC</Color>
+  <Color x:Key="Color.Surface">#FFFFFF</Color>
+  <Color x:Key="Color.SurfaceSecondary">#EAF1F8</Color>
+  <Color x:Key="Color.TextPrimary">#233449</Color>
+  <Color x:Key="Color.TextSecondary">#596A7E</Color>
+  <Color x:Key="Color.Border">#D9E3EF</Color>
+  <Color x:Key="Color.Success">#267451</Color>
+  <Color x:Key="Color.Warning">#8A5600</Color>
+  <Color x:Key="Color.WarningSoft">#FFF4CE</Color>
+  <Color x:Key="Color.Danger">#B63C45</Color>
+  <Color x:Key="Color.DangerSoft">#FDE7E9</Color>
+  <Color x:Key="Color.Focus">#2174C8</Color>
+  <Color x:Key="Color.OnPrimary">#FFFFFF</Color>
+
+  <SolidColorBrush x:Key="Brush.Primary" Color="{StaticResource Color.Primary}" />
+  <SolidColorBrush x:Key="Brush.OnPrimary" Color="{StaticResource Color.OnPrimary}" />
+  <SolidColorBrush x:Key="Brush.PrimaryHover" Color="{StaticResource Color.PrimaryHover}" />
+  <SolidColorBrush x:Key="Brush.Gold" Color="{StaticResource Color.Gold}" />
+  <SolidColorBrush x:Key="Brush.Canvas" Color="{StaticResource Color.Canvas}" />
+  <SolidColorBrush x:Key="Brush.Surface" Color="{StaticResource Color.Surface}" />
+  <SolidColorBrush x:Key="Brush.SurfaceSecondary" Color="{StaticResource Color.SurfaceSecondary}" />
+  <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource Color.TextPrimary}" />
+  <SolidColorBrush x:Key="Brush.TextSecondary" Color="{StaticResource Color.TextSecondary}" />
+  <SolidColorBrush x:Key="Brush.Border" Color="{StaticResource Color.Border}" />
+  <SolidColorBrush x:Key="Brush.Success" Color="{StaticResource Color.Success}" />
+  <SolidColorBrush x:Key="Brush.Warning" Color="{StaticResource Color.Warning}" />
+  <SolidColorBrush x:Key="Brush.WarningSoft" Color="{StaticResource Color.WarningSoft}" />
+  <SolidColorBrush x:Key="Brush.Danger" Color="{StaticResource Color.Danger}" />
+  <SolidColorBrush x:Key="Brush.DangerSoft" Color="{StaticResource Color.DangerSoft}" />
+</ResourceDictionary>

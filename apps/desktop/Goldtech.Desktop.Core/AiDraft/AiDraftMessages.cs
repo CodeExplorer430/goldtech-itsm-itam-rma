@@ -1,0 +1,73 @@
+using Goldtech.Desktop.Core.Api;
+
+namespace Goldtech.Desktop.Core.AiDraft;
+
+/// <summary>
+/// AI-specific user messages. They never contain the user's text, model names, hosts or ports; only a correlation reference.
+/// Every message says the manual path still works, because AI failure must never block documentation. Wording comes from the
+/// stable status and code only, never from a server-supplied title or detail.
+/// </summary>
+public static class AiDraftMessages
+{
+    public const string ManualStillWorks = "Your text is unchanged; you can keep editing and save it manually.";
+
+    public const string Cancelled = "AI suggestion cancelled. " + ManualStillWorks;
+
+    public const string NeedsClarification = "The assistant needs more detail and returned no suggestion. Add the missing facts yourself, or save your text as written.";
+
+    /// <summary>The ticket changed since the editor read it (412 stale_source_version). The editor never retries silently.</summary>
+    public const string TicketChanged = "The ticket changed since you opened it. Reload the ticket, then request a suggestion again. " + ManualStillWorks;
+
+    public const string TicketReloaded = "The ticket was reloaded. Request a suggestion again for the latest version. " + ManualStillWorks;
+
+    public const string SaveBusy = "Another save is in progress. Wait for it to finish, then accept again. Your text is kept.";
+
+    public static string TooLong => $"The text is longer than the {AiDraftLimits.MaxSourceLength} characters the assistant accepts, so nothing was sent. {ManualStillWorks}";
+
+    public static string For(ApiError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        if (error.Kind == ApiErrorKind.StaleVersion)
+        {
+            return WithReference(TicketChanged, error);
+        }
+
+        var text = error switch
+        {
+            { Kind: ApiErrorKind.Timeout } or { Code: "ai_timeout" } => "The AI suggestion timed out.",
+            { Kind: ApiErrorKind.Unauthorized } => "AI suggestions need a valid session. Sign in again to use them.",
+            { Kind: ApiErrorKind.Forbidden } => "You are not permitted to request AI suggestions for this record.",
+            { Kind: ApiErrorKind.NotFound } => "The ticket is not accessible for AI suggestions. Only the assigned technician can request them.",
+            { Code: "input_too_long" or "output_too_long" or "ai_context_too_large" } => "The text is too long for the assistant.",
+            { Kind: ApiErrorKind.Validation, Code: "task_not_supported" } => "This kind of suggestion is not available in the workbench.",
+            { Kind: ApiErrorKind.Validation } => "The assistant rejected the request. The text must not be blank or longer than the limit.",
+            { Kind: ApiErrorKind.RateLimited } => "The assistant is busy. Wait a moment before asking again.",
+            { Code: "ai_invalid_output" } => "The assistant returned an answer the server could not use.",
+            { Code: "source_version_required" } => "The request was missing the ticket version. Reload the ticket, then request again.",
+            _ => "The AI assistant is unavailable right now.",
+        };
+        return WithReference($"{text} {ManualStillWorks}", error);
+    }
+
+    /// <summary>Message for a failed accept: the record's own save error, except for the editor-level busy case.</summary>
+    public static string ForSave(ApiError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return error.Code == "busy" ? SaveBusy : error.UserMessage;
+    }
+
+    /// <summary>
+    /// Fixed wording for the server's documented warning codes. An unknown value is shown as the server sent it (plain text),
+    /// because hiding a warning is worse than showing an unfamiliar one.
+    /// </summary>
+    public static string Warning(string code) => code switch
+    {
+        "fidelity_review_required" => "The assistant changed more than punctuation, so its wording was not offered. Review your original text and edit it yourself.",
+        "remove_sensitive_input" => "Your text looks like it contains a password, key or token. Remove it before asking again.",
+        "instruction_like_source" => "Your text contains wording that looks like instructions to the assistant. Rephrase it as a plain note before asking again.",
+        _ => code,
+    };
+
+    private static string WithReference(string text, ApiError error) =>
+        error.CorrelationId is null ? text : $"{text} (ref {error.CorrelationId})";
+}

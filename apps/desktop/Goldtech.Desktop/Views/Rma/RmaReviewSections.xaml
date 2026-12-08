@@ -1,0 +1,54 @@
+<UserControl x:Class="Goldtech.Desktop.Views.Rma.RmaReviewSections"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:rma="clr-namespace:Goldtech.Desktop.Views.Rma">
+  <!-- DataContext: Goldtech.Desktop.Core.Rma.RmaAssessmentViewModel. Completion, server history and the printable report. -->
+  <UserControl.Resources>
+    <rma:ServiceReportDocumentConverter x:Key="ReportDocument" />
+  </UserControl.Resources>
+
+  <StackPanel>
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Text="Complete technical evaluation" Style="{StaticResource CardTitle}" />
+        <TextBlock Text="Closes the technical record after the saved findings, disposition and evidence. The disposition stays a recommendation; release and return are done in Web."
+                   Style="{StaticResource Hint}" />
+        <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding CompleteBlockedReason}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <Button Content="Complete technical evaluation" Command="{Binding CompleteEvaluationCommand}" HorizontalAlignment="Left" />
+      </StackPanel>
+    </Border>
+
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Text="Technical status history" Style="{StaticResource CardTitle}" />
+        <TextBlock Text="Immutable server events: every saved revision is kept." Style="{StaticResource Hint}" />
+        <TextBlock Text="{Binding HistoryMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Polite" />
+        <ItemsControl ItemsSource="{Binding History}" AutomationProperties.Name="Technical status history">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Margin="0,4,0,0">
+                <TextBlock TextWrapping="Wrap">
+                  <Run Text="{Binding At, Mode=OneWay, StringFormat=g}" /><Run Text="  ·  " /><Run Text="{Binding ActorText, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" /><Run Text="  ·  " /><Run Text="{Binding ActionText, Mode=OneWay}" />
+                </TextBlock>
+                <TextBlock Text="{Binding Summary}" Style="{StaticResource Hint}" Margin="12,0,0,0" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Text="Service and defect report" Style="{StaticResource CardTitle}" />
+        <TextBlock Text="Built by the server from the saved record. Signature fields are blank and signed on paper." Style="{StaticResource Hint}" />
+        <TextBlock Text="{Binding ReportMessage}" Style="{StaticResource ErrorText}" AutomationProperties.LiveSetting="Polite" />
+        <FlowDocumentScrollViewer x:Name="ReportViewer" Document="{Binding Report, Converter={StaticResource ReportDocument}}" Height="360"
+                                  BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" AutomationProperties.Name="Service report preview" />
+        <Button Content="Print service report" Command="ApplicationCommands.Print" CommandTarget="{Binding ElementName=ReportViewer}"
+                HorizontalAlignment="Left" Margin="0,8,0,0" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

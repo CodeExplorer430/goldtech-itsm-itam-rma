@@ -1,0 +1,61 @@
+# Desktop verification evidence
+
+Date: 2026-11-05 (Wine and integration re-run 2026-11-06 at `8be6998`). Host: Ubuntu 24.04, .NET SDK 10.0.403 (root `global.json`). Branch `feat/wpf-modules-integration` (PR #19). Contract: frozen backend development candidate `383d2df` (draft PR #26; **unmerged and unapproved**, PR #1 and the module PRs still need human review).
+Status flags: **`NATIVE_WINDOWS_UI_UNVERIFIED`** (no interactive Windows host was available); Wine results are experimental only.
+
+## Result summary (what is and is not evidenced)
+
+| Layer | What it shows | Result |
+|---|---|---|
+| Unit / view-model / stub-contract tests | Core logic, HTTP adapters against canned responses checked against the pinned contract, XAML accessibility lint | **659 passed, 0 failed, 48 skipped** (the 48 are `Kind=Integration`, skipped without backend env). 2026-11-06 with backend env: 706 passed, 1 skipped (opt-in slow test); one 429 login-rate-limit failure in `ComposedHarnessTests` passed on retry |
+| Real-API integration (`Kind=Integration`) | the real adapters + real view models against the **composed backend candidate** on a throwaway PostgreSQL 18, HTTPS with a pinned self-signed cert, 6 synthetic roles | **48 passed, 0 failed, 0 skipped** (includes the opt-in 35 s model-timeout test with `GOLDTECH_IT_SLOW=1`; without it 47 passed, 1 skipped) |
+| Build | `EnableWindowsTargeting=true dotnet build Goldtech.Desktop.slnx -c Release` | 0 warnings, 0 errors. **Cross-targeted compile, not a Windows test** |
+| Format / locks / secrets | `dotnet format --verify-no-changes`, `dotnet restore --locked-mode`, pinned gitleaks image, `scripts/verify.py --scope bootstrap` | all clean / PASS |
+| Self-contained publish (Linux host) | `dotnet publish -r win-x64 --self-contained -p:RestoreLockedMode=true` for app and smoke host | succeeds (app ~148 MB). Package zip + sha256 under git-ignored `TestResults/package/` |
+| Wine (experimental) | real app + smoke harness: demo at LogPixels 96 and 144, plus a **real-API tier** against the composed backend | `WINE_VERDICT=PASS` on a clean tree (re-run 2026-11-06 at `8be6998`, run `20261106T022416Z`, details in `wine-experiment.md`; first run same day had a Tier 3 FAIL from an unseeded backend): demo harness 34/34 checks at both scales, **real-API harness 26/26** (login, queue, assets, asset detail, RMA cases, case detail, ticket detail, layout, names, live region, high contrast, focus) |
+| Native Windows CI | restore, tests, publish, smoke on `windows-2025` | **NOT RUN.** Script `tools/verify-windows.ps1` and a ready-to-apply job are proposed in `ci-proposal.md`; workflows belong to the CI owner (PR #6, issue #7) |
+| Native interactive UI | real keyboard/mouse, 100-150 % scaling, screen reader, Windows contrast themes | **NOT RUN** (`NATIVE_WINDOWS_UI_UNVERIFIED`) |
+
+Wine caveats: Wine is not a supported WPF/.NET 10 runtime; WPF stayed at 1.00 scale even with LogPixels 144 (150 % is **not** actually exercised); the window was active under Wine's virtual desktop; high contrast was exercised by swapping the token set and system-colour brushes, not by a real Windows contrast theme. The real-API tier imports a throwaway certificate into the isolated prefix by an explicit harness-only opt-in; product TLS validation is untouched.
+
+## Real-API scope (composed candidate `383d2df`, fake model runtime)
+
+| Area | Tests | Covered |
+|---|---|---|
+| Tickets (existing) + harness | 11 | login, `/auth/me`, wrong password 401, logout revocation, assigned queue + paging, full workflow with the exact audit sequence, stale 412, replay, `diagnosis_required` 409, role 403s, revoked session, unreachable server; role seeding; bearer without CSRF |
+| Assets | 15 | lookup by tag and QR token, install into an empty slot, 409 occupied slot with nothing written, replace via removal, removal only, identical retry replays (+1 change), changed payload same key, lost response, stale 412 then reload, other technician 404, custody-only / AssetAdmin / Supervisor read-only 403, inspections read-only, note stored equals the preview |
+| RMA | 8 | list, start, save (codec accepted by the server), reload round-trip, completion gate 409 `assessment_required`, completion locks, stale 412, replay, report with blank signature fields, other technician 404, raw release by the technician 403, ServiceStaff release makes the case read-only, history |
+| AI drafting | 14 | Taglish note drafted through the real adapter and view model, accepted through the real ticket path, **retained exactly once** with source and accepted text (`GET draft-origins`), edited accept, stale `sourceVersion` at generation and at accept (412, nothing saved, reload recovery), model outage / garbage / clarify / injection / credential inputs, 4001-character rejection, unassigned technician 404, supervisor/requester denied, 428, opt-in timeout |
+
+**The AI success paths use `tools/fake-ollama.py`, a deterministic test double. They prove the client/API contract, authorization, versioning and persistence; they are not evidence of model quality or latency.** API log check after the run: no bearer tokens, passwords, user text or suggestion text; the backend's request log **does record QR tokens in the URL path** (finding for the backend owner).
+
+## Review of the integrated head
+An independent read-only agent review (not a human; all agent reviews share one GitHub login) found 0 blockers, 2 majors and 9 minors; fixed with tests:
+RMA writes offered to non-assigned roles (now `IsAssignedTechnician`); half-filled component change discarded on switch/failed lookup (dirty guard + Discard); unsaved ticket input cleared on ticket switch (guard + message); late results after clear/sign-out (epochs); AI 401 not expiring the session; tag lookup using a list row ETag (fresh GET); reload hiding server changes to findings/disposition (visible notice); RMA list not reloading after a user switch; duplicate row accessible names; unbounded correlation text in messages.
+**Not fixed:** list selection snap-back visual state in the RMA list is unverified on Windows; record lists are capped at 20 pages oldest-first (the UI says so).
+
+## Accessibility and theming work (static + Wine-measured, not a screen-reader session)
+- Tokens split into light and high-contrast sets with `DynamicResource` styles; `ThemeService` follows `SystemParameters.HighContrast`; unit lint asserts identical key sets.
+- `LiveRegions` raises `LiveRegionChanged` for `ErrorText`/`LiveStatus` text (the smoke harness asserts the event count moves); focus moves into the page on section/module switch.
+- `XamlAccessibilityLintTests` (runs on Linux CI): label-in-name, no fixed names on bound text, named inputs, DynamicResource brushes, no hard-coded colours, no fixed column over 300 px, live-region styles.
+- Smoke phase Q1-Q5 checks layout at the 1000 px minimum width, accessible names computed from real automation peers, live regions, the high-contrast swap, and focus, with demo data and with real API data. Real-data screenshots exposed and led to fixes for an overflowing asset page, a truncated nav button, a squeezed queue Subject column and unnamed RMA form fields.
+- **Still open:** no real screen-reader session, no Windows contrast-theme walkthrough, no 150 % scaling evidence, RMA print layout untested, SPEC-003 AC-A (ticket to asset navigation) has no route in the contract.
+
+## Contract adoption notes (see `contract-mapping.md`)
+Everything the contract does not publish was either dropped or represented as readable text in the free-text fields the contract does publish (RMA findings, evidence, disposition; asset change notes). Those text formats are **client conventions** awaiting backend/Web confirmation.
+
+## Reproduction
+```
+# unit/contract/lint (no backend)
+EnableWindowsTargeting=true dotnet test apps/desktop/Goldtech.Desktop.Core.Tests -c Release
+# real backend: build the frozen candidate checkout, start the harness, run the integration tests
+apps/desktop/tools/composed-backend.sh up <checkout-of-383d2df> <state-dir>
+eval "$(apps/desktop/tools/composed-backend.sh env <state-dir>)"
+dotnet test apps/desktop/Goldtech.Desktop.Core.Tests -c Release --filter "Kind=Integration"      # GOLDTECH_IT_SLOW=1 adds the 35 s timeout test
+apps/desktop/tools/composed-backend.sh down <state-dir>
+# experimental Wine run (add GOLDTECH_WINE_API_BASE/_USER/_PASSWORD/_CERT for the real-API tier)
+apps/desktop/tools/wine-smoke.sh
+```
+
+## Not covered
+Native Windows execution of anything above; timeout against a genuinely slow real server beyond the AI timeout test; 429 login limiting (handled by retry in the fixture); server restarts mid-write; concurrent two-client races beyond stale-ETag cases; real-model behaviour; production deployment or database role configuration.
