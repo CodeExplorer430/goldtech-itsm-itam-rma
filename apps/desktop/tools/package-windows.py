@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -56,6 +57,16 @@ def approved_origins(dll):
     return data[at + width:at + width + size].decode("utf-8")
 
 
+def origin_list(baked):
+    """The entries of a baked list. The app silently ignores anything but an https origin, so recording one would mislead."""
+    entries = [entry.strip() for entry in baked.split(";") if entry.strip()]
+    for entry in entries:
+        match = re.fullmatch(r"https://(?:[\w-]+(?:\.[\w-]+)*\.?|\[[0-9a-f:.]+\])(?::(\d{1,5}))?/?", entry, re.IGNORECASE)
+        if not match or int(match[1] or 0) > 65535:
+            raise SystemExit(f"approved API origin '{entry}' is not https://host[:port]: the app would ignore it")
+    return entries
+
+
 def payload(publish):
     files = []
     for folder, dirs, names in os.walk(publish):
@@ -89,6 +100,7 @@ def package(publish, out, commit, dirty, sdk, origins=""):
     baked = approved_origins(os.path.join(publish, app + ".dll"))
     if baked != origins:
         raise SystemExit(f"{app}.dll allows the API origins '{baked}', but --approved-origins is '{origins}'")
+    listed = origin_list(baked)
 
     os.makedirs(out, exist_ok=True)
     name = f"{app}-{version.partition('+')[0]}-win-x64.zip"
@@ -111,7 +123,7 @@ def package(publish, out, commit, dirty, sdk, origins=""):
         "dotnetSdk": sdk,
         "includedFrameworks": {f["name"]: f["version"] for f in frameworks},
         "productVersion": version,
-        "approvedApiOrigins": [o for o in baked.split(";") if o],
+        "approvedApiOrigins": listed,
         "signature": "unsigned",
     }
     record = os.path.join(out, "provenance.json")
@@ -155,12 +167,21 @@ def self_check():
             return False
 
         assert first["approvedApiOrigins"] == [], "origins reported for a build that has none"
-        listed = "https://a.example.test;https://b.example.test:8443"
+        listed = "https://a.example.test/; https://b.example.test:8443;https://[::1]:7443"
         assert refused("abc123def", listed), "origins that are not in the build were recorded"
-        write("App.dll", b"MZ" + "ProductVersion\0\x001.2.3+abc123\0".encode("utf-16-le")
-              + b"\x01\x00\x1aGoldtechApprovedApiOrigins" + bytes([len(listed)]) + listed.encode() + b"\x00\x00")
+
+        def bake(origins):
+            write("App.dll", b"MZ" + "ProductVersion\0\x001.2.3+abc123\0".encode("utf-16-le")
+                  + b"\x01\x00\x1aGoldtechApprovedApiOrigins" + bytes([len(origins)]) + origins.encode() + b"\x00\x00")
+
+        for ignored in ("https://a.example.test/api", "http://a.example.test", "https://user@a.example.test",
+                        "https://a.example.test?x=1", "https://a.example.test#x", "a.example.test",
+                        "https://a.example.test:70000", "https://a.example.test\\api"):
+            bake(f"https://b.example.test;{ignored}")
+            assert refused("abc123def", f"https://b.example.test;{ignored}"), f"the app ignores {ignored}, yet it was recorded"
+        bake(listed)
         third = package(publish, os.path.join(root, "three"), "abc123def", False, "10.0.0", listed)
-        assert third["approvedApiOrigins"] == listed.split(";")
+        assert third["approvedApiOrigins"] == ["https://a.example.test/", "https://b.example.test:8443", "https://[::1]:7443"]
         assert refused("abc123def"), "a build with approved origins was packaged without naming them"
         assert refused("ffff"), "a build from another commit was accepted"
         write("App.dll", b"MZ" + "ProductVersion\0\x001.2.3\0".encode("utf-16-le"))
