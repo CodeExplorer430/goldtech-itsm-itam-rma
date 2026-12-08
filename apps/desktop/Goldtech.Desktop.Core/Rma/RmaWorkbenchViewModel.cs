@@ -26,6 +26,7 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
     private CancellationTokenSource? _refreshCts;
     private bool _truncated;
     private bool _reverting;
+    private bool _listFailed;
 
     public RmaWorkbenchViewModel(IRmaAssessmentApi api, bool isDemo, SessionState? session = null)
     {
@@ -39,10 +40,20 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
             // Signing in makes a pending load possible; signing out (or expiry) must not trigger one.
             session.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(SessionState.IsSignedIn))
+                if (e.PropertyName != nameof(SessionState.IsSignedIn))
                 {
-                    OnPropertyChanged(nameof(NeedsInitialLoad));
+                    return;
                 }
+
+                if (session.IsSignedIn && _listFailed)
+                {
+                    // A list that could not be read is not "no cases": ask for it again in the new session.
+                    _listFailed = false;
+                    ListMessage = null;
+                    HasLoaded = false;
+                }
+
+                OnPropertyChanged(nameof(NeedsInitialLoad));
             };
         }
     }
@@ -91,11 +102,12 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
         try
         {
             var result = await _api.ListCasesAsync(cts.Token).ConfigureAwait(true);
-            if (cts.IsCancellationRequested)
+            if (cts.IsCancellationRequested || result.Error?.Kind == ApiErrorKind.StaleSession)
             {
-                return;
+                return; // superseded; after a stale 401 an unloaded list stays unloaded, so the view asks again
             }
 
+            _listFailed = !result.IsSuccess;
             _loaded.Clear();
             _truncated = false;
             HasLoaded = true;
@@ -163,6 +175,7 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
         _refreshCts?.Cancel();
         _loaded.Clear();
         _truncated = false;
+        _listFailed = false;
         HasLoaded = false;
         IsLoadingList = false;
         Select(null);

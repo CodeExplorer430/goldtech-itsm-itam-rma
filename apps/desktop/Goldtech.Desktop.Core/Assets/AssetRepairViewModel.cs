@@ -35,13 +35,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         _session = session;
         if (session is not null)
         {
-            session.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(SessionState.IsSignedIn))
-                {
-                    Change?.SubmitCommand.NotifyCanExecuteChanged();
-                }
-            };
+            session.PropertyChanged += OnSessionChanged;
         }
     }
 
@@ -105,14 +99,19 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
     [RelayCommand]
     private async Task LoadAssetsAsync()
     {
+        if (!IsSessionActive)
+        {
+            return;
+        }
+
         var sequence = ++_listSequence;
         IsListLoading = true;
         try
         {
             var result = await _api.ListAssetsAsync(null, AssetPageSize, default).ConfigureAwait(true);
-            if (sequence != _listSequence)
+            if (sequence != _listSequence || !IsSessionActive)
             {
-                return; // reset or a newer load happened meanwhile
+                return; // reset, a newer load, or the session ended meanwhile
             }
 
             if (!result.IsSuccess)
@@ -140,7 +139,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
     [RelayCommand]
     private async Task LoadMoreAssetsAsync()
     {
-        if (_nextCursor is not { } cursor || IsListLoading)
+        if (_nextCursor is not { } cursor || IsListLoading || !IsSessionActive)
         {
             return;
         }
@@ -150,7 +149,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         try
         {
             var result = await _api.ListAssetsAsync(cursor, AssetPageSize, default).ConfigureAwait(true);
-            if (sequence != _listSequence)
+            if (sequence != _listSequence || !IsSessionActive)
             {
                 return;
             }
@@ -270,6 +269,11 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
 
     private async Task LoadAsync(Func<CancellationToken, Task<ApiResult<InternalAsset>>> resolve, bool reset)
     {
+        if (!IsSessionActive)
+        {
+            return;
+        }
+
         _loadCts?.Cancel();
         var cts = _loadCts = new CancellationTokenSource();
         var sequence = ++_loadSequence;
@@ -288,9 +292,9 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         try
         {
             var head = await resolve(cts.Token).ConfigureAwait(true);
-            if (sequence != _loadSequence)
+            if (sequence != _loadSequence || !IsSessionActive)
             {
-                return; // latest wins: never let a late answer overwrite a newer selection
+                return; // latest wins, and a reply that outlived its session is dropped
             }
 
             if (cts.IsCancellationRequested)
@@ -308,7 +312,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
             var opened = head.Value!;
             _requested = opened.Id;
             var records = await _api.GetRecordsAsync(opened.Id, cts.Token).ConfigureAwait(true);
-            if (sequence != _loadSequence)
+            if (sequence != _loadSequence || !IsSessionActive)
             {
                 return;
             }
@@ -330,7 +334,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         }
         catch (OperationCanceledException)
         {
-            if (sequence == _loadSequence)
+            if (sequence == _loadSequence && IsSessionActive)
             {
                 ErrorMessage = "Cancelled.";
             }
@@ -380,7 +384,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         }
         else
         {
-            Change.Update(opened, [.. Components]);
+            Change.Update(opened, [.. Components], [.. ComponentChanges]);
         }
     }
 
@@ -404,7 +408,8 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
                 }
             },
             () => ReferenceEquals(Change, form) ? RefreshAsync(opened.Id) : Task.CompletedTask,
-            _session);
+            _session,
+            [.. ComponentChanges]);
         return form;
     }
 

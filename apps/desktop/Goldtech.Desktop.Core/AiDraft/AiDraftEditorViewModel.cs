@@ -388,6 +388,21 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         State = AiDraftEditorState.Failed;
     }
 
+    /// <summary>The user signed in again: drop the messages that only asked for that. The text and any proposal stay.</summary>
+    public void ForgetExpiredSession()
+    {
+        if (SessionExpired)
+        {
+            SessionExpired = false;
+            AiMessage = null;
+        }
+
+        if (ApiError.SaysSessionExpired(SaveErrorMessage))
+        {
+            SaveErrorMessage = null;
+        }
+    }
+
     /// <summary>The host closed the editor without a user decision (another ticket, sign-out): stop any request and drop its result.</summary>
     public void Abandon() => StopRequest();
 
