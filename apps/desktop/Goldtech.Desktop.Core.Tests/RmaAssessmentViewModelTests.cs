@@ -24,6 +24,7 @@ public class RmaAssessmentViewModelTests
         Assert.False(vm.AddFindingRowCommand.CanExecute(null));
         Assert.Contains("Start the assessment", vm.ReadOnlyReason);
         Assert.Single(vm.History);
+        Assert.True(vm.HistoryLoaded);
         Assert.True(vm.Report!.IsDraft);
     }
 
@@ -399,6 +400,7 @@ public class RmaAssessmentViewModelTests
         Assert.True(vm.CanEdit);
         Assert.Null(vm.ErrorMessage);
         Assert.Empty(vm.History);
+        Assert.False(vm.HistoryLoaded); // a failed read must not look like "no events"
         Assert.Contains("History could not be loaded", vm.HistoryMessage);
         Assert.Null(vm.Report);
         Assert.Contains("report could not be loaded", vm.ReportMessage);
@@ -423,6 +425,7 @@ public class RmaAssessmentViewModelTests
         Assert.Equal(string.Empty, vm.DiagnosisText);
         Assert.Null(vm.Report);
         Assert.Empty(vm.History);
+        Assert.False(vm.HistoryLoaded);
     }
 
     private sealed class FailingAuxiliaryApi(DemoRmaAssessmentApi inner) : IRmaAssessmentApi

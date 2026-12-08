@@ -99,7 +99,20 @@
         <TextBlock Text="4. Repair and diagnostic actions (evidence)" Style="{StaticResource CardTitle}" />
         <TextBlock Style="{StaticResource Hint}"
                    Text="Append-only: saved lines cannot be edited. New actions are saved together with the assessment; the server records who saved it and when. Parts and minutes are part of the line text." />
-        <ItemsControl ItemsSource="{Binding SavedActions}" AutomationProperties.Name="Saved repair actions">
+        <!-- Raw evidence is shown as text below, so "none" would be wrong there. -->
+        <StackPanel>
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding EvidenceIsRaw}" Value="True">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=SavedActionList}" Text="No saved actions yet." />
+        </StackPanel>
+        <ItemsControl x:Name="SavedActionList" ItemsSource="{Binding SavedActions}" AutomationProperties.Name="Saved repair actions">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10,6" Margin="0,0,0,6">

@@ -75,6 +75,10 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     [ObservableProperty]
     private string? historyMessage;
 
+    /// <summary>True once the server's history for the open case was read, so an empty list can say so instead of looking unloaded.</summary>
+    [ObservableProperty]
+    private bool historyLoaded;
+
     [ObservableProperty]
     private ServiceReport? report;
 
@@ -240,6 +244,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         Current = null;
         ClearEditor();
         History = [];
+        HistoryLoaded = false;
         HistoryMessage = ReportMessage = ErrorMessage = null;
         Report = null;
         HasConflict = false;
@@ -359,11 +364,13 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             if (historyResult.IsSuccess)
             {
                 History = historyResult.Value!.Entries;
+                HistoryLoaded = true;
                 HistoryMessage = historyResult.Value.IsTruncated ? "Only the first events are shown (history is read in bounded pages)." : null;
             }
             else
             {
                 History = [];
+                HistoryLoaded = false;
                 HistoryMessage = "History could not be loaded. " + RmaErrorText.For(historyResult.Error!);
                 ExpireIfUnauthorized(historyResult.Error!);
             }
