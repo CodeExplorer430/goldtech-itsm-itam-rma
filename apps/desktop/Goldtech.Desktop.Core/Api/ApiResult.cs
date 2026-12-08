@@ -45,8 +45,8 @@ public sealed record ApiError(ApiErrorKind Kind, string? CorrelationId = null, s
             var text = Kind switch
             {
                 _ when Code == OutcomeUnknownCode =>
-                    "No usable answer came from the server, so this may already have been saved. Retrying now, without reloading, will not record it twice. "
-                    + "After a reload a retry makes a second entry, so reload and check the history before saving again. Your input is kept.",
+                    "No usable answer came from the server, so this may already have been saved. Sending the same text again repeats the first request, "
+                    + "so it is not recorded twice, even after a reload. Reload and check the history before you change it. Your input is kept.",
                 _ when IsMissingPrecondition =>
                     "Nothing was saved: the server did not receive the record version. Reload the latest version and try again; if it happens again, report it.",
                 ApiErrorKind.Unauthorized => SessionExpiredText,

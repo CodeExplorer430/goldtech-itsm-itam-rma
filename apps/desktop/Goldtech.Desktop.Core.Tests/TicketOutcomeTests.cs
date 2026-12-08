@@ -50,7 +50,7 @@ public class TicketOutcomeTests
 
         Assert.Contains("may already have been saved", detail.ErrorMessage);
         Assert.Contains("check the history", detail.ErrorMessage);
-        Assert.Contains("second entry", detail.ErrorMessage);
+        Assert.Contains("not recorded twice, even after a reload", detail.ErrorMessage);
         Assert.Contains("ref-1", detail.ErrorMessage);
         Assert.True(detail.HasConflict); // offers Reload
         Assert.Equal(Note, detail.NewWorkLog);
