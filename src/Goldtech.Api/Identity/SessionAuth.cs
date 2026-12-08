@@ -51,9 +51,17 @@ public static class IdentityEndpoints
                 return Results.Problem(statusCode: 401, title: "Invalid credentials");
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var expiry = DateTimeOffset.UtcNow.AddHours(8);
+            await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
+            // A replaced cookie would otherwise stay valid until expiry with nobody able to sign it out.
+            if (input.UseCookies && ctx.Request.Cookies["__Host-Goldtech"] is { Length: > 0 and <= 128 } previous)
+            {
+                var previousHash = SessionAuth.Hash(previous);
+                await Revoke(db, db.Sessions.Where(x => x.TokenHash == previousHash), ctx.RequestAborted);
+            }
             db.Sessions.Add(new Session { Id = Guid.NewGuid(), UserId = user.Id, SecurityStamp = user.SecurityStamp!, TokenHash = SessionAuth.Hash(token), ExpiresAt = expiry });
             db.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, Action = "login", At = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync(ctx.RequestAborted);
+            await tx.CommitAsync(ctx.RequestAborted);
             ctx.Response.Headers.CacheControl = "no-store";
             if (input.UseCookies)
             {
@@ -67,16 +75,19 @@ public static class IdentityEndpoints
         {
             var id = Guid.Parse(ctx.User.FindFirstValue("session")!);
             await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
-            // Serialize concurrent logout requests authenticated before the first revocation committed.
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({id.GetHashCode()})", ctx.RequestAborted);
-            var session = await db.Sessions.SingleOrDefaultAsync(x => x.Id == id, ctx.RequestAborted);
-            if (session is null) return Results.NoContent();
-            db.Sessions.Remove(session);
-            db.SecurityEvents.Add(new SecurityEvent { ActorId = session.UserId, Action = "logout", At = DateTimeOffset.UtcNow });
+            if (!await Revoke(db, db.Sessions.Where(x => x.Id == id), ctx.RequestAborted)) return Results.NoContent();
             await db.SaveChangesAsync(ctx.RequestAborted);
             await tx.CommitAsync(ctx.RequestAborted);
             ctx.Response.Cookies.Delete("__Host-Goldtech", new CookieOptions { Secure = true, Path = "/" });
             return Results.NoContent();
         }).RequireAuthorization();
+    }
+    // The delete row-locks: of concurrent revocations only one removes the row, so only one is audited.
+    private static async Task<bool> Revoke(Database db, IQueryable<Session> target, CancellationToken ct)
+    {
+        var actor = await target.Select(x => (Guid?)x.UserId).SingleOrDefaultAsync(ct);
+        if (actor is null || await target.ExecuteDeleteAsync(ct) == 0) return false;
+        db.SecurityEvents.Add(new SecurityEvent { ActorId = actor.Value, Action = "logout", At = DateTimeOffset.UtcNow });
+        return true;
     }
 }
