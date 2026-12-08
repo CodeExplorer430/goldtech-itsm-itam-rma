@@ -60,10 +60,11 @@ public class TicketOutcomeTests
         Assert.Equal(_api.Keys[0], _api.Keys[1]);
         Assert.Equal(1, _demo.WriteCount);
         Assert.Null(detail.ErrorMessage);
+        Assert.Contains("only once", detail.StatusMessage);
     }
 
     [Fact]
-    public async Task Reloading_after_an_unanswered_save_warns_before_a_second_entry_is_made()
+    public async Task Reloading_after_an_unanswered_save_that_landed_says_so_and_clears_it()
     {
         var detail = await OpenAsync();
         detail.NewWorkLog = Note;
@@ -73,8 +74,8 @@ public class TicketOutcomeTests
         await detail.ReloadLatestCommand.ExecuteAsync(null);
 
         Assert.Contains(detail.WorkLogs, w => w.Text == Note);
-        Assert.Contains("check the history", detail.ErrorMessage);
-        Assert.Equal(Note, detail.NewWorkLog);
+        Assert.Contains("in the history", detail.StatusMessage);
+        Assert.Empty(detail.NewWorkLog);
     }
 
     [Fact]
