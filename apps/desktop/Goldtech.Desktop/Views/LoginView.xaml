@@ -25,11 +25,13 @@
           <Button Content="Cancel sign-in" Command="{Binding Login.SignInCancelCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0"
                   Visibility="{Binding Login.IsBusy, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Cancel sign-in" />
           <TextBlock Text="{Binding Login.ErrorMessage}" Style="{StaticResource ErrorText}" />
-          <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0">
-            <Run Text="Server: " /><Run Text="{Binding ServerLabel, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" />
-          </TextBlock>
-          <Button Content="About" Click="OnAboutClick" HorizontalAlignment="Right" FontSize="12" Padding="8,0" MinHeight="24"
-                  AutomationProperties.Name="About this application" />
+          <DockPanel Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Content="About" Click="OnAboutClick" FontSize="12" Padding="8,0" MinHeight="24"
+                    AutomationProperties.Name="About this application" />
+            <TextBlock Style="{StaticResource Hint}" Margin="0" VerticalAlignment="Center">
+              <Run Text="Server: " /><Run Text="{Binding ServerLabel, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" />
+            </TextBlock>
+          </DockPanel>
         </StackPanel>
       </Border>
     </ScrollViewer>
