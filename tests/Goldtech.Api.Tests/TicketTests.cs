@@ -101,8 +101,8 @@ public sealed partial class TicketTests(PilotFixture f)
         var (id, etag) = await Create(requester);
         var steps = new (HttpClient Client, string Op, object Body, string Status)[]
         {
-            (supervisor, "assign", new { technicianId = f.TechnicianId }, "Assigned"),
-            (tech, "start", new { }, "InProgress"),
+            (supervisor, "assign", new { technicianId = f.TechnicianId, text = "Internal assignment note" }, "Assigned"),
+            (tech, "start", new { text = "Internal start note" }, "InProgress"),
             (tech, "worklogs", new { text = "Cable inspected; not replaced." }, "InProgress"),
             (tech, "findings", new { text = "Loose test cable found." }, "InProgress"),
             (tech, "diagnosis", new { diagnosis = "Loose connection", evidence = "Synthetic cable continuity result" }, "InProgress"),
@@ -117,18 +117,38 @@ public sealed partial class TicketTests(PilotFixture f)
         {
             var response = await Post(step.Client, $"/api/v1/tickets/{id}/{step.Op}", step.Body, etag);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal(step.Status, (await Body(response)).GetProperty("status").GetString());
+            var body = await Body(response);
+            Assert.Equal(step.Status, body.GetProperty("status").GetString());
+            if (step.Client == requester) Assert.Equal("", body.GetProperty("findings").GetString());
             etag = response.Headers.ETag!.ToString();
         }
         var ticket = await Body(await requester.GetAsync($"/api/v1/tickets/{id}"));
         Assert.Equal("Printing not tested; possible cable fault.", ticket.GetProperty("description").GetString());
-        var history = await Body(await requester.GetAsync($"/api/v1/tickets/{id}/history"));
-        history = history.GetProperty("items");
+        Assert.Equal("", ticket.GetProperty("findings").GetString());
+        Assert.Equal(JsonValueKind.Null, ticket.GetProperty("verifiedDiagnosisId").ValueKind);
+        var ownTickets = (await Body(await requester.GetAsync("/api/v1/tickets"))).GetProperty("items");
+        var ownTicket = Assert.Single(ownTickets.EnumerateArray(), t => t.GetProperty("id").GetGuid() == id);
+        Assert.Equal("", ownTicket.GetProperty("findings").GetString());
+        Assert.Equal(JsonValueKind.Null, ownTicket.GetProperty("verifiedDiagnosisId").ValueKind);
+        var historyPath = $"/api/v1/tickets/{id}/history";
+        var firstPage = await Body(await requester.GetAsync(historyPath + "?limit=3"));
+        Assert.Equal(new[] { "create", "assign", "start" }, firstPage.GetProperty("items").EnumerateArray().Select(e => e.GetProperty("action").GetString()));
+        Assert.All(firstPage.GetProperty("items").EnumerateArray().Skip(1), e => Assert.Equal(JsonValueKind.Null, e.GetProperty("text").ValueKind));
+        var cursor = firstPage.GetProperty("nextCursor").GetInt64();
+        var secondPage = await Body(await requester.GetAsync($"{historyPath}?after={cursor}&limit=5"));
+        Assert.Equal(new[] { "resolve", "reopen", "start", "resolve", "close" }, secondPage.GetProperty("items").EnumerateArray().Select(e => e.GetProperty("action").GetString()));
+        Assert.Equal("Synthetic test outcome recorded by technician.", secondPage.GetProperty("items")[0].GetProperty("text").GetString());
+        Assert.Equal(JsonValueKind.Null, secondPage.GetProperty("nextCursor").ValueKind);
+        Assert.Equal(HttpStatusCode.Forbidden, (await requester.GetAsync($"/api/v1/tickets/{id}/diagnosis")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await tech.GetAsync($"/api/v1/tickets/{id}/diagnosis")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await supervisor.GetAsync($"/api/v1/tickets/{id}/diagnosis")).StatusCode);
+        var history = (await Body(await tech.GetAsync(historyPath))).GetProperty("items");
         Assert.Equal(12, history.GetArrayLength());
         Assert.Equal(f.RequesterId, history[0].GetProperty("actorId").GetGuid());
         Assert.Contains(history.EnumerateArray(), e => e.GetProperty("text").GetString() == "Cable inspected; not replaced.");
         var assignment = history.EnumerateArray().Single(e => e.GetProperty("action").GetString() == "assign");
         using var assignmentData = JsonDocument.Parse(assignment.GetProperty("text").GetString()!);
+        Assert.Equal("Internal assignment note", assignmentData.RootElement.GetProperty("note").GetString());
         Assert.Equal(f.TechnicianId, assignmentData.RootElement.GetProperty("technicianId").GetGuid());
         Assert.Equal(JsonValueKind.Null, assignmentData.RootElement.GetProperty("previousTechnicianId").ValueKind);
     }
@@ -292,6 +312,21 @@ public sealed partial class TicketTests(PilotFixture f)
     {
         using var requester = f.Client(f.RequesterId);
         using var supervisor = f.Client(f.SupervisorId);
+        using var tech = f.Client(f.TechnicianId);
+        var (own, ownVersion) = await StartTicket(supervisor, supervisor, tech);
+        var findings = await Post(tech, $"/api/v1/tickets/{own}/findings", new { text = "Internal finding" }, ownVersion);
+        Assert.Equal(HttpStatusCode.OK, findings.StatusCode);
+        var diagnosis = await Post(tech, $"/api/v1/tickets/{own}/diagnosis", new { diagnosis = "Internal diagnosis", evidence = "Internal test result" }, findings.Headers.ETag!.ToString());
+        Assert.Equal(HttpStatusCode.OK, diagnosis.StatusCode);
+        var resolved = await Post(tech, $"/api/v1/tickets/{own}/resolve", new { text = "Public resolution" }, diagnosis.Headers.ETag!.ToString());
+        Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);
+        var closeVersion = resolved.Headers.ETag!.ToString();
+        var closeKey = Guid.NewGuid().ToString();
+        var closePath = $"/api/v1/tickets/{own}/close";
+        var closed = await Post(supervisor, closePath, new { }, closeVersion, closeKey);
+        Assert.Equal(HttpStatusCode.OK, closed.StatusCode);
+        Assert.Equal("Internal finding", (await Body(closed)).GetProperty("findings").GetString());
+
         var (id, etag) = await Create(requester);
         var key = Guid.NewGuid().ToString();
         var path = $"/api/v1/tickets/{id}/assign";
@@ -303,6 +338,13 @@ public sealed partial class TicketTests(PilotFixture f)
         try
         {
             Assert.Equal(HttpStatusCode.NotFound, (await Post(supervisor, path, new { technicianId = f.TechnicianId }, etag, key)).StatusCode);
+            var replay = await Post(supervisor, closePath, new { }, closeVersion, closeKey);
+            Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+            Assert.Equal(closed.Headers.ETag, replay.Headers.ETag);
+            var body = await Body(replay);
+            Assert.Equal("Closed", body.GetProperty("status").GetString());
+            Assert.Equal("", body.GetProperty("findings").GetString());
+            Assert.Equal(JsonValueKind.Null, body.GetProperty("verifiedDiagnosisId").ValueKind);
         }
         finally { Assert.True((await users.AddToRoleAsync(user, "Supervisor")).Succeeded); }
     }
