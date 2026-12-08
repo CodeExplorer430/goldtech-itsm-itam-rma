@@ -44,24 +44,15 @@
     "interactive Windows UI and physical Android acceptance are not established by CI",
     "main Caddy 2.11.9 image retains two high Go dependency findings; public exposure remains disabled"
   ],
-  "interpretation": "Engineering evidence and user-approved scope for synthetic academic staging only. This is not authentication sign-off, public deployment authorization, model qualification, or a production-readiness claim.",
-  "currentMainSha": "df753dc5b3cab703a74edecf98e324bb054209b0",
+  "interpretation": "Engineering evidence and user-approved scope for synthetic academic staging only. Artifacts are bound to the recorded exact main SHA at capture. This is not authentication sign-off, public deployment authorization, model qualification, interactive UI/device acceptance, or a production-readiness claim.",
+  "currentMainSha": "df6a5ac61a58c4b683388504af65722e6139abec",
   "mainPushRuns": {
-    "repository": "48021542052",
-    "apiPostgres": "48021541987",
-    "windowsClients": "48021541584",
-    "stagingConfiguration": "48021541649",
-    "supplementalEvidence": "48021542033",
+    "repository": "48023797683",
+    "apiPostgres": "48023797702",
+    "windowsClients": "48023797687",
+    "stagingConfiguration": "48023797610",
+    "supplementalEvidence": "48023797616",
     "all": "success"
-  },
-  "currentMainArtifactRun": {
-    "id": "48020883640",
-    "status": "failure",
-    "reason": "Android final-main recheck failed because main advanced from cc92483a to df753dc5 before artifact retention",
-    "sourceSha": "cc92483a899da22a8010df22fc7ca27aecd0671a",
-    "windowsArtifactId": "16149293214",
-    "androidArtifactId": null,
-    "sourceIsCurrentMain": false
   },
   "previousB6Verification": {
     "postgresMajor": 18,
@@ -107,5 +98,74 @@
       "687d9f4138c5ad51",
       "21e12b5679987801"
     ]
+  },
+  "historicalArtifactRun": {
+    "id": "48020883640",
+    "status": "failure",
+    "reason": "Android final-main recheck failed because main advanced from cc92483a to df753dc5 before artifact retention",
+    "sourceSha": "cc92483a899da22a8010df22fc7ca27aecd0671a",
+    "windowsArtifactId": "16149293214",
+    "androidArtifactId": null,
+    "sourceIsCurrentMain": false,
+    "currentAtCapture": false
+  },
+  "currentMainArtifactRun": {
+    "id": "48024246780",
+    "status": "success",
+    "sourceSha": "df6a5ac61a58c4b683388504af65722e6139abec",
+    "allJobs": "success",
+    "sourceIsCurrentMainAtCapture": true,
+    "windows": {
+      "artifactId": "16151940291",
+      "name": "pilot-windows-df6a5ac61a58c4b683388504af65722e6139abec",
+      "bytes": 68561420,
+      "sha256HexChunks": [
+        "49803ee54b737fc3",
+        "49a0f8f77f41e31c",
+        "c8d8e573fcb890a3",
+        "4bf02ae99858f3df"
+      ],
+      "minimumPlatform": "Windows 11 24H2 x64",
+      "signature": "NotSigned",
+      "unitTests": {
+        "executed": 662,
+        "failed": 0,
+        "skipped": 0
+      },
+      "automatedSmoke": {
+        "passed": 50,
+        "informational": 3
+      }
+    },
+    "android": {
+      "artifactId": "16151142767",
+      "name": "pilot-android-df6a5ac61a58c4b683388504af65722e6139abec",
+      "bytes": 25358970,
+      "sha256HexChunks": [
+        "8a9aece3e12b51a3",
+        "bd4020051ead573d",
+        "79495480c0b7cb18",
+        "950bcfdc0241f670"
+      ],
+      "architecture": "arm64-v8a",
+      "minimumPlatform": "Android 7 / API 24",
+      "signature": "test-signed-v2; Android debug certificate",
+      "tests": {
+        "executed": 20,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "verification": [
+      "artifact checksums",
+      "archive integrity",
+      "provenance/source/run binding",
+      "Android minSdk",
+      "APK v2 signature"
+    ],
+    "interactiveWindowsUi": "not established",
+    "physicalAndroidDevice": "not established",
+    "retentionDays": 3,
+    "productionRelease": false
   }
 }
