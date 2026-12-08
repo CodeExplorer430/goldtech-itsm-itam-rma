@@ -18,6 +18,18 @@ public static class TicketEndpoints
 {
     private static Guid Actor(HttpContext c) => Guid.Parse(c.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private static IQueryable<Ticket> Visible(Database db, HttpContext c) => c.User.IsInRole("Supervisor") ? db.Tickets : db.Tickets.Where(t => t.RequesterId == Actor(c) || (c.User.IsInRole("Technician") && t.TechnicianId == Actor(c)));
+    private static bool CanReadTechnical(HttpContext c, Ticket ticket) =>
+        c.User.IsInRole("Supervisor") || (c.User.IsInRole("Technician") && ticket.TechnicianId == Actor(c));
+    private static Ticket ForRequester(Ticket detachedTicket)
+    {
+        detachedTicket.Findings = "";
+        detachedTicket.VerifiedDiagnosisId = null;
+        return detachedTicket;
+    }
+    private static readonly JsonSerializerOptions TicketJson = new(JsonSerializerDefaults.Web);
+    private static IResult CommandResponse(string response, bool canReadTechnical, int statusCode) =>
+        Results.Content(canReadTechnical ? response : JsonSerializer.Serialize(ForRequester(JsonSerializer.Deserialize<Ticket>(response, TicketJson)!), TicketJson),
+            "application/json", statusCode: statusCode);
     private static IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
     public static void MapTicketEndpoints(this WebApplication app)
     {
@@ -26,7 +38,7 @@ public static class TicketEndpoints
         {
             var size = limit ?? 25;
             if (size < 1 || size > 100) return Error(400, "invalid_page");
-            var q = Visible(db, c);
+            var q = Visible(db, c).AsNoTracking();
             if (cursor is not null)
             {
                 try
@@ -40,33 +52,48 @@ public static class TicketEndpoints
                 catch (Exception e) when (e is FormatException or IndexOutOfRangeException) { return Error(400, "invalid_cursor"); }
             }
             var items = await q.OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id).Take(size + 1).ToListAsync(c.RequestAborted);
-            var page = items.Take(size).ToList();
+            var page = items.Take(size).Select(t => CanReadTechnical(c, t) ? t : ForRequester(t)).ToList();
             var next = items.Count > size ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{page[^1].CreatedAt:O}|{page[^1].Id}")) : null;
             return Results.Ok(new TicketPage(page, next));
-        }).Produces<TicketPage>();
+        }).Produces<TicketPage>().WithDescription("List visible tickets. Requester views return empty findings and a null verifiedDiagnosisId.");
         g.MapGet("/{id:guid}", async (Guid id, HttpContext c, Database db) =>
         {
-            var t = await Visible(db, c).SingleOrDefaultAsync(t => t.Id == id, c.RequestAborted);
+            var t = await Visible(db, c).AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, c.RequestAborted);
             if (t is null) return Error(404, "not_found");
             c.Response.Headers.ETag = $"\"{t.Version}\"";
-            return Results.Ok(t);
-        }).Produces<Ticket>();
+            return Results.Ok(CanReadTechnical(c, t) ? t : ForRequester(t));
+        }).Produces<Ticket>().WithDescription("Read a visible ticket. Requester views return empty findings and a null verifiedDiagnosisId.");
         g.MapGet("/{id:guid}/history", async (Guid id, HttpContext c, Database db, long? after, int? limit) =>
         {
-            if (!await Visible(db, c).AnyAsync(t => t.Id == id, c.RequestAborted)) return Error(404, "not_found");
+            var ticket = await Visible(db, c).AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, c.RequestAborted);
+            if (ticket is null) return Error(404, "not_found");
             var size = limit ?? 25;
             if (size < 1 || size > 100 || after < 0) return Error(400, "invalid_page");
-            var events = await db.Events.Where(e => e.TicketId == id && e.Id > (after ?? 0)).OrderBy(e => e.Id).Take(size + 1).ToListAsync(c.RequestAborted);
+            var query = db.Events.AsNoTracking().Where(e => e.TicketId == id && e.Id > (after ?? 0));
+            var technical = CanReadTechnical(c, ticket);
+            if (!technical)
+                query = query.Where(e => e.Action == "create" || e.Action == "assign" || e.Action == "start" ||
+                    e.Action == "resolve" || e.Action == "close" || e.Action == "reopen");
+            var events = await query.OrderBy(e => e.Id).Take(size + 1).ToListAsync(c.RequestAborted);
+            if (!technical)
+                foreach (var entry in events.Where(e => e.Action is "assign" or "start")) entry.Text = null;
             return Results.Ok(new HistoryPage(events.Take(size).ToList(), events.Count > size ? (long?)events[size - 1].Id : null));
-        }).Produces<HistoryPage>();
+        }).Produces<HistoryPage>().WithDescription("Read visible history. Requesters see intake, assignment and status changes, and resolution. Internal events are filtered before pagination. Assignment and start text is withheld.");
         g.MapGet("/{id:guid}/draft-origins", async (Guid id, HttpContext c, Database db, Guid? after, int? limit) =>
         {
-            if (!await Visible(db, c).AnyAsync(t => t.Id == id, c.RequestAborted)) return Error(404, "not_found");
+            var ticket = await Visible(db, c).AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, c.RequestAborted);
+            if (ticket is null) return Error(404, "not_found");
             var size = limit ?? 25;
             if (size is < 1 or > 100) return Error(400, "invalid_page");
-            var rows = await db.DraftOrigins.AsNoTracking().Where(x => x.TicketId == id && (!after.HasValue || x.Id.CompareTo(after.Value) > 0)).OrderBy(x => x.Id).Take(size + 1).ToListAsync(c.RequestAborted);
+            var query = db.DraftOrigins.AsNoTracking().Where(x => x.TicketId == id && (!after.HasValue || x.Id.CompareTo(after.Value) > 0));
+            if (!CanReadTechnical(c, ticket))
+            {
+                var actor = Actor(c);
+                query = query.Where(x => x.Operation == "ticket_description" && x.ActorId == actor);
+            }
+            var rows = await query.OrderBy(x => x.Id).Take(size + 1).ToListAsync(c.RequestAborted);
             return Results.Ok(new DraftOriginPage(rows.Take(size).ToList(), rows.Count > size ? rows[size - 1].Id : null));
-        }).Produces<DraftOriginPage>();
+        }).Produces<DraftOriginPage>().WithDescription("Read accepted draft origins. Requesters see only their own ticket-description originals. Assigned technicians and supervisors can read technical origins.");
         g.MapPost("", async (CreateTicket input, HttpContext c, Database db) =>
         {
             var actor = Actor(c);
@@ -89,10 +116,11 @@ public static class TicketEndpoints
         {
             var ticket = await Visible(db, c).SingleOrDefaultAsync(t => t.Id == id, c.RequestAborted);
             if (ticket is null) return Error(404, "not_found");
+            if (!CanReadTechnical(c, ticket)) return Error(403, "technical_history_forbidden");
             c.Response.Headers.ETag = $"\"{ticket.Version}\"";
             if (ticket.VerifiedDiagnosisId is null) return Results.NoContent();
             return Results.Ok(await db.Diagnoses.SingleAsync(d => d.Id == ticket.VerifiedDiagnosisId && d.TicketId == id && d.WorkCycle == ticket.WorkCycle, c.RequestAborted));
-        }).Produces<Diagnosis>().Produces(204);
+        }).Produces<Diagnosis>().Produces(204).WithDescription("Read the current diagnosis as the assigned technician or supervisor. Returns 403 for requester-only access to a visible ticket and 404 outside ticket scope.");
         g.MapPost("/{id:guid}/findings", async (Guid id, FindingsRequest input, HttpContext c, Database db) =>
         {
             if (string.IsNullOrWhiteSpace(input.Text) || input.Text.Length > 10000) return Error(400, "invalid_text");
@@ -197,31 +225,35 @@ public static class TicketEndpoints
         // Serialize retries for the same actor/operation/key, including races before the result exists.
         var lockId = BitConverter.ToInt64(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{actor}/{operation}/{key}")));
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockId})", c.RequestAborted);
-        if (operation != "create" && Guid.TryParse(operation.Split('/')[0], out var resourceId) &&
-            !await Visible(db, c).AnyAsync(t => t.Id == resourceId, c.RequestAborted)) return Error(404, "not_found");
+        Ticket? currentTicket = null;
+        if (operation != "create" && Guid.TryParse(operation.Split('/')[0], out var resourceId))
+        {
+            currentTicket = await Visible(db, c).AsNoTracking().SingleOrDefaultAsync(t => t.Id == resourceId, c.RequestAborted);
+            if (currentTicket is null) return Error(404, "not_found");
+        }
         var prior = await db.Commands.SingleOrDefaultAsync(x => x.ActorId == actor && x.Operation == operation && x.Key == key, c.RequestAborted);
         if (prior is not null && prior.ExpiresAt > DateTimeOffset.UtcNow)
         {
             if (prior.RequestHash != hash) return Error(409, "idempotency_mismatch");
             if (operation == "create")
             {
-                var priorTicket = JsonSerializer.Deserialize<Ticket>(prior.Response, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+                var priorTicket = JsonSerializer.Deserialize<Ticket>(prior.Response, TicketJson)!;
                 if (!await Visible(db, c).AnyAsync(t => t.Id == priorTicket.Id) &&
                     !(CanIntake(c) && await db.Tickets.AnyAsync(t => t.Id == priorTicket.Id && t.ReportedBy == actor))) return Error(404, "not_found");
             }
             c.Response.Headers.ETag = $"\"{prior.Version}\"";
-            return Results.Content(prior.Response, "application/json", statusCode: operation == "create" ? 201 : 200);
+            return CommandResponse(prior.Response, currentTicket is not null && CanReadTechnical(c, currentTicket), operation == "create" ? 201 : 200);
         }
         if (prior is not null) db.Commands.Remove(prior);
         try
         {
             var ticket = await mutate();
-            var response = JsonSerializer.Serialize(ticket, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            var response = JsonSerializer.Serialize(ticket, TicketJson);
             db.Commands.Add(new CommandResult { ActorId = actor, Operation = operation, Key = key, RequestHash = hash, Response = response, Version = ticket.Version, ExpiresAt = DateTimeOffset.UtcNow.AddHours(24) });
             await db.SaveChangesAsync(c.RequestAborted);
             await transaction.CommitAsync(c.RequestAborted);
             c.Response.Headers.ETag = $"\"{ticket.Version}\"";
-            return Results.Content(response, "application/json", statusCode: operation == "create" ? 201 : 200);
+            return CommandResponse(response, CanReadTechnical(c, ticket), operation == "create" ? 201 : 200);
         }
         catch (CommandError e) { return Error(e.Status, e.Message); }
         catch (DbUpdateConcurrencyException) { return Error(412, "stale_version"); }
