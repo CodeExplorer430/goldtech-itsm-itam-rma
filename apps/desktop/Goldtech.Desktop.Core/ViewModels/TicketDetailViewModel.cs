@@ -247,6 +247,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         IsReadOnly = false;
         _keys.Reset();
         _unanswered.Clear();
+        _stale = false;
     }
 
     /// <summary>Opens a ticket. A newer selection supersedes an in-flight load; the older result is discarded.</summary>
@@ -312,6 +313,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     private void Apply(TicketDetail detail, bool keepEdits)
     {
+        _stale = false;
         var findingsWereDirty = IsFindingsDirty;
         Current = detail.Ticket;
         AiEditor?.UpdateSourceVersion(detail.Ticket.Version);
