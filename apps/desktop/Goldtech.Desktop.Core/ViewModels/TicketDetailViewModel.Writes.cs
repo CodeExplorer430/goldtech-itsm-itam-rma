@@ -15,6 +15,9 @@ public sealed partial class TicketDetailViewModel
     // replay would report success for work that was not recorded again.
     private readonly Dictionary<(string Operation, string Payload), Sent> _unanswered = [];
 
+    /// <summary>True after a save whose follow-up read failed: the loaded history and version are behind the server's.</summary>
+    private bool _stale;
+
     /// <param name="After">Newest history entry known when first sent.</param>
     /// <param name="Shows">Whether a history entry's text is this write.</param>
     /// <param name="Shown">Clears the input that is still waiting for it.</param>
@@ -260,6 +263,7 @@ public sealed partial class TicketDetailViewModel
 
         if (succeeded && ErrorMessage is not null && !workspace.IsCancellationRequested)
         {
+            _stale = true;
             ErrorMessage = "Saved, but refreshing the ticket failed. Reload to see the latest state. " + ErrorMessage;
         }
 
@@ -275,7 +279,11 @@ public sealed partial class TicketDetailViewModel
     {
         if (error.Code == ApiError.OutcomeUnknownCode)
         {
-            _unanswered[request] = sent;
+            // Sent on an out-of-date version it can never be applied, and an earlier identical entry would pass for it.
+            if (!_stale)
+            {
+                _unanswered[request] = sent;
+            }
         }
         else if (error.Kind is ApiErrorKind.StaleVersion or ApiErrorKind.Rejected or ApiErrorKind.Validation)
         {
