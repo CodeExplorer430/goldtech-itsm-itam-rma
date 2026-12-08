@@ -1,5 +1,7 @@
 import importlib.util
 from pathlib import Path
+import tempfile
+from unittest.mock import patch
 import unittest
 
 spec = importlib.util.spec_from_file_location(
@@ -29,3 +31,42 @@ class NeonTargets(unittest.TestCase):
                     url.replace(ops.OWNER, "other"), url.replace(host, host + ":1234")):
             with self.assertRaises(ValueError):
                 ops.connection(bad, host, ops.OWNER)
+
+    def test_empty_database_guard_counts_non_system_tables(self):
+        with patch.object(ops, "sql", return_value="") as query:
+            ops.require_empty_database({})
+        statement = query.call_args.args[1]
+        self.assertIn("pg_class", statement)
+        self.assertIn("pg_largeobject_metadata", statement)
+        self.assertIn("pg_sequences", statement)
+        self.assertIn("last_value IS NOT NULL", statement)
+        self.assertIn("c.relkind = 'f'", statement)
+        self.assertIn("c.relkind IN ('r', 'p', 'm')", statement)
+        self.assertIn("count(*)", statement)
+        self.assertIn("RAISE EXCEPTION", statement)
+        self.assertIn("n.nspname !~ '^pg_'", statement)
+        self.assertLess(statement.index("c.relkind = 'f'"), statement.index("FOR relation"))
+
+    def test_rehearsal_rejects_nonempty_source_before_backup(self):
+        branch = dict(id="br-example", parent_id=ops.DURABLE, name=ops.PREFIX + "example",
+                      expires_at="2099-01-01T00:00:00Z")
+        project = dict(id=ops.PROJECT, pg_version=18, region_id="aws-ap-southeast-1")
+        endpoints = {"endpoints": [dict(branch_id=branch["id"], type="read_write",
+                                         host="ep-example.ap-southeast-1.aws.neon.tech")]}
+        args = type("Args", (), {"branch": branch["id"], "backup_directory": Path("/tmp"),
+                                  "image": "registry.example/api@sha256:" + "a" * 64,
+                                  "dll": None})()
+        def query(*_, **__):
+            raise ops.RehearsalError("nonempty")
+
+        with tempfile.TemporaryDirectory() as directory:
+            with (patch.object(ops, "neon", side_effect=[project, branch, endpoints]),
+                  patch.object(ops, "credentials", return_value={}),
+                  patch.object(ops, "sql", side_effect=["goldtech_synthetic|goldtech_synthetic_owner|180007|off", "t", query]),
+                  patch.object(ops, "eligible_backup_directory", return_value=Path(directory)),
+                  patch.object(ops, "require_empty_database", create=True,
+                               side_effect=ops.RehearsalError("nonempty")),
+                  patch.object(ops, "backup_restore", side_effect=ops.RehearsalError("backup reached")) as backup):
+                with self.assertRaises(ops.RehearsalError):
+                    ops.rehearse(args)
+            backup.assert_not_called()

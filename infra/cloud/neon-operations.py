@@ -92,6 +92,44 @@ def manifest_exists(config):
     return sql(config, """SELECT to_regclass('public."__EFMigrationsHistory"') IS NOT NULL;""") == "t"
 
 
+def require_empty_database(config):
+    sql(config, """
+        DO $$
+        DECLARE relation record; rows_found bigint;
+        BEGIN
+          IF EXISTS (SELECT 1 FROM pg_largeobject_metadata) THEN
+            RAISE EXCEPTION 'disposable source database is not empty';
+          END IF;
+          IF EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE c.relkind = 'f' AND n.nspname <> 'information_schema'
+              AND n.nspname !~ '^pg_'
+          ) THEN
+            RAISE EXCEPTION 'disposable source database has foreign tables';
+          END IF;
+          IF EXISTS (
+            SELECT 1 FROM pg_sequences
+            WHERE schemaname <> 'information_schema' AND schemaname !~ '^pg_'
+              AND last_value IS NOT NULL
+          ) THEN
+            RAISE EXCEPTION 'disposable source database is not empty';
+          END IF;
+          FOR relation IN
+            SELECT n.nspname, c.relname FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE c.relkind IN ('r', 'p', 'm') AND n.nspname <> 'information_schema'
+              AND n.nspname !~ '^pg_'
+          LOOP
+            EXECUTE format('SELECT count(*) FROM %I.%I', relation.nspname, relation.relname)
+              INTO rows_found;
+            IF rows_found > 0 THEN
+              RAISE EXCEPTION 'disposable source database is not empty';
+            END IF;
+          END LOOP;
+        END $$;
+    """, "Verify disposable source database is empty")
+
+
 def dump_scopes(config):
     scopes = ["--schema=public"]
     if sql(config, "SELECT to_regnamespace('goldtech_operations') IS NOT NULL;") == "t":
@@ -221,6 +259,7 @@ def rehearse(args):
     database, role, version, read_only = identity.split("|")
     require(database == DATABASE and role == OWNER and version.startswith("18") and read_only == "off",
             "Unexpected database identity or version")
+    require_empty_database(owner)
 
     backups = eligible_backup_directory(args.backup_directory)
     passphrase = backups / "recovery-key"
