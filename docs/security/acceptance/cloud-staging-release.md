@@ -1,21 +1,30 @@
-# Synthetic cloud staging review
+# Synthetic cloud staging review — updated 2026-12-09
 
-## Review basis
+## Source and decision state
 
-Live main at capture is `ba6abd9ea8b9f4a670720752a8acbda83f2eea54`. Its five push workflows completed successfully. The exact current staged heads and the current human security decision packet are recorded in [backend-current-staging-2026-12-08.md](backend-current-staging-2026-12-08.md). The older [backend acceptance snapshot](backend-2026-12-08.md) describes a superseded main SHA and is historical only.
+Current `main` is `847b04c296c7372723e7669d4b71e6e4bfa4b6f5`; all five required main-push workflows passed. The requester ticket privacy change (#77, merged as `847b04c`) has Miguel's exact-SHA synthetic-staging approval recorded on [issue #43](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7523206551). That approval is limited to the requester data boundary; it does not approve public ingress or broader authentication assumptions.
 
-## Decisions to record
+PR #78 (`c1d7d19`) remains draft. It removes the unsupported Free-tier `ipAllowList` setting and documents public Render ingress; its head checks passed before main advanced. No Goldtech Render service or protected staging environment exists. No deploy has been attempted.
 
-| Decision | Evidence and requested scope |
-| --- | --- |
-| Authentication and exposure | An eligible human reviewer must assess the opaque session scheme, browser origin and CSRF rules, bearer revocation, trusted proxy selection, and login limits before the Render service is exposed. Miguel authorized synthetic free-tier staging subject to release gates. The separate technical approval remains open. |
-| Requester visibility | Miguel selected intake, lifecycle status and resolution for requesters. PR #77 implements this on head `a12a810`; tests cover cross-user/technical detail redaction and replay responses. Eligible human security/schema review remains pending. |
-| Managed database | Review the direct and pooled connections and the non-owner runtime role on the disposable Neon branch. Bind durable migration to the actual target and a restore-tested preflight archive. The synthetic staging decision gives no authority to destroy existing records. |
-| External inference | Fictional inputs and included capacity only. Hugging Face CLI authentication succeeds and reports a zero prepaid balance. Included capacity and inference permission remain unverified. Keep the provider disabled pending evidence and independent model review. |
+## Decision and evidence
 
-## Operator release checklist
+| Boundary | Current evidence | Remaining gate |
+| --- | --- | --- |
+| Authentication and exposure | Opaque expiring sessions; strict browser cookie, exact-origin and CSRF checks; native bearer revocation; current main/post-merge workflows pass | Eligible human technical review of session scheme and proxy/client-IP trust before public staging |
+| Requester visibility | Requesters read intake/status/resolution only; technical details and diagnosis IDs withheld; technical history filtered before page boundaries | PR #77 approval recorded; clients must consume the merged contract |
+| Managed database | Six EF migrations, TLS, runtime grants, and dump/restore checked on disposable Neon branch | Review target identity and backup evidence before any durable migration; no destructive reset |
+| Hosted AI | Synthetic-only policy; HF account reports `$0` prepaid and no verified included inference capacity | Keep provider disabled; no hosted requests until capacity, permissions and model qualification are demonstrated |
 
-1. Verify current GitHub source, required checks, exact deployable image digest, and scan of that digest. Main's Caddy image has the historical two high findings; the local ASP.NET-served candidate image removes Caddy and its refreshed Trivy scan reports 0 critical/high, 58 medium and 5 low. Rebuild and rescan the final-main image before release.
-2. Verify the protected GitHub environment, eligible reviewer, Render service and workspace, free quota and no-charge behavior. Keep production credentials outside the workflow.
-3. Confirm the same Neon project, branch and database in the backup, restoration, migration and application settings. Runtime access must be non-owner with explicit grants and TLS hostname verification. Run a post-migration role and readiness check.
-4. Capture observed HTTPS smoke, session revocation, cross-user isolation, requester visibility, and identity-neutral health results. Verify release rollback against the current schema before the demo.
+Current source artifacts for `847b04c` are in [workflow run 48105037634](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/48105037634). Windows ZIP is unsigned; Android APK is test-signed. Checksums and provenance are in the packet linked above. Neither package is a production release.
+
+## Deployment checklist
+
+1. Verify the final image digest and fresh vulnerability scan before staging; previous local candidate scan is not current-main image evidence.
+2. Verify Render account/service identity, free quota and public ingress posture. Free service is publicly reachable; do not place private database or model services on public ingress.
+3. Bind Neon project/branch/database identifiers across backup, migration and runtime configuration. Use direct TLS for migration and pooled traffic only after compatibility checks; runtime identity remains non-owner.
+4. Capture authenticated HTTPS cookie/CSRF, native bearer revocation, cross-user privacy and readiness evidence on the actual deployed endpoint.
+5. Record rollback behavior against the additive schema before the academic demo. Never reset a durable database to seed fixtures.
+
+## Current limits
+
+No Render service is deployed. Durable Neon is unmigrated and unseeded. Public ingress, broad session/auth review, actual deployed HTTPS behavior, production signing, interactive Windows UI and physical Android acceptance remain unresolved. No public release or production readiness is claimed.
