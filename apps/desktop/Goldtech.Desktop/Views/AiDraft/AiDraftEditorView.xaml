@@ -1,0 +1,139 @@
+<UserControl x:Class="Goldtech.Desktop.Views.AiDraft.AiDraftEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.Name="AI-assisted documentation editor">
+  <!-- SPEC-005 (D-T3 / D-T3-ERR). Every text from the assistant is shown as plain text (TextBox / TextBlock); never markup or links.
+       No model, port, latency, token or confidence display by design. Ctrl+Enter runs Accept only when the confirmation allows it.
+       Colour tokens use DynamicResource; button automation names contain their visible text; status and error text is a live region. -->
+  <UserControl.InputBindings>
+    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding AcceptCommand}" />
+  </UserControl.InputBindings>
+
+  <Border Style="{StaticResource Card}">
+    <StackPanel>
+      <TextBlock Text="{Binding Heading}" Style="{StaticResource CardTitle}" />
+      <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+        <TextBlock TextWrapping="Wrap" AutomationProperties.Name="How the assistant works"
+                   Text="The assistant only rewords your text. It does not diagnose, test, change status or save anything. Check every identifier, quantity, date, negation and test result before you accept." />
+      </Border>
+
+      <Border Background="{DynamicResource Brush.WarningSoft}" Padding="10" Margin="0,0,0,8"
+              Visibility="{Binding IsDemo, Converter={StaticResource BoolToVisibility}}">
+        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Brush.Warning}" AutomationProperties.Name="Demo notice"
+                   Text="DEMO: suggestions are a deterministic clean-up of your text, not an AI model and not connected to the Goldtech API." />
+      </Border>
+
+      <Border Background="{DynamicResource Brush.WarningSoft}" Padding="10" Margin="0,0,0,8">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsAiAvailable}" Value="False">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <StackPanel>
+          <TextBlock Text="AI suggestions are not available" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}" />
+          <TextBlock Text="{Binding UnavailableReason}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        </StackPanel>
+      </Border>
+
+      <!-- Locked application values (report narrative): shown, never editable here. -->
+      <StackPanel Visibility="{Binding HasLockedFields, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+        <TextBlock Text="Locked record values (from the application, not the assistant)" FontWeight="SemiBold" />
+        <ItemsControl ItemsSource="{Binding LockedFields}" AutomationProperties.Name="Locked record values">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <TextBlock TextWrapping="Wrap" Margin="0,2,0,0">
+                <Run Text="{Binding Label, Mode=OneWay}" /><Run Text=": " /><Run Text="{Binding Value, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" />
+              </TextBlock>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <StackPanel Margin="0,0,0,8">
+        <Label Content="Language of your note" Target="{Binding ElementName=LanguageBox}" />
+        <ComboBox x:Name="LanguageBox" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Code"
+                  SelectedValue="{Binding Language}" IsEnabled="{Binding CanConfirm}" MinWidth="160" HorizontalAlignment="Left"
+                  AutomationProperties.Name="Language of your note" />
+      </StackPanel>
+
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MinWidth="240" />
+          <ColumnDefinition Width="12" />
+          <ColumnDefinition Width="*" MinWidth="240" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0">
+          <Label Content="Your original text (read-only)" Target="{Binding ElementName=OriginalBox}" />
+          <TextBox x:Name="OriginalBox" Text="{Binding OriginalText, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource Field}"
+                   MinHeight="140" FontFamily="{StaticResource Font.Mono}" AutomationProperties.Name="Original text, read-only" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2">
+          <Label Content="Text to save (editable)" Target="{Binding ElementName=WorkingBox}" />
+          <TextBox x:Name="WorkingBox" Text="{Binding WorkingText, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsTextLocked}"
+                   Style="{StaticResource Field}" MinHeight="140" AutomationProperties.Name="Editable text to save" />
+          <WrapPanel>
+            <Button Content="Revert to proposal" Command="{Binding RevertToProposalCommand}" Margin="0,0,8,4"
+                    AutomationProperties.Name="Revert to proposal, the assistant's wording" />
+            <Button Content="Back to my text" Command="{Binding RestoreManualTextCommand}" Margin="0,0,8,4"
+                    Visibility="{Binding HasManualText, Converter={StaticResource BoolToVisibility}}"
+                    AutomationProperties.Name="Back to my text, as typed before the suggestion" />
+          </WrapPanel>
+        </StackPanel>
+      </Grid>
+
+      <TextBlock Text="{Binding StatusText}" Style="{StaticResource LiveStatus}" Margin="0,8,0,4" />
+      <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8"
+                   Visibility="{Binding IsRequesting, Converter={StaticResource BoolToVisibility}}" />
+      <TextBlock Style="{StaticResource ErrorText}" Text="{Binding AiMessage}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+      <WrapPanel Margin="0,0,0,8">
+        <Button Content="Suggest clearer wording" Command="{Binding RequestSuggestionCommand}" Margin="0,0,8,4"
+                AutomationProperties.Name="Suggest clearer wording, ask the assistant to reword your text" />
+        <Button Content="Cancel request" Command="{Binding CancelRequestCommand}" Margin="0,0,8,4"
+                Visibility="{Binding IsRequesting, Converter={StaticResource BoolToVisibility}}"
+                AutomationProperties.Name="Cancel request, stop waiting for the suggestion" />
+      </WrapPanel>
+
+      <StackPanel Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+        <TextBlock Text="Warnings from the server" FontWeight="SemiBold" />
+        <ItemsControl ItemsSource="{Binding Warnings}" AutomationProperties.Name="Server warnings">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Warning}" Margin="0,2,0,0" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <StackPanel Visibility="{Binding HasFactHints, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+        <TextBlock Text="Check these differences (aid only; it does not prove the text is correct)" FontWeight="SemiBold" />
+        <ItemsControl ItemsSource="{Binding FactHints}" AutomationProperties.Name="Fact differences to check">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <CheckBox IsChecked="{Binding FactsConfirmed}" IsEnabled="{Binding CanConfirm}" Margin="0,4,0,8"
+                AutomationProperties.Name="I checked identifiers, quantities, dates, negations and test results">
+        <TextBlock TextWrapping="Wrap" Text="I checked identifiers, quantities, dates, negations and test results in the text to save." />
+      </CheckBox>
+
+      <WrapPanel>
+        <Button Content="Discard" Command="{Binding DiscardCommand}" Margin="0,0,8,4" AutomationProperties.Name="Discard, save nothing" />
+        <Button Content="Accept and save (Ctrl+Enter)" Command="{Binding AcceptCommand}" Margin="0,0,8,4"
+                AutomationProperties.Name="Accept and save (Ctrl+Enter) through the record's normal save" />
+      </WrapPanel>
+      <TextBlock Text="{Binding SaveErrorMessage}" Style="{StaticResource ErrorText}" />
+    </StackPanel>
+  </Border>
+</UserControl>

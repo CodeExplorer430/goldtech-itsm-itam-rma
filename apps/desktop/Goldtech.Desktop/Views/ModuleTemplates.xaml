@@ -1,0 +1,25 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:mod="clr-namespace:Goldtech.Desktop.Core.Modules;assembly=Goldtech.Desktop.Core">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Assets/AssetsTemplates.xaml" />
+    <ResourceDictionary Source="Rma/RmaTemplates.xaml" />
+    <ResourceDictionary Source="AiDraft/AiDraftTemplates.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <!-- One implicit DataTemplate per module root view model. A module work package adds its own dictionary below. -->
+
+  <DataTemplate DataType="{x:Type mod:UnavailableModuleViewModel}">
+    <StackPanel Margin="24" MaxWidth="640" HorizontalAlignment="Left">
+      <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" />
+      <Border Background="{DynamicResource Brush.WarningSoft}" Padding="12" Margin="0,12,0,0">
+        <StackPanel>
+          <TextBlock Text="Not available" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}" />
+          <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        </StackPanel>
+      </Border>
+      <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,12,0,0"
+                 Text="No records are shown and no sample data is substituted. The API decides what is allowed; this client will not guess." />
+    </StackPanel>
+  </DataTemplate>
+</ResourceDictionary>
