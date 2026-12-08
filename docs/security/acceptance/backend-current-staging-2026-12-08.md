@@ -9,10 +9,10 @@
 | Protected `main` | `ba6abd9ea8b9f4a670720752a8acbda83f2eea54` | Current merged backend baseline |
 | PR #77 | `a12a8102545c5a4d383659774436baaf363ca629` | Requester visibility, OpenAPI and regression tests |
 | PR #78 | `366a273c51d93284782b81fa1fdf92ec553c2380` | Render single-origin image and ingress validation |
-| PR #76 | `69870d6bd880586112678677c933cb6263bbe29a` | Target-bound deployment evidence guard |
+| PR #76 gate implementation | `69870d6bd880586112678677c933cb6263bbe29a` | Target-bound deployment evidence guard; the PR's packet update is documentation-only |
 | Local composed index tree | `a1b1150bdfa09d4401a769f8251d0825cea3fc16` | Exact three PR heads composed over current `main` for integration tests |
 
-The three PRs remain drafts and are unmerged. Current required `repository`, `api` and `windows` checks pass on each PR head; see the linked PR checks for exact runs. The separately composed local tree passed the PostgreSQL API suite: 152 passed, 0 failed, 0 skipped. No human review is recorded on PRs #76–#78.
+The three PRs remain drafts and are unmerged. Required `repository`, `api` and `windows` checks passed on the source heads listed above; PR #76's later packet-only update requires its own current-head CI result before integration. The separately composed local tree passed the PostgreSQL API suite: 152 passed, 0 failed, 0 skipped. No human review is recorded on PRs #76–#78.
 
 Frozen OpenAPI v1 for PR #77: 38 paths; `docs/api/openapi-v1.json` SHA-256 `60b974c8467a86ef374513cf1c444265ba25e5f761e8f59d1fc84f4957281b03`. Generated runtime fixtures SHA-256 `85391e10e205068684b85c68217b1e84a27448e499b77bcd1fd21ccbe0dabe44`.
 
