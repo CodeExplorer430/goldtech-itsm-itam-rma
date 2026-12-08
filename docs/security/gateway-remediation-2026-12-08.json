@@ -728,34 +728,34 @@
       ]
     }
   },
-  "reportScope": "All reported vulnerability rows retained. Raw Trivy reports have the SHA256 digests recorded above.",
+  "reportScope": "Severity counts retained for every target; all CRITICAL, HIGH and UNKNOWN findings retained. Raw Trivy report digests identify session-local evidence files.",
   "vulnerabilityDatabaseUpdatedAt": "2026-12-07T13:03:22.937858219Z",
   "caddyManifestDigest": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
   "caddyAmd64ManifestDigest": "sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424",
-  "builtImagesAtB6": {
-    "generatedAt": "2026-12-08T16:04:07+08:00",
+  "builtImagesAtMainCc": {
+    "generatedAt": "2026-12-08T16:27:56+08:00",
     "scanner": "Trivy 0.71.0",
     "vulnerabilityDatabaseDate": "2026-12-07",
     "officialCaddyManifestDigest": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
     "officialCaddyAmd64Digest": "sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424",
     "images": {
       "api": {
-        "image": "goldtech-dec-api:b6",
-        "imageId": "sha256:4a9445e8aa28693dab9a2d5310236aea3b54b3990b7b5461af8769d4aba53f8f",
-        "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+        "image": "goldtech-dec-api:cc92483",
+        "imageId": "sha256:9ccb512fad7072c7cf84d52bccdd5aab7c53d3fb624edd2d8da4f448fedb11a7",
+        "sourceSha": "cc92483a899da22a8010df22fc7ca27aecd0671a",
         "trivyVersion": "0.71.0",
-        "rawReportSha256": "2b7d3d593fe9a363419130e98b26fe93cd75f7ed3063d539325dcdebc970c3",
+        "rawReportSha256": "cf959f243286147af1b56eb79b9adcb81014a430601f318e6779292d3691b9a0",
         "severityCounts": {
           "LOW": 5,
           "MEDIUM": 58
         }
       },
       "gateway": {
-        "image": "goldtech-dec-gateway:b6-caddy2119",
-        "imageId": "sha256:84d4a3b521c5fdff13a2c36166ccaeaba5d11556c506bd60658ee5aa6f65c0e8",
-        "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+        "image": "goldtech-dec-gateway:cc92483",
+        "imageId": "sha256:9983d370effe0ab0cf606c466aff23c6347896f93cb829a1a43b75f108e82707",
+        "sourceSha": "cc92483a899da22a8010df22fc7ca27aecd0671a",
         "trivyVersion": "0.71.0",
-        "rawReportSha256": "9ed6dc04a68cc5f0d025567d7d25f90aa7a6f8947df07699110a73acf76356e2",
+        "rawReportSha256": "8e626888eb8b7863ff0aaeb34e0aea7ef2735e204e95e648e24bcc886dcc5d82",
         "severityCounts": {
           "HIGH": 2,
           "MEDIUM": 7,
@@ -781,11 +781,11 @@
         ]
       },
       "web": {
-        "image": "goldtech-dec-web:b6",
-        "imageId": "sha256:42983a2d6929f711dedabfbf4fa6a98770b3bde814fa66da6c4c622cecb93910",
-        "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+        "image": "goldtech-dec-web:cc92483",
+        "imageId": "sha256:11c4e4ebea3e65c668083b25dafd280d53c3dd035c265e2ad3319dbe3b7095c9",
+        "sourceSha": "cc92483a899da22a8010df22fc7ca27aecd0671a",
         "trivyVersion": "0.71.0",
-        "rawReportSha256": "b72ae1ee75ae5719074013dfc2ed7934fce717b994d5e48f72055f4c46891310",
+        "rawReportSha256": "d83a453f5342d0d60e4280505a3f78cfd1e4071a9cc9b6ac9b60c2d8b697360a",
         "severityCounts": {
           "HIGH": 2,
           "MEDIUM": 7,
@@ -811,11 +811,11 @@
         ]
       },
       "render": {
-        "image": "goldtech-dec-render:b6",
-        "imageId": "sha256:6fdc9bb12ec413e38f41fb23a0d2013aa19b8b80ae67807dcd1cf63b15c80ad3",
-        "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+        "image": "goldtech-dec-render:cc92483",
+        "imageId": "sha256:89ad75cacb4cf88a8dad0a77f4f98ba3d348cac046f735b5b4b836459b24d64a",
+        "sourceSha": "cc92483a899da22a8010df22fc7ca27aecd0671a",
         "trivyVersion": "0.71.0",
-        "rawReportSha256": "0bbaf0e971472bd2351224520961f2f6c3c87b0eb685b881e0973f19dae8f7d9",
+        "rawReportSha256": "00a6e7561af6975c8ee8cb894701abdd5b123a108e42734e210b1ccd8d8dc7b7",
         "severityCounts": {
           "HIGH": 2,
           "LOW": 5,
@@ -844,8 +844,8 @@
     },
     "sbom": {
       "format": "CycloneDX",
-      "path": "/tmp/goldtech-dec-render-b6-final.cdx.json",
-      "sha256": "e0e889cba8806143bbad07493e729a2257c34962576c6aeedffe3dabbaddc86f"
+      "path": "/tmp/goldtech-dec-render-cc92483.cdx.json",
+      "sha256": "c03848d72bf9969c6e233bf3436d4f58f7c79414ebb473489282f7b00f79b00f"
     },
     "unresolved": [
       {
@@ -864,6 +864,7 @@
         "currentCaddyUpstreamVersion": "v0.60.0"
       }
     ],
-    "deployment": "not deployed; public exposure remains disabled"
+    "deployment": "not deployed; public exposure remains disabled",
+    "sourceSha": "cc92483a899da22a8010df22fc7ca27aecd0671a"
   }
 }
