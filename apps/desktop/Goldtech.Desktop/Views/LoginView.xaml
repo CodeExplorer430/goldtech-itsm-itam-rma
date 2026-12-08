@@ -28,6 +28,8 @@
           <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0">
             <Run Text="Server: " /><Run Text="{Binding ServerLabel, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" />
           </TextBlock>
+          <Button Content="About" Click="OnAboutClick" HorizontalAlignment="Right" FontSize="12" Padding="8,0" MinHeight="24"
+                  AutomationProperties.Name="About this application" />
         </StackPanel>
       </Border>
     </ScrollViewer>

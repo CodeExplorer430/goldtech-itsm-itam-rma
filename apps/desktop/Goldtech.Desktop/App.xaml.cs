@@ -22,7 +22,7 @@ public partial class App : Application
         var build = WorkbenchServices.Build(e.Args, Environment.GetEnvironmentVariable, AppContext.BaseDirectory);
         if (build.Services is null)
         {
-            MessageBox.Show(build.Problem, "Goldtech Workbench configuration", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(build.Problem, "Goldtech Technical Service Workbench: configuration", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
             return;
         }
@@ -55,7 +55,7 @@ public partial class App : Application
         _reportingError = true;
         MessageBox.Show(
             "Something went wrong. Your unsaved input is still on screen. Check whether your last action was saved before repeating it.",
-            "Goldtech Workbench", MessageBoxButton.OK, MessageBoxImage.Error);
+            "Goldtech Technical Service Workbench", MessageBoxButton.OK, MessageBoxImage.Error);
         _lastFailure = Environment.TickCount64;
         _reportingError = false;
     }
