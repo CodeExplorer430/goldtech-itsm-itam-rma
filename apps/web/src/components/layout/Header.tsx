@@ -1,0 +1,90 @@
+import React, { useState, useEffect } from "react";
+import { Server, UserCheck, LogOut, Shield, Menu, X } from "lucide-react";
+import { useAuth } from "../../lib/auth-context";
+import { checkApiHealth, HealthResponse } from "../../lib/api";
+import { BrandLogo } from "../brand/BrandLogo";
+
+interface HeaderProps {
+  onToggleMobileMenu?: () => void;
+  isMobileMenuOpen?: boolean;
+}
+
+export const Header: React.FC<HeaderProps> = ({
+  onToggleMobileMenu,
+  isMobileMenuOpen = false,
+}) => {
+  const { session, logout, isSupervisor, isTechnician } = useAuth();
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+
+  useEffect(() => {
+    checkApiHealth()
+      .then(setHealth)
+      .catch(() => setHealth(null));
+  }, []);
+
+  return (
+    <header className="sticky top-0 z-40 flex h-14 w-full items-center justify-between border-b border-border-default bg-surface-pure/95 px-4 sm:px-6 backdrop-blur-xs">
+      <div className="flex items-center gap-2 sm:gap-3">
+        {onToggleMobileMenu && (
+          <button
+            type="button"
+            onClick={onToggleMobileMenu}
+            aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={isMobileMenuOpen}
+            className="md:hidden flex items-center justify-center h-8 w-8 rounded-md text-text-primary hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-focus-ring cursor-pointer"
+          >
+            {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        )}
+        <BrandLogo variant="header" />
+      </div>
+
+      <div className="flex items-center gap-2 sm:gap-4">
+        {/* Backend health probe */}
+        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border border-border-default bg-surface-secondary">
+          <Server className="h-3 w-3 text-text-secondary" />
+          <span className="text-text-secondary">API:</span>
+          {health ? (
+            <span className="text-status-success font-semibold">{health.status}</span>
+          ) : (
+            <span className="text-status-warning font-medium">Unreachable</span>
+          )}
+        </div>
+
+        {/* Authenticated identity & roles */}
+        {session && (
+          <div className="flex items-center gap-2 sm:gap-3 border-l border-border-default pl-2.5 sm:pl-4">
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-secondary text-brand-primary text-xs font-bold shrink-0">
+                <UserCheck className="h-3.5 w-3.5" />
+              </div>
+              <div className="text-left text-xs hidden sm:block">
+                <p className="font-semibold text-text-primary leading-none">
+                  {session.username || `ID: ${session.id.slice(0, 8)}`}
+                </p>
+                <div className="flex items-center gap-1 mt-0.5">
+                  <Shield className="h-2.5 w-2.5 text-text-secondary" />
+                  <span className="text-3xs text-text-secondary truncate max-w-[120px]">
+                    {session.roles && session.roles.length > 0 ? session.roles.join(", ") : "Requester"}
+                    {isSupervisor && " (Supervisor)"}
+                    {isTechnician && !isSupervisor && " (Technician)"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => logout()}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="flex items-center gap-1 text-xs text-text-secondary hover:text-status-danger px-2 py-1 rounded-md hover:bg-surface-secondary transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Sign Out</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+};
