@@ -72,6 +72,10 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         _loaded.Clear();
         _nextCursor = null;
         SelectedTicket = null;
+        SearchText = string.Empty;
+        StatusFilter = null;
+        HasMore = false;
+        ErrorMessage = null;
         ApplyFilter();
     }
 

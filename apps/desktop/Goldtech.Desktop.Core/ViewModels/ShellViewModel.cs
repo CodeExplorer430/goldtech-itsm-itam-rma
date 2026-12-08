@@ -149,10 +149,7 @@ public sealed partial class ShellViewModel : ObservableObject
         var user = _session.User!;
         if (_lastUserId is { } previous && previous != user.Id)
         {
-            // A different person signed in: never carry over the previous user's tickets or unsaved input.
-            Queue.Clear();
-            Detail.Clear();
-            ResetModules();
+            ClearUserData(); // a different person signed in
         }
 
         _lastUserId = user.Id;
@@ -165,6 +162,14 @@ public sealed partial class ShellViewModel : ObservableObject
         await _auth.LogoutAsync(CancellationToken.None).ConfigureAwait(true);
         _session.SignOut();
         _lastUserId = null;
+        ClearUserData();
+        Login.Username = string.Empty;
+        Login.ErrorMessage = null;
+    }
+
+    /// <summary>Never carry one user's records, filters, page or unsaved input over to the next.</summary>
+    private void ClearUserData()
+    {
         Queue.Clear();
         Detail.Clear();
         ResetModules();
