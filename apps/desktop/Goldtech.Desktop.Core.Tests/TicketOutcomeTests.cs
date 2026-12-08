@@ -191,4 +191,19 @@ public class TicketOutcomeTests
         Assert.False(detail.CanEditInput);
         Assert.False(detail.DiscardInputCommand.CanExecute(null));
     }
+
+    [Fact]
+    public async Task Input_on_a_ticket_that_turned_read_only_can_still_be_discarded()
+    {
+        var detail = await OpenAsync();
+        detail.NewWorkLog = Note;
+        _api.LoseNextAnswer = new ApiError(ApiErrorKind.Forbidden);
+
+        await detail.AddWorkLogCommand.ExecuteAsync(null);
+
+        Assert.False(detail.CanDocument);
+        Assert.True(detail.CanEditInput);
+        detail.DiscardInputCommand.Execute(null);
+        Assert.False(detail.HasUnsavedInput);
+    }
 }

@@ -230,7 +230,13 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             : WriteAsync("complete", string.Empty, (etag, key) => _api.CompleteAssessmentAsync(Current!.CaseId, etag, key, default));
 
     /// <summary>A start, save or complete has been sent and not answered yet: leaving the case would hide its result.</summary>
-    public bool IsWriting { get; private set; }
+    public bool IsWriting
+    {
+        get => _isWriting;
+        private set => SetProperty(ref _isWriting, value);
+    }
+
+    private bool _isWriting;
 
     /// <summary>Cancels work in flight, then clears like <see cref="Clear"/>, so a late result cannot reappear.</summary>
     public void Reset()
@@ -273,32 +279,39 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         var target = Current!;
         var epoch = _epoch;
         var key = _keys.KeyFor(operation, target.ETag, payload);
-        var ok = await RunAsync(
-            async () =>
-            {
-                var result = await call(target.ETag, key).ConfigureAwait(true);
-                if (!result.IsSuccess)
-                {
-                    return ApiResult<RmaCase>.Fail(result.Error!.ForWrite());
-                }
-
-                if (epoch == _epoch)
-                {
-                    _keys.Reset();
-                }
-
-                return result;
-            },
-            updated =>
-            {
-                if (Current?.CaseId == updated.CaseId)
-                {
-                    Apply(updated, keepEdits: false);
-                }
-            }).ConfigureAwait(true);
-        if (epoch == _epoch)
+        bool ok;
+        try
         {
-            IsWriting = false;
+            ok = await RunAsync(
+                async () =>
+                {
+                    var result = await call(target.ETag, key).ConfigureAwait(true);
+                    if (!result.IsSuccess)
+                    {
+                        return ApiResult<RmaCase>.Fail(result.Error!.ForWrite());
+                    }
+
+                    if (epoch == _epoch)
+                    {
+                        _keys.Reset();
+                    }
+
+                    return result;
+                },
+                updated =>
+                {
+                    if (Current?.CaseId == updated.CaseId)
+                    {
+                        Apply(updated, keepEdits: false);
+                    }
+                }).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (epoch == _epoch)
+            {
+                IsWriting = false;
+            }
         }
 
         if (ok)

@@ -232,9 +232,16 @@ public sealed partial class RmaAssessmentViewModel
     private void Apply(RmaCase c, bool keepEdits)
     {
         var previous = Current;
+        // A save whose answer was lost may have landed: its action lines are now server state and must not be added again.
+        var landed = keepEdits && PendingActions.Count > 0 && BuildEvidence() == c.Evidence;
         Current = c;
         if (keepEdits)
         {
+            if (landed)
+            {
+                PendingActions.Clear();
+            }
+
             // Saved action lines are server state; typed findings, disposition and pending actions stay. A server text that
             // changed under the user's typing is never replaced silently: see ServerChangeNotice.
             if (previous is not null)
