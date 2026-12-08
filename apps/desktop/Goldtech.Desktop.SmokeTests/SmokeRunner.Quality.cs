@@ -20,10 +20,6 @@ internal sealed partial class SmokeRunner
     private async Task CheckPageQualityAsync()
     {
         var shell = _window.Shell;
-        _window.Width = 1000;
-        _window.Height = 700;
-        _window.UpdateLayout();
-        await FlushAsync();
         var layoutProblems = new List<string>();
         var nameProblems = new List<string>();
         var pages = new List<string>();
@@ -50,18 +46,38 @@ internal sealed partial class SmokeRunner
             nameProblems.AddRange(NameProblems(page));
         }
 
-        await VisitAsync("queue", () => Execute(Binding(Key.Q, ModifierKeys.Alt)));
-        await VisitAsync("workspace", () => Execute(Binding(Key.F2, ModifierKeys.None)), () => Descendants<Goldtech.Desktop.Views.WorkspacePage>(_window).FirstOrDefault());
-        foreach (var module in shell.Modules.Where(m => m.Capability.State != CapabilityState.Unavailable))
+        var widths = new List<string>();
+        var railProblems = new List<string>();
+        foreach (var (width, height) in new[] { (1000.0, 600.0), (1280.0, 720.0), (1920.0, 1000.0) })
         {
-            await VisitAsync($"module {module.Kind}", () => shell.OpenModuleCommand.Execute(module),
-                () => Descendants<ContentControl>(_window).FirstOrDefault(c => ReferenceEquals(c.Content, module.Content)));
+            _window.Width = width;
+            _window.Height = height;
+            _window.UpdateLayout();
+            await FlushAsync();
+            var at = $"@{_window.ActualWidth:0}";
+            widths.Add($"{_window.ActualWidth:0}x{_window.ActualHeight:0}{(_window.IsCompact ? " compact" : string.Empty)}");
+            if (_window.IsCompact != _window.ActualWidth < Goldtech.Desktop.MainWindow.CompactBelowWidth)
+            {
+                railProblems.Add($"{at}: compact={_window.IsCompact}");
+            }
+
+            await VisitAsync($"queue {at}", () => Execute(Binding(Key.Q, ModifierKeys.Alt)));
+            await VisitAsync($"workspace {at}", () => Execute(Binding(Key.F2, ModifierKeys.None)), () => Descendants<Goldtech.Desktop.Views.WorkspacePage>(_window).FirstOrDefault());
+            Capture($"06-workspace-{width:0}");
+            foreach (var module in shell.Modules.Where(m => m.Capability.State != CapabilityState.Unavailable))
+            {
+                await VisitAsync($"module {module.Kind} {at}", () => shell.OpenModuleCommand.Execute(module),
+                    () => Descendants<ContentControl>(_window).FirstOrDefault(c => ReferenceEquals(c.Content, module.Content)));
+                Capture($"07-module-{module.Kind}-{width:0}");
+            }
+
+            Execute(Binding(Key.Q, ModifierKeys.Alt));
+            await FlushAsync();
+            Capture($"08-queue-{width:0}");
         }
 
-        Execute(Binding(Key.Q, ModifierKeys.Alt));
-        await FlushAsync();
-        Check("Q1.layout", $"No control is clipped or squeezed at {_window.ActualWidth:0} px wide ({string.Join(", ", pages)})", layoutProblems.Count == 0,
-            layoutProblems.Count == 0 ? $"window={_window.ActualWidth:0}x{_window.ActualHeight:0}" : string.Join("; ", layoutProblems.Take(8)));
+        Check("Q1.layout", $"No control is clipped or squeezed ({string.Join(", ", widths)})", layoutProblems.Count == 0 && railProblems.Count == 0,
+            layoutProblems.Count + railProblems.Count == 0 ? $"{pages.Count} page renders" : string.Join("; ", railProblems.Concat(layoutProblems).Take(8)));
         Check("Q2.names", "Every interactive control exposes an accessible name and visible button text is contained in it (WCAG 2.5.3)", nameProblems.Count == 0,
             nameProblems.Count == 0 ? $"{pages.Count} pages" : string.Join("; ", nameProblems.Distinct().Take(12)));
         Check("Q5.focus", "Switching to the workspace or a module moves focus into the new page", focusProblems.Count == 0,
@@ -180,6 +196,24 @@ internal sealed partial class SmokeRunner
         {
             Check("Q4.high-contrast", "High-contrast token swap", false, ex.GetType().Name + ": " + ex.Message);
         }
+    }
+
+    private async Task CheckDarkThemeAsync()
+    {
+        var desktop = (Goldtech.Desktop.App)app;
+        desktop.Theme.Apply(Wpf.Ui.Appearance.ApplicationTheme.Dark);
+        await FlushAsync();
+        var surface = (app.TryFindResource("Brush.Surface") as SolidColorBrush)?.Color;
+        Capture("09-dark-queue");
+        Execute(Binding(Key.F2, ModifierKeys.None));
+        await FlushAsync();
+        Capture("09-dark-workspace");
+        Execute(Binding(Key.Q, ModifierKeys.Alt));
+        desktop.Theme.Apply(Wpf.Ui.Appearance.ApplicationTheme.Light);
+        await FlushAsync();
+        var restored = (app.TryFindResource("Brush.Surface") as SolidColorBrush)?.Color == Colors.White;
+        Check("Q6.dark", "Dark tokens replace the light tokens and the light set returns", surface == Color.FromRgb(0x25, 0x25, 0x26) && restored,
+            $"surface={surface} restored={restored}");
     }
 
     private static T? Ancestor<T>(DependencyObject child)

@@ -1,0 +1,2 @@
+# Contract snapshots are hash-pinned byte for byte, so no line-ending conversion on any platform.
+Goldtech.Desktop.Core.Tests/Contract/** -text

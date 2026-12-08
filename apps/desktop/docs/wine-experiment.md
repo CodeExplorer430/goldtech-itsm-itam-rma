@@ -43,10 +43,26 @@ Run id `20261106T022416Z` (an earlier same-day run `20261106T021720Z` had a Tier
 - Isolation: fresh prefix (1.8 GB) removed; `~/.wine` absent before and after; 0 Wine processes before and after; `~/.local/share/{applications,mime}` listing hash unchanged; no packages, sudo, winetricks or global config. Backend, container and temporary worktree removed.
 - Earlier run `20261106T021720Z`: Tier 3 FAIL (queue, assets, cases empty, Q5 focus) because the fresh backend held no data. The Tier 3 tier needs the integration tests to seed it first (order in `evidence.md` "Reproduction"). Not a client regression; after seeding the same build passes. A 429 login-rate-limit hit one `ComposedHarnessTests` test in the seeding run and passed on retry after the window.
 
+## Run 6 (2026-12-08, commit `7c40ca4`, clean tree): PASS (experimental)
+Run id `20261208T051852Z`. Wine 11.0, Ubuntu 24.04.5, .NET SDK 10.0.403. Demo data only; Tier 3 real API **not run**.
+- Tier 1 (real exe, `--demo`): alive 40 s, screenshot non-uniform (stddev 0.26).
+- Tier 2 harness: LogPixels 96 and 144 both 49 PASS / 0 FAIL / 4 INFO, covering 1000/1280/1920 widths, compact rail, dark and high-contrast tokens. `dpiScale=1.00` in both: 150% still **not exercised**.
+- Isolation: fresh prefix removed, `~/.wine` absent before and after, 0 Wine processes after.
+
+Failures found and fixed on the way the same day:
+- `20261208T050136Z`, crash at first layout (`XamlParseException: Cannot find resource named 'Wpf.Ui.Controls.SymbolIcon'`): a new style was `BasedOn` a WPF UI default style that does not exist. The `-warnaserror` build and unit tests passed, so only a runtime launch catches this.
+- The F2 check failed intermittently: the window has real focus on a live desktop and `KeyBinding` matches against physically held modifiers (observed `Shift`). The harness now waits for release. Do not type while a run is on screen.
+- The "Internal asset repair" nav icon (`DesktopTower24`) rendered blank; replaced with `Wrench24`.
+- Screenshots had omitted the window background, which made dark mode look broken; the harness now renders the window.
+
+## Run 7 (2026-12-08, same code, real API): PASS (experimental)
+Run id `20261208T053013Z`. Demo harness as in run 6; Tier 3 against PR #44 `fac3e81` (fake model): 38 PASS / 0 FAIL / 1 INFO.
+The run before it, `20261208T052428Z`, was blocked on a host at load average 22 (blank Tier 1 screenshot, `Win32Exception` creating a window); it passed unchanged once load dropped.
+
 ## Limits that matter
 - **150% scaling was NOT exercised.** With `LogPixels=144` WPF still reported `dpiScale=1.00 (96 ppi)`, so both runs rendered at 100%. Per-monitor DPI behavior is unverified everywhere.
 - Chorded shortcuts were verified by registration + command execution, not OS-level keystrokes (synthesized key events cannot carry modifier state). Only unmodified F2 went through the real routed-input path.
-- Wine's display, fonts and compositor differ from Windows. Observed: status glyphs (circle/triangle symbols) render as empty boxes because Wine lacks a symbol font; the text label is still shown. Mica/backdrop is not captured.
+- Wine's display, fonts and compositor differ from Windows. Earlier runs showed Unicode status glyphs as empty boxes; status is now a Fluent icon plus text. Mica/backdrop is not captured.
 - Demo ticket ids all rendered as `00000000` (my synthetic GUIDs shared their first 8 digits); fixed in `DemoTicketApi`.
 - Screenshots come from WPF `RenderTargetBitmap` (software) and one X11 capture; they do not prove GPU rendering on Windows.
 - Synthetic in-process demo data only; no network, no backend, no company data.
