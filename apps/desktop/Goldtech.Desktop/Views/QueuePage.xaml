@@ -52,8 +52,8 @@
 
   <Grid Margin="12">
     <Grid.ColumnDefinitions>
-      <!-- 550 = the grid column minimums (530) plus its vertical scrollbar. -->
-      <ColumnDefinition Width="*" MinWidth="550" />
+      <!-- Below ~880 px (1280x720 at 150%) the grid scrolls sideways so the summary pane is not pushed off screen. -->
+      <ColumnDefinition Width="*" MinWidth="360" />
       <ColumnDefinition Width="Auto" />
       <ColumnDefinition Width="0.45*" MinWidth="240" />
     </Grid.ColumnDefinitions>

@@ -96,7 +96,7 @@
       <WrapPanel Margin="0,0,0,8">
         <Button Content="Suggest clearer wording" Command="{Binding RequestSuggestionCommand}" Margin="0,0,8,4"
                 AutomationProperties.Name="Suggest clearer wording, ask the assistant to reword your text" />
-        <Button Content="Cancel request" Command="{Binding CancelRequestCommand}" Margin="0,0,8,4"
+        <Button Content="Cancel request" Command="{Binding CancelRequestCommand}" Margin="0,0,8,4" IsCancel="True"
                 Visibility="{Binding IsRequesting, Converter={StaticResource BoolToVisibility}}"
                 AutomationProperties.Name="Cancel request, stop waiting for the suggestion" />
       </WrapPanel>
