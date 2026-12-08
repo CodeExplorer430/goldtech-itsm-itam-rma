@@ -16,7 +16,7 @@ namespace Goldtech.Desktop.Core.Assets;
 /// discards it, and a form that is no longer the current one cannot report back to this root. It never
 /// registers assets, issues tags, transfers custody, assigns technicians, records inspections or holds stock.
 /// </summary>
-public sealed partial class AssetRepairViewModel : ObservableObject, IModuleReset
+public sealed partial class AssetRepairViewModel : ObservableObject, IModuleReset, IModuleUnsavedInput
 {
     public const int AssetPageSize = 50;
 
@@ -97,6 +97,8 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
     public bool HasAsset => Asset is not null;
 
     public bool HasChange => Change is not null;
+
+    public bool HasUnsavedInput => Change is { IsDirty: true };
 
     public bool ShowEmptyList => AssetsLoaded && Assets.Count == 0;
 

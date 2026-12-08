@@ -134,11 +134,17 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         foreach (var module in Modules)
         {
-            (module.Content as Goldtech.Desktop.Core.Modules.IModuleReset)?.Reset();
+            (module.Content as IModuleReset)?.Reset();
         }
     }
 
     private bool CanOpenWorkspace() => !ShowLogin && Queue.SelectedTicket is not null;
+
+    /// <summary>
+    /// True when closing the window or signing out would discard something the user typed. Read it at that moment; it raises no
+    /// change notification.
+    /// </summary>
+    public bool HasUnsavedInput => Detail.HasUnsavedInput || Modules.Any(m => m.Content is IModuleUnsavedInput { HasUnsavedInput: true });
 
     public bool ShowLogin => !_session.IsSignedIn;
 
