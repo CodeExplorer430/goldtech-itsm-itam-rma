@@ -53,10 +53,28 @@ jobs:
   windows:
     runs-on: windows-2025
     timeout-minutes: 20
+    # The desktop tests hash the exact bytes of the embedded contract snapshot.
+    env:
+      GIT_CONFIG_COUNT: '2'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+      GIT_CONFIG_KEY_1: core.eol
+      GIT_CONFIG_VALUE_1: lf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
-      - name: Build WPF Windows target
-        run: dotnet build apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj --configuration Release
+      - name: Run locked native Windows unit tests, publish and automated smoke
+        shell: pwsh
+        run: ./apps/desktop/tools/verify-windows.ps1
+      - name: Verify published Windows runtime is patched
+        shell: pwsh
+        run: |
+          $publish = 'apps/desktop/TestResults/windows/publish'
+          foreach ($entry in @('app/Goldtech.Desktop', 'smoke/Goldtech.Desktop.SmokeTests')) {
+            $libraries = (Get-Content "$publish/$entry.deps.json" -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name
+            if ($libraries -notcontains 'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.15') {
+              throw "Expected patched runtime in $entry"
+            }
+          }
