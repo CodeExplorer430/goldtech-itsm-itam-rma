@@ -1,0 +1,14 @@
+# Use scanned staging API, gateway and client images from the same verified source SHA.
+ARG API_IMAGE
+ARG GATEWAY_IMAGE
+ARG WEB_IMAGE
+FROM ${GATEWAY_IMAGE} AS gateway
+FROM ${WEB_IMAGE} AS web
+FROM ${API_IMAGE}
+COPY --from=gateway /usr/bin/caddy /usr/local/bin/caddy
+COPY --from=web /srv/ /srv/
+COPY infra/cloud/Caddyfile.render /etc/caddy/Caddyfile
+COPY infra/cloud/start-render.sh /usr/local/bin/start-render
+ENV ASPNETCORE_URLS=http://127.0.0.1:8080
+EXPOSE 10000
+ENTRYPOINT ["bash", "/usr/local/bin/start-render"]

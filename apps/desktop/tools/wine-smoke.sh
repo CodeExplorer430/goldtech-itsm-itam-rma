@@ -111,6 +111,23 @@ fi
   echo "WindowsBase version: $(strings -el "$PUB/app/WindowsBase.dll" 2>/dev/null | head -0)"; } >> "$OUT/environment.txt"
 APP_EXE="$PUB/app/Goldtech.Desktop.exe"; SMOKE_EXE="$PUB/smoke/Goldtech.Desktop.SmokeTests.exe"
 [ -f "$APP_EXE" ] && [ -f "$SMOKE_EXE" ] || { log "published executables missing"; echo ERROR_PUBLISH > "$OUT/verdict.txt"; exit 1; }
+# Security floor for the runtime bundled into the self-contained build; raise it with each .NET security release.
+if ! python3 -I - "$PUB/app/Goldtech.Desktop.runtimeconfig.json" "$PUB/smoke/Goldtech.Desktop.SmokeTests.runtimeconfig.json" > "$OUT/bundled-runtime.txt" <<'PY'
+import json, sys
+floor, bad = (10, 0, 15), False
+for path in sys.argv[1:]:
+    frameworks = json.load(open(path))["runtimeOptions"].get("includedFrameworks") or []
+    bad |= not frameworks
+    for f in frameworks:
+        old = tuple(int(p) for p in f["version"].split("-")[0].split(".")) < floor
+        bad |= old
+        print(path.rsplit("/", 1)[-1], f["name"], f["version"], "BELOW_FLOOR" if old else "ok")
+sys.exit(1 if bad else 0)
+PY
+then
+  log "bundled runtime is missing or below the security floor:"; tee -a "$OUT/run.log" < "$OUT/bundled-runtime.txt"
+  echo ERROR_PUBLISH > "$OUT/verdict.txt"; echo "WINE_VERDICT=ERROR_PUBLISH"; exit 1
+fi
 # ---------- provenance / recovery manifest (answers: "can this exact binary set be rebuilt?") ----------
 python3 - "$OUT" "$REPO" "$PUB" "$DESK" <<'PY'
 import hashlib, json, os, subprocess, sys

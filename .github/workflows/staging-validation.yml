@@ -1,0 +1,29 @@
+name: Synthetic staging configuration
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: staging-validation-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+jobs:
+  configuration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compose security and readiness configuration
+        env:
+          STAGING_TEST_ENV: infra/staging/.env.example
+        run: |
+          python3 tests/staging/test_compose.py
+          docker compose --env-file infra/staging/.env.example -f infra/staging/compose.yaml -f infra/staging/compose.local-tls.yaml config --quiet
+          docker compose --env-file infra/staging/.env.example -f infra/staging/compose.yaml -f infra/staging/compose.ollama.yaml config --quiet
+      - name: Cloud deployment guards without provider credentials
+        run: python3 -m unittest discover -s infra/cloud/tests -v
+      - name: PowerShell safety regressions
+        run: pwsh -NoProfile -File tests/operations/Staging.Tests.ps1

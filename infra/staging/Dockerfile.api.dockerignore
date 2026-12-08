@@ -1,0 +1,14 @@
+.git
+.github
+**/bin
+**/obj
+**/node_modules
+**/.env
+**/.env.*
+**/appsettings.Local.json
+**/appsettings.Development.json
+**/secrets.json
+**/*.pem
+**/*.pfx
+**/*.key
+**/*credentials*
