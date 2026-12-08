@@ -1298,6 +1298,7 @@
     "bb4e8033558a1f24b42f75b57cdbe3e27bffe74ea7a5ad0dfbcd212bd86fc919",
     "bbe1af89f0df5ddcb1f4129c41f9fc3d8af016eaecd74ce467096a9f05ca8516",
     "bbe5ff8beb8a1d1b3c7174fe11181831f396b2a5723e0f736ae1459fbbd34828",
+    "bcff696427d55ed3a2733a8ce17aa422f8518a742abfaa20077fb0e05c63483a",
     "bdfb8dc71fb52972ce3573511d0753ad4eb7dcb5ca22571da7fbc2fed2e9996a",
     "be6738d2bcd66add685ea6119d272f2d2f48e8761b0146fc65b5d5f634a69284",
     "be73770b93ffec116c302a5c33b660e4053a7a4df24dcc9a81e20efc37adb644",
@@ -1528,7 +1529,7 @@
     "ff900b65015d2402599da5ec1428a1f9f5d89f44f8009ae5d6d1320546b05587",
     "fffb6f3005d8f42fc0dccdbcb01a2b57d4ea18b3222e771e4a2450b17e65eb1c"
   ],
-  "desktop-unit-count": 827,
+  "desktop-unit-count": 828,
   "desktop-integration": [
     "Goldtech.Desktop.Core.Tests.AiDraftIntegrationTests.Fake_model_edited_suggestion_is_saved_as_edited_with_the_original_note_as_its_origin",
     "Goldtech.Desktop.Core.Tests.AiDraftIntegrationTests.Fake_model_failures_are_ai_specific_messages_and_write_nothing(note: \"Swapped fan; SIMULATE-GARBAGE spins now.\", expectedWording: \"could not use\")",
