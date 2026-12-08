@@ -6,6 +6,9 @@ Setup: run `pwsh apps/desktop/tools/windows-acceptance.ps1`, then start the publ
 (`apps\desktop\TestResults\acceptance\<run>\verify\publish\app\Goldtech.Desktop.exe --demo`). Use synthetic data only.
 After changing display scaling, sign out of Windows and back in before testing.
 
+Checks 16 and 17 need a second build that approves the staging origin; the default build connects only to this computer:
+`dotnet publish apps\desktop\Goldtech.Desktop\Goldtech.Desktop.csproj -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -p:GoldtechApprovedApiOrigins=https://<staging-host> -o <empty folder>`
+
 Tester: ________  Date: ________  Commit: ________  Windows build: ________
 
 | # | Check | Expected result | Pass | Fail |
@@ -25,7 +28,7 @@ Tester: ________  Date: ________  Commit: ________  Windows build: ________
 | 13 | Type a work log, then close the window; repeat with **Sign out**; repeat with Windows **Sign out** from the Start menu. Answer No, then Yes. | Each asks before discarding. No keeps the text; Yes discards it. Windows sign-out is held while the question is open. | [ ] | [ ] |
 | 14 | Explorer (large and small icons), taskbar, Alt+Tab, window corner. | The gold Goldtech "G" is shown everywhere, readable at the small sizes. | [ ] | [ ] |
 | 15 | **About** from the sign-in screen and from the status bar; close it with Escape. | Product name, version, commit, server host and "not code-signed". Focus returns to where it was. | [ ] | [ ] |
-| 16 | Put `goldtech.settings.json` with the staging `apiBaseUrl` beside the exe and sign in; then with an `http://` address. | The sign-in screen shows the staging host. The wrong address stops the app with a clear message. | [ ] | [ ] |
+| 16 | Using the build made for staging (see Setup): put `goldtech.settings.json` with the staging `apiBaseUrl` beside the exe and sign in; then try an `http://` address, and another `https://` host. Last, put the staging file beside the default build. | The sign-in screen shows the staging host. Each other case stops the app with a clear message; for another host or the default build it says this build does not allow that server. | [ ] | [ ] |
 | 17 | Against staging after it has been idle: sign in. | A bar shows; after about 8 s a notice says it is still waiting and that an idle server can take a minute to start. **Cancel sign-in** works. No second request is sent. | [ ] | [ ] |
 | 18 | Run as a standard (non-administrator) user from an unzipped folder. | Starts without elevation. SmartScreen may warn because the build is unsigned. | [ ] | [ ] |
 

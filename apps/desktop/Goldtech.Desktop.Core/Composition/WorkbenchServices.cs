@@ -34,7 +34,7 @@ public static class WorkbenchServices
     public const string DemoFlag = "--demo";
     public const string DefaultApiAddress = "https://localhost:7443/";
 
-    public static WorkbenchBuild Build(IEnumerable<string> args, Func<string, string?> getEnvironmentVariable, string? settingsFolder = null)
+    public static WorkbenchBuild Build(IEnumerable<string> args, Func<string, string?> getEnvironmentVariable, string? settingsFolder = null, string? approvedOrigins = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<SessionState>();
@@ -52,7 +52,7 @@ public static class WorkbenchServices
         }
         else
         {
-            var options = ApiOptions.Resolve(getEnvironmentVariable(ApiOptions.EnvironmentVariable), settingsFolder, DefaultApiAddress, out var problem);
+            var options = ApiOptions.Resolve(getEnvironmentVariable(ApiOptions.EnvironmentVariable), settingsFolder, DefaultApiAddress, approvedOrigins, out var problem);
             if (options is null)
             {
                 return new WorkbenchBuild(null, false, problem);

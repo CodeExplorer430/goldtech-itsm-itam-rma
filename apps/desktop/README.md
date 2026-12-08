@@ -11,7 +11,8 @@ Specs: `specs/002-wpf-technician-workbench/` (Draft). Design mapping and gap rep
 
 ## Run
 
-- Real API: set `GOLDTECH_API_BASE`, or put `goldtech.settings.json` containing `{ "apiBaseUrl": "https://..." }` beside the executable (the variable wins; a wrong file stops the app). HTTPS; plain HTTP only for localhost; default `https://localhost:7443/`, start the app, sign in with an operator-provisioned Technician account. The session token lives in memory only.
+- Real API: set `GOLDTECH_API_BASE`, or put `goldtech.settings.json` containing `{ "apiBaseUrl": "https://..." }` beside the executable (the variable wins; a wrong file stops the app). The address is a server only (no path, query, fragment or credentials); HTTPS, plain HTTP only for localhost; default `https://localhost:7443/`, start the app, sign in with an operator-provisioned Technician account. The session token lives in memory only.
+- Approved servers: either setting may only name this computer (loopback) or an origin built into the app with `-p:GoldtechApprovedApiOrigins=https://api.example.test` (several joined with `%3B`; empty by default). Anything else stops the app with a configuration message. `tools/package-windows.py --approved-origins` (same list, `;` separated) checks it against the assembly and records it in `provenance.json`.
 - Demo preview: `Goldtech.Desktop.exe --demo` uses a synthetic in-memory adapter with a visible DEMO banner (account `technician.demo`, any password). Not integration evidence.
 
 ## Layout

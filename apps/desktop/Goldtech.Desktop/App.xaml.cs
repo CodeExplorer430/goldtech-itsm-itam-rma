@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
 using Goldtech.Desktop.Core.Composition;
@@ -19,7 +20,10 @@ public partial class App : Application
         base.OnStartup(e);
         Theme = new ThemeService(this);
         Theme.Attach();
-        var build = WorkbenchServices.Build(e.Args, Environment.GetEnvironmentVariable, AppContext.BaseDirectory);
+        // Written by the GoldtechApprovedApiOrigins build property; absent means loopback only.
+        var approvedOrigins = typeof(App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "GoldtechApprovedApiOrigins")?.Value;
+        var build = WorkbenchServices.Build(e.Args, Environment.GetEnvironmentVariable, AppContext.BaseDirectory, approvedOrigins);
         if (build.Services is null)
         {
             MessageBox.Show(build.Problem, "Goldtech Technical Service Workbench: configuration", MessageBoxButton.OK, MessageBoxImage.Error);

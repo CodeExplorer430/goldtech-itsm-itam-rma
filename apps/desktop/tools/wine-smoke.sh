@@ -254,6 +254,7 @@ PY
 done
 
 # ---------- Tier 3 (optional): real composed API, only when GOLDTECH_WINE_API_BASE / _USER / _PASSWORD / _CERT are set ----------
+# The published harness approves no API origins, so GOLDTECH_WINE_API_BASE must be a loopback address.
 # EXPERIMENTAL and reported separately: it never changes the baseline verdict. The server certificate is a throwaway self-signed one that is
 # imported into THIS run's isolated prefix (harness-only opt-in); the product's TLS validation is untouched. Credentials come from the
 # environment and are never logged or written to the output.

@@ -18,7 +18,8 @@ public sealed class CloudReadinessTests : IDisposable
     private void Settings(string json) => File.WriteAllText(Path.Combine(_folder, ApiOptions.SettingsFile), json);
 
     private WorkbenchBuild Build(string? environment = null) =>
-        WorkbenchServices.Build([], name => name == ApiOptions.EnvironmentVariable ? environment : null, _folder);
+        WorkbenchServices.Build([], name => name == ApiOptions.EnvironmentVariable ? environment : null, _folder,
+            "https://staging.example.test;https://override.example.test:8443");
 
     [Fact]
     public void The_settings_file_beside_the_app_names_the_server()

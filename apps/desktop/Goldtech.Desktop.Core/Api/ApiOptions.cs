@@ -2,7 +2,10 @@ using System.Text.Json;
 
 namespace Goldtech.Desktop.Core.Api;
 
-/// <summary>API location. HTTPS is required; plain HTTP is accepted only for loopback development hosts.</summary>
+/// <summary>
+/// API location: an origin only. HTTPS is required; plain HTTP is accepted only for loopback development hosts. A configured
+/// address may name this computer or an origin approved when the app was built, nothing else: it decides where passwords go.
+/// </summary>
 public sealed record ApiOptions(Uri BaseAddress)
 {
     public const string EnvironmentVariable = "GOLDTECH_API_BASE";
@@ -13,13 +16,14 @@ public sealed record ApiOptions(Uri BaseAddress)
     /// <summary>
     /// The configured API: environment variable, else the settings file in <paramref name="folder"/>, else
     /// <paramref name="fallback"/>. A file that is present but wrong is a problem, never skipped: it decides where passwords go.
+    /// <paramref name="approvedOrigins"/> is the build's semicolon-separated https origins; empty allows loopback only.
     /// </summary>
-    public static ApiOptions? Resolve(string? environment, string? folder, string fallback, out string? problem)
+    public static ApiOptions? Resolve(string? environment, string? folder, string fallback, string? approvedOrigins, out string? problem)
     {
         var path = folder is null ? null : Path.Combine(folder, SettingsFile);
         if (environment is not null || path is null || !File.Exists(path))
         {
-            return TryCreate(environment ?? fallback, out problem);
+            return Allowed(environment ?? fallback, approvedOrigins, out problem);
         }
 
         try
@@ -29,7 +33,7 @@ public sealed record ApiOptions(Uri BaseAddress)
                 && json.RootElement.TryGetProperty("apiBaseUrl", out var value)
                 && value.ValueKind == JsonValueKind.String)
             {
-                var options = TryCreate(value.GetString(), out problem);
+                var options = Allowed(value.GetString(), approvedOrigins, out problem);
                 problem = problem is null ? null : $"{SettingsFile}: {problem}";
                 return options;
             }
@@ -39,6 +43,20 @@ public sealed record ApiOptions(Uri BaseAddress)
         }
 
         problem = $"{SettingsFile} must be readable JSON with an \"apiBaseUrl\" text value.";
+        return null;
+    }
+
+    private static ApiOptions? Allowed(string? value, string? approvedOrigins, out string? problem)
+    {
+        var options = TryCreate(value, out problem);
+        if (options is null || options.BaseAddress.IsLoopback || (approvedOrigins ?? string.Empty).Split(';').Any(entry =>
+                TryCreate(entry, out _)?.BaseAddress is { } approved && approved.Scheme == Uri.UriSchemeHttps
+                && Uri.Compare(approved, options.BaseAddress, UriComponents.SchemeAndServer, UriFormat.UriEscaped, StringComparison.OrdinalIgnoreCase) == 0))
+        {
+            return options;
+        }
+
+        problem = "This build does not allow that server. It connects only to this computer (localhost) or to a server approved when it was built.";
         return null;
     }
 
@@ -58,13 +76,12 @@ public sealed record ApiOptions(Uri BaseAddress)
             return null;
         }
 
-        if (!string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query))
+        if (uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0 || uri.AbsolutePath != "/")
         {
-            problem = "The API address must not contain credentials or a query string.";
+            problem = "The API address must be a server only, without a path, credentials, query string or fragment.";
             return null;
         }
 
-        var normalized = uri.AbsoluteUri.EndsWith('/') ? uri : new Uri(uri.AbsoluteUri + "/");
-        return new ApiOptions(normalized);
+        return new ApiOptions(uri);
     }
 }

@@ -13,6 +13,14 @@
     <Copyright>Copyright (c) 2026 Goldtech</Copyright>
     <Description>Technician workbench for Goldtech service tickets, internal asset repair and RMA technical assessment.</Description>
   </PropertyGroup>
+  <!-- Semicolon-separated https origins this build may be pointed at besides loopback, for example
+       -p:GoldtechApprovedApiOrigins=https://api.example.test (join several with %3B). Empty: loopback only. -->
+  <ItemGroup Condition="'$(GoldtechApprovedApiOrigins)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>GoldtechApprovedApiOrigins</_Parameter1>
+      <_Parameter2>$(GoldtechApprovedApiOrigins)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
   <ItemGroup>
     <!-- Built by ../tools/make-brand-assets.sh from the supplied raster logo; every frame is a downscale. -->
     <Resource Include="Assets\goldtech.ico" />
