@@ -52,19 +52,6 @@
     <Setter Property="app:LiveRegions.Announce" Value="True" />
   </Style>
 
-  <!-- Dense grid per Stitch DESIGN.md: tinted 32 px header, 36 px rows. -->
-  <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-    <Setter Property="Background" Value="{DynamicResource Brush.SurfaceSecondary}" />
-    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="MinHeight" Value="32" />
-    <Setter Property="Padding" Value="8,6" />
-  </Style>
-  <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-    <Setter Property="MinHeight" Value="36" />
-  </Style>
-
   <!-- Navigation entry. The current page gets the gold indicator, a raised background, and a screen-reader status. -->
   <Style x:Key="NavItem" TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
