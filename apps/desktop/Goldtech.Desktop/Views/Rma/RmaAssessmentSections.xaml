@@ -150,13 +150,15 @@
         <TextBlock Style="{StaticResource Hint}" Text="{Binding ServerChangeNotice}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
         <StackPanel Orientation="Horizontal">
           <ui:Button Content="Save assessment (Ctrl+S)" Appearance="Primary" Command="{Binding SaveDraftCommand}" />
-          <TextBlock Margin="12,0,0,0" VerticalAlignment="Center">
+          <Ellipse Width="6" Height="6" Margin="12,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Gold}"
+                   Visibility="{Binding IsDraftDirty, Converter={StaticResource BoolToVisibility}}" />
+          <TextBlock Margin="6,0,0,0" VerticalAlignment="Center">
             <TextBlock.Style>
               <Style TargetType="TextBlock" BasedOn="{StaticResource LiveStatus}">
                 <Setter Property="Text" Value="Saved" />
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding IsDraftDirty}" Value="True">
-                    <Setter Property="Text" Value="● Unsaved changes" />
+                    <Setter Property="Text" Value="Unsaved changes" />
                   </DataTrigger>
                 </Style.Triggers>
               </Style>

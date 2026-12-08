@@ -4,6 +4,8 @@
   <Grid Background="{DynamicResource Brush.Canvas}">
     <Border Style="{StaticResource Card}" Width="420" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
       <StackPanel>
+        <Image Source="pack://application:,,,/Goldtech.Desktop;component/Assets/goldtech-mark.png" Width="44" Height="44"
+               HorizontalAlignment="Left" Margin="0,0,0,12" AutomationProperties.Name="Goldtech logo" />
         <TextBlock Text="Goldtech Technical Service Workbench" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"
                    Foreground="{DynamicResource Brush.Primary}" />
         <TextBlock Text="Sign in with your Goldtech technician account." Style="{StaticResource Hint}" Margin="0,4,0,12" />

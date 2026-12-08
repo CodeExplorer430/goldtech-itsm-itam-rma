@@ -4,7 +4,14 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>Goldtech.Desktop</RootNamespace>
+    <ApplicationIcon>Assets\goldtech.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Mark cropped from goldtech-logo-reference.png in the Stitch project. -->
+    <!-- shortcut: 224 px source, so the 256 px icon frame is upscaled; replace when a vector brand file is supplied. -->
+    <Resource Include="Assets\goldtech.ico" />
+    <Resource Include="Assets\goldtech-mark.png" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

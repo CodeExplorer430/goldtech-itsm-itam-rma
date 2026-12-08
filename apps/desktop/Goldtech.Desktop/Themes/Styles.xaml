@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                     xmlns:app="clr-namespace:Goldtech.Desktop">
   <!-- Shared metrics and styles. Brushes are DynamicResource so the light and high-contrast token sets can be swapped at runtime (ThemeService). -->
   <Thickness x:Key="Space.Card">16</Thickness>
@@ -50,4 +51,89 @@
     <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
     <Setter Property="app:LiveRegions.Announce" Value="True" />
   </Style>
+
+  <!-- Dense grid per Stitch DESIGN.md: tinted 32 px header, 36 px rows. -->
+  <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+    <Setter Property="Background" Value="{DynamicResource Brush.SurfaceSecondary}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+    <Setter Property="MinHeight" Value="36" />
+  </Style>
+
+  <!-- Navigation entry. The current page gets the gold indicator, a raised background, and a screen-reader status. -->
+  <Style x:Key="NavItem" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+    <Setter Property="Margin" Value="0,0,0,2" />
+    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Back" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="6">
+            <Grid>
+              <Border x:Name="Bar" Width="3" Height="18" CornerRadius="1.5" HorizontalAlignment="Left"
+                      Background="{DynamicResource Brush.Gold}" Visibility="Hidden" />
+              <ContentPresenter Margin="10,6,6,6" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{DynamicResource Brush.Surface}" />
+            </Trigger>
+            <Trigger Property="app:Nav.IsCurrent" Value="True">
+              <Setter TargetName="Back" Property="Background" Value="{DynamicResource Brush.Surface}" />
+              <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Back" Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="app:Nav.IsCurrent" Value="True">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="AutomationProperties.ItemStatus" Value="Current page" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- Ticket status pill: icon plus text, never colour alone. Content is a Ticket. -->
+  <DataTemplate x:Key="StatusBadge">
+    <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="10" Padding="8,1" HorizontalAlignment="Left">
+      <StackPanel Orientation="Horizontal">
+        <ui:SymbolIcon x:Name="Icon" Symbol="QuestionCircle16" FontSize="13" Margin="0,0,4,0" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Brush.TextSecondary}" />
+        <TextBlock Text="{Binding StatusText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" />
+      </StackPanel>
+    </Border>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding Status}" Value="Open">
+        <Setter TargetName="Icon" Property="Symbol" Value="Circle16" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Status}" Value="Assigned">
+        <Setter TargetName="Icon" Property="Symbol" Value="Person16" />
+        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Status}" Value="InProgress">
+        <Setter TargetName="Icon" Property="Symbol" Value="Wrench16" />
+        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Status}" Value="Resolved">
+        <Setter TargetName="Icon" Property="Symbol" Value="CheckmarkCircle16" />
+        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Brush.Success}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Status}" Value="Closed">
+        <Setter TargetName="Icon" Property="Symbol" Value="LockClosed16" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
 </ResourceDictionary>

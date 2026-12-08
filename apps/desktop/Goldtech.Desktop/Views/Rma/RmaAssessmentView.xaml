@@ -32,7 +32,7 @@
 
         <Grid>
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MinWidth="200" MaxWidth="300" />
+            <ColumnDefinition Width="*" MinWidth="240" MaxWidth="300" />
             <ColumnDefinition Width="3*" MinWidth="380" />
           </Grid.ColumnDefinitions>
 
@@ -41,13 +41,16 @@
             <StackPanel>
               <TextBlock Text="Service cases" Style="{StaticResource CardTitle}" />
               <TextBlock Text="Cases assigned to you. Intake and assignment are done in Web." Style="{StaticResource Hint}" />
-              <Label Content="Filter by reference, serial or model" Target="{Binding ElementName=FilterBox}" Padding="0,0,0,4" />
+              <Label Target="{Binding ElementName=FilterBox}" Padding="0,0,0,4">
+                <TextBlock Text="Filter by reference, serial or model" TextWrapping="Wrap" />
+              </Label>
               <ui:TextBox x:Name="FilterBox" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Reference, serial or model"
                           AutomationProperties.Name="Filter service cases" />
               <Button Content="Refresh list" Command="{Binding RefreshCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
               <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0" Visibility="{Binding IsLoadingList, Converter={StaticResource BoolToVisibility}}" />
               <TextBlock Text="{Binding ListMessage}" Style="{StaticResource LiveStatus}" Margin="0,8,0,8" />
-              <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="420" AutomationProperties.Name="Service cases">
+              <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="420" AutomationProperties.Name="Service cases"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
                     <StackPanel Margin="0,4">
