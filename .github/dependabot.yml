@@ -32,7 +32,7 @@ updates:
         update-types: ["minor", "patch"]
 
   - package-ecosystem: "npm"
-    directory: "/apps/web"
+    directories: ["/apps/web", "/apps/landing"]
     schedule:
       interval: "weekly"
       day: "friday"
@@ -58,7 +58,7 @@ updates:
         update-types: ["minor", "patch"]
 
   - package-ecosystem: "docker"
-    directory: "/infra"
+    directories: ["/infra", "/infra/staging"]
     schedule:
       interval: "weekly"
       day: "friday"
@@ -67,7 +67,7 @@ updates:
     open-pull-requests-limit: 2
 
   - package-ecosystem: "docker-compose"
-    directory: "/"
+    directories: ["/", "/infra/staging"]
     schedule:
       interval: "weekly"
       day: "friday"

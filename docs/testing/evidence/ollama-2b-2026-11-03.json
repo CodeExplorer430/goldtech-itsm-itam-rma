@@ -1,0 +1,44 @@
+{
+  "runtime": "0.40.13",
+  "model": {
+    "name": "qwen3.5:2b",
+    "model": "qwen3.5:2b",
+    "modified_at": "2026-11-03T09:20:37.969919549+08:00",
+    "size": 2683396812,
+    "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+    "details": {
+      "parent_model": "model.gguf",
+      "format": "gguf",
+      "family": "qwen35",
+      "families": [
+        "qwen35"
+      ],
+      "parameter_size": "1.9B",
+      "quantization_level": "Q8_0",
+      "context_length": 262144,
+      "embedding_length": 2048,
+      "runner": "llamacpp"
+    },
+    "capabilities": [
+      "completion",
+      "vision",
+      "tools",
+      "thinking"
+    ]
+  },
+  "apacheLicensePresent": true,
+  "source": "hindi pa tested ang PC-004 possible cable fault",
+  "kind": "direct inference, current adapter prompt/options, one cold fixture on shared CPU",
+  "output": {
+    "status": "suggested",
+    "suggestion": "hindi pa tested ang PC-004, possible cable fault."
+  },
+  "loadSeconds": 13.451712377,
+  "outputTokens": 26,
+  "wallSeconds": 27.013,
+  "sampledOwnedProcessPeakRssBytes": 2938376192,
+  "sampleIntervalMilliseconds": 100,
+  "memoryLimit": "approximate sampled RSS across server and all thread-child runners, not a guaranteed true peak or VRAM measurement",
+  "adapter_commit": "f42a10fe6e5410f5e53aa97495f56594da083134",
+  "executed_script_sha256": "e0a795625ec1991dfa6e9450f42bcdb85b0be875a10c701ab7a65e9abb4f9134"
+}

@@ -1,14 +1,30 @@
 using System.Threading.RateLimiting;
 using Goldtech.Api;
+using Goldtech.Api.Assets;
+using Goldtech.Api.Ai;
 using Goldtech.Api.Data;
 using Goldtech.Api.Helpdesk;
 using Goldtech.Api.Identity;
+using Goldtech.Api.ProductService;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
+if (args.Contains("--healthcheck"))
+{
+    using var health = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+    health.DefaultRequestHeaders.Host = Environment.GetEnvironmentVariable("StagingProxy__Host");
+    try { using var response = await health.GetAsync("http://127.0.0.1:8080/health/ready"); Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1; }
+    catch (HttpRequestException) { Environment.ExitCode = 1; }
+    catch (TaskCanceledException) { Environment.ExitCode = 1; }
+    return;
+}
 var builder = WebApplication.CreateBuilder(args);
+// Framework request messages and scopes contain raw paths, including opaque QR identifiers.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+builder.Services.AddSingleton<ILoggerFactory>(services =>
+    new PrivateRequestLoggerFactory(ActivatorUtilities.CreateInstance<LoggerFactory>(services)));
 builder.Services.AddDbContext<Database>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Database") ?? throw new InvalidOperationException("Database connection is required.")));
 builder.Services.AddIdentityCore<User>(o => { o.Password.RequiredLength = 12; o.Lockout.MaxFailedAccessAttempts = 5; })
     .AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<Database>().AddSignInManager();
@@ -18,11 +34,21 @@ builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.S
 builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429; o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c => { c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier; c.ProblemDetails.Extensions.TryAdd("code", $"http_{c.ProblemDetails.Status}"); });
 builder.Services.AddPilotOpenApi();
+builder.Services.AddDrafting();
+var proxyOptions = builder.Configuration.GetSection("StagingProxy").Exists() ? StagingProxy.CreateOptions(builder.Configuration) : null;
+if (proxyOptions is not null)
+    builder.Services.Configure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o => o.AllowedHosts = proxyOptions.AllowedHosts.ToArray());
 var app = builder.Build();
 if (args.Contains("--migrate"))
 {
     using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<Database>().Database.MigrateAsync();
+    var migrationDatabase = scope.ServiceProvider.GetRequiredService<Database>();
+    var stagingRuntimeRole = builder.Configuration.GetValue<bool>("StagingRuntimeRole");
+    if (stagingRuntimeRole)
+        await StagingRuntimeGrants.RemoveDefaultGrantsAsync(migrationDatabase);
+    await migrationDatabase.Database.MigrateAsync();
+    if (stagingRuntimeRole)
+        await StagingRuntimeGrants.ApplyAsync(migrationDatabase);
     return;
 }
 if (args.Contains("--provision"))
@@ -32,7 +58,7 @@ if (args.Contains("--provision"))
     await using var provisionTransaction = await database.Database.BeginTransactionAsync();
     var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
     var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-    foreach (var role in new[] { "Requester", "Technician", "Supervisor" })
+    foreach (var role in new[] { "Requester", "Technician", "Supervisor", "ServiceStaff", "AssetAdmin" })
         if (!await roles.RoleExistsAsync(role))
         {
             var roleResult = await roles.CreateAsync(new IdentityRole<Guid>(role));
@@ -41,7 +67,7 @@ if (args.Contains("--provision"))
     var name = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_USERNAME") ?? throw new InvalidOperationException("Provision username required");
     var password = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_PASSWORD") ?? throw new InvalidOperationException("Provision password required");
     var assignedRole = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_ROLE") ?? "Requester";
-    if (!new[] { "Requester", "Technician", "Supervisor" }.Contains(assignedRole)) throw new InvalidOperationException("Invalid role");
+    if (!new[] { "Requester", "Technician", "Supervisor", "ServiceStaff", "AssetAdmin" }.Contains(assignedRole)) throw new InvalidOperationException("Invalid role");
     var user = new User { Id = Guid.NewGuid(), UserName = name };
     var result = await users.CreateAsync(user, password);
     if (!result.Succeeded) throw new InvalidOperationException(string.Join(",", result.Errors.Select(e => e.Code)));
@@ -52,6 +78,19 @@ if (args.Contains("--provision"))
     await provisionTransaction.CommitAsync();
     return;
 }
+var requestLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Goldtech.Requests");
+app.Use(async (ctx, next) =>
+{
+    try { await next(); }
+    finally
+    {
+        var method = ctx.Request.Method is "GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "HEAD" or "OPTIONS" ? ctx.Request.Method : "OTHER";
+        var route = (ctx.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
+        requestLogger.LogInformation(new EventId(1001, "RequestCompleted"),
+            "HTTP {Method} {Route} completed {StatusCode}; correlation {CorrelationId}", method, route, ctx.Response.StatusCode, ctx.TraceIdentifier);
+    }
+});
+if (proxyOptions is not null) app.UseForwardedHeaders(proxyOptions);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.Use(async (ctx, next) => { ctx.Response.Headers["X-Correlation-ID"] = ctx.TraceIdentifier; ctx.Response.Headers.CacheControl = "no-store"; await next(); });
@@ -86,5 +125,29 @@ app.MapGet("/health/ready", async (Database db, CancellationToken ct) =>
 app.MapOpenApi();
 app.MapIdentityEndpoints();
 app.MapTicketEndpoints();
+app.MapProductService();
+app.MapAssetEndpoints();
+app.MapAssetTechnicalEndpoints();
+app.MapAssetTechnicalReport();
+app.MapDrafts();
 app.Run();
 public partial class Program { }
+
+// Hosting scopes include RequestPath independently of the message-level Information filter.
+// Preserve all actual events and every other logger's scopes while removing this one raw scope.
+internal sealed class PrivateRequestLoggerFactory(ILoggerFactory inner) : ILoggerFactory
+{
+    public ILogger CreateLogger(string categoryName) => categoryName == "Microsoft.AspNetCore.Hosting.Diagnostics"
+        ? new HostingLogger(inner.CreateLogger(categoryName)) : inner.CreateLogger(categoryName);
+    public void AddProvider(ILoggerProvider provider) => inner.AddProvider(provider);
+    public void Dispose() => inner.Dispose();
+    private sealed class HostingLogger(ILogger logger) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => level >= LogLevel.Warning && logger.IsEnabled(level);
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error, Func<TState, Exception?, string> formatter)
+        {
+            if (level >= LogLevel.Warning) logger.Log(level, id, state, error, formatter);
+        }
+    }
+}

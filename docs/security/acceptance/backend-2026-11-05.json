@@ -1,0 +1,38 @@
+{
+  "status": "UNRESOLVED",
+  "foundationSha": "e7d190eeae9be8f6985e88ab73af4b217eb4f541",
+  "candidateSha": "383d2df18906b0d098599dfd917aa69ab7541e66",
+  "humanApproval": null,
+  "productionDeploymentAuthorized": false,
+  "modelAccepted": false,
+  "freshTests": {
+    "passed": 97,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 0,
+    "errors": 0,
+    "database": "goldtech_gate_test",
+    "postgresMajor": 18
+  },
+  "unresolved": [
+    "foundation-authentication",
+    "asset-role-and-schema",
+    "product-service-role-and-schema",
+    "draft-origin-privacy-and-schema",
+    "ai-security-and-functional-acceptance",
+    "runtime-database-and-deployment-configuration"
+  ],
+  "technicalReadiness": "BLOCKED",
+  "actionableFindings": [
+    {
+      "id": "RMA-REPLAY-ROLE",
+      "severity": "P2",
+      "status": "OPEN",
+      "affectedCandidateSha": "383d2df18906b0d098599dfd917aa69ab7541e66",
+      "finding": "Cached command replay checks visibility but omits operation-specific role reauthorization",
+      "fixOwner": "root",
+      "fixBranch": "fix/rma-replay-authorization",
+      "requiresFreshIntegrationVerification": true
+    }
+  ]
+}

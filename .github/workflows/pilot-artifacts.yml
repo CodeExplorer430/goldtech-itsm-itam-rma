@@ -1,0 +1,135 @@
+name: Verified main academic artifacts
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact current main SHA after required checks pass
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+concurrency:
+  group: pilot-artifacts-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  verify-main:
+    name: Verify merged main evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+    steps:
+      - name: Require dispatch on the requested main commit
+        shell: bash
+        run: test "$GITHUB_REF" = refs/heads/main && test "$RELEASE_SOURCE_SHA" = "$GITHUB_SHA"
+        env:
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require successful main push workflows
+        run: python3 -c 'import os; from infra.cloud.release import verify_main; verify_main(os.environ["GITHUB_SHA"], os.environ["GH_TOKEN"])'
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  windows:
+    name: Unsigned Windows test ZIP
+    needs: verify-main
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - name: Native unit tests and automated smoke
+        shell: pwsh
+        run: |
+          ./scripts/verify-desktop.ps1 -Root .
+          ./scripts/verify-desktop-smoke.ps1 -Root .
+      - name: Record source provenance
+        run: python scripts/artifact-ci-provenance.py desktop --root . --mode event
+      - name: Package unsigned portable Windows application
+        shell: pwsh
+        run: |
+          $app = '.tmp/desktop-publish/app/Goldtech.Desktop.exe'
+          $status = (Get-AuthenticodeSignature $app).Status.ToString()
+          if ($status -ne 'NotSigned') { throw 'Expected unsigned academic application' }
+          @{status=$status; sdk=(dotnet --version); runtime='self-contained win-x64'} |
+            ConvertTo-Json | Set-Content .tmp/windows-signature.json -Encoding utf8
+          Compress-Archive -Path .tmp/desktop-publish/app/* -DestinationPath .tmp/goldtech-windows-x64-unsigned.zip
+          python scripts/artifact-pilot-manifest.py windows .tmp/goldtech-windows-x64-unsigned.zip .tmp/windows-signature.json
+      - name: Recheck main before retaining artifacts
+        shell: bash
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pilot-windows-${{ github.sha }}
+          path: .tmp/pilot-artifacts
+          retention-days: 3
+          if-no-files-found: error
+
+  android:
+    name: Test-signed Android arm64 APK
+    needs: verify-main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install verified official Flutter revision
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 3.47.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6a19cca56475dbfba1478ee68d7bd0c2ef891da1
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version
+      - name: Analyzer and widget tests
+        run: python3 scripts/verify-web-mobile.py mobile --root .
+      - name: Build test-signed APK
+        working-directory: apps/mobile
+        run: flutter build apk --release --target-platform android-arm64 --split-per-abi --no-pub
+      - name: Verify actual APK requirements and signature
+        shell: bash
+        run: |
+          mkdir -p .tmp
+          APK=apps/mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$SIGNER" verify --verbose --print-certs "$APK" > .tmp/android-signature.txt
+          apkanalyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          "$apkanalyzer" manifest min-sdk "$APK" > .tmp/android-min-sdk.txt
+          "$apkanalyzer" manifest permissions "$APK" > .tmp/android-permissions.txt
+          java -version 2> .tmp/android-java.txt
+          python3 scripts/artifact-ci-provenance.py mobile --root . --mode event
+          python3 scripts/artifact-pilot-manifest.py android "$APK" .tmp/android-signature.txt
+      - name: Recheck main before retaining artifacts
+        shell: bash
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pilot-android-${{ github.sha }}
+          path: .tmp/pilot-artifacts
+          retention-days: 3
+          if-no-files-found: error
