@@ -30,3 +30,20 @@ Current source artifacts for `847b04c` are in [workflow run 48105037634](https:/
 ## Current limits
 
 No Render service is deployed. Durable Neon is unmigrated and unseeded. Public ingress, broad session/auth review, actual deployed HTTPS behavior, production signing, interactive Windows UI and physical Android acceptance remain unresolved. No public release or production readiness is claimed.
+
+## Migration artifact rehearsal
+
+`staging-migrate.yml` dispatches on verified current main and uses an isolated
+PostgreSQL 18 container. It restores an encrypted pre-migration backup, checks
+EF history and runtime grants, and uploads a manifest marked `disposable`.
+The backup and its key are ephemeral in this rehearsal. The image config digest
+identifies the local build. A durable release requires an immutable registry
+manifest digest and a retained encrypted backup with separately protected keys.
+
+`infra.cloud.migration_artifact.verify` retrieves run and artifact metadata
+from the repository's authenticated Actions API and verifies the downloaded
+ZIP digest. A deployment caller must supply the expected target through
+protected configuration plus its own run ID and attempt. Render still refuses
+deployment. Durable migration requires verified environment protection,
+target-specific authorization, and a producer that uses authenticated Neon
+metadata and saves the backup to the approved operations store.
