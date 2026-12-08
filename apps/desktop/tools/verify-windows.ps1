@@ -73,6 +73,18 @@ try {
     dotnet publish (Join-Path $desktop 'Goldtech.Desktop.SmokeTests\Goldtech.Desktop.SmokeTests.csproj') -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -o $smoke
   }
 
+  # Security floor for the runtime bundled into the self-contained build; raise it with each .NET security release.
+  $floor = [version]'10.0.15'
+  $bundled = foreach ($config in (Join-Path $app 'Goldtech.Desktop.runtimeconfig.json'), (Join-Path $smoke 'Goldtech.Desktop.SmokeTests.runtimeconfig.json')) {
+    $frameworks = (Get-Content -Raw $config | ConvertFrom-Json).runtimeOptions.includedFrameworks
+    if (-not $frameworks) { throw "$config bundles no framework" }
+    foreach ($f in $frameworks) {
+      if ([version]$f.version -lt $floor) { throw "$config bundles $($f.name) $($f.version), below the security floor $floor" }
+      "$($f.name) $($f.version)"
+    }
+  }
+  $results['bundled-runtime'] = ($bundled | Sort-Object -Unique) -join ', '
+
   if (-not $SkipSmoke) {
     $shots = Join-Path $Out 'smoke'
     Invoke-Step 'automated smoke (--demo, synthetic data)' {
