@@ -13,6 +13,22 @@ import urllib.request
 import zipfile
 
 REPO = 'CodeExplorer430/goldtech-itsm-itam-rma'
+GITHUB_ACTIONS_APP_ID = 15368
+REQUIRED_PUSH_JOBS = {
+    'bootstrap.yml': ('repository',),
+    'dotnet.yml': ('api', 'Backend compilation and PostgreSQL integration (merge)'),
+    'clients.yml': (
+        'windows',
+        'Windows desktop unit tests',
+        'Windows WPF compilation (no UI test)',
+        'Linux desktop API PostgreSQL integration',
+        'React TypeScript build and Vitest unit tests',
+        'Flutter analyzer and widget tests (no device test)',
+        'Automated Windows smoke (not interactive acceptance)',
+    ),
+    'backend-evidence.yml': ('AI qualification harness and generated contract fixtures',),
+    'staging-validation.yml': ('configuration',),
+}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -39,17 +55,25 @@ def validate_revision(sha, head):
         raise ValueError('Source must be the exact current main SHA')
 
 
-def validate_run(run, sha):
+def validate_run(run, sha, workflow):
     if any(run.get(key) != value for key, value in {
-        'head_sha': sha, 'event': 'push', 'status': 'completed', 'conclusion': 'success'
+        'head_sha': sha, 'head_branch': 'main', 'event': 'push',
+        'path': '.github/workflows/' + workflow,
+        'status': 'completed', 'conclusion': 'success',
     }.items()):
-        raise ValueError('Required same-source push workflow is not successful')
+        raise ValueError(f'Required main push workflow did not pass: {workflow}')
 
 
-def validate_checks(checks):
-    relevant = [check for check in checks if check['name'] != 'guarded-deploy']
-    if not relevant or any(c.get('status') != 'completed' or c.get('conclusion') != 'success' for c in relevant):
-        raise ValueError('Current-source checks contain missing, pending, skipped or failed results')
+def validate_checks(checks, sha, required):
+    for name in required:
+        matching = [
+            check for check in checks
+            if check['name'] == name and check.get('head_sha') == sha
+            and (check.get('app') or {}).get('id') == GITHUB_ACTIONS_APP_ID
+        ]
+        latest = max(matching, key=lambda check: check['id'], default={})
+        if latest.get('status') != 'completed' or latest.get('conclusion') != 'success':
+            raise ValueError(f'Required main push check did not pass: {name}')
 
 
 def validate_origin(origin):
@@ -107,26 +131,37 @@ def validate_environment(environment):
         raise ValueError('Staging must require human reviewers and prevent self-review')
 
 
+def verify_main(sha, token):
+    base = 'https://api.github.com/repos/' + REPO
+    main_ref = base + '/git/ref/heads/main'
+    validate_revision(sha, request(main_ref, token)['object']['sha'])
+    for workflow, required in REQUIRED_PUSH_JOBS.items():
+        query = f'branch=main&event=push&head_sha={sha}&per_page=1'
+        runs = request(f'{base}/actions/workflows/{workflow}/runs?{query}', token)['workflow_runs']
+        if not runs:
+            raise ValueError(f'Required workflow has no current main push run: {workflow}')
+        run = runs[0]
+        validate_run(run, sha, workflow)
+        # Scope checks to this run to exclude other events on the same commit.
+        suite_id = run['check_suite_id']
+        checks = []
+        page = 1
+        while True:
+            url = f'{base}/check-suites/{suite_id}/check-runs?filter=all&per_page=100&page={page}'
+            batch = request(url, token)['check_runs']
+            checks.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+        validate_checks(checks, sha, required)
+    validate_revision(sha, request(main_ref, token)['object']['sha'])
+
+
 def gate(sha, migration_run):
     token = os.environ['GH_TOKEN']
     base = 'https://api.github.com/repos/' + REPO
     validate_environment(request(base + '/environments/staging', token))
-    head = request(base + '/git/ref/heads/main', token)['object']['sha']
-    validate_revision(sha, head)
-    for workflow in ('bootstrap.yml', 'dotnet.yml'):
-        runs = request(base + '/actions/workflows/' + workflow + '/runs?head_sha=' + sha + '&event=push&per_page=1', token)['workflow_runs']
-        if not runs:
-            raise ValueError('Required CI workflow has no current-source push run')
-        validate_run(runs[0], sha)
-    checks = []
-    page = 1
-    while True:
-        batch = request(base + f'/commits/{sha}/check-runs?filter=latest&per_page=100&page={page}', token)['check_runs']
-        checks.extend(batch)
-        if len(batch) < 100:
-            break
-        page += 1
-    validate_checks(checks)
+    verify_main(sha, token)
     if migration_run:
         if not migration_run.isdigit():
             raise ValueError('Migration evidence must be a workflow run ID')

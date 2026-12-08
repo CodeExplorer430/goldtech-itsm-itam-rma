@@ -39,17 +39,111 @@ class ReleaseTests(unittest.TestCase):
                 self.release.validate_revision(sha, head)
         self.release.validate_revision('a' * 40, 'a' * 40)
 
-    def test_ci_requires_same_sha_push_success_and_no_failed_checks(self):
+    def test_rejects_missing_required_check_when_another_check_succeeded(self):
+        with self.assertRaisesRegex(ValueError, 'windows'):
+            self.release.validate_checks([
+                dict(id=1, name='api', head_sha='a' * 40, app=dict(id=15368),
+                     status='completed', conclusion='success'),
+            ], 'a' * 40, ('api', 'windows'))
+
+    def test_workflow_run_is_bound_to_main_branch_and_push_event(self):
         sha = 'a' * 40
-        run = dict(head_sha=sha, event='push', status='completed', conclusion='success')
-        self.release.validate_run(run, sha)
-        for change in [dict(head_sha='b' * 40), dict(event='pull_request'), dict(conclusion='failure')]:
-            with self.assertRaises(ValueError):
-                self.release.validate_run(run | change, sha)
-        with self.assertRaises(ValueError):
-            self.release.validate_checks([dict(name='api', status='completed', conclusion='failure')])
-        with self.assertRaises(ValueError):
-            self.release.validate_checks([])
+        path = '.github/workflows/dotnet.yml'
+        run = dict(head_sha=sha, head_branch='main', event='push', path=path,
+                   status='completed', conclusion='success')
+        self.release.validate_run(run, sha, 'dotnet.yml')
+        for change in [dict(head_sha='b' * 40), dict(head_branch='feature'),
+                       dict(event='pull_request'), dict(path='.github/workflows/composite.yml'),
+                       dict(status='in_progress'), dict(conclusion='skipped'),
+                       dict(conclusion='failure')]:
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'dotnet.yml'):
+                self.release.validate_run(run | change, sha, 'dotnet.yml')
+
+    def test_checks_require_latest_named_github_actions_results(self):
+        sha = 'a' * 40
+        check = dict(id=1, name='windows', head_sha=sha, app=dict(id=15368),
+                     status='completed', conclusion='success')
+        optional = check | dict(name='Optional composite job', conclusion='skipped')
+        self.release.validate_checks([check, optional], sha, ('windows',))
+        for checks in [
+            [],
+            [check | dict(app=dict(id=1))],
+            [check | dict(head_sha='b' * 40)],
+            [check, check | dict(id=2, conclusion='failure')],
+            [check, check | dict(id=2, conclusion='skipped')],
+            [check, check | dict(id=2, status='in_progress', conclusion=None)],
+        ]:
+            with self.subTest(checks=checks), self.assertRaisesRegex(ValueError, 'windows'):
+                self.release.validate_checks(checks, sha, ('windows',))
+
+    def test_main_verification_requires_every_push_workflow_and_mandatory_job(self):
+        sha = 'a' * 40
+        jobs = {
+            'bootstrap.yml': ['repository'],
+            'dotnet.yml': ['api', 'Backend compilation and PostgreSQL integration (merge)'],
+            'clients.yml': [
+                'windows',
+                'Windows desktop unit tests',
+                'Windows WPF compilation (no UI test)',
+                'Linux desktop API PostgreSQL integration',
+                'React TypeScript build and Vitest unit tests',
+                'Flutter analyzer and widget tests (no device test)',
+                'Automated Windows smoke (not interactive acceptance)',
+            ],
+            'backend-evidence.yml': ['AI qualification harness and generated contract fixtures'],
+            'staging-validation.yml': ['configuration'],
+        }
+        suite_ids = {workflow: i for i, workflow in enumerate(jobs, start=1)}
+        returned_jobs = {suite_ids[workflow]: names[:] for workflow, names in jobs.items()}
+        missing_workflow = None
+        returned_head = sha
+        ref_lookups = 0
+        move_main_after_lookup = False
+
+        def network(url, token):
+            self.assertEqual(token, 'synthetic-token')
+            path = url.split('/repos/' + self.release.REPO, 1)[1]
+            if path == '/git/ref/heads/main':
+                nonlocal ref_lookups
+                ref_lookups += 1
+                head = 'b' * 40 if move_main_after_lookup and ref_lookups > 1 else returned_head
+                return dict(object=dict(sha=head))
+            if path.startswith('/actions/workflows/'):
+                workflow, query = path.removeprefix('/actions/workflows/').split('/runs?')
+                self.assertEqual(query, f'branch=main&event=push&head_sha={sha}&per_page=1')
+                runs = [dict(head_sha=sha, head_branch='main', event='push',
+                             path='.github/workflows/' + workflow, status='completed',
+                             conclusion='success', check_suite_id=suite_ids[workflow])]
+                return dict(workflow_runs=[] if missing_workflow == workflow else runs)
+            if path.startswith('/check-suites/'):
+                suite_id, query = path.removeprefix('/check-suites/').split('/check-runs?')
+                self.assertEqual(query, 'filter=all&per_page=100&page=1')
+                checks = [dict(id=i, name=name, head_sha=sha, app=dict(id=15368),
+                               status='completed', conclusion='success')
+                          for i, name in enumerate(returned_jobs[int(suite_id)], start=1)]
+                return dict(check_runs=checks)
+            self.fail(f'unexpected lookup: {path}')
+
+        with patch.object(self.release, 'request', side_effect=network):
+            self.release.verify_main(sha, 'synthetic-token')
+            for missing_workflow in jobs:
+                with self.subTest(missing_workflow=missing_workflow), self.assertRaisesRegex(ValueError, missing_workflow):
+                    self.release.verify_main(sha, 'synthetic-token')
+            missing_workflow = None
+            mobile = 'Flutter analyzer and widget tests (no device test)'
+            returned_jobs[suite_ids['clients.yml']].remove(mobile)
+            with self.assertRaisesRegex(ValueError, 'Flutter analyzer'):
+                self.release.verify_main(sha, 'synthetic-token')
+            returned_jobs[suite_ids['clients.yml']].append(mobile)
+            ref_lookups = 0
+            move_main_after_lookup = True
+            with self.assertRaisesRegex(ValueError, 'exact current main'):
+                self.release.verify_main(sha, 'synthetic-token')
+            self.assertEqual(ref_lookups, 2)
+            move_main_after_lookup = False
+            returned_head = 'b' * 40
+            with self.assertRaisesRegex(ValueError, 'exact current main'):
+                self.release.verify_main(sha, 'synthetic-token')
 
     def test_requires_https_origin_without_credentials_or_path(self):
         for origin in ['http://example.com', 'https://user:pass@example.com', 'https://example.com/a', 'https://example.com?x=1']:

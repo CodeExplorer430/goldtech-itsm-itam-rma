@@ -1,24 +1,12 @@
 name: Synthetic staging configuration
 on:
   pull_request:
-    paths:
-      - 'infra/**'
-      - 'scripts/windows/**'
-      - 'tests/staging/**'
-      - 'tests/operations/**'
-      - '.github/workflows/staging-*.yml'
   push:
     branches: [main]
-    paths:
-      - 'infra/**'
-      - 'scripts/windows/**'
-      - 'tests/staging/**'
-      - 'tests/operations/**'
-      - '.github/workflows/staging-*.yml'
 permissions:
   contents: read
 concurrency:
-  group: staging-validation-${{ github.ref }}
+  group: staging-validation-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 jobs:
   configuration:
