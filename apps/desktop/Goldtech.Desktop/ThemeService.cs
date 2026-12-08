@@ -67,9 +67,28 @@ public sealed class ThemeService(Application app)
         ApplyAccent();
     }
 
+    // WPF-UI's high-contrast palettes hard-code the primary button of one contrast theme; paint it with the user's own colours.
+    private void ApplyContrastButtons()
+    {
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+        {
+            if (IsHighContrast)
+            {
+                app.Resources["AccentButtonBackground" + state] = SystemColors.HighlightBrush;
+                app.Resources["AccentButtonForeground" + state] = SystemColors.HighlightTextBrush;
+            }
+            else
+            {
+                app.Resources.Remove("AccentButtonBackground" + state);
+                app.Resources.Remove("AccentButtonForeground" + state);
+            }
+        }
+    }
+
     // Fluent accent = Goldtech blue instead of the user's Windows accent; in high contrast, the system highlight.
     private void ApplyAccent()
     {
+        ApplyContrastButtons();
         if (app.TryFindResource("Color.Primary") is not Color primary)
         {
             return;
