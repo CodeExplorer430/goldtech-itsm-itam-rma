@@ -195,12 +195,12 @@
       </Grid>
     </Grid>
 
-    <Border Grid.Row="4" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{DynamicResource Brush.SurfaceSecondary}" Padding="12,4">
+    <Border Grid.Row="4" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{DynamicResource Brush.SurfaceSecondary}" Padding="12,1">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="About" Click="OnAboutClick" FontSize="12" Padding="8,0"
+        <Button DockPanel.Dock="Right" Content="About" Click="OnAboutClick" FontSize="12" Padding="8,0" MinHeight="24"
                 AutomationProperties.Name="About this application" />
         <!-- The queue count says nothing about a module page, so it is hidden there (the bar keeps its height). -->
-        <TextBlock Text="{Binding Queue.Summary}" Foreground="{DynamicResource Brush.TextSecondary}">
+        <TextBlock Text="{Binding Queue.Summary}" Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center">
           <TextBlock.Style>
             <Style TargetType="TextBlock">
               <Style.Triggers>
