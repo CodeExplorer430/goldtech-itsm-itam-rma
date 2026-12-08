@@ -55,6 +55,26 @@ public class HttpTicketApiTests
         Assert.Equal(4, handler.Requests.Count);
     }
 
+    [Theory]
+    [InlineData("technical_history_forbidden", true)]
+    [InlineData("forbidden", false)]
+    [InlineData(null, false)]
+    public async Task Only_the_technical_history_refusal_of_the_diagnosis_read_means_no_diagnosis(string? code, bool loads)
+    {
+        var handler = new StubHandler(r => r.RequestUri!.AbsolutePath switch
+        {
+            var p when p.EndsWith("/diagnosis") => StubHandler.Json(code is null ? "{}" : $$"""{"code":"{{code}}"}""", HttpStatusCode.Forbidden),
+            var p when p.EndsWith("/history") => StubHandler.Json("""{"items":[],"nextCursor":null}"""),
+            _ => StubHandler.Json(TicketJson(), etag: "\"3\""),
+        });
+
+        var result = await new HttpTicketApi(StubHandler.Client(handler)).GetDetailAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(loads, result.IsSuccess);
+        Assert.Null(result.Value?.VerifiedDiagnosis);
+        Assert.Equal(loads ? null : ApiErrorKind.Forbidden, result.Error?.Kind);
+    }
+
     [Fact]
     public async Task Write_sends_if_match_idempotency_key_and_json_body_without_auth_in_adapter()
     {
