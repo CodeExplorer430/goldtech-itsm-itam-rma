@@ -35,7 +35,7 @@ def android_proof(artifact, signature):
     report = signature.read_text()
     min_sdk = int(signature.with_name('android-min-sdk.txt').read_text().strip())
     has_internet = 'android.permission.INTERNET' in signature.with_name('android-permissions.txt').read_text().splitlines()
-    signer = re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})\s*$', report, re.MULTILINE)
+    signer = re.findall(r'^(?:Signer #\d+|V2 Signer:) certificate SHA-256 digest: ([a-fA-F0-9]{64})\s*$', report, re.MULTILINE)
     if (min_sdk != 24 or not has_internet or len(signer) != 1
             or 'Number of signers: 1' not in report or 'CN=Android Debug' not in report
             or 'Verified using v2 scheme (APK Signature Scheme v2): true' not in report):
