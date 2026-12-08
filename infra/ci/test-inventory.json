@@ -665,7 +665,7 @@
   ],
   "desktop-integration-count": 9,
   "web-count": 9,
-  "mobile-count": 19,
+  "mobile-count": 20,
   "web": [
     "apiClient attaches If-Match header when version is supplied",
     "apiClient fails closed with csrf_token_missing when CSRF token fetch fails",
@@ -1363,7 +1363,7 @@
     "feee8ce5f8615b16de9c646ce6dc806904a746b778e33e7af848ed28f2c96751",
     "fffb6f3005d8f42fc0dccdbcb01a2b57d4ea18b3222e771e4a2450b17e65eb1c"
   ],
-  "desktop-unit-count": 659,
+  "desktop-unit-count": 662,
   "desktop-integration": [
     "Goldtech.Desktop.Core.Tests.AiDraftIntegrationTests.Fake_model_edited_suggestion_is_saved_as_edited_with_the_original_note_as_its_origin",
     "Goldtech.Desktop.Core.Tests.AiDraftIntegrationTests.Fake_model_failures_are_ai_specific_messages_and_write_nothing(note: \"Swapped fan; SIMULATE-GARBAGE spins now.\", expectedWording: \"could not use\")",
