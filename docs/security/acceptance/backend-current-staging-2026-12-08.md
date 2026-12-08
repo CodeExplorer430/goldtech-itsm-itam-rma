@@ -1,4 +1,4 @@
-# Current backend security/schema decision packet — 2026-12-08
+# Current backend security/schema decision packet — updated 2026-12-09
 
 **Purpose:** evidence for human review of the synthetic staging candidate. This is not approval or a production-readiness statement. It supersedes the older baseline description in [backend-2026-12-08.md](backend-2026-12-08.md) for current source status; that file remains a historical evidence snapshot.
 
@@ -8,11 +8,11 @@
 | --- | --- | --- |
 | Protected `main` | `ba6abd9ea8b9f4a670720752a8acbda83f2eea54` | Current merged backend baseline |
 | PR #77 | `a12a8102545c5a4d383659774436baaf363ca629` | Requester visibility, OpenAPI and regression tests |
-| PR #78 | `366a273c51d93284782b81fa1fdf92ec553c2380` | Render single-origin image and ingress validation |
+| PR #78 | `c1d7d19ca5b44a95e89e948c2e90cb09a10c4458` | Render single-origin image, ingress validation and Free-tier Blueprint correction |
 | PR #76 gate implementation | `69870d6bd880586112678677c933cb6263bbe29a` | Target-bound deployment evidence guard; the PR's packet update is documentation-only |
 | Local composed index tree | `a1b1150bdfa09d4401a769f8251d0825cea3fc16` | Exact three PR heads composed over current `main` for integration tests |
 
-The three PRs remain drafts and are unmerged. Required `repository`, `api` and `windows` checks passed on the source heads listed above; PR #76's later packet-only update requires its own current-head CI result before integration. The separately composed local tree passed the PostgreSQL API suite: 152 passed, 0 failed, 0 skipped. No human review is recorded on PRs #76–#78.
+The three PRs remain drafts and are unmerged. At this packet update, PR #77's required checks pass on its listed head. PR #78's Blueprint-only correction at `c1d7d19` is undergoing current-head checks; its code image is unchanged from the locally tested candidate. PR #76 passed required checks on its prior documentation head `3d3c9a6`; this packet revision requires another current-head check before integration. The separately composed backend tree passed the PostgreSQL API suite: 152 passed, 0 failed, 0 skipped. No human review is recorded on PRs #76–#78.
 
 Frozen OpenAPI v1 for PR #77: 38 paths; `docs/api/openapi-v1.json` SHA-256 `60b974c8467a86ef374513cf1c444265ba25e5f761e8f59d1fc84f4957281b03`. Generated runtime fixtures SHA-256 `85391e10e205068684b85c68217b1e84a27448e499b77bcd1fd21ccbe0dabe44`.
 
@@ -33,6 +33,7 @@ I downloaded the artifacts and verified each SHA-256 against the manifest and `S
 - **Database/audit:** the six existing EF migrations are additive in this candidate; PRs #76–#78 add no schema migration. The runtime role is non-owner and cannot perform DDL or mutate immutable audit rows. On the disposable Neon branch, direct and pooled TLS connections passed hostname verification and channel binding; runtime DDL and audit UPDATE/DELETE/TRUNCATE were denied. Six migrations plus replay produced 25 tables, 73 indexes, 40 foreign keys and eight audit triggers. A PostgreSQL dump restored into an isolated database and migration history matched.
 - **Sensitive data and AI:** synthetic records only. No credentials or real Goldtech records enter prompts or repository fixtures. Hosted AI remains disabled because included Hugging Face capacity/permission is unverified. Paper signatures, warranty decisions and external purchasing approvals remain out of scope.
 - **Deployment boundary:** local image `sha256:a12aeacb8dedb643e44e40eed9212a299a8d35c671190b916c1c612d04e57222`, labeled source `c52c3cb78b80ca93472c29c148d9da4c4e00ffb5`, was scanned with Trivy 0.71.0 and the 2026-12-08 13:05 UTC database: 0 critical, 0 high, 58 medium, 5 low, 0 unknown. Report hash is recorded in [PR #78](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/pull/78#issuecomment-7521858993). This local candidate is not a final-main release image.
+- **Render Free ingress:** current official docs state web-service inbound IP rules require Scale or Enterprise, and Free web services are public. PR #78 at `c1d7d19` removes its unsupported empty `ipAllowList` setting and warns that the review-only Free Blueprint is publicly reachable. Its placeholder digest and all deployment gates remain. The authenticated Render workspace has no Goldtech service; no deployment was attempted. The CLI's remote Blueprint validator timed out during TLS negotiation, so only local YAML parsing and the cloud unit suite are evidenced for that correction.
 
 ## Human decision and unresolved risks
 
