@@ -9,8 +9,8 @@
 | Protected `main` | `847b04c296c7372723e7669d4b71e6e4bfa4b6f5` | Current merged source |
 | PR #77 ticket privacy | Merged at `847b04c` from `a12a8102545c5a4d383659774436baaf363ca629` | Human synthetic-staging approval recorded on [issue #43](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7523206551) |
 | PR #76 Render fail-closed gate | Draft; its branch includes merged main `847b04c` | Removed the self-asserted JSON checker; Render deployment remains disabled; current-head CI is rerunning |
-| PR #78 Render single-origin staging | Draft, head `c1d7d19ca5b44a95e89e948c2e90cb09a10c4458` | Head checks passed before main advanced; human proxy/ingress review remains open |
-| PR #81 synthetic seed | Draft, head `8344910b736b521c11383e6a8b5e271191461a31` | Isolated local seed verified; durable Neon untouched |
+| PR #78 Render single-origin staging | Draft, head `f376ce210ad4b4a9d1918a16e423cbf88415c529` | Current-head/merge-tree and executed client checks passed; proxy/ingress review remains open |
+| PR #81 synthetic seed | Draft, head `99167fece9e36b939a8d5dde03cdfaccd3d529d3` | Current-head/merge-tree and executed client checks passed; durable Neon untouched |
 
 The PR #77 approval is limited to requester-safe ticket fields and histories for synthetic academic staging. It is not approval of the authentication scheme, public ingress, production use, or external AI.
 

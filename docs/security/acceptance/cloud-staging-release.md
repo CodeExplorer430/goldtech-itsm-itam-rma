@@ -4,7 +4,7 @@
 
 Current `main` is `847b04c296c7372723e7669d4b71e6e4bfa4b6f5`; all five required main-push workflows passed. PR #76 has been updated onto this main; its post-update checks are running. The requester ticket privacy change (#77, merged as `847b04c`) has Miguel's exact-SHA synthetic-staging approval recorded on [issue #43](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7523206551). That approval is limited to the requester data boundary; it does not approve public ingress or broader authentication assumptions.
 
-PR #78 (`c1d7d19`) remains draft. It removes the unsupported Free-tier `ipAllowList` setting and documents public Render ingress; its head checks passed before main advanced. No Goldtech Render service or protected staging environment exists. No deploy has been attempted.
+PR #78 (`f376ce2`) remains draft. It removes the unsupported Free-tier `ipAllowList` setting and documents public Render ingress; current-head and merge-tree checks pass. No Goldtech Render service or protected staging environment exists. No deploy has been attempted.
 
 The independent review reproduced a false success in PR #76’s local JSON-only Render evidence checker. That checker was removed and Render remains fail-closed. There is no migration workflow/artifact yet; a future verifier must fetch authenticated GitHub run metadata and its artifact and bind it to independently configured provider/database identities.
 
