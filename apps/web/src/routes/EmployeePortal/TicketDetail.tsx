@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -12,8 +12,16 @@ import {
   Play,
   FileText,
 } from "lucide-react";
-import { Ticket, TicketEvent, TicketStatus } from "../../lib/types";
-import { apiClient, ApiError, createIdempotencyKey } from "../../lib/api-client";
+import { HistoryPage, Ticket, TicketEvent, TicketStatus } from "../../lib/types";
+import {
+  apiClient,
+  ApiError,
+  buildCommandFingerprint,
+  formatApiError,
+  PendingCommandKeyState,
+  resolvePendingCommandKey,
+  shouldRotateCommandKey,
+} from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -28,10 +36,13 @@ export const TicketDetail: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
 
-  // Technician / Requester Command Inputs
+  // Technician / Requester Command Inputs (preserved across errors)
   const [worklogText, setWorklogText] = useState("");
   const [resolutionText, setResolutionText] = useState("");
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+
+  // Stable pending command idempotency key across retries of the exact same command/version/payload
+  const pendingCommandRef = useRef<PendingCommandKeyState | null>(null);
 
   const fetchTicketData = useCallback(async () => {
     if (!id) return;
@@ -41,14 +52,12 @@ export const TicketDetail: React.FC = () => {
       const ticketRes = await apiClient<Ticket>(`/api/v1/tickets/${id}`);
       setTicket(ticketRes.data);
 
-      const historyRes = await apiClient<{ items: TicketEvent[] }>(`/api/v1/tickets/${id}/history?limit=50`);
+      const historyRes = await apiClient<HistoryPage>(
+        `/api/v1/tickets/${id}/history?limit=50`
+      );
       setHistory(historyRes.data.items);
     } catch (err) {
-      if (err instanceof ApiError) {
-        setErrorMsg(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);
-      } else {
-        setErrorMsg("Failed to retrieve ticket record from server.");
-      }
+      setErrorMsg(formatApiError(err, "Failed to retrieve ticket record from server."));
     } finally {
       setIsLoading(false);
     }
@@ -64,26 +73,50 @@ export const TicketDetail: React.FC = () => {
     setErrorMsg(null);
     setActionSuccessMsg(null);
 
+    const fingerprint = buildCommandFingerprint(commandUrl, ticket.version, body);
+    const keyState = resolvePendingCommandKey(pendingCommandRef.current, fingerprint);
+    pendingCommandRef.current = keyState;
+
     try {
-      await apiClient(commandUrl, {
+      await apiClient<Ticket>(commandUrl, {
         method: "POST",
         version: ticket.version,
         body: JSON.stringify(body),
-        idempotencyKey: createIdempotencyKey(),
+        idempotencyKey: keyState.key,
       });
 
+      pendingCommandRef.current = null;
       setActionSuccessMsg("Operation committed successfully.");
       setWorklogText("");
       setResolutionText("");
       await fetchTicketData();
     } catch (err) {
+      if (shouldRotateCommandKey(err)) {
+        pendingCommandRef.current = null;
+      }
+
       if (err instanceof ApiError) {
         if (err.status === 412) {
-          setErrorMsg("Record concurrency conflict: The ticket was modified elsewhere. Please refresh and review.");
-        } else if (err.code === "diagnosis_required" || (err.status === 409 && err.code === "diagnosis_required")) {
-          setErrorMsg("Verified diagnosis required: Technical fault assessment and diagnosis verification must be recorded via the WPF Service Workbench before completing resolution (ADR-0007).");
+          setErrorMsg(
+            "Record concurrency conflict (HTTP 412): The ticket was modified elsewhere. Your unsaved text was preserved—refresh to review the latest version."
+          );
+        } else if (err.status === 401) {
+          setErrorMsg(
+            "Session expired or unauthorized (HTTP 401). Your unsaved text was preserved."
+          );
+        } else if (err.status === 403) {
+          setErrorMsg(
+            formatApiError(
+              err,
+              "Permission denied (HTTP 403). Your unsaved text was preserved."
+            )
+          );
+        } else if (err.code === "diagnosis_required") {
+          setErrorMsg(
+            "Verified diagnosis required: Technical fault assessment and diagnosis verification must be recorded via the WPF Service Workbench before completing resolution (ADR-0007)."
+          );
         } else {
-          setErrorMsg(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);
+          setErrorMsg(formatApiError(err, "Command rejected by server."));
         }
       } else {
         setErrorMsg("Request failed. Please verify connection and retry.");
@@ -124,9 +157,13 @@ export const TicketDetail: React.FC = () => {
       <div className="max-w-2xl mx-auto py-12 text-center space-y-3">
         <AlertCircle className="mx-auto h-8 w-8 text-status-danger" />
         <h2 className="text-base font-bold text-text-primary">Ticket Not Found or Inaccessible</h2>
-        <p className="text-xs text-text-secondary">{errorMsg || "The requested ticket ID does not exist or you lack visibility."}</p>
+        <p className="text-xs text-text-secondary">
+          {errorMsg || "The requested ticket ID does not exist or you lack visibility."}
+        </p>
         <Link to="/">
-          <Button variant="outline" size="sm">Back to Queue</Button>
+          <Button variant="outline" size="sm">
+            Back to Queue
+          </Button>
         </Link>
       </div>
     );
@@ -136,20 +173,33 @@ export const TicketDetail: React.FC = () => {
     <div className="max-w-3xl mx-auto space-y-4">
       {/* Back button & Version Bar */}
       <div className="flex items-center justify-between">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary"
+        >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Ticket Queue</span>
         </Link>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-3xs text-text-secondary">ETag: "{ticket.version}"</span>
-          <Button variant="ghost" size="sm" onClick={() => fetchTicketData()} title="Sync latest state">
+          <span className="font-mono text-3xs text-text-secondary tabular-nums">
+            ETag: &quot;{ticket.version}&quot;
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => fetchTicketData()}
+            title="Sync latest state"
+          >
             <RefreshCw className="h-3 w-3" />
           </Button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+        >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <div>{errorMsg}</div>
         </div>
@@ -182,20 +232,26 @@ export const TicketDetail: React.FC = () => {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-xs">
           <div>
-            <span className="text-3xs uppercase font-semibold text-text-secondary block">Reported By</span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">
+              Reported By
+            </span>
             <div className="flex items-center gap-1 text-text-primary mt-0.5">
               <User className="h-3.5 w-3.5 text-text-secondary" />
               <span className="truncate">{ticket.reportedBy}</span>
             </div>
           </div>
           <div>
-            <span className="text-3xs uppercase font-semibold text-text-secondary block">Assigned Technician</span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">
+              Assigned Technician
+            </span>
             <span className="font-mono text-xs text-text-primary mt-0.5 block truncate">
               {ticket.technicianId || "Unassigned"}
             </span>
           </div>
           <div>
-            <span className="text-3xs uppercase font-semibold text-text-secondary block">Requester UUID</span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">
+              Requester UUID
+            </span>
             <span className="font-mono text-3xs text-text-secondary mt-0.5 block truncate">
               {ticket.requesterId}
             </span>
@@ -241,7 +297,7 @@ export const TicketDetail: React.FC = () => {
               className="gap-1 bg-status-success hover:bg-emerald-700"
             >
               <Check className="h-3 w-3" />
-              <span>Confirm & Close</span>
+              <span>Confirm &amp; Close</span>
             </Button>
           </div>
         </div>
@@ -272,7 +328,10 @@ export const TicketDetail: React.FC = () => {
           {ticket.status === "InProgress" && (
             <div className="space-y-3 pt-2">
               <div>
-                <label htmlFor="ticket-worklog-text" className="block text-3xs font-semibold text-text-primary mb-1">
+                <label
+                  htmlFor="ticket-worklog-text"
+                  className="block text-3xs font-semibold text-text-primary mb-1"
+                >
                   Append Technical Worklog Note
                 </label>
                 <div className="flex gap-2">
@@ -282,13 +341,17 @@ export const TicketDetail: React.FC = () => {
                     placeholder="Document test performed or component inspected..."
                     value={worklogText}
                     onChange={(e) => setWorklogText(e.target.value)}
-                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs"
+                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   />
                   <Button
                     variant="outline"
                     size="sm"
                     disabled={!worklogText.trim()}
-                    onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/worklogs`, { text: worklogText.trim() })}
+                    onClick={() =>
+                      handleCommand(`/api/v1/tickets/${ticket.id}/worklogs`, {
+                        text: worklogText.trim(),
+                      })
+                    }
                     isLoading={isSubmittingAction}
                   >
                     Log Note
@@ -296,13 +359,18 @@ export const TicketDetail: React.FC = () => {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-surface-alt border border-border-default p-3 text-3xs text-text-secondary">
-                <span className="font-semibold text-text-primary block mb-0.5">Workbench Policy Note (ADR-0007 / Platform Ownership):</span>
+              <div className="rounded-lg bg-surface-secondary border border-border-default p-3 text-3xs text-text-secondary">
+                <span className="font-semibold text-text-primary block mb-0.5">
+                  Workbench Policy Note (ADR-0007 / Platform Ownership):
+                </span>
                 Component fault diagnosis, continuity logs, and technical bench verification are performed in the WPF Technician Workbench. Ticket resolution requires a saved verified diagnosis.
               </div>
 
               <div className="pt-2 border-t border-border-default">
-                <label htmlFor="ticket-resolution-text" className="block text-3xs font-semibold text-text-primary mb-1">
+                <label
+                  htmlFor="ticket-resolution-text"
+                  className="block text-3xs font-semibold text-text-primary mb-1"
+                >
                   Resolution Narrative (Required to complete ticket)
                 </label>
                 <div className="flex gap-2">
@@ -312,13 +380,17 @@ export const TicketDetail: React.FC = () => {
                     placeholder="Document resolution details..."
                     value={resolutionText}
                     onChange={(e) => setResolutionText(e.target.value)}
-                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs"
+                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   />
                   <Button
                     variant="primary"
                     size="sm"
                     disabled={!resolutionText.trim()}
-                    onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/resolve`, { text: resolutionText.trim() })}
+                    onClick={() =>
+                      handleCommand(`/api/v1/tickets/${ticket.id}/resolve`, {
+                        text: resolutionText.trim(),
+                      })
+                    }
                     isLoading={isSubmittingAction}
                     className="bg-status-success hover:bg-emerald-700"
                   >
@@ -335,7 +407,7 @@ export const TicketDetail: React.FC = () => {
       <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
           <FileText className="h-3.5 w-3.5" />
-          <span>Retained Audit History (Immutable PostgreSQL Log)</span>
+          <span>Retained Audit History (Immutable Log)</span>
         </h2>
 
         {history.length === 0 ? (

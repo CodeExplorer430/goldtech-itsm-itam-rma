@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
   HardDrive,
@@ -7,108 +7,152 @@ import {
   Filter,
   PlusCircle,
   Eye,
-  Building,
   MapPin,
   Clock,
-  ShieldAlert,
+  RefreshCw,
 } from "lucide-react";
-import { InternalAsset, AssetStatus } from "../../lib/types";
-import { apiClient, ApiError } from "../../lib/api-client";
+import { AssetPage, AssetView } from "../../lib/types";
+import { apiClient, ApiError, formatApiError } from "../../lib/api-client";
+import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 
 export const AssetList: React.FC = () => {
-  const [assets, setAssets] = useState<InternalAsset[]>([]);
+  const { isAssetAdmin } = useAuth();
+  const [assets, setAssets] = useState<AssetView[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [departmentFilter, setDepartmentFilter] = useState<string>("all");
+  const [conditionFilter, setConditionFilter] = useState<string>("all");
 
-  useEffect(() => {
-    async function loadAssets() {
-      setIsLoading(true);
-      setErrorMessage(null);
+  const loadAssets = useCallback(async (afterCursor?: string) => {
+    setIsLoading(true);
+    setErrorMessage(null);
 
-      try {
-        const res = await apiClient<{ items: InternalAsset[] }>("/api/v1/assets");
-        setAssets(res.data.items || []);
-      } catch (err) {
-        setAssets([]);
-        setErrorMessage("Enterprise ITAM Asset Registry endpoint (/api/v1/assets) scheduled for Wave 2 backend deployment. Production records pending server provisioning.");
-      } finally {
-        setIsLoading(false);
+    try {
+      const params = new URLSearchParams({ limit: "25" });
+      if (afterCursor) {
+        params.set("after", afterCursor);
       }
-    }
 
-    loadAssets();
+      const res = await apiClient<AssetPage>(`/api/v1/assets?${params.toString()}`);
+      const items = res.data.items || [];
+      setAssets((prev) => (afterCursor ? [...prev, ...items] : items));
+      setNextCursor(res.data.nextCursor ?? null);
+    } catch (err) {
+      if (!afterCursor) {
+        setAssets([]);
+        setNextCursor(null);
+      }
+
+      if (err instanceof ApiError) {
+        if (err.status === 401) {
+          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
+        } else if (err.status === 403) {
+          setErrorMessage(
+            formatApiError(
+              err,
+              "Permission denied (HTTP 403): You lack permission to view the asset registry."
+            )
+          );
+        } else if (err.status === 404) {
+          setErrorMessage(
+            "Asset registry endpoint (GET /api/v1/assets) is not enabled on this backend instance (HTTP 404)."
+          );
+        } else {
+          setErrorMessage(formatApiError(err, "Failed to load asset registry."));
+        }
+      } else {
+        setErrorMessage("Unable to reach the asset registry service.");
+      }
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    loadAssets();
+  }, [loadAssets]);
+
   const filteredAssets = assets.filter((asset) => {
+    const q = searchTerm.trim().toLowerCase();
     const matchesSearch =
-      asset.serviceTag.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      asset.makeModel.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      asset.serialNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (asset.assignedToUser && asset.assignedToUser.toLowerCase().includes(searchTerm.toLowerCase()));
+      !q ||
+      asset.serviceTag.toLowerCase().includes(q) ||
+      asset.description.toLowerCase().includes(q) ||
+      asset.location.toLowerCase().includes(q) ||
+      asset.condition.toLowerCase().includes(q) ||
+      (asset.custodianId && asset.custodianId.toLowerCase().includes(q)) ||
+      (asset.technicianId && asset.technicianId.toLowerCase().includes(q));
 
-    const matchesStatus = statusFilter === "all" || asset.status === statusFilter;
-    const matchesDept = departmentFilter === "all" || asset.assignedDepartment === departmentFilter;
+    const matchesCondition =
+      conditionFilter === "all" || asset.condition === conditionFilter;
 
-    return matchesSearch && matchesStatus && matchesDept;
+    return matchesSearch && matchesCondition;
   });
 
-  const getStatusBadge = (status: AssetStatus) => {
-    switch (status) {
-      case "InService":
-        return <Badge variant="success">In Service</Badge>;
-      case "InRepair":
-        return <Badge variant="warning">In Repair</Badge>;
-      case "Reserved":
-        return <Badge variant="info">Reserved</Badge>;
-      case "Decommissioned":
-        return <Badge variant="neutral">Decommissioned</Badge>;
-      default:
-        return <Badge variant="default">{status}</Badge>;
-    }
-  };
+  const conditions = Array.from(new Set(assets.map((a) => a.condition))).filter(Boolean);
 
-  const departments = Array.from(new Set(assets.map((a) => a.assignedDepartment))).filter(Boolean);
+  const getConditionBadge = (condition: string) => {
+    const lower = condition.toLowerCase();
+    if (lower.includes("good") || lower.includes("service") || lower.includes("new")) {
+      return <Badge variant="success">{condition}</Badge>;
+    }
+    if (lower.includes("repair") || lower.includes("fair") || lower.includes("warn")) {
+      return <Badge variant="warning">{condition}</Badge>;
+    }
+    if (lower.includes("damaged") || lower.includes("fault") || lower.includes("decomm")) {
+      return <Badge variant="danger">{condition}</Badge>;
+    }
+    return <Badge variant="neutral">{condition}</Badge>;
+  };
 
   return (
     <div className="space-y-4">
       {/* View Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-text-primary">Internal Asset Registry (ITAM)</h1>
-            <span className="text-3xs text-brand-primary bg-brand-primary/10 border border-brand-primary/20 px-2 py-0.5 rounded-full font-bold">
-              Stitch W-A1
-            </span>
-          </div>
+          <h1 className="text-xl font-bold text-text-primary">Internal Asset Registry (ITAM)</h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Authoritative company-owned hardware, unique service tags, and physical custody registry.
+            Company-owned hardware, server-issued service tags, and physical custody records.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => loadAssets()}
+            disabled={isLoading}
+            className="gap-1.5"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            <span>Sync</span>
+          </Button>
           <Link to="/assets/labels">
             <Button variant="outline" size="sm" className="gap-1.5">
               <QrCode className="h-3.5 w-3.5" />
               <span>Label Sheets</span>
             </Button>
           </Link>
-          <Link to="/assets/new">
-            <Button variant="primary" size="sm" className="gap-1.5 bg-brand-primary">
-              <PlusCircle className="h-3.5 w-3.5" />
-              <span>Register Equipment</span>
-            </Button>
-          </Link>
+          {isAssetAdmin && (
+            <Link to="/assets/new">
+              <Button variant="primary" size="sm" className="gap-1.5 bg-brand-primary">
+                <PlusCircle className="h-3.5 w-3.5" />
+                <span>Register Equipment</span>
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 
       {errorMessage && (
-        <div className="rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
+        <div
+          role="alert"
+          className="rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+        >
           {errorMessage}
         </div>
       )}
@@ -119,49 +163,38 @@ export const AssetList: React.FC = () => {
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-text-secondary" />
           <input
             type="text"
-            placeholder="Search service tag, make/model, serial number, or employee..."
+            placeholder="Search service tag, description, location, custodian UUID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full rounded-md border border-border-default bg-canvas pl-9 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+            className="w-full rounded-md border border-border-default bg-canvas pl-9 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 text-xs text-text-secondary">
             <Filter className="h-3.5 w-3.5" />
-            <span>Filter:</span>
+            <span>Condition:</span>
           </div>
 
           <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none"
+            aria-label="Filter assets by condition"
+            value={conditionFilter}
+            onChange={(e) => setConditionFilter(e.target.value)}
+            className="rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
           >
             <option value="all">All Conditions</option>
-            <option value="InService">In Service</option>
-            <option value="InRepair">In Repair</option>
-            <option value="Reserved">Reserved</option>
-            <option value="Decommissioned">Decommissioned</option>
-          </select>
-
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none"
-          >
-            <option value="all">All Departments</option>
-            {departments.map((dept) => (
-              <option key={dept} value={dept}>
-                {dept}
+            {conditions.map((cond) => (
+              <option key={cond} value={cond}>
+                {cond}
               </option>
             ))}
           </select>
         </div>
       </div>
 
-      {/* High-Density Data Grid (Stitch W-A1) */}
+      {/* High-Density Data Grid */}
       <div className="overflow-hidden rounded-xl border border-border-default bg-surface-pure shadow-2xs">
-        {isLoading ? (
+        {isLoading && assets.length === 0 ? (
           <div className="py-16 text-center">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-primary border-t-transparent mx-auto" />
             <p className="mt-2 text-xs text-text-secondary">Loading asset catalog...</p>
@@ -171,7 +204,9 @@ export const AssetList: React.FC = () => {
             <HardDrive className="h-8 w-8 text-text-secondary/50 mx-auto" />
             <p className="text-sm font-semibold text-text-primary">No Matching Assets Found</p>
             <p className="text-xs text-text-secondary max-w-sm mx-auto">
-              Adjust your active search query or filter criteria to display registered hardware.
+              {errorMessage
+                ? "Asset records could not be retrieved from the server."
+                : "Adjust your active search query or filter criteria, or register a new internal asset."}
             </p>
           </div>
         ) : (
@@ -182,19 +217,21 @@ export const AssetList: React.FC = () => {
                 <Link
                   key={asset.id}
                   to={`/assets/${asset.id}`}
-                  className="block p-3.5 hover:bg-canvas transition-colors focus:outline-none focus:ring-1 focus:ring-focus-ring"
+                  className="block p-3.5 hover:bg-canvas transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="font-mono text-xs font-semibold text-brand-primary">
+                    <span className="font-mono text-xs font-semibold text-brand-primary tabular-nums">
                       {asset.serviceTag}
                     </span>
-                    {getStatusBadge(asset.status)}
+                    {getConditionBadge(asset.condition)}
                   </div>
-                  <div className="text-xs font-medium text-text-primary">{asset.makeModel}</div>
+                  <div className="text-xs font-medium text-text-primary">{asset.description}</div>
                   <div className="text-3xs text-text-secondary mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                    <span>{asset.assignedToUser || "Unassigned"}</span>
-                    <span>·</span>
                     <span>{asset.location}</span>
+                    <span>&middot;</span>
+                    <span className="font-mono">
+                      {asset.custodianId ? `Custodian: ${asset.custodianId.slice(0, 8)}...` : "Unassigned Stock"}
+                    </span>
                   </div>
                 </Link>
               ))}
@@ -206,71 +243,76 @@ export const AssetList: React.FC = () => {
                 <thead>
                   <tr className="border-b border-border-default bg-surface-secondary text-3xs font-bold uppercase tracking-wider text-text-secondary">
                     <th scope="col" className="py-2.5 px-4">Service Tag</th>
-                    <th scope="col" className="py-2.5 px-4">Hardware Make & Model</th>
-                    <th scope="col" className="py-2.5 px-4">Serial Number</th>
-                    <th scope="col" className="py-2.5 px-4">Custodian & Department</th>
+                    <th scope="col" className="py-2.5 px-4">Description</th>
                     <th scope="col" className="py-2.5 px-4">Location</th>
+                    <th scope="col" className="py-2.5 px-4">Custodian</th>
                     <th scope="col" className="py-2.5 px-4">Condition</th>
-                    <th scope="col" className="py-2.5 px-4">Last Inspection</th>
+                    <th scope="col" className="py-2.5 px-4">Registered</th>
                     <th scope="col" className="py-2.5 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-default">
                   {filteredAssets.map((asset) => (
                     <tr key={asset.id} className="hover:bg-surface-secondary/50 transition-colors">
-                      <td className="py-3 px-4 font-mono font-semibold text-brand-primary">
-                        <Link to={`/assets/${asset.id}`} className="hover:underline focus:outline-none focus:ring-1 focus:ring-focus-ring rounded">
+                      <td className="py-3 px-4 font-mono font-semibold text-brand-primary tabular-nums whitespace-nowrap">
+                        <Link
+                          to={`/assets/${asset.id}`}
+                          className="hover:underline focus:outline-none focus:ring-1 focus:ring-focus-ring rounded"
+                        >
                           {asset.serviceTag}
                         </Link>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-text-primary">{asset.makeModel}</div>
-                        <div className="text-3xs text-text-secondary">{asset.assetType}</div>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-3xs text-text-secondary">
-                        {asset.serialNumber}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5 text-text-primary">
-                          <span>{asset.assignedToUser || "Unassigned Stock"}</span>
-                        </div>
-                        <div className="text-3xs text-text-secondary flex items-center gap-1">
-                          <Building className="h-3 w-3" />
-                          <span>{asset.assignedDepartment}</span>
-                        </div>
+                        <div className="font-medium text-text-primary">{asset.description}</div>
+                        {asset.specifications && (
+                          <div className="text-3xs text-text-secondary truncate max-w-xs">
+                            {asset.specifications}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1 text-text-secondary text-3xs">
-                          <MapPin className="h-3 w-3" />
+                          <MapPin className="h-3 w-3 shrink-0" />
                           <span>{asset.location}</span>
                         </div>
                       </td>
-                      <td className="py-3 px-4">{getStatusBadge(asset.status)}</td>
-                      <td className="py-3 px-4 text-3xs text-text-secondary">
-                        {asset.lastInspectionDate ? (
-                          <div className="flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
-                            <span>{new Date(asset.lastInspectionDate).toLocaleDateString()}</span>
-                          </div>
-                        ) : (
-                          <span className="text-text-secondary/60">Never</span>
-                        )}
+                      <td className="py-3 px-4 font-mono text-3xs text-text-secondary">
+                        {asset.custodianId ? `${asset.custodianId.slice(0, 8)}...` : "Unassigned Stock"}
+                      </td>
+                      <td className="py-3 px-4">{getConditionBadge(asset.condition)}</td>
+                      <td className="py-3 px-4 text-3xs text-text-secondary whitespace-nowrap">
+                        <div className="flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          <span>{new Date(asset.createdAt).toLocaleDateString()}</span>
+                        </div>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Link to={`/assets/${asset.id}`}>
-                            <Button variant="ghost" size="sm" className="h-7 px-2 text-3xs gap-1">
-                              <Eye className="h-3 w-3" />
-                              <span>Details</span>
-                            </Button>
-                          </Link>
-                        </div>
+                        <Link to={`/assets/${asset.id}`}>
+                          <Button variant="ghost" size="sm" className="h-7 px-2 text-3xs gap-1">
+                            <Eye className="h-3 w-3" />
+                            <span>Details</span>
+                          </Button>
+                        </Link>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+
+            {nextCursor && (
+              <div className="p-2.5 border-t border-border-default bg-canvas text-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => loadAssets(nextCursor)}
+                  isLoading={isLoading}
+                  className="text-xs"
+                >
+                  Load Next Page
+                </Button>
+              </div>
+            )}
           </>
         )}
       </div>

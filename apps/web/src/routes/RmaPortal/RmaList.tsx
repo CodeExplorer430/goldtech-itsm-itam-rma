@@ -1,70 +1,104 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
   PackageCheck,
   Search,
   Filter,
   PlusCircle,
-  Clock,
-  ShieldAlert,
   ArrowRight,
-  ExternalLink,
-  CheckCircle2,
+  RefreshCw,
 } from "lucide-react";
-import { CustomerRmaCase, RmaStatus } from "../../lib/types";
-import { apiClient, ApiError } from "../../lib/api-client";
+import { CaseDto, CasePage, ProductServiceStatus } from "../../lib/types";
+import { apiClient, ApiError, formatApiError } from "../../lib/api-client";
+import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 
 export const RmaList: React.FC = () => {
-  const [rmaCases, setRmaCases] = useState<CustomerRmaCase[]>([]);
+  const { isServiceStaff } = useAuth();
+  const [cases, setCases] = useState<CaseDto[]>([]);
+  const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
-  useEffect(() => {
-    async function loadRmaCases() {
-      setIsLoading(true);
-      setErrorMessage(null);
+  const loadRmaCases = useCallback(async (afterCursor?: number) => {
+    setIsLoading(true);
+    setErrorMessage(null);
 
-      try {
-        const res = await apiClient<{ items: CustomerRmaCase[] }>("/api/v1/product-service-cases");
-        setRmaCases(res.data.items || []);
-      } catch (err) {
-        setRmaCases([]);
-        setErrorMessage("Customer Product RMA Registry endpoint (/api/v1/product-service-cases) scheduled for Wave 2 backend deployment. Production records pending server provisioning.");
-      } finally {
-        setIsLoading(false);
+    try {
+      const params = new URLSearchParams({ limit: "25" });
+      if (afterCursor !== undefined && afterCursor !== null) {
+        params.set("after", String(afterCursor));
       }
-    }
 
-    loadRmaCases();
+      const res = await apiClient<CasePage>(`/api/v1/product-service-cases?${params.toString()}`);
+      const items = res.data.items || [];
+      setCases((prev) =>
+        afterCursor !== undefined && afterCursor !== null ? [...prev, ...items] : items
+      );
+      setNextCursor(res.data.nextCursor ?? null);
+    } catch (err) {
+      if (afterCursor === undefined || afterCursor === null) {
+        setCases([]);
+        setNextCursor(null);
+      }
+
+      if (err instanceof ApiError) {
+        if (err.status === 401) {
+          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
+        } else if (err.status === 403) {
+          setErrorMessage(
+            formatApiError(
+              err,
+              "Permission denied (HTTP 403): You lack permission to list RMA service cases."
+            )
+          );
+        } else if (err.status === 404) {
+          setErrorMessage(
+            "Product service cases endpoint (GET /api/v1/product-service-cases) is not enabled on this backend instance (HTTP 404)."
+          );
+        } else {
+          setErrorMessage(formatApiError(err, "Failed to load product service cases."));
+        }
+      } else {
+        setErrorMessage("Unable to reach the product service case endpoint.");
+      }
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
-  const filteredCases = rmaCases.filter((item) => {
-    const matchesSearch =
-      item.caseNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.productModel.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.productSerialNumber.toLowerCase().includes(searchTerm.toLowerCase());
+  useEffect(() => {
+    loadRmaCases();
+  }, [loadRmaCases]);
 
-    const matchesStatus = statusFilter === "all" || item.status === statusFilter;
+  const filteredCases = cases.filter((item) => {
+    const q = searchTerm.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      item.rma.reference.toLowerCase().includes(q) ||
+      String(item.case.number).includes(q) ||
+      item.product.customerReference.toLowerCase().includes(q) ||
+      item.product.model.toLowerCase().includes(q) ||
+      item.product.serialNumber.toLowerCase().includes(q) ||
+      item.case.reportedIssue.toLowerCase().includes(q);
+
+    const matchesStatus = statusFilter === "all" || item.case.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
-  const getRmaStatusBadge = (status: RmaStatus) => {
+  const getStatusBadge = (status: ProductServiceStatus) => {
     switch (status) {
       case "Received":
         return <Badge variant="info">Received</Badge>;
-      case "UnderAssessment":
-        return <Badge variant="warning">Under Assessment</Badge>;
-      case "AwaitingParts":
-        return <Badge variant="warning">Awaiting Parts</Badge>;
-      case "Repaired":
-        return <Badge variant="success">Repaired</Badge>;
-      case "ReadyForRelease":
-        return <Badge variant="success">Ready for Release</Badge>;
+      case "Assigned":
+        return <Badge variant="warning">Assigned</Badge>;
+      case "Assessing":
+        return <Badge variant="warning">Assessing</Badge>;
+      case "Assessed":
+        return <Badge variant="success">Assessed</Badge>;
       case "Released":
         return <Badge variant="neutral">Released</Badge>;
       default:
@@ -78,26 +112,43 @@ export const RmaList: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-text-primary">Customer Product Service & RMA</h1>
-            <span className="text-3xs text-brand-primary bg-brand-primary/10 border border-brand-primary/20 px-2 py-0.5 rounded-full font-bold">
-              External Servicing
+            <h1 className="text-xl font-bold text-text-primary">Customer Product Service &amp; RMA</h1>
+            <span className="text-3xs text-brand-primary bg-surface-secondary border border-border-default px-2 py-0.5 rounded-full font-semibold">
+              Third-Party / Customer Owned
             </span>
           </div>
           <p className="text-xs text-text-secondary mt-0.5">
-            Customer and retailer warranty return desk. Distinct from internal company IT assets.
+            Customer and retailer product servicing desk. Distinct from internal company IT assets.
           </p>
         </div>
 
-        <Link to="/rma/new">
-          <Button variant="primary" size="sm" className="gap-1.5 bg-brand-primary">
-            <PlusCircle className="h-3.5 w-3.5" />
-            <span>Intake Customer Product</span>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => loadRmaCases()}
+            disabled={isLoading}
+            className="gap-1.5"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            <span>Sync</span>
           </Button>
-        </Link>
+          {isServiceStaff && (
+            <Link to="/rma/new">
+              <Button variant="primary" size="sm" className="gap-1.5 bg-brand-primary">
+                <PlusCircle className="h-3.5 w-3.5" />
+                <span>Intake Customer Product</span>
+              </Button>
+            </Link>
+          )}
+        </div>
       </div>
 
       {errorMessage && (
-        <div className="rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
+        <div
+          role="alert"
+          className="rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+        >
           {errorMessage}
         </div>
       )}
@@ -108,26 +159,26 @@ export const RmaList: React.FC = () => {
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-text-secondary" />
           <input
             type="text"
-            placeholder="Search RMA case number, customer, model, or serial..."
+            placeholder="Search RMA reference, customer reference, model, or serial..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full rounded-md border border-border-default bg-canvas pl-9 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+            className="w-full rounded-md border border-border-default bg-canvas pl-9 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
           />
         </div>
 
         <div className="flex items-center gap-2">
           <Filter className="h-3.5 w-3.5 text-text-secondary" />
           <select
+            aria-label="Filter RMA cases by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none"
+            className="rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
           >
-            <option value="all">All RMA Stages</option>
+            <option value="all">All Service Stages</option>
             <option value="Received">Received</option>
-            <option value="UnderAssessment">Under Assessment</option>
-            <option value="AwaitingParts">Awaiting Parts</option>
-            <option value="Repaired">Repaired</option>
-            <option value="ReadyForRelease">Ready for Release</option>
+            <option value="Assigned">Assigned</option>
+            <option value="Assessing">Assessing</option>
+            <option value="Assessed">Assessed</option>
             <option value="Released">Released</option>
           </select>
         </div>
@@ -135,7 +186,7 @@ export const RmaList: React.FC = () => {
 
       {/* Data Table */}
       <div className="overflow-hidden rounded-xl border border-border-default bg-surface-pure shadow-2xs">
-        {isLoading ? (
+        {isLoading && cases.length === 0 ? (
           <div className="py-16 text-center">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-primary border-t-transparent mx-auto" />
             <p className="mt-2 text-xs text-text-secondary">Loading service cases...</p>
@@ -145,7 +196,9 @@ export const RmaList: React.FC = () => {
             <PackageCheck className="h-8 w-8 text-text-secondary/50 mx-auto" />
             <p className="text-sm font-semibold text-text-primary">No Active Service Cases Found</p>
             <p className="text-xs text-text-secondary max-w-sm mx-auto">
-              No customer product returns match your current filter settings.
+              {errorMessage
+                ? "Service case records could not be retrieved from the server."
+                : "No customer product returns match your current filter settings."}
             </p>
           </div>
         ) : (
@@ -154,21 +207,21 @@ export const RmaList: React.FC = () => {
             <div className="block sm:hidden divide-y divide-border-default">
               {filteredCases.map((item) => (
                 <Link
-                  key={item.id}
-                  to={`/rma/release/${item.id}`}
-                  className="block p-3.5 hover:bg-canvas transition-colors focus:outline-none focus:ring-1 focus:ring-focus-ring"
+                  key={item.case.id}
+                  to={`/rma/release/${item.case.id}`}
+                  className="block p-3.5 hover:bg-canvas transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="font-mono text-xs font-semibold text-brand-primary">
-                      {item.caseNumber}
+                    <span className="font-mono text-xs font-semibold text-brand-primary tabular-nums">
+                      {item.rma.reference} (#{item.case.number})
                     </span>
-                    {getRmaStatusBadge(item.status)}
+                    {getStatusBadge(item.case.status)}
                   </div>
-                  <div className="text-xs font-medium text-text-primary">{item.productModel}</div>
+                  <div className="text-xs font-medium text-text-primary">{item.product.model}</div>
                   <div className="text-3xs text-text-secondary mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                    <span>{item.customerName}</span>
-                    <span>·</span>
-                    <span>{new Date(item.receivedAt).toLocaleDateString()}</span>
+                    <span>{item.product.customerReference}</span>
+                    <span>&middot;</span>
+                    <span>{new Date(item.case.receivedAt).toLocaleDateString()}</span>
                   </div>
                 </Link>
               ))}
@@ -179,42 +232,49 @@ export const RmaList: React.FC = () => {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-border-default bg-surface-secondary text-3xs font-bold uppercase tracking-wider text-text-secondary">
-                    <th scope="col" className="py-2.5 px-4">RMA Case ID</th>
-                    <th scope="col" className="py-2.5 px-4">Customer / Retailer</th>
-                    <th scope="col" className="py-2.5 px-4">Product Model & Serial</th>
-                    <th scope="col" className="py-2.5 px-4">Reported Fault</th>
-                    <th scope="col" className="py-2.5 px-4">Stage</th>
-                    <th scope="col" className="py-2.5 px-4">Intake Date</th>
+                    <th scope="col" className="py-2.5 px-4">RMA Reference</th>
+                    <th scope="col" className="py-2.5 px-4">Customer Reference</th>
+                    <th scope="col" className="py-2.5 px-4">Product Model &amp; Serial</th>
+                    <th scope="col" className="py-2.5 px-4">Reported Issue</th>
+                    <th scope="col" className="py-2.5 px-4">Status</th>
+                    <th scope="col" className="py-2.5 px-4">Received</th>
                     <th scope="col" className="py-2.5 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-default">
                   {filteredCases.map((item) => (
-                    <tr key={item.id} className="hover:bg-surface-secondary/50 transition-colors">
-                      <td className="py-3 px-4 font-mono font-semibold text-brand-primary">
-                        {item.caseNumber}
+                    <tr key={item.case.id} className="hover:bg-surface-secondary/50 transition-colors">
+                      <td className="py-3 px-4 font-mono font-semibold text-brand-primary tabular-nums whitespace-nowrap">
+                        <Link to={`/rma/release/${item.case.id}`} className="hover:underline">
+                          {item.rma.reference}
+                        </Link>
+                        <div className="text-3xs text-text-secondary font-normal">
+                          Case #{item.case.number}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-medium text-text-primary">
+                        {item.product.customerReference}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-text-primary">{item.customerName}</div>
-                        {item.retailerName && (
-                          <div className="text-3xs text-text-secondary">via {item.retailerName}</div>
-                        )}
+                        <div className="text-text-primary">{item.product.model}</div>
+                        <div className="font-mono text-3xs text-text-secondary">
+                          {item.product.serialNumber}
+                        </div>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="text-text-primary">{item.productModel}</div>
-                        <div className="font-mono text-3xs text-text-secondary">{item.productSerialNumber}</div>
+                      <td
+                        className="py-3 px-4 max-w-xs truncate text-text-secondary text-3xs"
+                        title={item.case.reportedIssue}
+                      >
+                        {item.case.reportedIssue}
                       </td>
-                      <td className="py-3 px-4 max-w-xs truncate text-text-secondary text-3xs" title={item.reportedFault}>
-                        {item.reportedFault}
-                      </td>
-                      <td className="py-3 px-4">{getRmaStatusBadge(item.status)}</td>
-                      <td className="py-3 px-4 text-3xs text-text-secondary">
-                        {new Date(item.receivedAt).toLocaleDateString()}
+                      <td className="py-3 px-4">{getStatusBadge(item.case.status)}</td>
+                      <td className="py-3 px-4 text-3xs text-text-secondary whitespace-nowrap">
+                        {new Date(item.case.receivedAt).toLocaleDateString()}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <Link to={`/rma/release/${item.id}`}>
+                        <Link to={`/rma/release/${item.case.id}`}>
                           <Button variant="outline" size="sm" className="h-7 px-2 text-3xs gap-1">
-                            <span>Return Release</span>
+                            <span>View Case</span>
                             <ArrowRight className="h-3 w-3" />
                           </Button>
                         </Link>
@@ -224,6 +284,20 @@ export const RmaList: React.FC = () => {
                 </tbody>
               </table>
             </div>
+
+            {nextCursor !== null && nextCursor !== undefined && (
+              <div className="p-2.5 border-t border-border-default bg-canvas text-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => loadRmaCases(nextCursor)}
+                  isLoading={isLoading}
+                  className="text-xs"
+                >
+                  Load Next Page
+                </Button>
+              </div>
+            )}
           </>
         )}
       </div>
