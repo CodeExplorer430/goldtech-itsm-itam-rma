@@ -90,7 +90,8 @@ internal sealed partial class SmokeRunner
             Capture("05-highcontrast");
             desktop.Theme.Apply(Wpf.Ui.Appearance.ApplicationTheme.Light); // Apply(false) would follow a dark-mode Windows
             await FlushAsync();
-            var restored = (app.TryFindResource("Brush.Surface") as SolidColorBrush)?.Color == Colors.White && !desktop.Theme.IsHighContrast;
+            var restored = (app.TryFindResource("Brush.Surface") as SolidColorBrush)?.Color == Colors.White && !desktop.Theme.IsHighContrast
+                && AccentColours().All(a => a.Colour != SystemColors.HighlightColor);
             Check("Q4.accent", "In high contrast every accent resource is the system highlight, not the Goldtech colour", offAccent.Count == 0,
                 offAccent.Count == 0 ? $"highlight={SystemColors.HighlightColor}" : $"highlight={SystemColors.HighlightColor}; " + string.Join("; ", offAccent));
             Check("Q4.high-contrast", "High-contrast tokens replace the light tokens (system colours) and the light set returns", swapped && restored,
