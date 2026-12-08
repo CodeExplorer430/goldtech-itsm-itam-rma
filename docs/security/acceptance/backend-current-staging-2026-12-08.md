@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Protected `main` | `847b04c296c7372723e7669d4b71e6e4bfa4b6f5` | Current merged source |
 | PR #77 ticket privacy | Merged at `847b04c` from `a12a8102545c5a4d383659774436baaf363ca629` | Human synthetic-staging approval recorded on [issue #43](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7523206551) |
-| PR #76 migration evidence gate | Draft, head `0c5ba756d86aa205c12bc20b6be0ca162e20b0f3` before merge of #77 | Being rebased onto current main; no deploy |
+| PR #76 migration evidence gate | Draft; its branch now includes merged main `847b04c` | The refreshed evidence packet was pushed after rebasing; current-head CI is rerunning; no deploy |
 | PR #78 Render single-origin staging | Draft, head `c1d7d19ca5b44a95e89e948c2e90cb09a10c4458` | Head checks passed before main advanced; human proxy/ingress review remains open |
 | PR #81 synthetic seed | Draft, head `8344910b736b521c11383e6a8b5e271191461a31` | Isolated local seed verified; durable Neon untouched |
 
