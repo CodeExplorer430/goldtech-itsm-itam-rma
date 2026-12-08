@@ -157,7 +157,7 @@ public sealed partial class TicketDetailViewModel
             {
                 if (Current?.Id == detail.Ticket.Id)
                 {
-                    Apply(detail, keepEdits: false);
+                    Apply(detail, keepEdits: operation != "findings"); // other saves must not discard typed findings
                 }
             }).ConfigureAwait(true);
         if (succeeded && ErrorMessage is not null && !workspace.IsCancellationRequested)

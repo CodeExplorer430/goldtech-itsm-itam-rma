@@ -122,6 +122,19 @@ public class TicketOutcomeTests
         Assert.Null(detail.ErrorMessage);
     }
 
+    [Fact]
+    public async Task Saving_something_else_keeps_unsaved_findings()
+    {
+        var detail = await OpenAsync();
+        detail.Findings = "typed but not saved";
+        detail.NewWorkLog = Note;
+
+        await detail.AddWorkLogCommand.ExecuteAsync(null);
+
+        Assert.Equal("typed but not saved", detail.Findings);
+        Assert.True(detail.IsFindingsDirty);
+    }
+
     [Theory]
     [InlineData("""{"code":"precondition_required"}""")]
     [InlineData("")]
