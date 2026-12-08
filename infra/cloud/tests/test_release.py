@@ -27,6 +27,11 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.release.validate_environment(dict(name='staging', protection_rules=[rule | change]))
 
+    def test_free_render_blueprint_does_not_claim_platform_ip_restriction(self):
+        blueprint = (Path(__file__).parents[1] / 'render.yaml').read_text()
+        self.assertIn('plan: free', blueprint)
+        self.assertNotIn('ipAllowList:', blueprint)
+
     def test_gate_rejects_unprotected_environment_before_ci_lookup(self):
         with patch.dict('os.environ', GH_TOKEN='synthetic-token'), patch.object(self.release, 'request', return_value=dict(name='staging', protection_rules=[])) as network:
             with self.assertRaises(ValueError):

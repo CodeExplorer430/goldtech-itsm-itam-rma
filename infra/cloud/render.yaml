@@ -1,4 +1,5 @@
-# Review-only template. Replace the placeholder with the approved private release image digest.
+# Review-only template. Free Render web services are public; this is not an access restriction.
+# Do not deploy until human-reviewed authentication and provider-ingress gates pass.
 # Render's private registry credential and PostgreSQL target are configured separately.
 services:
   - type: web
@@ -11,8 +12,6 @@ services:
       creds:
         name: goldtech-staging-registry
     healthCheckPath: /health/ready
-    # Requires approved Scale/Enterprise ingress controls. Fill reviewed ranges before use.
-    ipAllowList: []
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Staging
