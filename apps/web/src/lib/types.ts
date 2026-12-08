@@ -1,66 +1,14 @@
-export type UserRole = "Requester" | "Technician" | "Supervisor";
+export type UserRole =
+  | "Requester"
+  | "Technician"
+  | "Supervisor"
+  | "AssetAdmin"
+  | "ServiceStaff";
 
 export interface UserSession {
   id: string;
   roles: string[];
   username?: string;
-}
-
-export type TicketStatus = "Open" | "Assigned" | "InProgress" | "Resolved" | "Closed";
-export type IntakeChannel = "Web" | "Phone" | "Viber" | "WalkIn" | "VoIP";
-
-export interface Ticket {
-  id: string;
-  requesterId: string;
-  reportedBy: string;
-  technicianId: string | null;
-  title: string;
-  description: string;
-  sourceChannel: IntakeChannel;
-  status: TicketStatus;
-  version: number;
-  createdAt: string;
-  findings?: string | null;
-  workCycle?: number;
-  verifiedDiagnosisId?: string | null;
-}
-
-export interface TicketEvent {
-  id: number;
-  ticketId: string;
-  actorId: string;
-  action: string;
-  text: string | null;
-  at: string;
-}
-
-export interface TicketListResponse {
-  items: Ticket[];
-  nextCursor: string | null;
-}
-
-export interface TicketHistoryResponse {
-  items: TicketEvent[];
-  nextCursor: number | null;
-}
-
-export interface CreateTicketRequest {
-  title: string;
-  description: string;
-  sourceChannel?: IntakeChannel;
-  requesterId?: string; // Only valid for supervisor manual intake
-}
-
-export interface AssignTicketRequest {
-  technicianId: string;
-}
-
-export interface TicketWorklogRequest {
-  text: string;
-}
-
-export interface ResolveTicketRequest {
-  text: string;
 }
 
 export interface CsrfResponse {
@@ -79,7 +27,156 @@ export interface ProblemDetails {
 }
 
 // -------------------------------------------------------------
-// Authoritative OpenAPI Schemas (docs/api/openapi-v1.json)
+// AI Documentation Assistance (POST /api/v1/ai/document-drafts)
+// -------------------------------------------------------------
+
+export type AiDraftLanguage = "en" | "fil" | "taglish";
+
+export interface DraftOriginInput {
+  sourceText: string;
+  reviewAccepted: boolean;
+}
+
+export interface AcceptedDraftOrigin {
+  id: string;
+  ticketId: string;
+  actorId: string;
+  operation: string;
+  sourceText: string;
+  acceptedText: string;
+  acceptedTicketVersion: number;
+  at: string;
+}
+
+export interface DraftOriginPage {
+  items: AcceptedDraftOrigin[];
+  nextCursor: string | null;
+}
+
+export interface DraftRequest {
+  task: string;
+  sourceText?: string | null;
+  recordId?: string | null;
+  sourceVersion?: number | null;
+  language?: AiDraftLanguage | string;
+  recordKind?: string;
+}
+
+export interface DraftProvenance {
+  provider: string;
+  external: boolean;
+  model: string;
+  modelVersion: string | null;
+  generatedAt: string;
+  durationMs: number | string;
+  qualification?: string;
+  reviewStatus?: string;
+}
+
+export interface DraftResponse {
+  status: "success" | "needs_clarification" | string;
+  suggestion: string | null;
+  warnings: string[];
+  requiresUserReview: boolean;
+  sourceText: string;
+  sourceVersion: number | null;
+  provenance?: DraftProvenance | null;
+}
+
+// -------------------------------------------------------------
+// ITSM Helpdesk Tickets (/api/v1/tickets)
+// -------------------------------------------------------------
+
+export type TicketStatus = "Open" | "Assigned" | "InProgress" | "Resolved" | "Closed";
+export type TicketSource = "Web" | "Phone" | "Viber" | "WalkIn" | "VoIP";
+export type IntakeChannel = TicketSource;
+
+export interface Ticket {
+  id: string;
+  requesterId: string;
+  reportedBy: string;
+  technicianId: string | null;
+  title: string;
+  description: string;
+  sourceChannel: TicketSource;
+  status: TicketStatus;
+  version: number;
+  createdAt: string;
+  findings?: string | null;
+  workCycle?: number;
+  verifiedDiagnosisId?: string | null;
+}
+
+export interface TicketEvent {
+  id: number;
+  ticketId: string;
+  actorId: string;
+  action: string;
+  text: string | null;
+  at: string;
+}
+
+export interface TicketPage {
+  items: Ticket[];
+  nextCursor: string | null;
+}
+
+export type TicketListResponse = TicketPage;
+
+export interface HistoryPage {
+  items: TicketEvent[];
+  nextCursor: number | null;
+}
+
+export type TicketHistoryResponse = HistoryPage;
+
+export interface CreateTicketRequest {
+  title: string;
+  description: string;
+  sourceChannel?: TicketSource;
+  requesterId?: string | null;
+  draftOrigin?: DraftOriginInput | null;
+}
+
+export interface TicketCommand {
+  technicianId?: string | null;
+  text?: string | null;
+  draftOrigin?: DraftOriginInput | null;
+}
+
+export interface Diagnosis {
+  id: string;
+  ticketId: string;
+  workCycle: number;
+  verifiedBy: string;
+  text: string;
+  evidence: string;
+  at: string;
+}
+
+export interface DiagnosisRequest {
+  diagnosis: string;
+  evidence: string;
+}
+
+export interface FindingsRequest {
+  text: string;
+}
+
+export interface AssignTicketRequest {
+  technicianId: string;
+}
+
+export interface TicketWorklogRequest {
+  text: string;
+}
+
+export interface ResolveTicketRequest {
+  text: string;
+}
+
+// -------------------------------------------------------------
+// Internal IT Asset Management (/api/v1/assets)
 // -------------------------------------------------------------
 
 export interface AssetView {
@@ -96,6 +193,11 @@ export interface AssetView {
   qrToken?: string | null;
 }
 
+export interface AssetPage {
+  items: AssetView[];
+  nextCursor: string | null;
+}
+
 export interface RegisterAsset {
   description: string;
   specifications: string;
@@ -103,10 +205,141 @@ export interface RegisterAsset {
   location: string;
 }
 
+export interface TransferCustody {
+  userId: string | null;
+  note?: string | null;
+}
+
+export interface AssignAssetTechnician {
+  technicianId: string | null;
+  note?: string | null;
+}
+
+export interface AssetEvent {
+  id: number;
+  assetId: string;
+  actorId: string;
+  action: string;
+  previousUserId: string | null;
+  newUserId: string | null;
+  note: string | null;
+  version: number;
+  at: string;
+}
+
+export interface AssetHistoryPage {
+  items: AssetEvent[];
+  nextCursor: number | null;
+}
+
+export interface InstalledComponentView {
+  installationId: string;
+  componentId: string;
+  category: string;
+  serialNumber: string | null;
+  slot: string;
+  installedBy: string;
+  installedAt: string;
+}
+
+export interface ComponentPage {
+  items: InstalledComponentView[];
+  nextCursor: string | null;
+}
+
+export interface NewComponent {
+  category: string;
+  serialNumber?: string | null;
+}
+
+export interface ChangeComponent {
+  notes: string;
+  removedInstallationId?: string | null;
+  installedComponentId?: string | null;
+  newComponent?: NewComponent | null;
+  slot?: string | null;
+}
+
+export interface ComponentChange {
+  id: number;
+  assetId: string;
+  actorId: string;
+  removedInstallationId: string | null;
+  installedInstallationId: string | null;
+  notes: string;
+  at: string;
+}
+
+export interface ComponentChangePage {
+  items: ComponentChange[];
+  nextCursor: number | null;
+}
+
 export interface InspectAsset {
   observation: string;
   conditionObserved: string;
 }
+
+export interface AssetInspection {
+  id: number;
+  assetId: string;
+  actorId: string;
+  observation: string;
+  conditionObserved: string;
+  at: string;
+}
+
+export interface InspectionPage {
+  items: AssetInspection[];
+  nextCursor: number | null;
+}
+
+export interface ReportAsset {
+  id: string;
+  serviceTag: string;
+  description: string;
+  specifications: string;
+  condition: string;
+  location: string;
+  custodianId: string | null;
+  technicianId: string | null;
+}
+
+export interface ReportCoverage {
+  mode: string;
+  limit: number;
+  componentAfter: string | null;
+  inspectionAfter: number | null;
+  changeAfter: number | null;
+}
+
+export interface PhysicalReportFields {
+  technicianSignature: string;
+  requesterSignature: string;
+  approval: string;
+}
+
+export interface AssetTechnicalReport {
+  asset: ReportAsset;
+  sourceAssetVersion: number;
+  generatedAt: string;
+  coverage: ReportCoverage;
+  currentComponents: ComponentPage;
+  inspections: InspectionPage;
+  componentChanges: ComponentChangePage;
+  physicalFields: PhysicalReportFields;
+}
+
+// -------------------------------------------------------------
+// Product Service & RMA (/api/v1/product-service-cases)
+// -------------------------------------------------------------
+
+export type ProductServiceStatus =
+  | "Received"
+  | "Assigned"
+  | "Assessing"
+  | "Assessed"
+  | "Released";
 
 export interface CustomerProduct {
   id?: string;
@@ -124,8 +357,6 @@ export interface RmaRecord {
   releasedBy?: string | null;
   releasedAt?: string | null;
 }
-
-export type ProductServiceStatus = "Received" | "Assigned" | "Assessing" | "Assessed" | "Released";
 
 export interface ProductServiceCase {
   id: string;
@@ -149,6 +380,11 @@ export interface CaseDto {
   rma: RmaRecord;
 }
 
+export interface CasePage {
+  items: CaseDto[];
+  nextCursor: number | null;
+}
+
 export interface IntakeRequest {
   customerReference: string;
   model: string;
@@ -166,77 +402,24 @@ export interface ServiceCommand {
   externalApprovalReference?: string | null;
 }
 
-export interface DraftRequest {
-  task: string;
-  sourceText?: string | null;
-  recordId?: string | null;
-  sourceVersion?: number | null;
-  language?: string;
-  recordKind?: string;
-}
-
-export interface DraftResponse {
+export interface ProductServiceEvent {
+  id: number;
+  caseId: string;
+  actorId: string;
+  action: string;
   status: string;
-  suggestion?: string | null;
-  warnings: string[];
-  requiresUserReview: boolean;
-  sourceText: string;
-  sourceVersion?: number | null;
+  detail: string | null;
+  at: string;
 }
 
-// -------------------------------------------------------------
-// UI Models & View Adapters
-// -------------------------------------------------------------
-
-export type AssetType = "Laptop" | "Desktop" | "Monitor" | "Printer" | "NetworkGear" | "Other";
-export type AssetStatus = "InService" | "InRepair" | "Reserved" | "Decommissioned";
-
-export interface InternalAsset {
-  id: string;
-  serviceTag: string;
-  opaqueToken: string;
-  assetType: AssetType;
-  makeModel: string;
-  serialNumber: string;
-  specifications: Record<string, string>;
-  assignedDepartment: string;
-  assignedToUser?: string;
-  location: string;
-  status: AssetStatus;
-  registeredAt: string;
-  lastInspectionDate?: string;
+export interface ServiceHistoryPage {
+  items: ProductServiceEvent[];
+  nextCursor: number | null;
 }
 
-export type RmaStatus = "Received" | "UnderAssessment" | "AwaitingParts" | "Repaired" | "ReadyForRelease" | "Released";
-
-export interface CustomerRmaCase {
-  id: string;
-  caseNumber: string;
-  customerName: string;
-  customerContact: string;
-  retailerName?: string;
-  productModel: string;
-  productSerialNumber: string;
-  reportedFault: string;
-  intakeCondition: string;
-  status: RmaStatus;
-  receivedAt: string;
-  releasedAt?: string;
-  releasedTo?: string;
-}
-
-export type AiDraftLanguage = "en" | "fil";
-
-export interface AiDraftRequest {
-  task: "refine_ticket";
-  sourceText: string;
-  language: AiDraftLanguage;
-}
-
-export interface AiDraftResponse {
-  status: "success" | "needs_clarification";
-  refinedTitle?: string;
-  refinedDescription?: string;
-  warnings?: string[];
-  requiresUserReview: true;
+export interface ServiceReport {
+  record: CaseDto;
+  physicalSignature: string;
+  approvalSignature: string;
+  isDraft: boolean;
 }

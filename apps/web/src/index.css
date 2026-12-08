@@ -17,6 +17,8 @@
   --color-status-danger: #b63c45;
   --color-status-info: #13548f;
   --color-focus-ring: #2174c8;
+  --text-3xs: 0.6875rem;
+  --text-3xs--line-height: 0.875rem;
 }
 
 :root {
@@ -26,10 +28,26 @@
   color: var(--color-text-primary);
 }
 
+::selection {
+  background-color: var(--color-surface-secondary);
+  color: var(--color-brand-primary-dark);
+}
+
 body {
   margin: 0;
   min-width: 320px;
   background-color: var(--color-canvas);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media print {

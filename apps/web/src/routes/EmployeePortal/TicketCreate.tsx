@@ -1,11 +1,45 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { Sparkles, ArrowLeft, Send, AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
+import {
+  Sparkles,
+  ArrowLeft,
+  Send,
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+} from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
-import { apiClient, ApiError, createIdempotencyKey } from "../../lib/api-client";
-import { IntakeChannel, Ticket, AiDraftLanguage, AiDraftResponse, DraftResponse } from "../../lib/types";
+import {
+  apiClient,
+  ApiError,
+  buildCommandFingerprint,
+  formatApiError,
+  PendingCommandKeyState,
+  resolvePendingCommandKey,
+  shouldRotateCommandKey,
+} from "../../lib/api-client";
+import {
+  buildDraftRequest,
+  createAcceptedDraftOrigin,
+  interpretDraftResponse,
+  MAX_AI_SOURCE_TEXT_LENGTH,
+  validateAiSourceText,
+} from "../../lib/ai-draft";
+import {
+  AiDraftLanguage,
+  CreateTicketRequest,
+  DraftOriginInput,
+  DraftProvenance,
+  DraftResponse,
+  Ticket,
+  TicketSource,
+} from "../../lib/types";
 import { Button } from "../../components/ui/Button";
-import { Modal } from "../../components/ui/Modal";
+import {
+  AiDraftReviewModal,
+  LANGUAGE_LABELS,
+  ProvenanceDisclosure,
+} from "./AiDraftReviewModal";
 
 export const TicketCreate: React.FC = () => {
   const navigate = useNavigate();
@@ -13,59 +47,82 @@ export const TicketCreate: React.FC = () => {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [sourceChannel, setSourceChannel] = useState<IntakeChannel>("Web");
+  const [sourceChannel, setSourceChannel] = useState<TicketSource>("Web");
   const [requesterId, setRequesterId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [formIdempotencyKey, setFormIdempotencyKey] = useState<string>(() => createIdempotencyKey());
+  const pendingSubmitKeyRef = useRef<PendingCommandKeyState | null>(null);
 
   // AI Refinement State
   const [aiLanguage, setAiLanguage] = useState<AiDraftLanguage>("en");
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
-  const [aiDraft, setAiDraft] = useState<AiDraftResponse | null>(null);
+  const [aiSourceSnapshot, setAiSourceSnapshot] = useState("");
   const [editableRefinedDesc, setEditableRefinedDesc] = useState("");
+  const [aiWarnings, setAiWarnings] = useState<string[]>([]);
+  const [aiProvenance, setAiProvenance] = useState<DraftProvenance | null>(null);
+  const [aiRequiresReview, setAiRequiresReview] = useState(true);
+  const [clarificationNotice, setClarificationNotice] = useState<{
+    warnings: string[];
+    provenance: DraftProvenance | null;
+  } | null>(null);
+  const [acceptedDraftOrigin, setAcceptedDraftOrigin] = useState<DraftOriginInput | null>(null);
 
   const handleAiRefine = async () => {
-    if (!description.trim()) {
-      setErrorMsg("Please enter an issue description first before requesting AI refinement.");
+    const validationError = validateAiSourceText(description);
+    if (validationError) {
+      setErrorMsg(validationError);
       return;
     }
+
     setErrorMsg(null);
+    setClarificationNotice(null);
     setIsAiLoading(true);
 
     try {
       const response = await apiClient<DraftResponse>("/api/v1/ai/document-drafts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          task: "refine_ticket",
-          sourceText: description,
-          language: aiLanguage === "fil" ? "fil" : "en",
-          recordKind: "ticket",
-        }),
+        body: JSON.stringify(buildDraftRequest(description, aiLanguage)),
         timeoutMs: 30000,
       });
 
-      if (response.data && response.data.suggestion) {
-        const draft: AiDraftResponse = {
-          status: "success",
-          refinedTitle: undefined,
-          refinedDescription: response.data.suggestion,
-          warnings: response.data.warnings || [],
-          requiresUserReview: true,
-        };
-        setAiDraft(draft);
-        setEditableRefinedDesc(draft.refinedDescription || "");
-        setAiModalOpen(true);
-      } else {
-        setErrorMsg("AI refinement returned no suggestion for the provided text. Please proceed with manual editing.");
+      const interpreted = interpretDraftResponse(response.data);
+      if (interpreted.kind === "needs_clarification") {
+        // Never surface suggestion text or overwrite manual text on clarification
+        setClarificationNotice({
+          warnings:
+            interpreted.warnings.length > 0
+              ? interpreted.warnings
+              : [
+                  "Additional factual details are required before an AI refinement can be proposed. Your manual description was kept unchanged.",
+                ],
+          provenance: interpreted.provenance,
+        });
+        return;
       }
+
+      if (interpreted.kind === "suggestion") {
+        setAiSourceSnapshot(interpreted.sourceText || description.trim());
+        setEditableRefinedDesc(interpreted.suggestion);
+        setAiWarnings(interpreted.warnings);
+        setAiProvenance(interpreted.provenance);
+        setAiRequiresReview(interpreted.requiresUserReview);
+        setAiModalOpen(true);
+        return;
+      }
+
+      setErrorMsg(
+        "AI refinement returned no suggestion for the provided text. Please proceed with manual editing."
+      );
     } catch (err) {
       if (err instanceof ApiError && err.status === 503) {
-        setErrorMsg("AI documentation assistant is unconfigured on the server. Please draft manually.");
+        setErrorMsg(
+          "AI documentation assistant is unconfigured on the server. Please draft manually."
+        );
       } else {
-        setErrorMsg("AI refinement endpoint unavailable. Manual editing preserved.");
+        setErrorMsg(
+          formatApiError(err, "AI refinement endpoint unavailable. Manual editing preserved.")
+        );
       }
     } finally {
       setIsAiLoading(false);
@@ -73,11 +130,10 @@ export const TicketCreate: React.FC = () => {
   };
 
   const handleApplyAiRefinement = () => {
-    if (aiDraft?.refinedTitle && !title.trim()) {
-      setTitle(aiDraft.refinedTitle);
-    }
     if (editableRefinedDesc.trim()) {
       setDescription(editableRefinedDesc.trim());
+      setAcceptedDraftOrigin(createAcceptedDraftOrigin(aiSourceSnapshot || description.trim()));
+      setClarificationNotice(null);
     }
     setAiModalOpen(false);
   };
@@ -96,39 +152,35 @@ export const TicketCreate: React.FC = () => {
       return;
     }
 
+    const payload: CreateTicketRequest = {
+      title: title.trim(),
+      description: description.trim(),
+      sourceChannel,
+      ...(isSupervisor && requesterId.trim() ? { requesterId: requesterId.trim() } : {}),
+      ...(acceptedDraftOrigin ? { draftOrigin: acceptedDraftOrigin } : {}),
+    };
+
+    const fingerprint = buildCommandFingerprint("/api/v1/tickets", null, payload);
+    const keyState = resolvePendingCommandKey(pendingSubmitKeyRef.current, fingerprint);
+    pendingSubmitKeyRef.current = keyState;
+
     setIsSubmitting(true);
     try {
-      const payload: {
-        title: string;
-        description: string;
-        sourceChannel?: IntakeChannel;
-        requesterId?: string;
-      } = {
-        title: title.trim(),
-        description: description.trim(),
-        sourceChannel,
-      };
-
-      if (isSupervisor && requesterId.trim()) {
-        payload.requesterId = requesterId.trim();
-      }
-
       const res = await apiClient<Ticket>("/api/v1/tickets", {
         method: "POST",
         body: JSON.stringify(payload),
-        idempotencyKey: formIdempotencyKey,
+        idempotencyKey: keyState.key,
       });
 
-      setFormIdempotencyKey(createIdempotencyKey());
-
-      // Navigate directly to the newly created authoritative record
+      pendingSubmitKeyRef.current = null;
       navigate(`/tickets/${res.data.id}`);
     } catch (err) {
-      if (err instanceof ApiError) {
-        setErrorMsg(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);
-      } else {
-        setErrorMsg("Failed to communicate with the ticket creation endpoint.");
+      if (shouldRotateCommandKey(err)) {
+        pendingSubmitKeyRef.current = null;
       }
+      setErrorMsg(
+        formatApiError(err, "Failed to communicate with the ticket creation endpoint.")
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -143,26 +195,34 @@ export const TicketCreate: React.FC = () => {
         <div>
           <h1 className="text-lg font-bold text-text-primary">Submit Support Ticket</h1>
           <p className="text-xs text-text-secondary">
-            Creates an authoritative, immutable audit-tracked record in the backend monolith.
+            Creates an authoritative, immutable audit-tracked record in the service database.
           </p>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+        >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <div>{errorMsg}</div>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6 shadow-2xs">
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6 shadow-2xs"
+      >
         {/* Requester Identity Context */}
         <div className="rounded-lg bg-surface-secondary p-3 border border-border-default flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
           <div>
-            <span className="font-semibold text-text-primary">Authenticated User:</span> {session?.username || session?.id.slice(0, 8)}
+            <span className="font-semibold text-text-primary">Authenticated User:</span>{" "}
+            {session?.username || session?.id.slice(0, 8)}
           </div>
           <div>
-            <span className="font-semibold text-text-primary">Role Scope:</span> {session?.roles?.join(", ") || "Requester"}
+            <span className="font-semibold text-text-primary">Role Scope:</span>{" "}
+            {session?.roles?.join(", ") || "Requester"}
           </div>
         </div>
 
@@ -172,7 +232,9 @@ export const TicketCreate: React.FC = () => {
             <label htmlFor="ticket-title-input" className="block text-xs font-semibold text-text-primary">
               Issue Summary <span className="text-status-danger">*</span>
             </label>
-            <span className="text-3xs text-text-secondary font-mono">{title.length}/200</span>
+            <span className="text-3xs text-text-secondary font-mono tabular-nums">
+              {title.length}/200
+            </span>
           </div>
           <input
             id="ticket-title-input"
@@ -182,7 +244,7 @@ export const TicketCreate: React.FC = () => {
             placeholder="e.g. Barcode scanner unpowered at packing station 3"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/60 focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+            className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/60 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
           />
         </div>
 
@@ -194,24 +256,31 @@ export const TicketCreate: React.FC = () => {
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="ticket-source-channel" className="block text-3xs font-semibold text-text-primary mb-1">
+                <label
+                  htmlFor="ticket-source-channel"
+                  className="block text-3xs font-semibold text-text-primary mb-1"
+                >
                   Intake Channel
                 </label>
                 <select
                   id="ticket-source-channel"
                   value={sourceChannel}
-                  onChange={(e) => setSourceChannel(e.target.value as IntakeChannel)}
-                  className="w-full rounded-md border border-border-default bg-white px-2 py-1 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                  onChange={(e) => setSourceChannel(e.target.value as TicketSource)}
+                  className="w-full rounded-md border border-border-default bg-white px-2 py-1 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 >
                   <option value="Web">Web (Self-Service)</option>
                   <option value="Phone">Phone Call</option>
                   <option value="Viber">Viber Message</option>
                   <option value="WalkIn">Walk-In Intake</option>
+                  <option value="VoIP">VoIP Telephony</option>
                 </select>
               </div>
 
               <div>
-                <label htmlFor="ticket-requester-id" className="block text-3xs font-semibold text-text-primary mb-1">
+                <label
+                  htmlFor="ticket-requester-id"
+                  className="block text-3xs font-semibold text-text-primary mb-1"
+                >
                   Requester UUID (Optional)
                 </label>
                 <input
@@ -220,7 +289,7 @@ export const TicketCreate: React.FC = () => {
                   placeholder="Leave blank for self"
                   value={requesterId}
                   onChange={(e) => setRequesterId(e.target.value)}
-                  className="w-full rounded-md border border-border-default bg-white px-2 py-1 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-primary font-mono"
+                  className="w-full rounded-md border border-border-default bg-white px-2 py-1 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring font-mono"
                 />
               </div>
             </div>
@@ -234,31 +303,34 @@ export const TicketCreate: React.FC = () => {
               <label htmlFor="ticket-desc-input" className="block text-xs font-semibold text-text-primary">
                 Detailed Narrative <span className="text-status-danger">*</span>
               </label>
-              <span className="text-3xs text-text-secondary font-mono">{description.length}/10000</span>
+              <span className="text-3xs text-text-secondary font-mono tabular-nums">
+                {description.length}/10000
+              </span>
+              {description.trim().length > MAX_AI_SOURCE_TEXT_LENGTH && (
+                <span className="text-3xs text-status-warning font-medium">
+                  (Exceeds {MAX_AI_SOURCE_TEXT_LENGTH}-char AI draft limit)
+                </span>
+              )}
             </div>
 
             {/* AI Refinement Toolbar */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-3xs text-text-secondary">Language:</span>
               <div className="inline-flex rounded border border-border-default p-0.5 bg-surface-secondary">
-                <button
-                  type="button"
-                  onClick={() => setAiLanguage("en")}
-                  className={`px-1.5 py-0.5 text-3xs font-medium rounded transition-colors cursor-pointer ${
-                    aiLanguage === "en" ? "bg-white text-brand-primary shadow-2xs" : "text-text-secondary"
-                  }`}
-                >
-                  English
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAiLanguage("fil")}
-                  className={`px-1.5 py-0.5 text-3xs font-medium rounded transition-colors cursor-pointer ${
-                    aiLanguage === "fil" ? "bg-white text-brand-primary shadow-2xs" : "text-text-secondary"
-                  }`}
-                >
-                  Taglish
-                </button>
+                {(["en", "fil", "taglish"] as AiDraftLanguage[]).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setAiLanguage(lang)}
+                    className={`px-1.5 py-0.5 text-3xs font-medium rounded transition-colors cursor-pointer ${
+                      aiLanguage === lang
+                        ? "bg-white text-brand-primary shadow-2xs"
+                        : "text-text-secondary hover:text-text-primary"
+                    }`}
+                  >
+                    {LANGUAGE_LABELS[lang]}
+                  </button>
+                ))}
               </div>
 
               <Button
@@ -282,11 +354,56 @@ export const TicketCreate: React.FC = () => {
             maxLength={10000}
             placeholder="Provide observed fault symptoms, location, and hardware identifiers verbatim..."
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary leading-relaxed focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary font-sans"
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              setDescription(nextVal);
+              if (!nextVal.trim()) {
+                setAcceptedDraftOrigin(null);
+              }
+            }}
+            className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary leading-relaxed focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring font-sans"
           />
+
+          {clarificationNotice && (
+            <div className="mt-2 space-y-2 rounded-lg border border-status-warning/30 bg-status-warning/10 p-3 text-xs text-text-primary">
+              <div className="flex items-start gap-2 text-status-warning">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-semibold">Clarification Needed Before AI Drafting</p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-text-primary">
+                    {clarificationNotice.warnings.map((warning, idx) => (
+                      <li key={idx}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              <ProvenanceDisclosure
+                provenance={clarificationNotice.provenance}
+                requiresUserReview={true}
+              />
+            </div>
+          )}
+
+          {acceptedDraftOrigin && (
+            <div className="mt-2 rounded-md border border-status-success/30 bg-status-success/10 px-3 py-2 text-3xs text-status-success flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Human-reviewed AI draft applied. Draft provenance will be recorded with your submission.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAcceptedDraftOrigin(null)}
+                className="underline font-medium hover:opacity-80 cursor-pointer"
+              >
+                Clear Origin
+              </button>
+            </div>
+          )}
+
           <p className="mt-1 text-3xs text-text-secondary">
-            AI refinement is human-reviewed assistance. It will never overwrite text or submit without your explicit confirmation.
+            AI refinement is human-reviewed assistance (max {MAX_AI_SOURCE_TEXT_LENGTH} characters). It will never overwrite text or submit without your explicit confirmation.
           </p>
         </div>
 
@@ -297,67 +414,31 @@ export const TicketCreate: React.FC = () => {
               Cancel
             </Button>
           </Link>
-          <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting} className="gap-1.5 bg-brand-primary">
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            isLoading={isSubmitting}
+            className="gap-1.5 bg-brand-primary"
+          >
             <Send className="h-3.5 w-3.5" />
-            <span>Submit to Authoritative Monolith</span>
+            <span>Submit Request</span>
           </Button>
         </div>
       </form>
 
-      {/* AI Refinement Review Modal */}
-      <Modal
+      <AiDraftReviewModal
         isOpen={aiModalOpen}
         onClose={() => setAiModalOpen(false)}
-        title="Review Proposed AI Refinement"
-        description="Review the structured draft proposal below. You must approve before it touches your form."
-        maxWidth="xl"
-      >
-        <div className="space-y-3">
-          <div className="rounded-md border border-brand-primary/20 bg-brand-primary/5 p-3 text-xs text-brand-primary leading-relaxed">
-            <strong>Human Review Guardrail:</strong> AI cannot diagnose issues or invent unperformed tests. Verify all hardware facts and symptoms.
-          </div>
-
-          {aiDraft?.warnings && aiDraft.warnings.length > 0 && (
-            <div className="rounded-md bg-status-warning/10 p-2.5 border border-status-warning/20 text-xs text-status-warning flex items-start gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-              <div>{aiDraft.warnings.join(" ")}</div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <span className="block text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1">
-                Original Input
-              </span>
-              <div className="rounded-md border border-border-default bg-canvas p-2.5 text-xs text-text-primary whitespace-pre-wrap max-h-48 overflow-y-auto">
-                {description}
-              </div>
-            </div>
-
-            <div>
-              <span className="block text-3xs font-bold uppercase tracking-wider text-brand-primary mb-1">
-                Proposed Revision ({aiLanguage === "fil" ? "Taglish" : "English"})
-              </span>
-              <textarea
-                rows={6}
-                value={editableRefinedDesc}
-                onChange={(e) => setEditableRefinedDesc(e.target.value)}
-                className="w-full rounded-md border border-brand-primary/40 bg-white p-2.5 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border-default">
-            <Button variant="ghost" size="sm" onClick={() => setAiModalOpen(false)}>
-              Keep Original
-            </Button>
-            <Button variant="primary" size="sm" onClick={handleApplyAiRefinement} className="gap-1.5 bg-brand-primary">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Apply Refinement to Form</span>
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        language={aiLanguage}
+        originalText={aiSourceSnapshot || description}
+        editableSuggestion={editableRefinedDesc}
+        onChangeSuggestion={setEditableRefinedDesc}
+        warnings={aiWarnings}
+        provenance={aiProvenance}
+        requiresUserReview={aiRequiresReview}
+        onApply={handleApplyAiRefinement}
+      />
     </div>
   );
 };
