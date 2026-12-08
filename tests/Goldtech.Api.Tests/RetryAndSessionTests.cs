@@ -86,6 +86,19 @@ public sealed partial class TicketTests
         Assert.Equal(1, await db.SecurityEvents.CountAsync(s => s.ActorId == account.Id && s.Action == "logout"));
     }
     [Fact]
+    public async Task DeadSessionCookieDoesNotBlockSigningInAgain()
+    {
+        var account = await NewSession(DateTimeOffset.UtcNow.AddSeconds(-1));
+        using var client = f.Client();
+        client.DefaultRequestHeaders.Add("Cookie", "__Host-Goldtech=" + account.Token);
+        var credentials = new { username = account.Name, password = PilotFixture.Password, useCookies = true };
+        client.DefaultRequestHeaders.Add("Origin", "https://attacker.example.test");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/v1/auth/login", credentials)).StatusCode);
+        client.DefaultRequestHeaders.Remove("Origin");
+        client.DefaultRequestHeaders.Add("Origin", "https://localhost");
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/login", credentials)).StatusCode);
+    }
+    [Fact]
     public async Task PasswordFailuresLockAccountAndRevokeExistingSession()
     {
         var account = await NewSession(DateTimeOffset.UtcNow.AddHours(1));
