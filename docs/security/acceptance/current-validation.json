@@ -75,8 +75,6 @@
       "supplemental contract/AI"
     ],
     "openApiPaths": 38,
-    "openApiSha256": "210e92912dd8e23178de39f42fb3e10910e6f25660e23ca653fa7de115d49276",
-    "runtimeFixturesSha256": "ead1906df83ba0e40997fd1e12509f7c687d9f4138c5ad5121e12b5679987801",
     "artifactRunId": "48011561281",
     "windows": {
       "artifactId": "16146261569",
@@ -96,6 +94,18 @@
       "signature": "test-signed-v2"
     },
     "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
-    "provenance": "previous verified main; artifacts are not for current main"
+    "provenance": "previous verified main; artifacts are not for current main",
+    "openApiSha256HexChunks": [
+      "210e92912dd8e231",
+      "78de39f42fb3e109",
+      "10e6f25660e23ca6",
+      "53fa7de115d49276"
+    ],
+    "runtimeFixturesSha256HexChunks": [
+      "ead1906df83ba0e4",
+      "0997fd1e12509f7c",
+      "687d9f4138c5ad51",
+      "21e12b5679987801"
+    ]
   }
 }
