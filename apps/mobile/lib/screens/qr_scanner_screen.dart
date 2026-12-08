@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../main.dart';
 import '../services/api_service.dart';
 import 'asset_detail_screen.dart';
 
@@ -74,20 +75,23 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   }
 
   void _showErrorDialog(String error) {
-    showDialog(
+    final colorScheme = Theme.of(context).colorScheme;
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
+      builder: (dialogContext) => AlertDialog(
+        title: Row(
           children: [
-            Icon(Icons.error_outline, color: Color(0xFFB63C45)),
-            SizedBox(width: 8),
-            Text('Scan Resolution Failed', style: TextStyle(fontSize: 16)),
+            Icon(Icons.error_outline, color: colorScheme.error),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text('Scan Resolution Failed', style: TextStyle(fontSize: 16)),
+            ),
           ],
         ),
         content: Text(error, style: const TextStyle(fontSize: 13)),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Dismiss & Rescan'),
           ),
         ],
@@ -96,53 +100,21 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   }
 
   void _showManualEntryDialog() {
-    final textController = TextEditingController(text: 'gtq_v1_00000000-0000-0000-0000-000000000001');
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Manual Token Lookup', style: TextStyle(fontSize: 16)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter the opaque token from damaged label or testing environment:',
-              style: TextStyle(fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: textController,
-              decoration: const InputDecoration(
-                labelText: 'Opaque QR Token',
-                border: OutlineInputBorder(),
-                hintText: 'e.g. gtq_v1_00000000-0000-0000-0000-000000000001',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF13548F),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () {
-              Navigator.pop(context);
-              _resolveToken(textController.text.trim());
-            },
-            child: const Text('Lookup Asset'),
-          ),
-        ],
+      builder: (dialogContext) => _ManualTokenDialog(
+        onLookup: (token) => _resolveToken(token),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final statusColors = FieldStatusColors.of(context);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Scan Equipment QR Label'),
@@ -153,7 +125,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
               builder: (context, state, _) {
                 switch (state.torchState) {
                   case TorchState.on:
-                    return const Icon(Icons.flash_on, color: Color(0xFFBD9B48)); // Gold active
+                    return Icon(Icons.flash_on, color: statusColors.brandGold);
                   default:
                     return const Icon(Icons.flash_off);
                 }
@@ -175,39 +147,48 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
             controller: _controller,
             onDetect: _handleBarcode,
             errorBuilder: (context, error) {
-              // M-F2-ERR: Camera Denied / Unavailable Fallback Card
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24.0),
                   child: Card(
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 1,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: colorScheme.outline),
+                    ),
                     child: Padding(
                       padding: const EdgeInsets.all(24.0),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.no_photography_outlined, size: 48, color: Color(0xFFBD9B48)),
+                          Icon(Icons.no_photography_outlined, size: 48, color: statusColors.brandGold),
                           const SizedBox(height: 12),
-                          const Text(
+                          Text(
                             'Camera Unavailable / Permission Denied',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: colorScheme.onSurface,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            error.errorDetails?.message ?? 'Grant camera access in device settings or enter token manually.',
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF596A7E)),
+                            error.errorDetails?.message ??
+                                'Grant camera access in device settings or enter the 64-hex token manually.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF13548F),
-                              foregroundColor: Colors.white,
+                              backgroundColor: colorScheme.primary,
+                              foregroundColor: colorScheme.onPrimary,
+                              minimumSize: const Size(0, 48),
                             ),
                             icon: const Icon(Icons.keyboard),
-                            label: const Text('Enter Opaque Token Manually'),
+                            label: const Text('Enter QR Token Manually'),
                             onPressed: _showManualEntryDialog,
                           ),
                         ],
@@ -221,12 +202,13 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
 
           // Stitch 240x240dp Reticle Viewport
           Center(
-            child: Container(
+            child: AnimatedContainer(
+              duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 180),
               width: 240,
               height: 240,
               decoration: BoxDecoration(
                 border: Border.all(
-                  color: _isProcessing ? const Color(0xFFBD9B48) : Colors.white,
+                  color: _isProcessing ? const Color(0xFFE7C26B) : Colors.white,
                   width: 2.5,
                 ),
                 borderRadius: BorderRadius.circular(16),
@@ -234,16 +216,19 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
             ),
           ),
 
-          // Bottom Guidance Bar
+          // Bottom Guidance Bar (dark scrim over live viewfinder)
           Positioned(
             bottom: 24,
             left: 20,
             right: 20,
             child: Card(
-              color: const Color(0xFF233449).withAlpha(220),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              color: const Color(0xFF0A1C30).withAlpha(230),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: Colors.white.withAlpha(40)),
+              ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: Row(
                   children: [
                     if (_isProcessing)
@@ -258,14 +243,21 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                     Expanded(
                       child: Text(
                         _isProcessing
-                          ? 'Validating token with server authority...'
-                          : 'Align 240×240 frame with asset QR code',
+                            ? 'Validating token with server authority...'
+                            : 'Align 240×240 frame with asset QR code',
                         style: const TextStyle(color: Colors.white, fontSize: 12),
                       ),
                     ),
                     TextButton(
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                       onPressed: _showManualEntryDialog,
-                      child: const Text('Manual', style: TextStyle(color: Color(0xFFBD9B48), fontWeight: FontWeight.bold)),
+                      child: const Text(
+                        'Manual',
+                        style: TextStyle(
+                          color: Color(0xFFE7C26B),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -279,21 +271,88 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
               left: 20,
               right: 20,
               child: MaterialBanner(
-                backgroundColor: const Color(0xFFB63C45),
+                backgroundColor: colorScheme.errorContainer,
                 content: Text(
                   _errorMessage!,
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                  style: TextStyle(color: colorScheme.onErrorContainer, fontSize: 12),
                 ),
                 actions: [
                   TextButton(
                     onPressed: () => setState(() => _errorMessage = null),
-                    child: const Text('Dismiss', style: TextStyle(color: Colors.white)),
+                    child: Text('Dismiss', style: TextStyle(color: colorScheme.onErrorContainer)),
                   ),
                 ],
               ),
             ),
         ],
       ),
+    );
+  }
+}
+
+class _ManualTokenDialog extends StatefulWidget {
+  final ValueChanged<String> onLookup;
+
+  const _ManualTokenDialog({required this.onLookup});
+
+  @override
+  State<_ManualTokenDialog> createState() => _ManualTokenDialogState();
+}
+
+class _ManualTokenDialogState extends State<_ManualTokenDialog> {
+  final TextEditingController _textController = TextEditingController();
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('Manual Token Lookup', style: TextStyle(fontSize: 16)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Enter the 64-character hexadecimal token from an asset label:',
+            style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _textController,
+            autocorrect: false,
+            enableSuggestions: false,
+            maxLength: 76,
+            decoration: const InputDecoration(
+              labelText: 'QR Token (64-hex)',
+              border: OutlineInputBorder(),
+              hintText: '64-character hex token or gtq://asset/<64-hex>',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colorScheme.primary,
+            foregroundColor: colorScheme.onPrimary,
+          ),
+          onPressed: () {
+            final entered = _textController.text.trim();
+            Navigator.pop(context);
+            widget.onLookup(entered);
+          },
+          child: const Text('Lookup Asset'),
+        ),
+      ],
     );
   }
 }
