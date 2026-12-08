@@ -1,0 +1,39 @@
+# Synthetic staging provider experiments
+
+This is an explicit synthetic-only experimental extension to ADR-0004's local pilot. Remote adapters do not replace mandatory local inference or authorize confidential processing. All outputs remain unqualified and require human review; no provider or named model is assumed free. No remote requests or model qualifications were performed to implement the adapters.
+
+The existing `IAiDocumentDraftService` remains the boundary. `AddDrafting` registers its bounded HTTP client and shared circuit; no Program changes are needed. `Ai:Enabled=false` disables inference before network I/O (503 `ai_disabled`), including Render previews. Existing no-model behavior remains 503 `ai_configuration`.
+
+Operator-only configuration (environment variables use double underscores):
+
+| Setting | Default / behavior |
+|---|---|
+| `Ai:Provider` | `ollama`; alternatives `local-compatible`, `openrouter`, `huggingface` |
+| `Ai:Model` | Required explicit model ID; no model selected implicitly |
+| `Ai:ModelVersion` | Optional operator-recorded immutable version/digest; absent stays null, never inferred |
+| `Ai:OllamaUrl` | `http://127.0.0.1:11434`; loopback origins or exact `http://ollama:11434` |
+| `Ai:LocalUrl` | `http://localhost:8080`; loopback origins or exact `http://inference:8080` |
+| `Ai:AllowExternalSynthetic` | Absent/false; must equal `true` for remote inference |
+| `Ai:SyntheticDataOnly` | Absent/false; operator must attest an isolated synthetic deployment before setting `true` |
+| `ASPNETCORE_ENVIRONMENT` | Must be exactly `Staging` for remote inference |
+| `Ai:openrouter:ApiKey` / `Ai:huggingface:ApiKey` | Server secret store only; required for selected remote provider |
+
+Local origins reject userinfo, paths, queries, fragments and arbitrary network hosts. Compose service names are fixed allowlists, not permission to trust any private network. Runtime DNS/network policy must keep these names inside the isolated inference network. The gateway must never route to inference ports. HTTP redirects, ambient HTTP proxy settings and cookies are disabled in the registered transport.
+
+Remote endpoints are fixed in code: [OpenRouter chat completions](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) and [Hugging Face chat completion](https://huggingface.co/docs/inference-providers/tasks/chat-completion). They use compatible non-streaming structured JSON requests. The local-compatible adapter supports a configured llama.cpp/vLLM-compatible endpoint; compatibility depends on installed runtime/model and is not a claim of live testing. Unsupported structured-output options fail visibly instead of silently changing provider or stripping safeguards.
+
+The synthetic flags are a deployment assertion, not a PII detector. Do not enable them on a deployment that can ingest confidential data. No automatic local-to-remote fallback exists. API input/context authorization, conservative fidelity checking and ordinary-save boundaries remain intact.
+
+A generation has one 30-second budget including up to two exponential-backoff retries for 429/5xx (200/400 ms unless bounded Retry-After applies). Retry-After above two seconds fails unavailable instead of violating the server's delay. Retries can incur duplicate provider charges; no paid inference is authorized by these configurations. Caller cancellation propagates, output is capped at 32 KiB / 6,000 characters, inputs at 4,000 characters. Three failed generations open a shared 30-second circuit; success resets it. Existing endpoint capacity admits one generation at a time. Error responses contain normalized codes, not provider error bodies, keys or source text.
+
+Successful and fidelity-rejected responses include additive `provenance`: provider, external/local indicator, requested model, optional configured version, generation UTC time, elapsed milliseconds, `qualification=unqualified`, `reviewStatus=required`. Early refusal has null provenance because no generation happened. This adds OpenAPI types; regenerate the composed running API contract during serial integration. No database migration is introduced.
+
+Qualification remains governed by `docs/ai/qualification.md`: synthetic English/Filipino/Taglish screening, measured cold/warm/first-token and total latency, process-tree memory, concurrency and independent factual/usefulness review. Non-streaming adapters cannot claim first-token timing; measure it in a separate direct runtime benchmark. No 4B/9B/12B/20B model should be downloaded/run until capacity permits. Historical failures stay negative evidence. Core manual operations remain usable when inference is unavailable.
+
+## Verification evidence (2026-11-08)
+
+- TDD: new provider suite initially produced 11 failures; disabled-provider regression separately failed before the kill switch. Final `dotnet test tests/Goldtech.Api.Tests --no-restore --filter 'FullyQualifiedName~DraftProviderTests|FullyQualifiedName~OllamaAdapterTests|FullyQualifiedName~AiQualificationTests' --verbosity quiet`: 29 passed, zero failed/skipped. Uses injected synthetic HTTP handlers, not live providers.
+- `python3 -m unittest discover -s tests/ai -v`: seven passed. `python3 scripts/evaluate-ai-drafts.py --reference-baseline`: 60/60 authored references screen-safe, explicitly UNQUALIFIED; no model inference evidence.
+- `python3 scripts/verify.py --scope bootstrap`: PASS. `git diff --check`: PASS. `gitleaks git --staged --no-banner --redact`: no leaks found.
+- Database-backed endpoint regression and composed OpenAPI regeneration are serial integration gates; this worktree has no configured disposable test database. No model download, provider credential validation, real inference, production qualification or Windows/UI acceptance was performed.
+- `dotnet build src/Goldtech.Api/Goldtech.Api.csproj -c Release --no-restore --verbosity minimal`: succeeded, zero warnings/errors. Scoped `dotnet format whitespace` verification for API AI files and provider tests: both exited zero.

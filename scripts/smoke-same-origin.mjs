@@ -5,9 +5,16 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-const connection = process.env.ConnectionStrings__Database;
-assert(connection && /Database=[^;]*_test(?:;|$)/i.test(connection), 'An isolated _test database is required');
+// Use the same restricted parser as desktop integration, before any side effect.
+try {
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+    [fileURLToPath(new URL('./ci_safety.py', import.meta.url))], { stdio: 'ignore' });
+} catch {
+  console.error('Disposable database preflight failed; no smoke mutation was attempted.');
+  process.exit(1);
+}
 const scratch = mkdtempSync(join(tmpdir(), 'goldtech-proxy-'));
 const certPath = join(scratch, 'cert.pem'), keyPath = join(scratch, 'key.pem');
 const binary = resolve('src/Goldtech.Api/bin/Release/net10.0/Goldtech.Api.dll');

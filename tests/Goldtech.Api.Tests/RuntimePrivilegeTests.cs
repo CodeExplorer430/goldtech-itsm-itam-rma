@@ -1,0 +1,136 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using Npgsql;
+using Xunit;
+
+namespace Goldtech.Api.Tests;
+
+[Collection("PostgreSQL")]
+public sealed class RuntimePrivilegeTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StagingMigrationInstallsExplicitRuntimePrivileges(bool legacyGrants)
+    {
+        var configuration = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("ConnectionStrings__Database"));
+        Assert.EndsWith("_test", configuration.Database);
+        Assert.Contains(configuration.Host, new[] { "localhost", "127.0.0.1" });
+        await using var admin = new NpgsqlConnection(configuration.ConnectionString);
+        await admin.OpenAsync();
+        var database = $"privilege_{Guid.NewGuid():N}_test";
+        var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+
+        // CREATE ROLE must fail if the cluster already has this identity. Only drop objects created by this test.
+        await Execute(admin, $"CREATE ROLE goldtech_runtime LOGIN PASSWORD '{password}'");
+        try
+        {
+            await Execute(admin, $"""CREATE DATABASE "{database}" """);
+            try
+            {
+                configuration.Database = database;
+                configuration.Pooling = false;
+                await using var owner = new NpgsqlConnection(configuration.ConnectionString);
+                await owner.OpenAsync();
+                await Execute(owner, "GRANT USAGE ON SCHEMA public TO goldtech_runtime");
+                if (legacyGrants)
+                {
+                    await Execute(owner, "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO goldtech_runtime");
+                    await Execute(owner, "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO goldtech_runtime");
+                    await Migrate(configuration, reconcile: false);
+                }
+
+                await Migrate(configuration, reconcile: true);
+                await Migrate(configuration, reconcile: true);
+                await Execute(owner, "CREATE TABLE public.privilege_future_table (id integer)");
+                await Execute(owner, "CREATE SEQUENCE public.privilege_future_sequence");
+
+                configuration.Username = "goldtech_runtime";
+                configuration.Password = password;
+                await using var runtime = new NpgsqlConnection(configuration.ConnectionString);
+                await runtime.OpenAsync();
+                async Task<bool> Has(string relation, string privilege)
+                {
+                    await using var command = new NpgsqlCommand("SELECT has_table_privilege($1, $2)", runtime)
+                    {
+                        Parameters = { new() { Value = "public.\"" + relation + "\"" }, new() { Value = privilege } }
+                    };
+                    return (bool)(await command.ExecuteScalarAsync())!;
+                }
+
+                foreach (var table in new[] { "Events", "SecurityEvents", "Diagnoses", "DraftOrigins", "AssetHistory", "AssetInspections", "ComponentChanges", "ProductServiceEvents" })
+                {
+                    Assert.True(await Has(table, "SELECT"), table);
+                    Assert.True(await Has(table, "INSERT"), table);
+                    foreach (var privilege in new[] { "UPDATE", "DELETE", "TRUNCATE" })
+                        Assert.False(await Has(table, privilege), $"{table} {privilege}");
+                }
+
+                Assert.True(await Has("__EFMigrationsHistory", "SELECT"));
+                foreach (var privilege in new[] { "INSERT", "UPDATE", "DELETE", "TRUNCATE" })
+                    Assert.False(await Has("__EFMigrationsHistory", privilege), privilege);
+
+                Assert.False(await Has("privilege_future_table", "SELECT, INSERT, UPDATE, DELETE"));
+                Assert.False(await Has("AspNetRoleClaims", "SELECT, INSERT, UPDATE, DELETE"));
+                Assert.False(await Has("AspNetUserRoles", "INSERT, UPDATE, DELETE"));
+                await using (var command = new NpgsqlCommand("SELECT has_sequence_privilege('public.privilege_future_sequence', 'USAGE, SELECT, UPDATE')", runtime))
+                    Assert.Equal(false, await command.ExecuteScalarAsync());
+                await Execute(runtime, """SELECT nextval('public."AssetServiceTags"'), nextval('public.product_service_number')""");
+
+                await Execute(runtime, """DELETE FROM public."Sessions" WHERE false; DELETE FROM public."Commands" WHERE false""");
+                foreach (var sql in new[] {
+                    """UPDATE public."Events" SET "Action" = 'forged' WHERE false""",
+                    """TRUNCATE public."Events" """,
+                    """ALTER TABLE public."Diagnoses" DISABLE TRIGGER ALL""",
+                    """CREATE TABLE public.privilege_disallowed (id integer)""" })
+                {
+                    var failure = await Assert.ThrowsAsync<PostgresException>(() => Execute(runtime, sql));
+                    Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, failure.SqlState);
+                }
+            }
+            finally
+            {
+                await Execute(admin, $"""DROP DATABASE "{database}" """);
+            }
+        }
+        finally
+        {
+            await Execute(admin, "DROP ROLE goldtech_runtime");
+        }
+    }
+
+    private static async Task Execute(NpgsqlConnection connection, string sql)
+    {
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task Migrate(NpgsqlConnectionStringBuilder connection, bool reconcile)
+    {
+        var api = typeof(Program).Assembly.Location;
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            ArgumentList = { api, "--migrate" }
+        };
+        start.Environment["ConnectionStrings__Database"] = connection.ConnectionString;
+        start.Environment["StagingRuntimeRole"] = reconcile ? "true" : "false";
+        using var process = Process.Start(start)!;
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+            throw;
+        }
+        await Task.WhenAll(stdout, stderr);
+        Assert.True(process.ExitCode == 0, "Staging migration command failed. Inspect sanitized operator logs in a disposable database.");
+    }
+}

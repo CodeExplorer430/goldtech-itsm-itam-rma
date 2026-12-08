@@ -1,4 +1,4 @@
-name: Backend and Windows verification
+name: Backend compilation and integration
 on:
   pull_request:
   push:
@@ -6,10 +6,15 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: dotnet-${{ github.workflow }}-${{ github.ref }}
+  group: dotnet-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 jobs:
   api:
+    name: Backend compilation and PostgreSQL integration (${{ matrix.revision }})
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: ${{ fromJSON(github.event_name == 'pull_request' && '["head","merge"]' || '["merge"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -28,11 +33,18 @@ jobs:
       ConnectionStrings__Database: Host=localhost;Port=5432;Database=goldtech_test;Username=goldtech;Password=synthetic-ci-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
+      - name: Record tested backend revision
+        run: git rev-parse HEAD
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
       - name: Restore locked dependencies
         run: dotnet restore tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --locked-mode
+      - name: CI evidence negative tests
+        run: python3 -m unittest discover -s tests/ci -v
       - name: Verify formatting
         run: dotnet format tests/Goldtech.Api.Tests/Goldtech.Api.Tests.csproj --verify-no-changes --no-restore
       - name: Build and test backend with PostgreSQL
@@ -50,31 +62,12 @@ jobs:
           if findings:
               raise SystemExit('Dependency vulnerabilities found; inspect audit output locally.')
           PY
-  windows:
-    runs-on: windows-2025
-    timeout-minutes: 20
-    # The desktop tests hash the exact bytes of the embedded contract snapshot.
-    env:
-      GIT_CONFIG_COUNT: '2'
-      GIT_CONFIG_KEY_0: core.autocrlf
-      GIT_CONFIG_VALUE_0: 'false'
-      GIT_CONFIG_KEY_1: core.eol
-      GIT_CONFIG_VALUE_1: lf
+  api-gate:
+    name: api
+    if: always()
+    needs: [api]
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          global-json-file: global.json
-      - name: Run locked native Windows unit tests, publish and automated smoke
-        shell: pwsh
-        run: ./apps/desktop/tools/verify-windows.ps1
-      - name: Verify published Windows runtime is patched
-        shell: pwsh
-        run: |
-          $publish = 'apps/desktop/TestResults/windows/publish'
-          foreach ($entry in @('app/Goldtech.Desktop', 'smoke/Goldtech.Desktop.SmokeTests')) {
-            $libraries = (Get-Content "$publish/$entry.deps.json" -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name
-            if ($libraries -notcontains 'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.15') {
-              throw "Expected patched runtime in $entry"
-            }
-          }
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.api.result }}

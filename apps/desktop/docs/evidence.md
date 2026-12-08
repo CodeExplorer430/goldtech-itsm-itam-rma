@@ -44,6 +44,16 @@ RMA writes offered to non-assigned roles (now `IsAssignedTechnician`); half-fill
 ## Contract adoption notes (see `contract-mapping.md`)
 Everything the contract does not publish was either dropped or represented as readable text in the free-text fields the contract does publish (RMA findings, evidence, disposition; asset change notes). Those text formats are **client conventions** awaiting backend/Web confirmation.
 
+## 2026-12-08 design fidelity pass (branch `feat/wpf-design-fidelity`, code `7c40ca4`)
+- `-warnaserror` Release cross-build: 0 warnings, 0 errors. Core.Tests without backend: 662 passed, 0 failed, 48 skipped.
+- Real API: 48/48 `Kind=Integration` (with `GOLDTECH_IT_SLOW=1`) against PR #44 `fac3e81`, PostgreSQL 18 container, **fake model**, loopback TLS. PR #44 needs `Ai__Model` set before `composed-backend.sh up`.
+- Wine run `20261208T053013Z`: demo harness 49 PASS / 0 FAIL / 4 INFO at both settings, real-API harness 38 PASS / 0 FAIL / 1 INFO. See `wine-experiment.md`.
+- Screenshots (synthetic demo data, Wine): `screenshots/`.
+- Native Windows (draft PR #52, [run 47995763828](https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/actions/runs/47995763828), head `b8ab3fa`, Windows 10.0.26100, SDK 10.0.403): locked restore, build, **662/662** unit tests, self-contained publish, demo smoke **50 PASS / 0 FAIL / 3 INFO**, including one real OS-level F5 keystroke. Its first run failed 115 tests on CRLF conversion of the pinned contract snapshot (fixed by `.gitattributes`).
+  - The runner work area is 1024x720: every wider size was clamped to about 1044, so **wide layouts are not evidenced on Windows**. Scale was 100% only.
+- Known issues seen in the Windows renders: the queue grid shows a horizontal scrollbar at about 1044 px; the high-contrast shot is a simulated token swap with mismatched button colours and needs a real Windows contrast theme.
+- Not run: human walkthrough, 125/150% scaling, screen reader, ngrok or shared gateway, real model.
+
 ## Reproduction
 ```
 # unit/contract/lint (no backend)

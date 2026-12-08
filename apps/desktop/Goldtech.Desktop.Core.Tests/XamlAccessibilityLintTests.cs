@@ -213,19 +213,58 @@ public partial class XamlAccessibilityLintTests
                && style.Elements().Any(s => Attr(s, "Property") == "app:LiveRegions.Announce");
     }
 
-    [Fact]
-    public void High_contrast_tokens_define_exactly_the_same_keys_as_the_light_tokens()
+    [Theory]
+    [InlineData("Tokens.HighContrast.xaml")]
+    [InlineData("Tokens.Dark.xaml")]
+    public void Alternate_token_sets_define_exactly_the_same_keys_as_the_light_tokens(string file)
     {
-        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        HashSet<string> Keys(string file) =>
-            XDocument.Load(Path.Combine(DesktopRoot(), "Themes", file)).Root!.Elements().Select(e => (string?)e.Attribute(x + "Key")).OfType<string>().ToHashSet();
-
-        var light = Keys("Tokens.xaml");
-        var high = Keys("Tokens.HighContrast.xaml");
+        var light = Tokens("Tokens.xaml").Keys.ToHashSet();
 
         Assert.NotEmpty(light);
-        Assert.Equal([.. light.Order()], [.. high.Order()]);
+        Assert.Equal([.. light.Order()], [.. Tokens(file).Keys.Order()]);
         Assert.DoesNotContain(light, k => k.StartsWith("Style.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Tokens.xaml")]
+    [InlineData("Tokens.Dark.xaml")]
+    public void Text_and_status_colours_meet_aa_contrast(string file)
+    {
+        var t = Tokens(file);
+        string[] surfaces = ["Color.Canvas", "Color.Surface", "Color.SurfaceSecondary"];
+        string[] inks = ["Color.TextPrimary", "Color.TextSecondary", "Color.Primary", "Color.Success", "Color.Warning", "Color.Danger"];
+        var pairs = inks.SelectMany(i => surfaces.Select(s => (i, s)))
+            .Append(("Color.OnPrimary", "Color.Primary")).Append(("Color.Warning", "Color.WarningSoft")).Append(("Color.Danger", "Color.DangerSoft"));
+
+        var problems = pairs.Select(p => (p, Ratio: Contrast(t[p.Item1], t[p.Item2]))).Where(x => x.Ratio < 4.5)
+            .Select(x => $"{file}: {x.p.Item1} on {x.p.Item2} is {x.Ratio:F2}:1").ToList();
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    private static Dictionary<string, string> Tokens(string file)
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        return XDocument.Load(Path.Combine(DesktopRoot(), "Themes", file)).Root!.Elements()
+            .Where(e => e.Attribute(x + "Key") is not null)
+            .ToDictionary(e => (string)e.Attribute(x + "Key")!, e => e.Value.Trim());
+    }
+
+    private static double Contrast(string a, string b)
+    {
+        static double Luminance(string hex)
+        {
+            static double Channel(string h)
+            {
+                var c = Convert.ToInt32(h, 16) / 255.0;
+                return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            }
+
+            return 0.2126 * Channel(hex[1..3]) + 0.7152 * Channel(hex[3..5]) + 0.0722 * Channel(hex[5..7]);
+        }
+
+        var (x, y) = (Luminance(a), Luminance(b));
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
     }
 
     [GeneratedRegex(@"\s*\([^)]*\)")]

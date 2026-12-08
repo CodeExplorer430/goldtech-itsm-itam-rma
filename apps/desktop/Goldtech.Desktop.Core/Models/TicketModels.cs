@@ -8,7 +8,7 @@ public static class TicketPresentation
     public static TicketStatus ParseStatus(string? value) =>
         Enum.TryParse<TicketStatus>(value, ignoreCase: false, out var status) && Enum.IsDefined(status) ? status : TicketStatus.Unknown;
 
-    // Text + glyph so status is never conveyed by color alone.
+    // Status is text in the model; the view adds an icon, so it is never conveyed by colour alone.
     public static string Label(this TicketStatus status) => status switch
     {
         TicketStatus.Open => "Open",
@@ -17,16 +17,6 @@ public static class TicketPresentation
         TicketStatus.Resolved => "Resolved",
         TicketStatus.Closed => "Closed",
         _ => "Unknown",
-    };
-
-    public static string Glyph(this TicketStatus status) => status switch
-    {
-        TicketStatus.Open => "○",
-        TicketStatus.Assigned => "◐",
-        TicketStatus.InProgress => "▶",
-        TicketStatus.Resolved => "✔",
-        TicketStatus.Closed => "■",
-        _ => "?",
     };
 }
 
@@ -49,7 +39,7 @@ public sealed record Ticket(
 {
     public string ShortId => Id.ToString("N")[..8];
 
-    public string StatusText => $"{Status.Glyph()} {Status.Label()}";
+    public string StatusText => Status.Label();
 }
 
 public sealed record TicketPage(IReadOnlyList<Ticket> Items, string? NextCursor);

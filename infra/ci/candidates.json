@@ -1,0 +1,18 @@
+{
+  "desktop": {
+    "sha": "8be699861f21848ea67fdd30c1c0c95c9405440f",
+    "pr": 19
+  },
+  "web": {
+    "sha": "4381a341a9973fac72f4d2e06fea319f9c2fb5ed",
+    "pr": 2
+  },
+  "mobile": {
+    "sha": "4381a341a9973fac72f4d2e06fea319f9c2fb5ed",
+    "pr": 2
+  },
+  "backend": {
+    "sha": "31f7011fc7b21ba7936b016b35bcc4de29bfa7ac",
+    "pr": 34
+  }
+}

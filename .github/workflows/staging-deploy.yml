@@ -1,0 +1,62 @@
+name: Guarded synthetic staging deployment
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact current reviewed main SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+  checks: read
+concurrency:
+  group: synthetic-cloud-staging
+  cancel-in-progress: false
+jobs:
+  guarded-deploy:
+    if: github.ref == 'refs/heads/main' && github.sha == inputs.source_sha
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require reviewed current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 infra/cloud/release.py gate --sha "$SOURCE_SHA" --provider vercel
+      - name: Verify deployment guards
+        run: python3 -m unittest discover -s infra/cloud/tests -v
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26.11.1
+      - name: Build independent locked landing
+        working-directory: apps/landing
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          npm test
+      - name: Package landing
+        run: python3 infra/cloud/release.py package --sha "$SOURCE_SHA" --provider vercel --directory apps/landing/dist --artifact landing.zip
+      - name: Deploy to the existing protected Vercel project
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python3 infra/cloud/release.py deploy --sha "$SOURCE_SHA" --provider vercel --artifact landing.zip
+      - name: Preserve checksums and deployment provenance
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cloud-staging-${{ github.run_id }}
+          path: |
+            landing.zip.sha256
+            deployment-provenance.json
+          if-no-files-found: ignore
+          retention-days: 7

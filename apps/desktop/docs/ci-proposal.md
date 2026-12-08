@@ -1,8 +1,7 @@
 # Proposed native Windows job for the desktop client (for the CI owner to adopt)
 
-**Status: PROPOSED, not applied.** `.github/**` and `infra/ci/**` belong to the backend/CI owner (PR #6, issue #7); the WPF owner ships the script and the
-job text, not the workflow. Until the CI owner applies it, no Windows run of the restore, tests, publish or smoke exists and the status stays
-**`NATIVE_WINDOWS_UI_UNVERIFIED`**.
+**Status: PROPOSED in draft PR #52, waiting for the CI owner.** `.github/**` and `infra/ci/**` belong to the backend/CI owner, so the workflow stays unmerged until they approve it.
+A green run exists on that PR (see `evidence.md`); on `main` no Windows run happens yet.
 
 Today the `windows` job in `dotnet.yml` only builds `Goldtech.Desktop.csproj` (compilation). The proposal adds locked restore, the unit tests, a
 self-contained win-x64 publish and the automated smoke harness, all through one script so the same command can be run on a developer's Windows machine:

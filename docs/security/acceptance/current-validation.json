@@ -1,0 +1,24 @@
+{
+  "status": "UNRESOLVED",
+  "codeBasisSha": "87bf8f0abff16197ed89801385321ee5802bf537",
+  "sourceCompositionSha": "383d2df18906b0d098599dfd917aa69ab7541e66",
+  "includedFixPr": 27,
+  "includedAiQualificationPr": 28,
+  "includedAcceptanceAndFixturesPr": 29,
+  "freshVerification": {
+    "postgresMajor": 18,
+    "backendTestsPassed": 105,
+    "backendTestsFailed": 0,
+    "backendTestsSkipped": 0,
+    "buildWarnings": 0,
+    "buildErrors": 0,
+    "aiPythonTestGroupsPassed": 7,
+    "fixturePythonTestGroupsPassed": 3,
+    "openApiPaths": 38,
+    "schemaDigestSha256": "d81957a1a7927fc60e972cbd4b5c298265bd66e53ba5247ed5376c4bb69f3692"
+  },
+  "humanApproval": null,
+  "modelAccepted": false,
+  "productionDeploymentAuthorized": false,
+  "interpretation": "The replay fix passes in this development candidate. It is not merged into the approved main baseline. Prior acceptance packet remains exact historical383d2df evidence; all human decisions remain unresolved."
+}

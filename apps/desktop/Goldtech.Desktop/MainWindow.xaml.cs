@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Goldtech.Desktop.Core.ViewModels;
 using Wpf.Ui.Controls;
@@ -11,6 +12,24 @@ namespace Goldtech.Desktop;
 
 public partial class MainWindow : FluentWindow
 {
+    /// <summary>Below this width the navigation rail shows icons only, so the page keeps its two columns.</summary>
+    public const double CompactBelowWidth = 1180;
+
+    public static readonly DependencyProperty IsCompactProperty =
+        DependencyProperty.Register(nameof(IsCompact), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+
+    public bool IsCompact
+    {
+        get => (bool)GetValue(IsCompactProperty);
+        private set => SetValue(IsCompactProperty, value);
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        IsCompact = sizeInfo.NewSize.Width < CompactBelowWidth;
+    }
+
     public MainWindow(ShellViewModel shell)
     {
         Shell = shell;
@@ -25,6 +44,7 @@ public partial class MainWindow : FluentWindow
     // outside the new page. Move focus to the first control of the page that just appeared.
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
+        FadeInPage(e.PropertyName);
         if (e.PropertyName is nameof(ShellViewModel.ShowWorkspace) or nameof(ShellViewModel.ShowModule) or nameof(ShellViewModel.ActiveModule))
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
@@ -44,6 +64,22 @@ public partial class MainWindow : FluentWindow
                     }
                 }
             });
+        }
+    }
+
+    // The only motion in the app: a short fade so a page switch reads as one. Off when Windows animations are off.
+    private void FadeInPage(string? property)
+    {
+        FrameworkElement? page = property switch
+        {
+            nameof(ShellViewModel.ShowQueue) when Shell.ShowQueue => QueuePage,
+            nameof(ShellViewModel.ShowWorkspace) when Shell.ShowWorkspace => WorkspaceHost,
+            nameof(ShellViewModel.ShowModule) or nameof(ShellViewModel.ActiveModule) when Shell.ShowModule => ModuleHost,
+            _ => null,
+        };
+        if (page is not null && SystemParameters.ClientAreaAnimation)
+        {
+            page.BeginAnimation(OpacityProperty, new DoubleAnimation(0.4, 1, TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop });
         }
     }
 
