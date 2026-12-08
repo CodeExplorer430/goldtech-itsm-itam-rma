@@ -35,6 +35,12 @@ public partial class MainWindow : FluentWindow
         Shell = shell;
         DataContext = shell;
         InitializeComponent();
+        // At 125% or 150% scaling a small screen is narrower or shorter than the design minimum; the window must still fit it.
+        var area = SystemParameters.WorkArea;
+        MinWidth = Math.Min(MinWidth, area.Width);
+        MinHeight = Math.Min(MinHeight, area.Height);
+        Width = Math.Min(Width, area.Width);
+        Height = Math.Min(Height, area.Height);
         // Ctrl+F focuses the queue filter; this is view focus behavior, not business logic.
         InputBindings.Add(new KeyBinding(new FocusSearchCommand(this), Key.F, ModifierKeys.Control));
         shell.PropertyChanged += OnShellChanged;

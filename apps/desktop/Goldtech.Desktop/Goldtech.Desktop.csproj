@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>Goldtech.Desktop</RootNamespace>
     <ApplicationIcon>Assets\goldtech.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <!-- Mark cropped from goldtech-logo-reference.png in the Stitch project. -->

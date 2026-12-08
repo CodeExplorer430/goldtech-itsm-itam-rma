@@ -141,34 +141,36 @@
           <ui:SymbolIcon Symbol="CursorClick24" FontSize="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
           <TextBlock Text="Select a ticket to see its summary." Style="{StaticResource Hint}" TextAlignment="Center" Margin="0,8,0,0" />
         </StackPanel>
-        <StackPanel>
-          <StackPanel.Style>
-            <Style TargetType="StackPanel">
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding}" Value="{x:Null}">
-                  <Setter Property="Visibility" Value="Collapsed" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </StackPanel.Style>
-          <WrapPanel>
-            <TextBlock Text="{Binding ShortId, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontWeight="SemiBold"
-                       Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusBadge}" IsTabStop="False" />
-          </WrapPanel>
-          <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,12"
-                     Foreground="{DynamicResource Brush.TextPrimary}" />
-          <TextBlock Text="Reported problem (read-only)" Style="{StaticResource Hint}" FontWeight="SemiBold" />
-          <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,12">
-            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" />
-          </Border>
-          <TextBlock Style="{StaticResource Hint}">
-            <Run Text="Source: " /><Run Text="{Binding SourceChannel, Mode=OneWay}" /><Run Text="  ·  Created " /><Run Text="{Binding CreatedAt, Mode=OneWay, StringFormat=g}" />
-          </TextBlock>
-          <Button Content="Open ticket workspace (F2)" Margin="0,12,0,0" HorizontalAlignment="Stretch" Background="{DynamicResource Brush.Primary}"
-                  Foreground="{DynamicResource Brush.OnPrimary}" Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                  AutomationProperties.Name="Open ticket workspace" />
-        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel>
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <WrapPanel>
+              <TextBlock Text="{Binding ShortId, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusBadge}" IsTabStop="False" />
+            </WrapPanel>
+            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,12"
+                       Foreground="{DynamicResource Brush.TextPrimary}" />
+            <TextBlock Text="Reported problem (read-only)" Style="{StaticResource Hint}" FontWeight="SemiBold" />
+            <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+              <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" />
+            </Border>
+            <TextBlock Style="{StaticResource Hint}">
+              <Run Text="Source: " /><Run Text="{Binding SourceChannel, Mode=OneWay}" /><Run Text="  ·  Created " /><Run Text="{Binding CreatedAt, Mode=OneWay, StringFormat=g}" />
+            </TextBlock>
+            <Button Content="Open ticket workspace (F2)" Margin="0,12,0,0" HorizontalAlignment="Stretch" Background="{DynamicResource Brush.Primary}"
+                    Foreground="{DynamicResource Brush.OnPrimary}" Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    AutomationProperties.Name="Open ticket workspace" />
+          </StackPanel>
+        </ScrollViewer>
       </Grid>
     </Border>
   </Grid>
