@@ -104,10 +104,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: colorScheme.primary,
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.build_circle_outlined,
                           size: 36,
-                          color: Colors.white,
+                          color: colorScheme.onPrimary,
                         ),
                       ),
                     ),
@@ -131,7 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
-                      color: colorScheme.onSurface.withAlpha(160),
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 32),
@@ -277,7 +277,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
-                      color: colorScheme.onSurface.withAlpha(140),
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
