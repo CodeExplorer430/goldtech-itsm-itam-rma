@@ -14,7 +14,7 @@ screen briefs and the token table were used.
 | D-T3 AI review (light / dark / error) | `7e8a9f8ddea6475fa2485553d9b872e5` / `3c3d0f9e1cf944a6b2e5c9a93637af96` / `a6fb8930e0754b0fb51edb0452b46d46` | [design-ai-documentation.md](design-ai-documentation.md) |
 | D-T4 RMA assessment (light / dark) | `e9644efd3faf4e769ebc9180d3ac4881` / `3ec7d73d83474f79a77a1eb22e163549` | [design-rma-assessment.md](design-rma-assessment.md) |
 | D-T5 component trace (light / dark) | `8a1da60c65f04f4ba05edeee8408308b` / `7f46208e0e6a4ad3aec05e8fccede3bf` | [design-asset-repair.md](design-asset-repair.md) |
-| `goldtech-logo-reference.png` | file `11504508512773994673` | `Assets/goldtech-mark.png`, `Assets/goldtech.ico` |
+| `goldtech-logo-reference.png` | file `11504508512773994673` | first mark crop; now replaced, see Shell, branding below |
 
 The project holds no separate desktop login, navigation-shell, empty or loading screens; those follow the DESIGN.md rules.
 
@@ -29,7 +29,7 @@ high contrast wins over both. Danger uses `#FFB4AB`, not the proposed `#F44747`,
 light and dark text pairs. Gold marks the logo, the current navigation entry and the unsaved dot only; it never signals a warning.
 
 ## Shell, branding, responsive layout and motion
-- Logo: only the gold mark is embedded; the wordmark is themed text, because the 224 px reference is too small to embed whole. The 256 px icon frame is upscaled. **A vector brand file is still needed.**
+- Logo: only the gold mark is embedded; the wordmark is themed text. `tools/make-brand-assets.sh` crops the mark from the supplied 1254 px raster `apps/web/public/brand/goldtech-logo.png`; all icon frames (16 to 256 px) are downscales, with alpha raised below 40 px so the dots stay visible. These are raster derivatives, not a vector or official logo; **a vector brand file is still needed.** Explorer and taskbar rendering are not verified on Windows.
 - Navigation: 220 px rail with Fluent icons, gold current-page bar and `AutomationProperties.ItemStatus`; below 1180 px window width it shows icons only, keeping names and tooltips.
 - Command bar: page title plus the actions valid on that page. Alt+Q has no command-bar button; the rail and key binding cover it.
 - Window minimum 1000x600, the smallest size at which both columns of the queue and RMA pages stay usable.

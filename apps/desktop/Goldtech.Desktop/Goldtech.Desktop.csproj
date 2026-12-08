@@ -8,13 +8,13 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0.0</Version>
     <Product>Goldtech Technical Service Workbench</Product>
+    <AssemblyTitle>Goldtech Technical Service Workbench</AssemblyTitle>
     <Company>Goldtech</Company>
     <Copyright>Copyright (c) 2026 Goldtech</Copyright>
     <Description>Technician workbench for Goldtech service tickets, internal asset repair and RMA technical assessment.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Mark cropped from goldtech-logo-reference.png in the Stitch project. -->
-    <!-- shortcut: 224 px source, so the 256 px icon frame is upscaled; replace when a vector brand file is supplied. -->
+    <!-- Built by ../tools/make-brand-assets.sh from the supplied raster logo; every frame is a downscale. -->
     <Resource Include="Assets\goldtech.ico" />
     <Resource Include="Assets\goldtech-mark.png" />
   </ItemGroup>

@@ -50,7 +50,8 @@
 
     <ui:TitleBar Grid.Row="0" Title="Goldtech Technical Service Workbench">
       <ui:TitleBar.Icon>
-        <ui:ImageIcon Source="pack://application:,,,/Goldtech.Desktop;component/Assets/goldtech-mark.png" Width="18" Height="18" />
+        <ui:ImageIcon Source="pack://application:,,,/Goldtech.Desktop;component/Assets/goldtech-mark.png" Width="18" Height="18"
+                      RenderOptions.BitmapScalingMode="HighQuality" />
       </ui:TitleBar.Icon>
     </ui:TitleBar>
 
@@ -211,5 +212,9 @@
 
     <views:LoginView Grid.Row="1" Grid.RowSpan="4"
                      Visibility="{Binding ShowLogin, Converter={StaticResource BoolToVisibility}}" />
+
+    <!-- Declared after the sign-in view so it stays usable when signed out; it sits at the right end of the status bar. -->
+    <Button Grid.Row="4" Content="About" Click="OnAboutClick" HorizontalAlignment="Right" VerticalAlignment="Center"
+            FontSize="12" Padding="8,0" Margin="0,0,8,0" AutomationProperties.Name="About this application" />
   </Grid>
 </ui:FluentWindow>
