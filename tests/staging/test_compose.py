@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import unittest
 
@@ -13,10 +14,16 @@ class ComposePolicy(unittest.TestCase):
         env_file = os.environ.get('STAGING_TEST_ENV')
         if not env_file:
             raise RuntimeError('Set STAGING_TEST_ENV to an operator-owned synthetic environment file')
-        result = subprocess.run(['docker', 'compose', '--env-file', env_file, '-f',
-            str(ROOT / 'infra/staging/compose.yaml'), 'config', '--format', 'json'],
-            capture_output=True, text=True, check=True)
-        cls.config = json.loads(result.stdout)
+        args = ['docker', 'compose', '--env-file', env_file, '-f',
+                str(ROOT / 'infra/staging/compose.yaml')]
+        cls.config = cls.render(args)
+        cls.tls_config = cls.render(args + ['-f', str(ROOT / 'infra/staging/compose.local-tls.yaml')])
+
+    @staticmethod
+    def render(args):
+        result = subprocess.run(args + ['config', '--format', 'json'],
+                                capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
 
     def test_only_loopback_gateway_is_published(self):
         ports = [(name, p) for name, service in self.config['services'].items() for p in service.get('ports', [])]
@@ -34,6 +41,28 @@ class ComposePolicy(unittest.TestCase):
             self.assertIn('max-size', service['logging']['options'])
             for volume in service.get('volumes', []):
                 self.assertNotIn('docker.sock', volume['target'])
+
+    def test_tls_initializer_uses_patched_gateway_base_with_scoped_permissions(self):
+        services = self.tls_config['services']
+        initializer = services['tls-init']
+        self.assertEqual(services['gateway']['build'], initializer.get('build'))
+        self.assertEqual('none', initializer['network_mode'])
+        self.assertEqual(['ALL'], initializer['cap_drop'])
+        self.assertEqual(['CHOWN'], initializer['cap_add'])
+        self.assertEqual(['chown', '1000:1000', '/data'], initializer['command'])
+
+    def test_health_proxy_replaces_client_forwarding_headers(self):
+        routes = (ROOT / 'infra/staging/routes.caddy').read_text()
+        match = re.search(r'handle /health/\* \{(.*?)\n\s*\}', routes, re.DOTALL)
+        self.assertIsNotNone(match)
+        proxy = match.group(1)
+        for directive in ('header_up -Forwarded', 'header_up -X-Forwarded-For',
+                          'header_up -X-Forwarded-Port', 'header_up -X-Correlation-ID',
+                          'header_up X-Forwarded-Proto https',
+                          'header_up X-Forwarded-Host {$STAGING_HOST}',
+                          'header_up Host {$STAGING_HOST}'):
+            with self.subTest(directive=directive):
+                self.assertIn(directive, proxy)
 
     def test_database_is_internal_and_migrations_explicit(self):
         self.assertTrue(self.config['networks']['database']['internal'])

@@ -1,0 +1,869 @@
+{
+  "scans": {
+    "previousRenderImage": {
+      "artifact": "goldtech-dec-release-render:main",
+      "imageId": "sha256:77a34d47b0908895d67f2aa279380f4a8788ceece4931151f45f8f4f33982f00",
+      "scanCreatedAt": "2026-12-08T14:56:55.770521697+08:00",
+      "trivyVersion": "0.71.0",
+      "rawReportSha256": "6c425c3ebe398d90f73cdc977bad4664d5c97b2a6f60dbe6e72b961bb2660850",
+      "targets": [
+        {
+          "target": "goldtech-dec-release-render:main (ubuntu 24.04)",
+          "class": "os-pkgs",
+          "type": "ubuntu",
+          "counts": {
+            "MEDIUM": 58,
+            "LOW": 5
+          },
+          "highCriticalOrUnknownFindings": []
+        },
+        {
+          "target": "app/Goldtech.Api.deps.json",
+          "class": "lang-pkgs",
+          "type": "dotnet-core",
+          "counts": {},
+          "highCriticalOrUnknownFindings": []
+        },
+        {
+          "target": "usr/local/bin/caddy",
+          "class": "lang-pkgs",
+          "type": "gobinary",
+          "counts": {
+            "LOW": 10,
+            "HIGH": 64,
+            "MEDIUM": 71,
+            "CRITICAL": 4,
+            "UNKNOWN": 2
+          },
+          "highCriticalOrUnknownFindings": [
+            {
+              "VulnerabilityID": "CVE-2026-27586",
+              "PkgName": "github.com/caddyserver/caddy/v2",
+              "InstalledVersion": "v2.10.2",
+              "FixedVersion": "2.11.1",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-27587",
+              "PkgName": "github.com/caddyserver/caddy/v2",
+              "InstalledVersion": "v2.10.2",
+              "FixedVersion": "2.11.1",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-27588",
+              "PkgName": "github.com/caddyserver/caddy/v2",
+              "InstalledVersion": "v2.10.2",
+              "FixedVersion": "2.11.1",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-27590",
+              "PkgName": "github.com/caddyserver/caddy/v2",
+              "InstalledVersion": "v2.10.2",
+              "FixedVersion": "2.11.1",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-45135",
+              "PkgName": "github.com/caddyserver/caddy/v2",
+              "InstalledVersion": "v2.10.2",
+              "FixedVersion": "2.11.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-52844",
+              "PkgName": "github.com/caddyserver/caddy/v2",
+              "InstalledVersion": "v2.10.2",
+              "FixedVersion": "2.11.4",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-52845",
+              "PkgName": "github.com/caddyserver/caddy/v2",
+              "InstalledVersion": "v2.10.2",
+              "FixedVersion": "2.11.4",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-116587",
+              "PkgName": "github.com/go-jose/go-jose/v3",
+              "InstalledVersion": "v3.0.4",
+              "FixedVersion": null,
+              "Status": "affected",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-34986",
+              "PkgName": "github.com/go-jose/go-jose/v3",
+              "InstalledVersion": "v3.0.4",
+              "FixedVersion": "3.0.5",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-116587",
+              "PkgName": "github.com/go-jose/go-jose/v4",
+              "InstalledVersion": "v4.0.5",
+              "FixedVersion": "4.1.6",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-34986",
+              "PkgName": "github.com/go-jose/go-jose/v4",
+              "InstalledVersion": "v4.0.5",
+              "FixedVersion": "4.1.4",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-63209",
+              "PkgName": "github.com/klauspost/compress",
+              "InstalledVersion": "v1.18.0",
+              "FixedVersion": "1.18.7",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2025-59530",
+              "PkgName": "github.com/quic-go/quic-go",
+              "InstalledVersion": "v0.54.0",
+              "FixedVersion": "0.49.1, 0.54.1",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-25793",
+              "PkgName": "github.com/slackhq/nebula",
+              "InstalledVersion": "v1.9.5",
+              "FixedVersion": "1.10.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2025-44005",
+              "PkgName": "github.com/smallstep/certificates",
+              "InstalledVersion": "v0.28.4",
+              "FixedVersion": "0.29.0",
+              "Status": "fixed",
+              "Severity": "CRITICAL"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-30836",
+              "PkgName": "github.com/smallstep/certificates",
+              "InstalledVersion": "v0.28.4",
+              "FixedVersion": "0.30.0",
+              "Status": "fixed",
+              "Severity": "CRITICAL"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-29181",
+              "PkgName": "go.opentelemetry.io/otel",
+              "InstalledVersion": "v1.37.0",
+              "FixedVersion": "1.41.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-24051",
+              "PkgName": "go.opentelemetry.io/otel/sdk",
+              "InstalledVersion": "v1.37.0",
+              "FixedVersion": "1.40.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39883",
+              "PkgName": "go.opentelemetry.io/otel/sdk",
+              "InstalledVersion": "v1.37.0",
+              "FixedVersion": "1.43.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2025-47913",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.43.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39828",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.52.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39829",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.52.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39830",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.52.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39831",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.52.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39832",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.52.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39835",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.52.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-42508",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.52.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-46597",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.52.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-56854",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.55.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "GO-2026-5932",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.40.0",
+              "FixedVersion": "0.58.1-0.20261009181718-2f1f834330b2",
+              "Status": "fixed",
+              "Severity": "UNKNOWN"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-25681",
+              "PkgName": "golang.org/x/net",
+              "InstalledVersion": "v0.42.0",
+              "FixedVersion": "0.55.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-27136",
+              "PkgName": "golang.org/x/net",
+              "InstalledVersion": "v0.42.0",
+              "FixedVersion": "0.55.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-33814",
+              "PkgName": "golang.org/x/net",
+              "InstalledVersion": "v0.42.0",
+              "FixedVersion": "0.53.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39821",
+              "PkgName": "golang.org/x/net",
+              "InstalledVersion": "v0.42.0",
+              "FixedVersion": "0.57.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-46600",
+              "PkgName": "golang.org/x/net",
+              "InstalledVersion": "v0.42.0",
+              "FixedVersion": "0.56.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-78661",
+              "PkgName": "golang.org/x/net",
+              "InstalledVersion": "v0.42.0",
+              "FixedVersion": "0.62.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-78669",
+              "PkgName": "golang.org/x/net",
+              "InstalledVersion": "v0.42.0",
+              "FixedVersion": "0.60.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39824",
+              "PkgName": "golang.org/x/sys",
+              "InstalledVersion": "v0.34.0",
+              "FixedVersion": "0.44.0",
+              "Status": "fixed",
+              "Severity": "UNKNOWN"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-56851",
+              "PkgName": "golang.org/x/text",
+              "InstalledVersion": "v0.27.0",
+              "FixedVersion": "0.41.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-56852",
+              "PkgName": "golang.org/x/text",
+              "InstalledVersion": "v0.27.0",
+              "FixedVersion": "0.39.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-33186",
+              "PkgName": "google.golang.org/grpc",
+              "InstalledVersion": "v1.73.0",
+              "FixedVersion": "1.79.3",
+              "Status": "fixed",
+              "Severity": "CRITICAL"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-84304",
+              "PkgName": "google.golang.org/grpc",
+              "InstalledVersion": "v1.73.0",
+              "FixedVersion": "1.83.1",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-84445",
+              "PkgName": "google.golang.org/grpc",
+              "InstalledVersion": "v1.73.0",
+              "FixedVersion": "1.82.2, 1.83.2, 1.84.0-dev.0.20260825144003-d5a41119e0e3, 1.85.0-dev.0.20260825072537-93e31b48545e",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "GHSA-hrxh-6v49-42gf",
+              "PkgName": "google.golang.org/grpc",
+              "InstalledVersion": "v1.73.0",
+              "FixedVersion": "1.82.1",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2025-68121",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.24.13, 1.25.7, 1.26.0-rc.3",
+              "Status": "fixed",
+              "Severity": "CRITICAL"
+            },
+            {
+              "VulnerabilityID": "CVE-2025-61726",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.24.12, 1.25.6",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2025-61729",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.24.11, 1.25.5",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-111943",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.26.10, 1.27.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-25679",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.8, 1.26.1",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-27145",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.11, 1.26.4",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-32280",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.9, 1.26.2",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-32281",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.9, 1.26.2",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-32283",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.9, 1.26.2",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-33811",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.10, 1.26.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-33814",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.10, 1.26.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-33818",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39820",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.10, 1.26.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39821",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39822",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.12, 1.26.5, 1.27.0-rc.2",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-39836",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.10, 1.26.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-42499",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.10, 1.26.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-42504",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.11, 1.26.4",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-56853",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-56858",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-56859",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-56860",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-56862",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.25.13, 1.26.6, 1.27.0-rc.3",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-78667",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.26.9, 1.27.2",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-78669",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.26.9, 1.27.2",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-97031",
+              "PkgName": "stdlib",
+              "InstalledVersion": "v1.25.0",
+              "FixedVersion": "1.26.9, 1.27.2",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            }
+          ]
+        },
+        {
+          "target": "usr/share/dotnet/shared/Microsoft.AspNetCore.App/10.0.15/Microsoft.AspNetCore.App.deps.json",
+          "class": "lang-pkgs",
+          "type": "dotnet-core",
+          "counts": {},
+          "highCriticalOrUnknownFindings": []
+        },
+        {
+          "target": "usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.15/Microsoft.NETCore.App.deps.json",
+          "class": "lang-pkgs",
+          "type": "dotnet-core",
+          "counts": {},
+          "highCriticalOrUnknownFindings": []
+        }
+      ]
+    },
+    "replacementOfficialCaddyImage": {
+      "artifact": "caddy:2.11.9-alpine",
+      "imageId": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c",
+      "scanCreatedAt": "2026-12-08T14:59:56.239927569+08:00",
+      "trivyVersion": "0.71.0",
+      "rawReportSha256": "68472de6e642d7b7a34770a3fd5ad838501289e3ee08decb35100d5e31749012",
+      "targets": [
+        {
+          "target": "caddy:2.11.9-alpine (alpine 3.24.4)",
+          "class": "os-pkgs",
+          "type": "alpine",
+          "counts": {
+            "HIGH": 7,
+            "MEDIUM": 11,
+            "LOW": 10
+          },
+          "highCriticalOrUnknownFindings": [
+            {
+              "VulnerabilityID": "CVE-2026-140044",
+              "PkgName": "busybox",
+              "InstalledVersion": "1.37.0-r31",
+              "FixedVersion": "1.37.0-r32",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-140044",
+              "PkgName": "busybox-binsh",
+              "InstalledVersion": "1.37.0-r31",
+              "FixedVersion": "1.37.0-r32",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-107494",
+              "PkgName": "libcrypto3",
+              "InstalledVersion": "3.5.9-r0",
+              "FixedVersion": "3.5.10-r0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-124709",
+              "PkgName": "libcrypto3",
+              "InstalledVersion": "3.5.9-r0",
+              "FixedVersion": "3.5.9-r2",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-107494",
+              "PkgName": "libssl3",
+              "InstalledVersion": "3.5.9-r0",
+              "FixedVersion": "3.5.10-r0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-124709",
+              "PkgName": "libssl3",
+              "InstalledVersion": "3.5.9-r0",
+              "FixedVersion": "3.5.9-r2",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-140044",
+              "PkgName": "ssl_client",
+              "InstalledVersion": "1.37.0-r31",
+              "FixedVersion": "1.37.0-r32",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            }
+          ]
+        },
+        {
+          "target": "usr/bin/caddy",
+          "class": "lang-pkgs",
+          "type": "gobinary",
+          "counts": {
+            "HIGH": 2,
+            "MEDIUM": 7,
+            "UNKNOWN": 1
+          },
+          "highCriticalOrUnknownFindings": [
+            {
+              "VulnerabilityID": "CVE-2026-116587",
+              "PkgName": "github.com/go-jose/go-jose/v3",
+              "InstalledVersion": "v3.0.5",
+              "FixedVersion": null,
+              "Status": "affected",
+              "Severity": "HIGH"
+            },
+            {
+              "VulnerabilityID": "GO-2026-5932",
+              "PkgName": "golang.org/x/crypto",
+              "InstalledVersion": "v0.57.0",
+              "FixedVersion": "0.58.1-0.20261009181718-2f1f834330b2",
+              "Status": "fixed",
+              "Severity": "UNKNOWN"
+            },
+            {
+              "VulnerabilityID": "CVE-2026-78661",
+              "PkgName": "golang.org/x/net",
+              "InstalledVersion": "v0.60.0",
+              "FixedVersion": "0.62.0",
+              "Status": "fixed",
+              "Severity": "HIGH"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "reportScope": "All reported vulnerability rows retained. Raw Trivy reports have the SHA256 digests recorded above.",
+  "vulnerabilityDatabaseUpdatedAt": "2026-12-07T13:03:22.937858219Z",
+  "caddyManifestDigest": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+  "caddyAmd64ManifestDigest": "sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424",
+  "builtImagesAtB6": {
+    "generatedAt": "2026-12-08T16:04:07+08:00",
+    "scanner": "Trivy 0.71.0",
+    "vulnerabilityDatabaseDate": "2026-12-07",
+    "officialCaddyManifestDigest": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+    "officialCaddyAmd64Digest": "sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424",
+    "images": {
+      "api": {
+        "image": "goldtech-dec-api:b6",
+        "imageId": "sha256:4a9445e8aa28693dab9a2d5310236aea3b54b3990b7b5461af8769d4aba53f8f",
+        "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+        "trivyVersion": "0.71.0",
+        "rawReportSha256": "2b7d3d593fe9a363419130e98b26fe93cd75f7ed3063d539325dcdebc970c3",
+        "severityCounts": {
+          "LOW": 5,
+          "MEDIUM": 58
+        }
+      },
+      "gateway": {
+        "image": "goldtech-dec-gateway:b6-caddy2119",
+        "imageId": "sha256:84d4a3b521c5fdff13a2c36166ccaeaba5d11556c506bd60658ee5aa6f65c0e8",
+        "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+        "trivyVersion": "0.71.0",
+        "rawReportSha256": "9ed6dc04a68cc5f0d025567d7d25f90aa7a6f8947df07699110a73acf76356e2",
+        "severityCounts": {
+          "HIGH": 2,
+          "MEDIUM": 7,
+          "UNKNOWN": 1
+        },
+        "highOrCritical": [
+          {
+            "VulnerabilityID": "CVE-2026-116587",
+            "Severity": "HIGH",
+            "PkgName": "github.com/go-jose/go-jose/v3",
+            "InstalledVersion": "v3.0.5",
+            "FixedVersion": null,
+            "Status": "affected"
+          },
+          {
+            "VulnerabilityID": "CVE-2026-78661",
+            "Severity": "HIGH",
+            "PkgName": "golang.org/x/net",
+            "InstalledVersion": "v0.60.0",
+            "FixedVersion": "0.62.0",
+            "Status": "fixed"
+          }
+        ]
+      },
+      "web": {
+        "image": "goldtech-dec-web:b6",
+        "imageId": "sha256:42983a2d6929f711dedabfbf4fa6a98770b3bde814fa66da6c4c622cecb93910",
+        "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+        "trivyVersion": "0.71.0",
+        "rawReportSha256": "b72ae1ee75ae5719074013dfc2ed7934fce717b994d5e48f72055f4c46891310",
+        "severityCounts": {
+          "HIGH": 2,
+          "MEDIUM": 7,
+          "UNKNOWN": 1
+        },
+        "highOrCritical": [
+          {
+            "VulnerabilityID": "CVE-2026-116587",
+            "Severity": "HIGH",
+            "PkgName": "github.com/go-jose/go-jose/v3",
+            "InstalledVersion": "v3.0.5",
+            "FixedVersion": null,
+            "Status": "affected"
+          },
+          {
+            "VulnerabilityID": "CVE-2026-78661",
+            "Severity": "HIGH",
+            "PkgName": "golang.org/x/net",
+            "InstalledVersion": "v0.60.0",
+            "FixedVersion": "0.62.0",
+            "Status": "fixed"
+          }
+        ]
+      },
+      "render": {
+        "image": "goldtech-dec-render:b6",
+        "imageId": "sha256:6fdc9bb12ec413e38f41fb23a0d2013aa19b8b80ae67807dcd1cf63b15c80ad3",
+        "sourceSha": "b6c1d2c1349c17f4d940c137863c0a0f7f0ad5ea",
+        "trivyVersion": "0.71.0",
+        "rawReportSha256": "0bbaf0e971472bd2351224520961f2f6c3c87b0eb685b881e0973f19dae8f7d9",
+        "severityCounts": {
+          "HIGH": 2,
+          "LOW": 5,
+          "MEDIUM": 65,
+          "UNKNOWN": 1
+        },
+        "highOrCritical": [
+          {
+            "VulnerabilityID": "CVE-2026-116587",
+            "Severity": "HIGH",
+            "PkgName": "github.com/go-jose/go-jose/v3",
+            "InstalledVersion": "v3.0.5",
+            "FixedVersion": null,
+            "Status": "affected"
+          },
+          {
+            "VulnerabilityID": "CVE-2026-78661",
+            "Severity": "HIGH",
+            "PkgName": "golang.org/x/net",
+            "InstalledVersion": "v0.60.0",
+            "FixedVersion": "0.62.0",
+            "Status": "fixed"
+          }
+        ]
+      }
+    },
+    "sbom": {
+      "format": "CycloneDX",
+      "path": "/tmp/goldtech-dec-render-b6-final.cdx.json",
+      "sha256": "e0e889cba8806143bbad07493e729a2257c34962576c6aeedffe3dabbaddc86f"
+    },
+    "unresolved": [
+      {
+        "id": "CVE-2026-116587",
+        "package": "github.com/go-jose/go-jose/v3",
+        "version": "v3.0.5",
+        "severity": "HIGH",
+        "firstPatched": null
+      },
+      {
+        "id": "CVE-2026-78661",
+        "package": "golang.org/x/net",
+        "version": "v0.60.0",
+        "severity": "HIGH",
+        "firstPatched": "0.62.0",
+        "currentCaddyUpstreamVersion": "v0.60.0"
+      }
+    ],
+    "deployment": "not deployed; public exposure remains disabled"
+  }
+}
