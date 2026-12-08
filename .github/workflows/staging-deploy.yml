@@ -6,15 +6,6 @@ on:
         description: Exact current reviewed main SHA
         required: true
         type: string
-      provider:
-        description: Existing synthetic staging resource
-        required: true
-        type: choice
-        options: [netlify, render]
-      migration_run_id:
-        description: Render only - successful same-source staging-migrate.yml run ID
-        required: false
-        type: string
 permissions:
   contents: read
   actions: read
@@ -30,57 +21,42 @@ jobs:
     timeout-minutes: 20
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
-      PROVIDER: ${{ inputs.provider }}
-      MIGRATION_RUN: ${{ inputs.migration_run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Require current-source CI and migration evidence
+      - name: Require reviewed current main
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 infra/cloud/release.py gate --sha "$SOURCE_SHA" --provider "$PROVIDER" --migration-run "$MIGRATION_RUN"
+        run: python3 infra/cloud/release.py gate --sha "$SOURCE_SHA" --provider vercel
       - name: Verify deployment guards
         run: python3 -m unittest discover -s infra/cloud/tests -v
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26.11.1
       - name: Build independent locked landing
-        if: inputs.provider == 'netlify'
         working-directory: apps/landing
         run: |
           npm ci --ignore-scripts
           npm run build
+          npm test
       - name: Package landing
-        if: inputs.provider == 'netlify'
-        run: python3 infra/cloud/release.py package --sha "$SOURCE_SHA" --provider netlify --directory apps/landing/dist --artifact landing.zip
-      - name: Checksum Render source snapshot
-        if: inputs.provider == 'render'
-        run: |
-          git archive --format=tar --output=source.tar "$SOURCE_SHA"
-          python3 -c 'import hashlib,pathlib; p=pathlib.Path("source.tar"); pathlib.Path("source.tar.sha256").write_text(hashlib.sha256(p.read_bytes()).hexdigest())'
-      - name: Deploy existing Netlify landing and verify HTTPS
-        if: inputs.provider == 'netlify'
+        run: python3 infra/cloud/release.py package --sha "$SOURCE_SHA" --provider vercel --directory apps/landing/dist --artifact landing.zip
+      - name: Deploy to the existing protected Vercel project
         env:
           GH_TOKEN: ${{ github.token }}
-          STAGING_ORIGIN: ${{ vars.NETLIFY_STAGING_ORIGIN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-        run: python3 infra/cloud/release.py deploy --sha "$SOURCE_SHA" --provider netlify --artifact landing.zip
-      - name: Deploy existing disposable Render preview and verify HTTPS
-        if: inputs.provider == 'render'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STAGING_ORIGIN: ${{ vars.RENDER_STAGING_ORIGIN }}
-          SYNTHETIC_PREVIEW_APPROVED: ${{ vars.SYNTHETIC_PREVIEW_APPROVED }}
-          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-        run: python3 infra/cloud/release.py deploy --sha "$SOURCE_SHA" --provider render --artifact source.tar --migration-run "$MIGRATION_RUN"
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python3 infra/cloud/release.py deploy --sha "$SOURCE_SHA" --provider vercel --artifact landing.zip
       - name: Preserve checksums and deployment provenance
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cloud-staging-${{ github.run_id }}
           path: |
-            *.sha256
+            landing.zip.sha256
             deployment-provenance.json
           if-no-files-found: ignore
           retention-days: 7

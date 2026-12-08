@@ -1,23 +1,20 @@
-# Review-only blueprint. Do not apply until target-bound migration/proxy approval.
+# Review-only template. Replace the placeholder with the approved private release image digest.
+# Render's private registry credential and PostgreSQL target are configured separately.
 services:
   - type: web
     name: goldtech-synthetic-preview
-    runtime: docker
-    plan: free
-    autoDeployTrigger: 'off'
-    dockerContext: .
-    dockerfilePath: ./infra/staging/Dockerfile.api
+    runtime: image
+    image:
+      url: ghcr.io/codeexplorer430/goldtech-staging@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      creds:
+        name: goldtech-staging-registry
     healthCheckPath: /health/ready
+    # Requires approved Scale/Enterprise ingress controls. Fill reviewed ranges before use.
+    ipAllowList: []
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Staging
-      - key: ASPNETCORE_HTTP_PORTS
-        value: 10000
       - key: ConnectionStrings__Database
-        sync: false
-      - key: AllowedHosts
-        sync: false
-      - key: StagingProxy__Address
         sync: false
       - key: StagingProxy__Host
         sync: false

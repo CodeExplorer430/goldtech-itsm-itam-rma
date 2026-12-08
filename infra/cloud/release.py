@@ -1,10 +1,13 @@
 """Guarded deployments to existing synthetic staging resources; standard library only."""
 import argparse
+import base64
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import time
 import urllib.error
@@ -89,11 +92,6 @@ def validate_target_binding(provider):
         raise ValueError('Render is disabled pending a reviewed target-bound migration evidence contract')
 
 
-def validate_published_site(site, deployment_id, origin):
-    if validate_origin(site['ssl_url']) != origin or (site.get('published_deploy') or {}).get('id') != deployment_id:
-        raise ValueError('Netlify has not published this deployment at the expected HTTPS origin')
-
-
 def package(root, output):
     if not (root / 'index.html').is_file():
         raise ValueError('Independent landing build must contain index.html')
@@ -105,11 +103,6 @@ def package(root, output):
         for path in files:
             if path.is_file():
                 archive.write(path, path.relative_to(root))
-
-
-def validate_render(service):
-    if service.get('type') != 'web_service' or service.get('autoDeploy') != 'no' or service.get('repo', '').removesuffix('.git') != 'https://github.com/' + REPO or service.get('serviceDetails', {}).get('env') != 'docker':
-        raise ValueError('Render requires an existing manual Docker service for this repository')
 
 
 def validate_migration(run, sha):
@@ -169,91 +162,109 @@ def gate(sha, migration_run):
         validate_migration(run, sha)
 
 
-def poll(url, token, ready, failed):
-    for _ in range(60):
-        result = request(url, token)
-        state = result.get('status', result.get('state'))
-        if state == ready:
-            return result
-        if state in failed:
-            raise ValueError('Provider deployment failed')
-        time.sleep(5)
-    raise ValueError('Provider readiness timed out after bounded polling')
+def vercel_files(artifact):
+    with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
+        members = archive.infolist()
+        # shortcut: inline only the small landing build; use Vercel's digest uploads if it grows.
+        if sum(member.file_size for member in members) > 2 * 1024 * 1024:
+            raise ValueError('Landing assets exceed the inline deployment budget')
+        files = {}
+        static_path = r'(?:index[.]html|(?:assets|brand)/[a-zA-Z0-9_-]+[.](?:js|css|png|svg|webp|woff2)|manifests/releases[.]json)'
+        for member in members:
+            name = member.filename
+            if not re.fullmatch(static_path, name) or name in files or stat.S_ISLNK(member.external_attr >> 16):
+                raise ValueError('Landing artifact contains unexpected or duplicate content')
+            files[name] = archive.read(member)
+    if 'index.html' not in files:
+        raise ValueError('Landing artifact is missing index.html')
+    files['vercel.json'] = Path(__file__).with_name('vercel.json').read_bytes()
+    return [dict(file=name, data=base64.b64encode(data).decode('ascii'), encoding='base64')
+            for name, data in sorted(files.items())]
+
+
+def validate_vercel_deployment(deployment, deployment_id, project_id, sha, digest):
+    metadata = deployment.get('meta') or {}
+    if (deployment.get('id') != deployment_id or deployment.get('projectId') != project_id
+            or deployment.get('target') is not None or deployment.get('readyState') != 'READY'
+            or metadata.get('sourceSha') != sha or metadata.get('artifactSha256') != digest):
+        raise ValueError('Vercel preview identity or provenance does not match')
+    host = deployment.get('url', '')
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}[.]vercel[.]app', host):
+        raise ValueError('Expected the generated HTTPS preview hostname')
+    return 'https://' + host
+
+
+def require_preview_protection(origin):
+    try:
+        request(origin + '/')
+    except urllib.error.HTTPError as error:
+        if error.code not in (401, 403):
+            raise ValueError('Preview protection could not be verified') from None
+    else:
+        raise ValueError('Vercel preview content is publicly accessible')
 
 
 def deploy(args):
     validate_target_binding(args.provider)
-    origin = validate_origin(os.environ['STAGING_ORIGIN'])
     artifact = Path(args.artifact)
-    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    artifact_bytes = artifact.read_bytes()
+    digest = hashlib.sha256(artifact_bytes).hexdigest()
     if digest != Path(args.artifact + '.sha256').read_text().strip():
         raise ValueError('Artifact checksum mismatch')
-    gate(args.sha, args.migration_run if args.provider == 'render' else None)
-    provenance = dict(source_sha=args.sha, artifact_sha256=digest, provider=args.provider,
-                      run_id=os.environ['GITHUB_RUN_ID'], state='started')
-    Path('deployment-provenance.json').write_text(json.dumps(provenance, indent=2))
-    if args.provider == 'netlify':
-        token = os.environ['NETLIFY_AUTH_TOKEN']
-        site_id = os.environ['NETLIFY_SITE_ID']
-        if not re.fullmatch('[0-9a-f-]{36}', site_id):
-            raise ValueError('Expected an existing Netlify site UUID')
-        base = 'https://api.netlify.com/api/v1'
-        site = request(base + '/sites/' + site_id, token)
-        if validate_origin(site['ssl_url']) != origin:
-            raise ValueError('Netlify site origin mismatch')
-        provenance['previous_deployment'] = (site.get('published_deploy') or {}).get('id')
-        result = request(base + '/sites/' + site_id + '/deploys?title=' + args.sha,
-                         token, artifact.read_bytes(), 'application/zip')
-        provenance['deployment_id'] = result['id']
-        Path('deployment-provenance.json').write_text(json.dumps(provenance, indent=2))
-        poll(base + '/deploys/' + result['id'], token, 'ready', {'error', 'rejected'})
-        validate_published_site(request(base + '/sites/' + site_id, token), result['id'], origin)
-        request(origin + '/')
+    files = vercel_files(artifact_bytes)
+    gate(args.sha, None)
+    team_id = os.environ['VERCEL_TEAM_ID']
+    project_id = os.environ['VERCEL_PROJECT_ID']
+    token = os.environ['VERCEL_TOKEN']
+    if not re.fullmatch(r'team_[a-zA-Z0-9]+', team_id) or not re.fullmatch(r'prj_[a-zA-Z0-9]+', project_id) or not token:
+        raise ValueError('An existing Vercel project and workspace are required')
+    base = 'https://api.vercel.com'
+    query = '?teamId=' + team_id
+    project = request(f'{base}/v9/projects/{project_id}{query}', token)
+    protection = (project.get('ssoProtection') or {}).get('deploymentType')
+    if (project.get('id') != project_id or project.get('accountId') != team_id
+            or protection not in {'all', 'all_except_custom_domains', 'preview', 'prod_deployment_urls_and_all_previews'}
+            or any(project.get(field) for field in (
+                'link', 'rootDirectory', 'buildCommand', 'installCommand', 'outputDirectory',
+                'framework', 'env', 'commandForIgnoringBuildStep', 'protectionBypass',
+                'deploymentProtectionExceptions'))):
+        raise ValueError('Vercel requires a protected unlinked static project with default build settings')
+
+    proof = Path('deployment-provenance.json')
+    provenance = dict(source_sha=args.sha, artifact_sha256=digest, provider='vercel',
+                      configuration_sha256=hashlib.sha256(Path(__file__).with_name('vercel.json').read_bytes()).hexdigest(),
+                      run_id=os.environ['GITHUB_RUN_ID'], project_id=project_id, state='started')
+    proof.write_text(json.dumps(provenance, indent=2))
+    result = request(f'{base}/v13/deployments{query}', token, data={
+        'project': project_id, 'name': project['name'], 'files': files,
+        'meta': dict(sourceSha=args.sha, artifactSha256=digest),
+    })
+    deployment_id = result.get('id', '')
+    if not re.fullmatch(r'dpl_[a-zA-Z0-9]+', deployment_id):
+        raise ValueError('Unexpected Vercel deployment identifier')
+    provenance['deployment_id'] = deployment_id
+    proof.write_text(json.dumps(provenance, indent=2))
+    for _ in range(24):
+        deployment = request(f'{base}/v13/deployments/{deployment_id}{query}', token)
+        state = deployment.get('readyState')
+        if state == 'READY':
+            origin = validate_vercel_deployment(deployment, deployment_id, project_id, args.sha, digest)
+            break
+        if state in {'ERROR', 'CANCELED'}:
+            raise ValueError('Vercel deployment failed')
+        time.sleep(5)
     else:
-        if not args.migration_run:
-            raise ValueError('Render requires reviewed migration preflight run ID')
-        if os.environ.get('SYNTHETIC_PREVIEW_APPROVED') != 'true':
-            raise ValueError('Protected environment must approve synthetic disposable preview')
-        token = os.environ['RENDER_API_KEY']
-        service_id = os.environ['RENDER_SERVICE_ID']
-        if not re.fullmatch('srv-[a-z0-9]+', service_id):
-            raise ValueError('Expected an existing Render service ID')
-        base = 'https://api.render.com/v1/services/' + service_id
-        service = request(base, token)
-        validate_render(service)
-        if validate_origin(service['serviceDetails']['url']) != origin:
-            raise ValueError('Render service origin mismatch')
-        # Check explicit service overrides; never emit returned secret values.
-        rows = request(base + '/env-vars?limit=100', token)
-        env = {r['envVar']['key']: r['envVar']['value'] for r in rows}
-        if any(env.get(key, '').lower() != 'false' for key in ('Ai__Enabled', 'Ai__AllowExternalSynthetic', 'Ai__SyntheticDataOnly')):
-            raise ValueError('Render must explicitly disable AI and external synthetic provider flags')
-        previous = request(base + '/deploys?limit=100', token)
-        provenance['previous_deployment'] = next((row['deploy']['id'] for row in previous if row['deploy'].get('status') == 'live'), None)
-        result = request(base + '/deploys', token, {'commitId': args.sha, 'clearCache': 'do_not_clear'})
-        provenance['deployment_id'] = result['id']
-        Path('deployment-provenance.json').write_text(json.dumps(provenance, indent=2))
-        deployed = poll(base + '/deploys/' + result['id'], token, 'live', {'build_failed', 'update_failed', 'canceled', 'deactivated'})
-        if deployed.get('commit', {}).get('id') != args.sha:
-            raise ValueError('Render deployed revision mismatch')
-        for route in ('/health/live', '/health/ready'):
-            request(origin + route)
-        try:
-            request(origin + '/api/v1/tickets')
-        except urllib.error.HTTPError as error:
-            if error.code != 401:
-                raise ValueError('Unauthorized smoke did not return 401') from None
-        else:
-            raise ValueError('Unauthorized API request unexpectedly succeeded')
-    provenance['state'] = 'https_smoke_passed'
-    Path('deployment-provenance.json').write_text(json.dumps(provenance, indent=2))
+        raise ValueError('Vercel preview readiness timed out')
+    require_preview_protection(origin)
+    provenance.update(state='preview_protection_verified', origin=origin)
+    proof.write_text(json.dumps(provenance, indent=2))
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('command', choices=['gate', 'package', 'deploy'])
     parser.add_argument('--sha', required=True)
-    parser.add_argument('--provider', choices=['netlify', 'render'], required=True)
+    parser.add_argument('--provider', choices=['vercel', 'render'], required=True)
     parser.add_argument('--artifact', default='landing.zip')
     parser.add_argument('--directory', default='apps/landing/dist')
     parser.add_argument('--migration-run', default='')
@@ -267,7 +278,7 @@ def main():
             Path(args.artifact + '.sha256').write_text(hashlib.sha256(Path(args.artifact).read_bytes()).hexdigest())
         else:
             deploy(args)
-    except (ValueError, KeyError, OSError) as error:
+    except (ValueError, KeyError, OSError, zipfile.BadZipFile) as error:
         # Provider bodies and environment contents can contain credentials or source records.
         print('Staging action failed (' + type(error).__name__ + '); review protected configuration and provider status.', file=sys.stderr)
         return 1

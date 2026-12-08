@@ -183,29 +183,15 @@ class ReleaseTests(unittest.TestCase):
             artifact = Path(folder) / 'site.zip'
             artifact.write_bytes(b'tampered')
             Path(str(artifact) + '.sha256').write_text('0' * 64)
-            with patch.dict('os.environ', STAGING_ORIGIN='https://example.com'), patch.object(self.release, 'request') as network:
+            with patch.object(self.release, 'request') as network:
                 with self.assertRaises(ValueError):
-                    self.release.deploy(SimpleNamespace(artifact=str(artifact), provider='netlify', sha='a' * 40))
+                    self.release.deploy(SimpleNamespace(artifact=str(artifact), provider='vercel', sha='a' * 40))
                 network.assert_not_called()
 
     def test_render_cannot_deploy_without_target_bound_migration_contract(self):
         with self.assertRaisesRegex(ValueError, 'target-bound'):
             self.release.validate_target_binding('render')
-        self.release.validate_target_binding('netlify')
-
-    def test_netlify_requires_new_deployment_published_at_expected_origin(self):
-        site = dict(ssl_url='https://example.com', published_deploy=dict(id='new-deploy'))
-        self.release.validate_published_site(site, 'new-deploy', 'https://example.com')
-        for changed in [dict(published_deploy=dict(id='old-deploy')), dict(published_deploy=None), dict(ssl_url='https://other.example.com')]:
-            with self.assertRaises(ValueError):
-                self.release.validate_published_site(site | changed, 'new-deploy', 'https://example.com')
-
-    def test_render_requires_manual_docker_preview(self):
-        service = dict(type='web_service', autoDeploy='no', repo='https://github.com/CodeExplorer430/goldtech-itsm-itam-rma', serviceDetails=dict(env='docker'))
-        self.release.validate_render(service)
-        for change in [dict(autoDeploy='yes'), dict(type='cron_job'), dict(repo='https://github.com/other/repo')]:
-            with self.assertRaises(ValueError):
-                self.release.validate_render(service | change)
+        self.release.validate_target_binding('vercel')
 
 
 if __name__ == '__main__':
