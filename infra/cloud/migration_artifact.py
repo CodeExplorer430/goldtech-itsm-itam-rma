@@ -75,6 +75,20 @@ def verify(run_id, target, deployment_run_id, deployment_attempt, now=None):
             or deployment_attempt != 1):
         raise ValueError('Require positive run IDs and a first deployment attempt')
     now = now or datetime.now(timezone.utc)
+    patterns = {
+        'source_sha': r'[0-9a-f]{40}', 'image_digest': r'sha256:[0-9a-f]{64}',
+        'service_id': r'srv-[a-z0-9]+', 'project_id': r'[a-z0-9]+(?:-[a-z0-9]+)+',
+        'branch_id': r'br-[a-z0-9]+(?:-[a-z0-9]+)*',
+    }
+    require_fields(target, {'lane': 'durable', 'database': 'goldtech_synthetic'})
+    for key, pattern in patterns.items():
+        if not isinstance(target.get(key), str) or not re.fullmatch(pattern, target[key]):
+            raise ValueError('Missing or invalid protected migration target field')
+    ids = target.get('migration_ids')
+    if (not isinstance(ids, list) or not ids or
+            any(not isinstance(item, str) or not re.fullmatch(r'[0-9]+_[A-Za-z0-9_]+', item)
+                for item in ids) or ids != sorted(set(ids))):
+        raise ValueError('Require exact protected migration history')
     sha = target['source_sha']
     repo = api('')['id']
     workflow = api('/actions/workflows/' + WORKFLOW)['id']
@@ -114,7 +128,8 @@ def verify(run_id, target, deployment_run_id, deployment_attempt, now=None):
     require_fields(proof, target | dict(run_id=run_id, run_attempt=1,
                    deployment_run_id=deployment_run_id, restore_verified=True,
                    runtime_grants_verified=True))
-    if not re.fullmatch('[0-9a-f]{64}', proof.get('backup_sha256') or ''):
+    backup = proof.get('backup_sha256')
+    if not isinstance(backup, str) or not re.fullmatch('[0-9a-f]{64}', backup):
         raise ValueError('Missing verified backup digest')
     require_fields(api(run_path), expected_run)
     require_fields(api('/git/ref/heads/main')['object'], {'sha': sha})
