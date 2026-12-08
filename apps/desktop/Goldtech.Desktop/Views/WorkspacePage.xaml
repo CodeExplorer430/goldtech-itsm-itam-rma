@@ -176,8 +176,10 @@
                 <TextBlock Text="Completed work (resolution)" Style="{StaticResource CardTitle}" />
                 <TextBlock Text="Resolve only after a saved verified diagnosis and a completed repair summary. A note alone never resolves a ticket." Style="{StaticResource Hint}" />
                 <Label Content="Completed repair / resolution summary" Target="{Binding ElementName=ResolutionBox}" />
+                <TextBlock Text="The requester will see this text." Style="{StaticResource Hint}" />
                 <TextBox x:Name="ResolutionBox" Text="{Binding ResolutionText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Resolution summary" />
+                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Resolution summary"
+                         AutomationProperties.HelpText="The requester will see this text." />
                 <TextBlock Text="{Binding ResolveBlockedReason}" Style="{StaticResource LiveStatus}" FontSize="14" Foreground="{DynamicResource Brush.Warning}" />
                 <Button Content="Resolve ticket" Command="{Binding ResolveCommand}" HorizontalAlignment="Stretch" AutomationProperties.Name="Resolve ticket" />
               </StackPanel>

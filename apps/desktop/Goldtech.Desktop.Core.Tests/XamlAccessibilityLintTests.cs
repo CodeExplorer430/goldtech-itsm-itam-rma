@@ -204,6 +204,17 @@ public partial class XamlAccessibilityLintTests
         Assert.Contains(style.Elements(), s => Attr(s, "Property") == "app:LiveRegions.Announce");
     }
 
+    [Fact]
+    public void The_resolution_box_says_that_the_requester_reads_it_on_screen_and_to_screen_readers()
+    {
+        const string warning = "The requester will see this text.";
+        var page = XDocument.Load(Path.Combine(DesktopRoot(), "Views", "WorkspacePage.xaml")).Root!;
+        var box = Assert.Single(page.Descendants(), e => e.Name.LocalName == "TextBox" && (Attr(e, "Text") ?? string.Empty).Contains("ResolutionText"));
+
+        Assert.Equal(warning, Attr(box, "AutomationProperties.HelpText"));
+        Assert.Contains(box.ElementsBeforeSelf(), e => e.Name.LocalName == "TextBlock" && Attr(e, "Text") == warning);
+    }
+
     private static bool ErrorStyleIsLive()
     {
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
