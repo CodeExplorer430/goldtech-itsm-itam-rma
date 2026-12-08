@@ -72,12 +72,18 @@ public static class AiDraftMessages
 
     private const int MaxUnknownWarning = 200;
 
-    public static string? Processing(bool? external) => external switch
+    public const string Unqualified = "The model is experimental and not qualified; check every statement.";
+
+    public static string? Processing(bool? external, bool unqualified)
     {
-        true => "This answer was processed by an external AI service.",
-        false => "This answer was processed by the local AI service.",
-        _ => null,
-    };
+        var where = external switch
+        {
+            true => "This answer was processed by an external AI service.",
+            false => "This answer was processed by the local AI service.",
+            _ => null,
+        };
+        return unqualified ? $"{where} {Unqualified}".TrimStart() : where;
+    }
 
     private static string WithReference(string text, ApiError error) =>
         error.CorrelationId is null ? text : $"{text} (ref {error.CorrelationId})";

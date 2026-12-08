@@ -6,7 +6,7 @@ These backend branches are **not merged**; `main` serves Identity and Tickets on
 The newest composition, PR #44 `fac3e81` (blob `52801ba`), only adds nullable `DraftResponse.provenance`. The 48 real-API tests pass against it
 (2026-12-08, with the test isolation fix `6c8fdff` for its provider circuit breaker).
 
-**Decided 2026-12-08 (maintainer):** the editor reads only `provenance.external` and states "local" or "external" (SPEC-005 FR-013).
+**Decided 2026-12-08 (maintainer):** the editor reads only `provenance.external` (states "local" or "external") and `provenance.qualification` (says when the model is not qualified), per SPEC-005 FR-013.
 
 ## Satisfied by the published contract
 Native login/logout/me (opaque 8h bearer), paged `GET /tickets`, `GET /tickets/{id}` with ETag, `GET /tickets/{id}/history`, `POST start | worklogs |

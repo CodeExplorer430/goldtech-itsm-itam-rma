@@ -240,6 +240,44 @@ public class AiDraftProvenanceTests
         }
     }
 
+    [Theory]
+    [InlineData(true, true, "external AI service", true)]
+    [InlineData(null, true, null, true)]
+    [InlineData(false, false, "local AI service", false)]
+    public async Task An_unqualified_model_is_said_to_be_experimental(bool? external, bool unqualified, string? where, bool warned)
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, external, unqualified)));
+
+        Assert.Equal(warned, vm.ProcessingNotice!.Contains("experimental and not qualified", StringComparison.Ordinal));
+        if (where is not null)
+        {
+            Assert.Contains(where, vm.ProcessingNotice, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"external":true,"qualification":"unqualified"}""", true)]
+    [InlineData("""{"external":true,"qualification":"qualified"}""", false)]
+    [InlineData("""{"external":true}""", false)]
+    [InlineData("null", false)]
+    public async Task The_adapter_reads_the_servers_qualification_word(string provenance, bool unqualified)
+    {
+        var body = $$"""{"status":"suggested","suggestion":"S.","warnings":[],"requiresUserReview":true,"sourceText":"note","sourceVersion":7,"provenance":{{provenance}}}""";
+        using var http = new HttpClient(new FixedReply(body)) { BaseAddress = new Uri("https://localhost/") };
+
+        var result = await new HttpAiDraftApi(http).DraftAsync(new AiDraftRequest(AiDraftTask.RefineWorklog, RecordId, "note", "en", 7), TestContext.Current.CancellationToken);
+
+        Assert.Equal(unqualified, result.Value!.Unqualified);
+    }
+
+    private sealed class FixedReply(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
+    }
+
     [Fact]
     public async Task The_processing_notice_of_an_earlier_suggestion_is_cleared_by_the_next_request()
     {
