@@ -31,6 +31,7 @@
           <Label Content="Installed _part" Target="{Binding ElementName=RemovalPicker}" />
           <ComboBox x:Name="RemovalPicker" ItemsSource="{Binding InstalledComponents}" SelectedItem="{Binding SelectedRemoval}" DisplayMemberPath="Display"
                     AutomationProperties.Name="Installed part to remove" />
+          <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=RemovalPicker}" Text="No installed parts to remove." Margin="0,4,0,0" />
           <Button Content="Clear selection" Command="{Binding ClearRemovalCommand}" HorizontalAlignment="Left" Margin="0,4,0,0"
                   AutomationProperties.Name="Clear selection of the part to remove" />
           <Label Content="Condition or reason for removal" Target="{Binding ElementName=ConditionBox}" />

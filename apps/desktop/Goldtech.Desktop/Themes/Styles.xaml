@@ -52,6 +52,16 @@
     <Setter Property="app:LiveRegions.Announce" Value="True" />
   </Style>
 
+  <!-- Empty-list line. Set Tag="{Binding ElementName=TheList}"; it shows only while that list has no items. -->
+  <Style x:Key="EmptyHint" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+    <Setter Property="Visibility" Value="Collapsed" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding Tag.HasItems, RelativeSource={RelativeSource Self}}" Value="False">
+        <Setter Property="Visibility" Value="Visible" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
   <!-- Navigation entry. The current page gets the gold indicator, a raised background, and a screen-reader status. -->
   <Style x:Key="NavItem" TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />

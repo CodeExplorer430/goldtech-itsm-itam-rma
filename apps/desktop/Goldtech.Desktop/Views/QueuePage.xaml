@@ -103,7 +103,22 @@
           </StackPanel.Style>
           <ui:SymbolIcon Symbol="MailInbox24" FontSize="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
           <TextBlock Text="No tickets to show" Style="{StaticResource CardTitle}" HorizontalAlignment="Center" Margin="0,8,0,4" />
-          <TextBlock Text="Clear the filters, or press F5 to refresh." Style="{StaticResource Hint}" HorizontalAlignment="Center" />
+          <TextBlock HorizontalAlignment="Center">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                <Setter Property="Text" Value="Clear the filters, or press F5 to refresh." />
+                <Style.Triggers>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Binding="{Binding SearchText}" Value="" />
+                      <Condition Binding="{Binding StatusFilter}" Value="{x:Null}" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Text" Value="Press F5 to refresh." />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
         </StackPanel>
       </Grid>
     </DockPanel>
