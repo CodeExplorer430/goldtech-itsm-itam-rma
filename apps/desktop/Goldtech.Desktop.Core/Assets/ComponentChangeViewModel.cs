@@ -30,13 +30,16 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     private readonly IAssetRepairApi _api;
     private readonly Action<ApiError> _onError;
     private readonly Func<Task> _refreshAsset;
+    private readonly SessionState? _session;
     private readonly IdempotencyKeys _keys = new();
     private string? _autoSlot;
     private bool _switchBlocked;
 
     public ComponentChangeViewModel(
-        IAssetRepairApi api, InternalAsset asset, IReadOnlyList<InstalledComponent> installed, Action<ApiError> onError, Func<Task> refreshAsset)
+        IAssetRepairApi api, InternalAsset asset, IReadOnlyList<InstalledComponent> installed, Action<ApiError> onError, Func<Task> refreshAsset,
+        SessionState? session = null)
     {
+        _session = session;
         _api = api;
         Asset = asset;
         InstalledComponents = installed;
@@ -279,7 +282,9 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         }
     }
 
-    private bool CanSubmit() => CanEdit && BlockedReason is null;
+    private bool IsSessionActive => _session?.IsSignedIn ?? true;
+
+    private bool CanSubmit() => IsSessionActive && CanEdit && BlockedReason is null;
 
     [RelayCommand(CanExecute = nameof(CanSubmit), AllowConcurrentExecutions = true)]
     private async Task SubmitAsync()
@@ -326,7 +331,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     [RelayCommand]
     private async Task ReloadLatestAsync()
     {
-        if (IsBusy)
+        if (IsBusy || !IsSessionActive)
         {
             return;
         }

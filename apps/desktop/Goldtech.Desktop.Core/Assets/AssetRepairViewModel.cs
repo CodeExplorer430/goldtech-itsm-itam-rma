@@ -33,6 +33,16 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
     {
         _api = api;
         _session = session;
+        if (session is not null)
+        {
+            session.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SessionState.IsSignedIn))
+                {
+                    Change?.SubmitCommand.NotifyCanExecuteChanged();
+                }
+            };
+        }
     }
 
     public ObservableCollection<AssetListItem> Assets { get; } = [];
@@ -391,7 +401,8 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
                     OnChildError(error);
                 }
             },
-            () => ReferenceEquals(Change, form) ? RefreshAsync(opened.Id) : Task.CompletedTask);
+            () => ReferenceEquals(Change, form) ? RefreshAsync(opened.Id) : Task.CompletedTask,
+            _session);
         return form;
     }
 

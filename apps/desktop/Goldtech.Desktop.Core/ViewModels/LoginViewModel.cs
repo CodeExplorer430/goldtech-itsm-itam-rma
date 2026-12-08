@@ -31,7 +31,7 @@ public sealed partial class LoginViewModel : ObservableObject
     [RelayCommand]
     private async Task SignInAsync(string? password, CancellationToken ct)
     {
-        if (IsBusy)
+        if (IsBusy || _session.IsSigningOut)
         {
             return;
         }

@@ -61,6 +61,11 @@ public sealed partial class TicketDetailViewModel
     private Task<ApiError?> SaveDraftAsync(string text, DraftOrigin? origin, CancellationToken cancellationToken)
     {
         var editor = AiEditor;
+        if (!_session.IsSignedIn)
+        {
+            return Task.FromResult<ApiError?>(new ApiError(ApiErrorKind.Unauthorized));
+        }
+
         if (Current is not { } ticket || !IsAssignedTechnician || ticket.Status != TicketStatus.InProgress || string.IsNullOrWhiteSpace(text))
         {
             return Task.FromResult<ApiError?>(new ApiError(ApiErrorKind.Rejected, Code: "invalid_transition"));

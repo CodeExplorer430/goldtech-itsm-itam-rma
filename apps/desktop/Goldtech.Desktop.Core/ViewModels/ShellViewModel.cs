@@ -14,6 +14,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly SessionState _session;
     private readonly IAuthApi _auth;
     private Guid? _lastUserId;
+    private string _signOutWarning = string.Empty;
 
     public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null)
     {
@@ -50,8 +51,9 @@ public sealed partial class ShellViewModel : ObservableObject
         };
         session.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(SessionState.IsSignedIn) or nameof(SessionState.IsExpired))
+            if (e.PropertyName is nameof(SessionState.IsSignedIn) or nameof(SessionState.IsExpired) or nameof(SessionState.IsSigningOut))
             {
+                OpenWorkspaceCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(ShowLogin));
                 OnPropertyChanged(nameof(LoginNotice));
                 OnPropertyChanged(nameof(UserLabel));
@@ -103,7 +105,7 @@ public sealed partial class ShellViewModel : ObservableObject
     [RelayCommand]
     private void OpenModule(WorkbenchModule? module)
     {
-        if (module is null || !Modules.Contains(module))
+        if (ShowLogin || module is null || !Modules.Contains(module))
         {
             return;
         }
@@ -113,7 +115,7 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ShowQueueSection() => Section = WorkbenchSection.Queue;
+    private void ShowQueueSection() => Section = ShowLogin ? Section : WorkbenchSection.Queue;
 
     [RelayCommand(CanExecute = nameof(CanOpenWorkspace))]
     private void OpenWorkspace() => Section = WorkbenchSection.Workspace;
@@ -136,11 +138,14 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    private bool CanOpenWorkspace() => Queue.SelectedTicket is not null;
+    private bool CanOpenWorkspace() => !ShowLogin && Queue.SelectedTicket is not null;
 
     public bool ShowLogin => !_session.IsSignedIn;
 
-    public string LoginNotice => _session.IsExpired ? "Your session expired. Sign in again; unsaved input is kept." : string.Empty;
+    public string LoginNotice =>
+        _session.IsSigningOut ? "Signing out..."
+        : _session.IsExpired ? "Your session expired. Sign in again; unsaved input is kept."
+        : _signOutWarning;
 
     public string UserLabel => _session.User is { } u ? $"{string.Join(", ", u.Roles)} · {u.Id.ToString("N")[..8]}" : "Not signed in";
 
@@ -153,18 +158,36 @@ public sealed partial class ShellViewModel : ObservableObject
         }
 
         _lastUserId = user.Id;
+        _signOutWarning = string.Empty;
+        OnPropertyChanged(nameof(LoginNotice));
         _ = Queue.RefreshCommand.ExecuteAsync(null);
     }
 
+    /// <summary>
+    /// Ends the session on the server, then discards the token and the user's data whatever the answer. The workbench is covered
+    /// while waiting; a logout the server did not confirm is reported on the sign-in screen.
+    /// </summary>
     [RelayCommand]
     private async Task SignOutAsync()
     {
-        await _auth.LogoutAsync(CancellationToken.None).ConfigureAwait(true);
-        _session.SignOut();
-        _lastUserId = null;
-        ClearUserData();
-        Login.Username = string.Empty;
-        Login.ErrorMessage = null;
+        _session.IsSigningOut = true;
+        try
+        {
+            var logout = await _auth.LogoutAsync(CancellationToken.None).ConfigureAwait(true);
+            // 401 means the server no longer accepts this session, so there is nothing left to warn about.
+            _signOutWarning = logout.IsSuccess || logout.Error!.Kind == ApiErrorKind.Unauthorized
+                ? string.Empty
+                : "Signed out on this computer, but the server did not confirm it. The server session may stay active until it expires.";
+            _session.SignOut();
+            _lastUserId = null;
+            ClearUserData();
+            Login.Username = string.Empty;
+            Login.ErrorMessage = null;
+        }
+        finally
+        {
+            _session.IsSigningOut = false;
+        }
     }
 
     /// <summary>Never carry one user's records, filters, page or unsaved input over to the next.</summary>

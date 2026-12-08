@@ -25,6 +25,14 @@ public sealed partial class WorkQueueViewModel : ObservableObject
     {
         _api = api;
         _session = session;
+        session.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SessionState.IsSignedIn))
+            {
+                RefreshCommand.NotifyCanExecuteChanged();
+                LoadMoreCommand.NotifyCanExecuteChanged();
+            }
+        };
     }
 
     public static IReadOnlyList<StatusOption> StatusOptions { get; } =
@@ -57,10 +65,12 @@ public sealed partial class WorkQueueViewModel : ObservableObject
 
     partial void OnStatusFilterChanged(TicketStatus? value) => ApplyFilter();
 
-    [RelayCommand]
+    private bool IsSessionActive() => _session.IsSignedIn;
+
+    [RelayCommand(CanExecute = nameof(IsSessionActive))]
     public Task RefreshAsync() => LoadAsync(reset: true);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsSessionActive))]
     private Task LoadMoreAsync() => HasMore ? LoadAsync(reset: false) : Task.CompletedTask;
 
     [RelayCommand]
@@ -82,6 +92,11 @@ public sealed partial class WorkQueueViewModel : ObservableObject
     /// <summary>Latest request wins; an earlier in-flight request is cancelled and its result discarded.</summary>
     private async Task LoadAsync(bool reset)
     {
+        if (!IsSessionActive())
+        {
+            return; // also covers a direct call: key bindings stay live under the sign-in screen
+        }
+
         _current?.Cancel();
         var cts = _current = new CancellationTokenSource();
         var ct = cts.Token;

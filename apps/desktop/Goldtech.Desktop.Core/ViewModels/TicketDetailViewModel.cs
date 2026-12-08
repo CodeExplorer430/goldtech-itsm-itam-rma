@@ -35,6 +35,13 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         _api = api;
         _session = session;
         _ai = ai ?? AiDraftServices.None;
+        session.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SessionState.IsSignedIn))
+            {
+                OnPropertyChanged(nameof(IsReadOnly)); // write access follows the session: re-evaluate every command
+            }
+        };
     }
 
     public ObservableCollection<HistoryEntry> History { get; } = [];
@@ -98,7 +105,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public bool IsAssignedTechnician => _session.User is { IsTechnician: true } user && Current?.TechnicianId == user.Id;
 
-    private bool CanWorkIgnoringEditor => HasTicket && IsAssignedTechnician && !IsReadOnly && !IsBusy;
+    private bool CanWorkIgnoringEditor => _session.IsSignedIn && HasTicket && IsAssignedTechnician && !IsReadOnly && !IsBusy;
 
     private bool CanWork => CanWorkIgnoringEditor && !IsAiEditorOpen;
 
@@ -232,7 +239,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     [RelayCommand]
     private async Task ReloadLatestAsync(CancellationToken ct)
     {
-        if (Current is null)
+        if (Current is null || !_session.IsSignedIn)
         {
             return;
         }

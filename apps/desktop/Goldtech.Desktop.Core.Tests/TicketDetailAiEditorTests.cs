@@ -305,6 +305,7 @@ public class TicketDetailAiEditorTests
         Assert.Equal("Replaced toner.", editor.WorkingText);
         Assert.Same(editor, vm.AiEditor);
 
+        _session.SignIn(new Models.LoginResult("again", DateTimeOffset.UtcNow.AddHours(1)), _session.User!);
         _tickets.NextError = new ApiError(ApiErrorKind.Forbidden);
         await editor.AcceptCommand.ExecuteAsync(null);
 
