@@ -31,7 +31,7 @@ Set `RenderIngress__Host` to the exact public DNS name and `RenderIngress__Proxy
 Render stays blocked until a human approves the provider, cost and ingress policy, and the release verifies all of the following:
 
 - Actual source SHA, final image digest, service ID, database target identity and prior release are bound to the protected migration and backup/restore evidence.
-- PostgreSQL 18 uses the private network with external access disabled. Grant distinct operator migration and least-privilege runtime identities. Store runtime credentials only on the application and keep migration credentials in the approved operations environment.
+- Neon PostgreSQL 18 uses a verified TLS connection to the approved synthetic branch. Use an exact server hostname and certificate validation, require channel binding on the verified paths, and grant distinct migration and least-privilege runtime identities. Keep runtime credentials on the application and migration credentials in the approved operations environment. Measure cold and warm readiness and the impact of provider probes on Neon compute usage before release.
 - The exact Render ingress path passes TLS, host checks, proxy header handling, browser cookie/CSRF, bearer logout, readiness and external access restriction tests. Only the API and portal listener is published. No model service or administrative endpoint is published. AI flags are explicitly off.
 - Restore any scoped backup to a fresh isolated database before recovery. Use the previous verified image digest for rollback only after confirming schema compatibility. Keep deployment manual.
 
