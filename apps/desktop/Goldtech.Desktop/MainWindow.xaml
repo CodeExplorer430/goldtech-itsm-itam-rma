@@ -196,25 +196,25 @@
     </Grid>
 
     <Border Grid.Row="4" IsEnabled="{Binding ShowLogin, Converter={StaticResource InvertBool}}" Background="{DynamicResource Brush.SurfaceSecondary}" Padding="12,4">
-      <!-- The queue count says nothing about a module page, so it is hidden there (the bar keeps its height). -->
-      <TextBlock Text="{Binding Queue.Summary}" Foreground="{DynamicResource Brush.TextSecondary}">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock">
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding ShowModule}" Value="True">
-                <Setter Property="Visibility" Value="Hidden" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="About" Click="OnAboutClick" FontSize="12" Padding="8,0"
+                AutomationProperties.Name="About this application" />
+        <!-- The queue count says nothing about a module page, so it is hidden there (the bar keeps its height). -->
+        <TextBlock Text="{Binding Queue.Summary}" Foreground="{DynamicResource Brush.TextSecondary}">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding ShowModule}" Value="True">
+                  <Setter Property="Visibility" Value="Hidden" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+      </DockPanel>
     </Border>
 
     <views:LoginView Grid.Row="1" Grid.RowSpan="4"
                      Visibility="{Binding ShowLogin, Converter={StaticResource BoolToVisibility}}" />
-
-    <!-- Declared after the sign-in view so it stays usable when signed out; it sits at the right end of the status bar. -->
-    <Button Grid.Row="4" Content="About" Click="OnAboutClick" HorizontalAlignment="Right" VerticalAlignment="Center"
-            FontSize="12" Padding="8,0" Margin="0,0,8,0" AutomationProperties.Name="About this application" />
   </Grid>
 </ui:FluentWindow>
