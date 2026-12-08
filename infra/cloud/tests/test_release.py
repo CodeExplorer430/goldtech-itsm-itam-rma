@@ -171,11 +171,36 @@ class ReleaseTests(unittest.TestCase):
 
     def test_migration_requires_same_source_manual_success(self):
         sha = 'a' * 40
-        run = dict(head_sha=sha, event='workflow_dispatch', status='completed', conclusion='success', path='.github/workflows/staging-migrate.yml')
+        run = dict(head_sha=sha, head_branch='main', event='workflow_dispatch', status='completed', conclusion='success', path='.github/workflows/staging-migrate.yml')
         self.release.validate_migration(run, sha)
-        for change in [dict(head_sha='b' * 40), dict(event='pull_request'), dict(conclusion='failure'), dict(path='other.yml')]:
+        for change in [dict(head_sha='b' * 40), dict(head_branch='feature'), dict(event='pull_request'),
+                       dict(conclusion='failure'), dict(path='other.yml')]:
             with self.assertRaises(ValueError):
                 self.release.validate_migration(run | change, sha)
+
+    def test_render_migration_evidence_binds_release_and_database(self):
+        target = dict(source_sha='a' * 40, image_digest='sha256:' + 'b' * 64,
+                      service_id='srv-demo123', project_id='synthetic-demo-123',
+                      branch_id='br-demo123', database='goldtech_synthetic')
+        proof = target | dict(run_id=42, postgres_major=18, backup_sha256='c' * 64,
+                              restore_verified=True, runtime_grants_verified=True,
+                              migrations_verified=True)
+        self.release.validate_render_migration_evidence(proof, target, 42)
+        invalid_values = dict(source_sha='d' * 40, image_digest='sha256:' + 'd' * 64,
+                              service_id='srv-other', project_id='other-project',
+                              branch_id='br-other', database='postgres', run_id=43,
+                              postgres_major=17, backup_sha256='', restore_verified='true',
+                              runtime_grants_verified=False, migrations_verified=1)
+        for key, value in invalid_values.items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.release.validate_render_migration_evidence(proof | {key: value}, target, 42)
+        with self.assertRaises(ValueError):
+            self.release.validate_render_migration_evidence(
+                proof | dict(database='postgres'), target | dict(database='postgres'), 42)
+        for key in proof:
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                self.release.validate_render_migration_evidence(
+                    {k: v for k, v in proof.items() if k != key}, target, 42)
 
     def test_deploy_rejects_tampered_artifact_before_network(self):
         from types import SimpleNamespace
