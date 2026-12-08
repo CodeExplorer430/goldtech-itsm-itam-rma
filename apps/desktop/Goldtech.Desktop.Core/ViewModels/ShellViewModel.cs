@@ -1,0 +1,174 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Goldtech.Desktop.Core.Api;
+using Goldtech.Desktop.Core.Capabilities;
+using Goldtech.Desktop.Core.Modules;
+
+namespace Goldtech.Desktop.Core.ViewModels;
+
+public enum WorkbenchSection { Queue, Workspace, Module }
+
+/// <summary>Root view model: session gate, queue-to-workspace wiring, sign-out.</summary>
+public sealed partial class ShellViewModel : ObservableObject
+{
+    private readonly SessionState _session;
+    private readonly IAuthApi _auth;
+    private Guid? _lastUserId;
+
+    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null)
+    {
+        Modules = modules ?? [];
+        Queue = queue;
+        Detail = detail;
+        Login = login;
+        DataSourceNotice = dataSourceNotice;
+        ServerLabel = serverLabel;
+        _session = session;
+        _auth = auth;
+        queue.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(WorkQueueViewModel.SelectedTicket))
+            {
+                return;
+            }
+
+            OpenWorkspaceCommand.NotifyCanExecuteChanged();
+            if (queue.SelectedTicket is { } ticket && ticket.Id != Detail.Current?.Id)
+            {
+                if (Detail.HasUnsavedInput)
+                {
+                    // Opening another ticket clears the workspace; keep the technician's unsaved input and say why instead.
+                    var current = queue.Tickets.FirstOrDefault(t => t.Id == Detail.Current!.Id);
+                    queue.ErrorMessage = "Save or clear the unsaved input in the open ticket before opening another one.";
+                    queue.SelectedTicket = current;
+                    return;
+                }
+
+                queue.ErrorMessage = null;
+                _ = Detail.LoadCommand.ExecuteAsync(ticket.Id);
+            }
+        };
+        session.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SessionState.IsSignedIn) or nameof(SessionState.IsExpired))
+            {
+                OnPropertyChanged(nameof(ShowLogin));
+                OnPropertyChanged(nameof(LoginNotice));
+                OnPropertyChanged(nameof(UserLabel));
+            }
+
+            if (e.PropertyName == nameof(SessionState.IsSignedIn) && session.IsSignedIn)
+            {
+                OnSignedIn();
+            }
+        };
+    }
+
+    public WorkQueueViewModel Queue { get; }
+
+    /// <summary>Navigation entries for areas beyond the ticket workflow. Unavailable ones stay visible and say why.</summary>
+    public IReadOnlyList<WorkbenchModule> Modules { get; }
+
+    public TicketDetailViewModel Detail { get; }
+
+    public LoginViewModel Login { get; }
+
+    /// <summary>Non-empty while data comes from the demo adapter rather than the real API.</summary>
+    public string DataSourceNotice { get; }
+
+    /// <summary>Where credentials are sent, shown on the sign-in screen so a wrong server is noticed.</summary>
+    public string ServerLabel { get; }
+
+    [ObservableProperty]
+    private WorkbenchSection section = WorkbenchSection.Queue;
+
+    public bool ShowQueue => Section == WorkbenchSection.Queue;
+
+    public bool ShowWorkspace => Section == WorkbenchSection.Workspace;
+
+    public bool ShowModule => Section == WorkbenchSection.Module && ActiveModule is not null;
+
+    [ObservableProperty]
+    private WorkbenchModule? activeModule;
+
+    partial void OnSectionChanged(WorkbenchSection value)
+    {
+        OnPropertyChanged(nameof(ShowQueue));
+        OnPropertyChanged(nameof(ShowWorkspace));
+        OnPropertyChanged(nameof(ShowModule));
+    }
+
+    partial void OnActiveModuleChanged(WorkbenchModule? value) => OnPropertyChanged(nameof(ShowModule));
+
+    [RelayCommand]
+    private void OpenModule(WorkbenchModule? module)
+    {
+        if (module is null || !Modules.Contains(module))
+        {
+            return;
+        }
+
+        ActiveModule = module;
+        Section = WorkbenchSection.Module;
+    }
+
+    [RelayCommand]
+    private void ShowQueueSection() => Section = WorkbenchSection.Queue;
+
+    [RelayCommand(CanExecute = nameof(CanOpenWorkspace))]
+    private void OpenWorkspace() => Section = WorkbenchSection.Workspace;
+
+    /// <summary>Ctrl+S and the toolbar button: acts on the ticket only while the ticket workspace is what the user sees.</summary>
+    [RelayCommand]
+    private Task SaveFindingsShortcut() =>
+        ShowWorkspace && Detail.SaveFindingsCommand.CanExecute(null) ? Detail.SaveFindingsCommand.ExecuteAsync(null) : Task.CompletedTask;
+
+    /// <summary>Ctrl+Enter: adds the work log only while the ticket workspace is visible.</summary>
+    [RelayCommand]
+    private Task AddWorkLogShortcut() =>
+        ShowWorkspace && Detail.AddWorkLogCommand.CanExecute(null) ? Detail.AddWorkLogCommand.ExecuteAsync(null) : Task.CompletedTask;
+
+    private void ResetModules()
+    {
+        foreach (var module in Modules)
+        {
+            (module.Content as Goldtech.Desktop.Core.Modules.IModuleReset)?.Reset();
+        }
+    }
+
+    private bool CanOpenWorkspace() => Queue.SelectedTicket is not null;
+
+    public bool ShowLogin => !_session.IsSignedIn;
+
+    public string LoginNotice => _session.IsExpired ? "Your session expired. Sign in again; unsaved input is kept." : string.Empty;
+
+    public string UserLabel => _session.User is { } u ? $"{string.Join(", ", u.Roles)} · {u.Id.ToString("N")[..8]}" : "Not signed in";
+
+    private void OnSignedIn()
+    {
+        var user = _session.User!;
+        if (_lastUserId is { } previous && previous != user.Id)
+        {
+            // A different person signed in: never carry over the previous user's tickets or unsaved input.
+            Queue.Clear();
+            Detail.Clear();
+            ResetModules();
+        }
+
+        _lastUserId = user.Id;
+        _ = Queue.RefreshCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private async Task SignOutAsync()
+    {
+        await _auth.LogoutAsync(CancellationToken.None).ConfigureAwait(true);
+        _session.SignOut();
+        _lastUserId = null;
+        Queue.Clear();
+        Detail.Clear();
+        ResetModules();
+        ActiveModule = null;
+        Section = WorkbenchSection.Queue;
+    }
+}

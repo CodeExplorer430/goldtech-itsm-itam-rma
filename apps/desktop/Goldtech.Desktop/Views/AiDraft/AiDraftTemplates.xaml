@@ -1,0 +1,10 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ai="clr-namespace:Goldtech.Desktop.Core.AiDraft;assembly=Goldtech.Desktop.Core"
+                    xmlns:views="clr-namespace:Goldtech.Desktop.Views.AiDraft">
+  <!-- Implicit template for the contextual AI documentation editor (SPEC-005). The lead merges this dictionary where the
+       ticket workspace hosts the editor, for example in App.xaml or ModuleTemplates.xaml MergedDictionaries. -->
+  <DataTemplate DataType="{x:Type ai:AiDraftEditorViewModel}">
+    <views:AiDraftEditorView />
+  </DataTemplate>
+</ResourceDictionary>

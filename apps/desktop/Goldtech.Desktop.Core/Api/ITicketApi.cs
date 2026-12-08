@@ -1,0 +1,29 @@
+using Goldtech.Desktop.Core.AiDraft;
+using Goldtech.Desktop.Core.Models;
+
+namespace Goldtech.Desktop.Core.Api;
+
+/// <summary>
+/// Port to the ticket API (reviewed contract: docs/api/openapi-v1.json). Every write sends the ticket's quoted ETag as
+/// If-Match and an Idempotency-Key; the server decides authorization and lifecycle rules.
+/// </summary>
+public interface ITicketApi
+{
+    Task<ApiResult<TicketPage>> ListAsync(string? cursor, int limit, CancellationToken ct);
+
+    Task<ApiResult<TicketDetail>> GetDetailAsync(Guid id, CancellationToken ct);
+
+    Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string idempotencyKey, CancellationToken ct);
+
+    /// <summary>
+    /// Appends a work log. <paramref name="origin"/> is set only when the text is an accepted AI draft; a manual save passes
+    /// null and the request body carries no <c>draftOrigin</c> at all.
+    /// </summary>
+    Task<ApiResult<Ticket>> AddWorkLogAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct, DraftOrigin? origin = null);
+
+    Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct);
+
+    Task<ApiResult<Ticket>> SaveDiagnosisAsync(Guid id, string diagnosis, string evidence, string etag, string idempotencyKey, CancellationToken ct);
+
+    Task<ApiResult<Ticket>> ResolveAsync(Guid id, string resolutionText, string etag, string idempotencyKey, CancellationToken ct);
+}

@@ -16,6 +16,10 @@ updates:
     directories:
       - "/src/Goldtech.Api"
       - "/tests/Goldtech.Api.Tests"
+      - "/apps/desktop/Goldtech.Desktop"
+      - "/apps/desktop/Goldtech.Desktop.Core"
+      - "/apps/desktop/Goldtech.Desktop.Core.Tests"
+      - "/apps/desktop/Goldtech.Desktop.SmokeTests"
     schedule:
       interval: "weekly"
       day: "friday"

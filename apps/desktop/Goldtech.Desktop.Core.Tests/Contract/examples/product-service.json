@@ -1,0 +1,6 @@
+{
+  "provenance": "Synthetic academic pilot only",
+  "intake": {"customerReference":"synthetic-customer-01","model":"Synthetic Mouse","serialNumber":"SYNTHETIC-001","reportedIssue":"Intermittent connection; no test performed.","intakeCondition":"No visible damage reported."},
+  "assessment": {"findings":"Synthetic controlled test completed by technician.","disposition":"Further evaluation recommended","evidence":"Synthetic observation logged; warranty not evaluated."},
+  "release": {"recipientReference":"synthetic-recipient-01","externalApprovalReference":"synthetic-paper-reference-01"}
+}
