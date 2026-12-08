@@ -50,6 +50,7 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         await CheckModulesAsync();
         await CheckPageQualityAsync();
         await CheckHighContrastAsync();
+        await CheckDarkThemeAsync();
         await CheckOsKeyDeliveryAsync();
         await CheckResizeAndFocusAsync();
         CheckScale();
@@ -116,10 +117,12 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         var detailLoaded = await WaitUntilAsync(() => shell.Detail.HasTicket);
         Check("P5.select", "Selecting a row loads the ticket detail", detailLoaded, $"hasTicket={shell.Detail.HasTicket}");
 
+        // The window has real focus on a live desktop, and KeyBinding matches against the physical Shift/Ctrl/Alt state.
+        var released = await WaitUntilAsync(() => Keyboard.Modifiers == ModifierKeys.None);
         Press(Key.F2);
         var workspace = await WaitUntilAsync(() => shell.ShowWorkspace);
         await FlushAsync();
-        Check("P5.nav-workspace", "F2 (real key route) opens the ticket workspace", workspace, $"showWorkspace={shell.ShowWorkspace}");
+        Check("P5.nav-workspace", "F2 (real key route) opens the ticket workspace", workspace, $"showWorkspace={shell.ShowWorkspace} modifiersReleasedBeforePress={released}");
     }
 
     private async Task CheckWorkspaceAsync()
@@ -231,7 +234,7 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
     {
         // The host may be smaller than the requested size (Wine virtual desktop, small display): expect clamping to the work area.
         var area = SystemParameters.WorkArea;
-        var sizes = new[] { (1000.0, 600.0), (1440.0, 860.0), (1920.0, 1000.0) };
+        var sizes = new[] { (1000.0, 600.0), (1280.0, 720.0), (1366.0, 768.0), (1440.0, 900.0), (1920.0, 1080.0), (2560.0, 1440.0) };
         var detail = new List<string>();
         var ok = true;
         foreach (var (w, h) in sizes)
@@ -352,11 +355,16 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
                 return;
             }
 
+            foreach (var element in Descendants<FrameworkElement>(_window).Where(e => e.HasAnimatedProperties))
+            {
+                element.BeginAnimation(UIElement.OpacityProperty, null); // shoot the settled page, not the middle of its fade
+            }
+
             var dpi = VisualTreeHelper.GetDpi(root);
             var width = (int)Math.Ceiling(root.ActualWidth * dpi.DpiScaleX);
             var height = (int)Math.Ceiling(root.ActualHeight * dpi.DpiScaleY);
             var bitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-            bitmap.Render(root);
+            bitmap.Render(_window); // the window, so its background is in the picture
             var pixels = new byte[width * height * 4];
             bitmap.CopyPixels(pixels, width * 4, 0);
             var distinct = new HashSet<int>();
