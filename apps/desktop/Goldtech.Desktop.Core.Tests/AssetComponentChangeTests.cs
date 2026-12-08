@@ -174,6 +174,7 @@ public partial class AssetComponentChangeTests
 
         await form.SubmitCommand.ExecuteAsync(null);
         Assert.Contains("may or may not be recorded", form.ErrorMessage);
+        Assert.True(form.HasConflict); // offers "Reload latest" so the history can be checked
         Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, form.InstalledSerial);
         await form.SubmitCommand.ExecuteAsync(null);
 

@@ -385,6 +385,11 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     private void Fail(ApiError error, bool write = true)
     {
         ErrorMessage = AssetRepairMessages.For(error, write);
+        if (write && error.ForWrite().Code == ApiError.OutcomeUnknownCode)
+        {
+            HasConflict = true; // offers "Reload latest"
+        }
+
         switch (error.Kind, error.Code)
         {
             case (ApiErrorKind.Forbidden, _):

@@ -154,4 +154,17 @@ public class TicketOutcomeTests
         Assert.True(detail.HasConflict);
         Assert.Equal(Note, detail.NewWorkLog);
     }
+
+    [Theory]
+    [InlineData(ApiErrorKind.Timeout, null)]
+    [InlineData(ApiErrorKind.Network, null)]
+    [InlineData(ApiErrorKind.Server, "invalid_response")]
+    public void An_unanswered_component_change_warns_that_a_reload_ends_the_safe_retry(ApiErrorKind kind, string? code)
+    {
+        var message = Assets.AssetRepairMessages.For(new ApiError(kind, Code: code), write: true);
+
+        Assert.Contains("may or may not be recorded", message);
+        Assert.Contains("After a reload", message);
+        Assert.Contains("check the change history", message);
+    }
 }

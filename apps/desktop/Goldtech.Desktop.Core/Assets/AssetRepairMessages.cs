@@ -30,8 +30,9 @@ public static class AssetRepairMessages
             (ApiErrorKind.Rejected, _) => "The server rejected this action. Nothing was recorded.",
             (ApiErrorKind.Validation, "invalid_component_change") => "The server rejected the change input. Check the part, slot and note lengths (category and slot up to 100, serial up to 200, note up to 2000).",
             (ApiErrorKind.Server, "precondition_required") => "The client sent no version precondition. This is a defect; nothing was recorded.",
-            (ApiErrorKind.Network or ApiErrorKind.Timeout, _) when write =>
-                "The connection failed before the server answered, so the change may or may not be recorded. Submitting the same content again is safe: it will not be recorded twice.",
+            _ when write && error.ForWrite().Code == ApiError.OutcomeUnknownCode =>
+                "No usable answer came from the server, so the change may or may not be recorded. Submitting the same content now, without reloading, "
+                + "will not record it twice. After a reload it would be recorded again, so reload and check the change history first.",
             _ => null,
         };
 
