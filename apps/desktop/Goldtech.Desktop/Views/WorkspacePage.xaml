@@ -27,7 +27,7 @@
     </TextBlock>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasTicket, Converter={StaticResource BoolToVisibility}}">
-      <StackPanel>
+      <StackPanel MaxWidth="1280">
         <!-- Header -->
         <Border Style="{StaticResource Card}">
           <StackPanel>

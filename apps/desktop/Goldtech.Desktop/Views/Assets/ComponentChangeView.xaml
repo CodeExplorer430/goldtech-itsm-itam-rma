@@ -42,7 +42,9 @@
           <TextBlock Text="New part to install (optional)" FontWeight="SemiBold" />
           <Label Content="Category" Target="{Binding ElementName=InstalledCategoryBox}" />
           <TextBox x:Name="InstalledCategoryBox" Text="{Binding InstalledCategory, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Installed part category" />
-          <Label Content="_Installed serial number (Alt+I, then scan with a keyboard-wedge scanner)" Target="{Binding ElementName=InstalledSerialBox}" />
+          <Label Target="{Binding ElementName=InstalledSerialBox}">
+            <AccessText Text="_Installed serial number (Alt+I, then scan with a keyboard-wedge scanner)" TextWrapping="Wrap" />
+          </Label>
           <TextBox x:Name="InstalledSerialBox" Text="{Binding InstalledSerial, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Font.Mono}"
                    AutomationProperties.Name="Installed part serial number" />
           <Label Content="Slot in the asset" Target="{Binding ElementName=SlotBox}" />

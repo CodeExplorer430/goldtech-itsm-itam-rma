@@ -5,7 +5,7 @@
        here; the unit of work is the asset and its ETag. The API decides who may read or write. -->
   <!-- Horizontal scrolling stays Disabled: with Auto the content is measured at infinite width and the star columns grow to the longest text. -->
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="12">
-    <StackPanel>
+    <StackPanel MaxWidth="1280">
       <!-- Header -->
       <Border Style="{StaticResource Card}">
         <StackPanel>

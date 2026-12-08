@@ -17,7 +17,7 @@
        viewport width (star columns and text wrapping work) and MinWidth keeps it readable: below that the horizontal scrollbar appears. -->
   <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
     <StackPanel MinWidth="620" Width="{Binding ViewportWidth, ElementName=PageScroll}">
-      <StackPanel Margin="12">
+      <StackPanel Margin="12" MaxWidth="1280">
         <Border Background="{DynamicResource Brush.WarningSoft}" Padding="12,6" Margin="0,0,0,8"
                 Visibility="{Binding IsDemo, Converter={StaticResource BoolToVisibility}}">
           <TextBlock Text="{Binding Notice}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap" />
