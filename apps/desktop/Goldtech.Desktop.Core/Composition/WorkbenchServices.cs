@@ -59,7 +59,7 @@ public static class WorkbenchServices
 
             services.AddSingleton(sp => new HttpClient(new BearerHandler(sp.GetRequiredService<SessionState>(), options.BaseAddress)
             {
-                InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = false },
+                InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false },
             })
             {
                 BaseAddress = options.BaseAddress,

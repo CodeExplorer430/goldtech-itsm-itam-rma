@@ -1,0 +1,18 @@
+# Frozen runtime integration fixtures
+
+`runtime-fixtures.json` contains actual synthetic authenticated HTTPS request/response exchanges captured from backend source `93c9094af7aeb18911236ab9465ebc5304424d9c`. Its provenance records the canonical OpenAPI SHA256, generator SHA256 and capture time. The source OpenAPI remains `docs/api/openapi-v1.json`; no second divergent specification is maintained. UUIDs, timestamps, trace identifiers and server-issued asset identifiers are actual disposable test values. They form one internally consistent demonstration, not portable identifiers for another database.
+
+The captures exercise ticket intake/replay, diagnosis-required rejection and resolution, original accepted source retrieval, asset registration/assignment/inspection/component installation and replacement, bounded report data, denied access, stale writes, RMA intake/assessment/release and report reads. AI cases deliberately capture authorization/version failures before inference. No successful model output is fabricated or certified. Login responses and all credentials/session tokens are excluded. The synthetic opaque QR identifier is explicitly redacted in the captured response; provenance lists that field. Other persisted response values are retained. No placeholder is presented as a usable QR value.
+
+Regenerate against an explicitly disposable, operator-owned local HTTPS API with trusted local CA and `_test` database. Build the pinned source, migrate and provision synthetic accounts through the existing operator CLI. Store a temporary ignored, permission-restricted credential file with `{"synthetic":true,"accounts":{"Requester":{"username":"...","password":"..."},"Technician":{...},"Supervisor":{...},"AssetAdmin":{...},"ServiceStaff":{...}}}`. Inject the loopback database connection in `ConnectionStrings__Database`, then run:
+
+```sh
+python3 scripts/generate-integration-fixtures.py --base-url https://localhost:17455 --ca .tmp/capture-cert.pem --credentials .tmp/capture-accounts.json
+python3 -m unittest discover -s tests/backend-contract -v
+```
+
+The generator enforces local HTTPS, validates the disposable database target, compares live and frozen OpenAPI, asserts each expected HTTP status and logs out captured sessions. Remove the temporary credentials after use. Use only synthetic accounts/data; the generator writes real records to its test API.
+
+These 29 asserted exchanges were recaptured on 2026-11-08 after integrating the RMA operation-role replay fix and additive provider provenance contract. The runtime OpenAPI was compared with the canonical contract before capture; no metadata-only hash replacement was used. The temporary HTTPS capture API used a fresh `goldtech_capture_test` database on the private Docker database network and exposed only `127.0.0.1:17455` with an explicitly trusted task-local certificate. PostgreSQL remained unpublished. The generator preflight declares the disposable database name using its required loopback syntax; only the API connects to the actual Docker-network database. Five synthetic accounts were provisioned through the existing operator CLI; temporary credentials were excluded from captures.
+
+These captures establish wire behavior, not exhaustive security acceptance. The acceptance packet under `docs/security/acceptance/` retains unresolved human decisions and historical defect evidence. The integrated RMA replay fix has separate regression coverage; these captures do not exercise every replay revocation case. Neither fixtures nor a green candidate job certifies final merged main, model qualification or client UI behavior.

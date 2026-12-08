@@ -1,0 +1,717 @@
+{
+  "mainSha": "bba9ddcba80bd67c523728b03e3513aeadb0cf80",
+  "observedOpenAlerts": {
+    "medium": 12,
+    "high": 32
+  },
+  "groups": [
+    {
+      "ghsa": "GHSA-xhj5-c3g8-pfj8",
+      "cve": "CVE-2026-109476",
+      "severity": "medium",
+      "summary": "Microsoft Security Advisory CVE-2026-109476 - ASP.NET Core Information Disclosure Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.AspNetCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0-preview.1.25120.3, <= 10.0.14",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 1,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 12,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 23,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 34,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK download graph only in inspected WPF app publish",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-x33c-w48q-qrgc",
+      "cve": "CVE-2026-114149",
+      "severity": "high",
+      "summary": "Microsoft Security Advisory CVE-2026-114149 - ASP.NET Core Denial of Service Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.AspNetCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0-preview.1.25120.3, <= 10.0.14",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 2,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 13,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 24,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 35,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK download graph only in inspected WPF app publish",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-67wp-ghc2-fw2g",
+      "cve": "CVE-2026-114146",
+      "severity": "high",
+      "summary": "Microsoft Security Advisory CVE-2026-114146 - ASP.NET Core Elevation of Privilege Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.AspNetCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0-preview.1.25120.3, <= 10.0.14",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 3,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 14,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 25,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 36,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK download graph only in inspected WPF app publish",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-wr8v-9x5q-ggcm",
+      "cve": "CVE-2026-114147",
+      "severity": "high",
+      "summary": "Microsoft Security Advisory CVE-2026-114147 - ASP.NET Core Denial of Service Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.AspNetCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0-preview.1.25120.3, <= 10.0.14",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 4,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 15,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 26,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 37,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK download graph only in inspected WPF app publish",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-7phj-vgxq-r67h",
+      "cve": "CVE-2026-114157",
+      "severity": "medium",
+      "summary": "Microsoft Security Advisory CVE-2026-114157 - ASP.NET Core Security Feature Bypass Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.AspNetCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0-preview.1.25120.3, <= 10.0.14",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 5,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 16,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 27,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 38,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK download graph only in inspected WPF app publish",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-3893-7fxc-qvff",
+      "cve": "CVE-2026-114154",
+      "severity": "medium",
+      "summary": "Microsoft Security Advisory CVE-2026-114154 - ASP.NET Core Denial of Service Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.AspNetCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0, <= 10.0.14",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 6,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 17,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 28,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 39,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK download graph only in inspected WPF app publish",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.AspNetCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-3cgx-w6gm-fqrx",
+      "cve": "CVE-2026-114159",
+      "severity": "high",
+      "summary": "Microsoft Security Advisory CVE-2026-114159 - Visual Studio Remote Code Execution Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.NETCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0, < 10.0.15",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 7,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 18,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 29,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 40,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Shipped self-contained Windows runtime",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-r8h3-p8p6-ggp7",
+      "cve": "CVE-2026-114158",
+      "severity": "high",
+      "summary": "Microsoft Security Advisory CVE-2026-114158 - Visual Studio Remote Code Execution Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.NETCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0, < 10.0.15",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 8,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 19,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 30,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 41,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Shipped self-contained Windows runtime",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-fpxj-5c99-g7vj",
+      "cve": "CVE-2026-114151",
+      "severity": "high",
+      "summary": "Microsoft Security Advisory CVE-2026-114151 - Visual Studio Remote Code Execution Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.NETCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0, < 10.0.15",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 9,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 20,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 31,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 42,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Shipped self-contained Windows runtime",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-xf35-v9jh-g65w",
+      "cve": "CVE-2026-114152",
+      "severity": "high",
+      "summary": "Microsoft Security Advisory CVE-2026-114152 - Visual Studio Remote Code Execution Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.NETCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0, < 10.0.15",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 10,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 21,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 32,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 43,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Shipped self-contained Windows runtime",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    },
+    {
+      "ghsa": "GHSA-x8x8-p968-x646",
+      "cve": "CVE-2026-118745",
+      "severity": "high",
+      "summary": "Microsoft Security Advisory CVE-2026-118745 - Visual Studio Remote Code Execution Vulnerability",
+      "ecosystem": "nuget",
+      "package": "Microsoft.NETCore.App.Runtime.win-x64",
+      "vulnerableRange": ">= 10.0.0, < 10.0.15",
+      "firstPatched": "10.0.15",
+      "paths": [
+        {
+          "alert": 11,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core.Tests/Goldtech.Desktop.Core.Tests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core.Tests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 22,
+          "manifest": "apps/desktop/Goldtech.Desktop.Core/Goldtech.Desktop.Core.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "SDK runtime download graph inherited by desktop consumers",
+          "dependencyPath": [
+            "Goldtech.Desktop.Core",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 33,
+          "manifest": "apps/desktop/Goldtech.Desktop.SmokeTests/Goldtech.Desktop.SmokeTests.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Build/test runner; verify actual publish separately",
+          "dependencyPath": [
+            "Goldtech.Desktop.SmokeTests",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        },
+        {
+          "alert": 44,
+          "manifest": "apps/desktop/Goldtech.Desktop/Goldtech.Desktop.csproj",
+          "resolved": "10.0.14",
+          "relationship": "direct",
+          "reportedScope": "development",
+          "exposure": "Shipped self-contained Windows runtime",
+          "dependencyPath": [
+            "Goldtech.Desktop",
+            "SDK implicit win-x64 runtime download",
+            "Microsoft.NETCore.App.Runtime.win-x64"
+          ]
+        }
+      ]
+    }
+  ],
+  "owner": "Codex shared dependencies and Claude Windows verification",
+  "remediationBranch": "fix/dotnet10-december",
+  "verification": "Locked restore requests both packs at 10.0.15. The cross-published WPF application includes Microsoft.NETCore.App and Microsoft.WindowsDesktop.App 10.0.15. Native CI and default-branch alert refresh tracked on the remediation PR.",
+  "remainingRisk": "Presence in the SDK restore graph is not evidence a vulnerable code path is reachable or shipped. GitHub reachability is unavailable. Historic binaries require replacement."
+}

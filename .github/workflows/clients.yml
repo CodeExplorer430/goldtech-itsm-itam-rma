@@ -1,0 +1,203 @@
+name: Event-tree client verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+# Preserve canonical Git bytes for pinned JSON snapshots on Windows too.
+env:
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+permissions:
+  contents: read
+concurrency:
+  group: clients-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    name: Windows desktop unit tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - name: Unit tests with execution evidence
+        shell: pwsh
+        run: ./scripts/verify-desktop.ps1 -Root .
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py desktop --root . --mode event
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
+  wpf:
+    name: Windows WPF compilation (no UI test)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - name: Locked WPF compilation
+        shell: pwsh
+        run: ./scripts/verify-desktop-build.ps1 -Root .
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py desktop --root . --mode event
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
+  desktop-integration:
+    name: Linux desktop API PostgreSQL integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: goldtech_desktop_test
+          POSTGRES_USER: goldtech
+          POSTGRES_PASSWORD: synthetic-ci-only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ConnectionStrings__Database: Host=localhost;Database=goldtech_desktop_test;Username=goldtech;Password=synthetic-ci-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - run: python3 scripts/verify-desktop-integration.py .
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py desktop --root . --mode event
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
+  web:
+    name: React TypeScript build and Vitest unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26.11.1
+      - run: python3 scripts/verify-web-mobile.py web --root .
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py web --root . --mode event
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
+  mobile:
+    name: Flutter analyzer and widget tests (no device test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install verified official Flutter revision
+        shell: bash
+        run: |
+          git clone --depth 1 --branch 3.47.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6a19cca56475dbfba1478ee68d7bd0c2ef891da1
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Bootstrap Flutter tool before machine-readable validation
+        run: flutter --version
+      - run: python3 scripts/verify-web-mobile.py mobile --root .
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py mobile --root . --mode event
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error
+  windows-gate:
+    name: windows
+    if: always()
+    needs: [desktop, wpf, desktop-smoke]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "$UNIT" = success && test "$BUILD" = success && test "$SMOKE" = success
+        env:
+          UNIT: ${{ needs.desktop.result }}
+          BUILD: ${{ needs.wpf.result }}
+          SMOKE: ${{ needs.desktop-smoke.result }}
+  desktop-smoke:
+    name: Automated Windows smoke (not interactive acceptance)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - shell: pwsh
+        run: |
+          ./scripts/verify-desktop-smoke.ps1 -Root .
+          foreach ($entry in @('app/Goldtech.Desktop', 'smoke/Goldtech.Desktop.SmokeTests')) {
+            $libraries = (Get-Content ".tmp/desktop-publish/$entry.deps.json" -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name
+            if ($libraries -notcontains 'runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.15') {
+              throw "Expected patched runtime in $entry"
+            }
+          }
+      - name: Retain synthetic smoke evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: clients-windows-smoke
+          path: .tmp/desktop-smoke
+          retention-days: 3
+          if-no-files-found: error
+      - name: Record immutable source provenance
+        if: success()
+        run: python scripts/artifact-ci-provenance.py desktop --root . --mode event
+      - name: Retain provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance-${{ github.job }}
+          path: .tmp/ci-provenance
+          retention-days: 3
+          if-no-files-found: error

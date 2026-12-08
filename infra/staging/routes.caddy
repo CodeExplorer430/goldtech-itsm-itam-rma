@@ -1,0 +1,43 @@
+route {
+	@wrong not header Host {$STAGING_HOST}
+	respond @wrong 421
+	request_body {
+		max_size 1MB
+	}
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+	handle /api/* {
+		reverse_proxy api:8080 {
+			header_up -Forwarded
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Port
+			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-Host {$STAGING_HOST}
+			header_up Host {$STAGING_HOST}
+			header_up -X-Correlation-ID
+		}
+	}
+	handle /health/* {
+		reverse_proxy api:8080 {
+			header_up -Forwarded
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Port
+			header_up -X-Correlation-ID
+			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-Host {$STAGING_HOST}
+			header_up Host {$STAGING_HOST}
+		}
+	}
+	handle /manifests/* {
+		reverse_proxy landing:8080
+	}
+	handle_path /showcase/* {
+		reverse_proxy landing:8080
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+}

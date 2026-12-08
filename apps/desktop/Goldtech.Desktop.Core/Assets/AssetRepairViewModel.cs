@@ -16,7 +16,7 @@ namespace Goldtech.Desktop.Core.Assets;
 /// discards it, and a form that is no longer the current one cannot report back to this root. It never
 /// registers assets, issues tags, transfers custody, assigns technicians, records inspections or holds stock.
 /// </summary>
-public sealed partial class AssetRepairViewModel : ObservableObject, IModuleReset
+public sealed partial class AssetRepairViewModel : ObservableObject, IModuleReset, IModuleUnsavedInput
 {
     public const int AssetPageSize = 50;
 
@@ -33,6 +33,16 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
     {
         _api = api;
         _session = session;
+        if (session is not null)
+        {
+            session.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SessionState.IsSignedIn))
+                {
+                    Change?.SubmitCommand.NotifyCanExecuteChanged();
+                }
+            };
+        }
     }
 
     public ObservableCollection<AssetListItem> Assets { get; } = [];
@@ -87,6 +97,8 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
     public bool HasAsset => Asset is not null;
 
     public bool HasChange => Change is not null;
+
+    public bool HasUnsavedInput => Change is { IsDirty: true };
 
     public bool ShowEmptyList => AssetsLoaded && Assets.Count == 0;
 
@@ -391,7 +403,8 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
                     OnChildError(error);
                 }
             },
-            () => ReferenceEquals(Change, form) ? RefreshAsync(opened.Id) : Task.CompletedTask);
+            () => ReferenceEquals(Change, form) ? RefreshAsync(opened.Id) : Task.CompletedTask,
+            _session);
         return form;
     }
 

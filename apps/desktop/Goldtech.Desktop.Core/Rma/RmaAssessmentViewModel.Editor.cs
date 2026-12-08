@@ -78,6 +78,11 @@ public sealed partial class RmaAssessmentViewModel
 
     public bool IsDraftDirty => Current is not null && BuildDraft() != Current.SavedText;
 
+    /// <summary>Anything that would be lost: the unsaved draft, or a repair action typed but not added to it yet.</summary>
+    public bool HasUnsavedInput => IsDraftDirty
+        || (Current is not null && !string.IsNullOrWhiteSpace(RepairDescription + RepairParts + RepairMinutesText))
+        || (Current is not null && !DispositionIsRaw && SelectedDisposition is null && !string.IsNullOrWhiteSpace(RecommendationNotes));
+
     /// <summary>Why the draft cannot be saved as typed, or null. Checked before any request is sent.</summary>
     public string? DraftProblem
     {

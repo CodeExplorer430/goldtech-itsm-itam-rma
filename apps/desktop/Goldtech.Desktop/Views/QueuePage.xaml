@@ -32,7 +32,7 @@
               <Grid>
                 <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                 <Rectangle x:Name="Pill" Width="3" Height="18" RadiusX="2" RadiusY="2" HorizontalAlignment="Left" VerticalAlignment="Center"
-                           Fill="{DynamicResource ListViewItemPillFillBrush}" Visibility="Collapsed" />
+                           Fill="{DynamicResource Brush.Primary}" Visibility="Collapsed" />
               </Grid>
             </Border>
             <ControlTemplate.Triggers>
@@ -132,7 +132,7 @@
       </Grid>
     </DockPanel>
 
-    <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
+    <GridSplitter Grid.Column="1" Width="6" Background="{DynamicResource Brush.Border}" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
 
     <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" DataContext="{Binding Queue.SelectedTicket}">
       <Grid>

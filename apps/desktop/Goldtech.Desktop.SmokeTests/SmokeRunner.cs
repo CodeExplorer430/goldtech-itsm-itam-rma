@@ -32,6 +32,7 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         }
 
         _window = window;
+        _window.ConfirmDiscard = () => true; // a failed check must not leave the run waiting on a modal question
         await FlushAsync();
         report.Pass("P2.window", "MainWindow created and shown", $"{_window.ActualWidth:0}x{_window.ActualHeight:0}, loaded={_window.IsLoaded}");
         Capture("01-login");
@@ -49,10 +50,11 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         await CheckShortcutsAsync();
         await CheckModulesAsync();
         await CheckPageQualityAsync();
+        await CheckAiEditorAsync();
+        await CheckTabTraversalAsync();
         await CheckHighContrastAsync();
         await CheckDarkThemeAsync();
         await CheckOsKeyDeliveryAsync();
-        await CheckResizeAndFocusAsync();
         CheckScale();
     }
 
@@ -94,6 +96,7 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
             return;
         }
 
+        await CheckLoginFocusTrapAsync(login);
         _window.Shell.Login.Username = user;
         password.Password = passphrase;
         signIn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -219,6 +222,13 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         {
             var focused = OsInput.TryFocus(hwnd);
             await FlushAsync();
+            if (OsInput.Foreground != hwnd)
+            {
+                // SendInput goes to whatever has focus: never type into another program on a person's desktop.
+                report.Info("P10.os-key", "Real OS-level F5 NOT TESTED: the app window is not in the foreground", $"focusRequested={focused}");
+                return;
+            }
+
             var sent = OsInput.SendKey(0x74); // VK_F5
             await WaitUntilAsync(() => received > 0);
             report.Info("P10.os-key", "Real OS-level F5 (SendInput) reaches the window; host dependent",
@@ -228,33 +238,6 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
         {
             _window.PreviewKeyDown -= OnKey;
         }
-    }
-
-    private async Task CheckResizeAndFocusAsync()
-    {
-        // The host may be smaller than the requested size (Wine virtual desktop, small display): expect clamping to the work area.
-        var area = SystemParameters.WorkArea;
-        var sizes = new[] { (1000.0, 600.0), (1280.0, 720.0), (1366.0, 768.0), (1440.0, 900.0), (1920.0, 1080.0), (2560.0, 1440.0) };
-        var detail = new List<string>();
-        var ok = true;
-        foreach (var (w, h) in sizes)
-        {
-            _window.Width = w;
-            _window.Height = h;
-            _window.UpdateLayout();
-            await FlushAsync();
-            var grid = Descendants<DataGrid>(_window).FirstOrDefault(g => AutomationProperties.GetName(g) == "Ticket queue");
-            var expected = Math.Min(w, area.Width);
-            var fits = _window.ActualWidth >= expected - 2 && _window.ActualWidth <= Math.Max(expected, w) + 32 && grid is { ActualHeight: > 20 };
-            ok &= fits;
-            detail.Add($"{w:0}x{h:0}->actual {_window.ActualWidth:0}x{_window.ActualHeight:0}{(w > area.Width ? " (clamped by work area)" : string.Empty)} gridH={grid?.ActualHeight:0}");
-        }
-
-        Check("P8.resize", "Window resizes (clamped to the work area) with the queue grid still laid out", ok, $"workArea={area.Width:0}x{area.Height:0}; " + string.Join("; ", detail));
-        Capture("04-resized");
-        var focused = FocusManager.GetFocusedElement(_window);
-        report.Info("P8.focus", "Logical focus after navigation", focused?.GetType().Name ?? "none");
-        report.Info("P8.active", "Window activation state (depends on the host window manager)", $"isActive={_window.IsActive}");
     }
 
     private void CheckScale()

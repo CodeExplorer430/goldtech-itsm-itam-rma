@@ -21,7 +21,13 @@ public sealed partial class SessionState : ObservableObject
     [ObservableProperty]
     private bool isExpired;
 
-    public bool IsSignedIn => User is not null && !IsExpired;
+    /// <summary>Set while the server is asked to end the session: nothing may be sent or signed in until it answers.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSignedIn))]
+    private bool isSigningOut;
+
+    /// <summary>False whenever the sign-in screen covers the workbench; view models refuse commands then.</summary>
+    public bool IsSignedIn => User is not null && !IsExpired && !IsSigningOut;
 
     /// <summary>Read by the HTTP bearer handler only.</summary>
     public string? AccessToken => _token;

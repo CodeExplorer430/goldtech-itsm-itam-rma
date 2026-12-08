@@ -20,7 +20,7 @@ public sealed class HttpAuthApi(HttpClient http) : IAuthApi
             },
             async (response, token) =>
             {
-                var dto = await ApiCall.ReadJsonAsync<LoginDto>(response, token).ConfigureAwait(false);
+                var dto = await ApiCall.ReadStrictAsync<LoginDto>(response, token).ConfigureAwait(false);
                 return string.IsNullOrEmpty(dto.AccessToken) ? throw new JsonException("no token") : new LoginResult(dto.AccessToken, dto.ExpiresAt);
             },
             ct);
@@ -31,8 +31,8 @@ public sealed class HttpAuthApi(HttpClient http) : IAuthApi
             new HttpRequestMessage(HttpMethod.Get, "api/v1/auth/me"),
             async (response, token) =>
             {
-                var dto = await ApiCall.ReadJsonAsync<MeDto>(response, token).ConfigureAwait(false);
-                return new CurrentUser(dto.Id, dto.Roles);
+                var dto = await ApiCall.ReadStrictAsync<MeDto>(response, token).ConfigureAwait(false);
+                return dto.Id == Guid.Empty ? throw new JsonException("empty user id") : new CurrentUser(dto.Id, ApiCall.NoNulls(dto.Roles));
             },
             ct);
 

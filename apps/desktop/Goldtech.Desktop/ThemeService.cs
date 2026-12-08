@@ -85,6 +85,19 @@ public sealed class ThemeService(Application app)
         {
             ApplicationAccentColorManager.Apply(primary, _current);
         }
+
+        PaintPrimaryButtons();
+    }
+
+    // A reloaded WPF-UI theme dictionary paints the primary button with the Windows accent, and its high-contrast palettes
+    // hard-code one contrast theme. So set the button colours after every accent change.
+    private void PaintPrimaryButtons()
+    {
+        foreach (var (state, fill) in new[] { ("", "Default"), ("PointerOver", "Secondary"), ("Pressed", "Tertiary") })
+        {
+            app.Resources["AccentButtonBackground" + state] = IsHighContrast ? SystemColors.HighlightBrush : app.FindResource($"AccentFillColor{fill}Brush");
+            app.Resources["AccentButtonForeground" + state] = IsHighContrast ? SystemColors.HighlightTextBrush : app.FindResource("TextOnAccentFillColorPrimaryBrush");
+        }
     }
 
     private static bool SystemUsesDarkApps() =>

@@ -1,0 +1,16 @@
+FROM node:24.11.1-alpine@sha256:682368d8253e0c3364b803956085c456a612d738bd635926d73fa24db3ce53d7 AS build
+WORKDIR /source
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+ARG BASE_PATH=/
+RUN npm run build -- --base=$BASE_PATH
+FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+COPY --from=build /source/dist /srv
+RUN apk add --no-cache \
+    busybox=1.37.0-r32 busybox-binsh=1.37.0-r32 ssl_client=1.37.0-r32 \
+    libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 zlib=1.4-r0 \
+    && setcap -r /usr/bin/caddy
+RUN printf ":8080 {\n root * /srv\n try_files {path} /index.html\n file_server\n}\n" > /etc/caddy/Caddyfile
+USER 1000:1000
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile"]

@@ -12,6 +12,13 @@ internal static class ApiCall
         NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString,
     };
 
+    // Missing or null required members make the body malformed (invalid_response) instead of surfacing as null references.
+    private static readonly JsonSerializerOptions Strict = new(Json)
+    {
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+    };
+
     public static async Task<ApiResult<T>> SendAsync<T>(
         HttpClient http,
         HttpRequestMessage request,
@@ -42,9 +49,26 @@ internal static class ApiCall
         }
     }
 
-    public static async Task<T> ReadJsonAsync<T>(HttpResponseMessage response, CancellationToken ct) =>
-        await response.Content.ReadFromJsonAsync<T>(Json, ct).ConfigureAwait(false)
-        ?? throw new JsonException("empty body");
+    public static Task<T> ReadJsonAsync<T>(HttpResponseMessage response, CancellationToken ct) => ReadAsync<T>(response, Json, ct);
+
+    /// <summary>Reads a body whose every constructor member must be present, and non-null unless declared nullable.</summary>
+    public static Task<T> ReadStrictAsync<T>(HttpResponseMessage response, CancellationToken ct) => ReadAsync<T>(response, Strict, ct);
+
+    /// <summary>The nullability rules above do not reach list elements, so a <c>[null]</c> is rejected here.</summary>
+    public static List<T> NoNulls<T>(List<T> items) =>
+        items.Exists(i => i is null) ? throw new JsonException("null list entry") : items;
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, JsonSerializerOptions options, CancellationToken ct)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<T>(options, ct).ConfigureAwait(false) ?? throw new JsonException("empty body");
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new JsonException("unreadable body", e); // for example a charset the runtime does not know
+        }
+    }
 
     private static async Task<ApiError> MapErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
