@@ -26,7 +26,7 @@ Tester: ________  Date: ________  Commit: ________  Windows build: ________
 | 14 | Explorer (large and small icons), taskbar, Alt+Tab, window corner. | The gold Goldtech "G" is shown everywhere, readable at the small sizes. | [ ] | [ ] |
 | 15 | **About** from the sign-in screen and from the status bar; close it with Escape. | Product name, version, commit, server host and "not code-signed". Focus returns to where it was. | [ ] | [ ] |
 | 16 | Put `goldtech.settings.json` with the staging `apiBaseUrl` beside the exe and sign in; then with an `http://` address. | The sign-in screen shows the staging host. The wrong address stops the app with a clear message. | [ ] | [ ] |
-| 17 | Against staging after it has been idle: sign in. | A bar shows; after about 8 s a notice says the server may be starting. **Cancel sign-in** works. No second request is sent. | [ ] | [ ] |
+| 17 | Against staging after it has been idle: sign in. | A bar shows; after about 8 s a notice says it is still waiting and that an idle server can take a minute to start. **Cancel sign-in** works. No second request is sent. | [ ] | [ ] |
 | 18 | Run as a standard (non-administrator) user from an unzipped folder. | Starts without elevation. SmartScreen may warn because the build is unsigned. | [ ] | [ ] |
 
 Notes and defects (screenshot per failure, no personal or customer data):

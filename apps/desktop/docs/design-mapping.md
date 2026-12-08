@@ -30,7 +30,7 @@ light and dark text pairs. Gold marks the logo, the current navigation entry and
 
 ## Shell, branding, responsive layout and motion
 - Logo: only the gold mark is embedded; the wordmark is themed text. `tools/make-brand-assets.sh` crops the mark from the supplied 1254 px raster `apps/web/public/brand/goldtech-logo.png`; all icon frames (16 to 256 px) are downscales, with alpha raised below 40 px so the dots stay visible. These are raster derivatives, not a vector or official logo; **a vector brand file is still needed.** Explorer and taskbar rendering are not verified on Windows.
-- About: status bar button, signed-in only (the sign-in overlay traps Tab, smoke check `Q9.tab.login`); version, source commit, server host, demo mode and the unsigned state.
+- About: status bar button and a button on the sign-in screen (the overlay traps Tab, smoke check `Q9.tab.login`, so the status bar one cannot be reached there); version, source commit, server host, demo mode and the unsigned state.
 - Navigation: 220 px rail with Fluent icons, gold current-page bar and `AutomationProperties.ItemStatus`; below 1180 px window width it shows icons only, keeping names and tooltips.
 - Command bar: page title plus the actions valid on that page. Alt+Q has no command-bar button; the rail and key binding cover it.
 - Window minimum 1000x600, the smallest size at which both columns of the queue and RMA pages stay usable.
