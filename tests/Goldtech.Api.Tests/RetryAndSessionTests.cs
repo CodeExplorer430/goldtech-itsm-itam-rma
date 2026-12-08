@@ -99,7 +99,7 @@ public sealed partial class TicketTests
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/login", credentials)).StatusCode);
     }
     [Fact]
-    public async Task PasswordFailuresLockAccountAndRevokeExistingSession()
+    public async Task PasswordFailuresLockNewSignInsWithoutRevokingLiveSession()
     {
         var account = await NewSession(DateTimeOffset.UtcNow.AddHours(1));
         using var client = f.Client();
@@ -110,6 +110,8 @@ public sealed partial class TicketTests
         Assert.True(await users.IsLockedOutAsync((await users.FindByIdAsync(account.Id.ToString()))!));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/login", new { username = account.Name, password = PilotFixture.Password })).StatusCode);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", account.Token);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/v1/auth/logout", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/auth/me")).StatusCode);
     }
 }

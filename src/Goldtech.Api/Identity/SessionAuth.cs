@@ -23,9 +23,10 @@ public sealed class SessionAuth(IOptionsMonitor<AuthenticationSchemeOptions> opt
         if (string.IsNullOrEmpty(token)) return AuthenticateResult.NoResult();
         if (token.Length > 128) return AuthenticateResult.Fail("Invalid session");
         var hash = Hash(token);
+        // Lockout gates sign-in only: anyone who knows a username can trigger it, so it must not end live sessions.
         var session = await db.Sessions.SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiresAt > DateTimeOffset.UtcNow, Context.RequestAborted);
         var user = session is null ? null : await users.FindByIdAsync(session.UserId.ToString());
-        if (user is null || !user.Enabled || session!.SecurityStamp != user.SecurityStamp || await users.IsLockedOutAsync(user)) return AuthenticateResult.Fail("Invalid session");
+        if (user is null || !user.Enabled || session!.SecurityStamp != user.SecurityStamp) return AuthenticateResult.Fail("Invalid session");
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, user.Id.ToString()), new("session", session!.Id.ToString()) };
         claims.AddRange((await users.GetRolesAsync(user)).Select(r => new Claim(ClaimTypes.Role, r)));
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName)), SchemeName));
