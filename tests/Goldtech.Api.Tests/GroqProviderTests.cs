@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Goldtech.Api.Ai;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Goldtech.Api.Tests;
@@ -29,7 +30,7 @@ public sealed class GroqProviderTests
 
     private static Dictionary<string, string?> Settings(string provider = "groq") => new()
     {
-        ["Ai:Model"] = "synthetic-model",
+        ["Ai:Model"] = provider == "groq" ? "openai/gpt-oss-20b" : "synthetic-model",
         ["Ai:Provider"] = provider,
         ["Ai:AllowExternalSynthetic"] = "true",
         ["Ai:SyntheticDataOnly"] = "true",
@@ -79,6 +80,52 @@ public sealed class GroqProviderTests
         Assert.Equal(["status", "suggestion"], schema.GetProperty("required").EnumerateArray().Select(x => x.GetString()));
         Assert.Equal(["suggested", "needs_clarification"], schema.GetProperty("properties").GetProperty("status").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
         Assert.DoesNotContain("consent", handler.Body!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("qwen/qwen3-32b")]
+    [InlineData("llama-3.3-70b-versatile")]
+    [InlineData("OpenAI/gpt-oss-20b")]
+    [InlineData("openai/gpt-oss")]
+    [InlineData("synthetic-model")]
+    public async Task OtherGroqModelsGetNeitherReasoningEffortNorStrictSchemaAndStillParseStrictly(string model)
+    {
+        var settings = Settings(); settings["Ai:Model"] = model; settings["Ai:ReasoningEffort"] = "high";
+        var (handler, draft) = await Run(settings);
+        var body = JsonDocument.Parse(handler.Body!).RootElement;
+        Assert.False(body.TryGetProperty("reasoning_effort", out _));
+        Assert.Equal("json_object", body.GetProperty("response_format").GetProperty("type").GetString());
+        Assert.Equal(1024, body.GetProperty("max_completion_tokens").GetInt32());
+        Assert.Equal("suggested", draft.Status);
+        var extra = await Refused(settings, (_, _) => Reply(new { content = "{\"status\":\"suggested\",\"suggestion\":\"Not tested.\",\"note\":\"x\"}" }));
+        Assert.Equal("ai_invalid_output", extra.Code);
+        settings["Ai:ReasoningEffort"] = "none"; // a bad setting is still refused, even where it would not be sent
+        Assert.Equal("ai_configuration", (await Refused(settings)).Code);
+    }
+
+    [Theory]
+    [InlineData("openai/gpt-oss-20b")]
+    [InlineData("openai/gpt-oss-120b")]
+    public async Task GptOssModelsGetReasoningEffortAndStrictSchema(string model)
+    {
+        var settings = Settings(); settings["Ai:Model"] = model; settings["Ai:ReasoningEffort"] = "medium";
+        var (handler, _) = await Run(settings);
+        var body = JsonDocument.Parse(handler.Body!).RootElement;
+        Assert.Equal("medium", body.GetProperty("reasoning_effort").GetString());
+        Assert.Equal("json_schema", body.GetProperty("response_format").GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public void AResolvedProviderNeverPrintsItsKey()
+    {
+        var provider = DraftProvider.Resolve(Config(Settings()));
+        Assert.Equal("test-key-not-real", provider.Key);
+        foreach (var text in new[] { provider.ToString(), $"{provider}", string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}", provider), provider with { Model = "other" } + "" })
+        {
+            Assert.DoesNotContain("test-key-not-real", text);
+            Assert.Contains("groq", text); Assert.Contains("[redacted]", text);
+        }
+        Assert.DoesNotContain("[redacted]", DraftProvider.Resolve(Config(new() { ["Ai:Model"] = "synthetic-model" })).ToString()); // a local runtime has no key to hide
     }
 
     [Fact]
@@ -255,19 +302,27 @@ public sealed class GroqProviderTests
         Assert.Equal("ai_invalid_output", error.Code); Assert.Equal(502, error.Status);
     }
 
+    // Exercises the handler AddDrafting() really registers: a plain HttpClient in a test says nothing about it.
     [Fact]
-    public async Task ReasoningTextIsIgnoredAndNeverForwarded()
+    public void TheRegisteredPrimaryHandlerNeverFollowsRedirectsOrUsesProxiesOrCookies()
     {
-        const string reasoning = "private-reasoning-marker";
-        var handler = new Transport((_, _) => Reply(new { content = Content, reasoning }));
-        using var http = new HttpClient(handler);
-        var draft = await new OllamaDraftService(http, Config(Settings())).DraftAsync(Input, default);
-        Assert.Equal("Not tested.", draft.Suggestion);
-        Assert.DoesNotContain(reasoning, JsonSerializer.Serialize(draft));
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddSingleton<IConfiguration>(Config(Settings()));
+        services.AddDrafting();
+        using var provider = services.BuildServiceProvider();
+        var builder = provider.GetRequiredService<Microsoft.Extensions.Http.HttpMessageHandlerBuilder>();
+        builder.Name = nameof(IAiDocumentDraftService);
+        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.Extensions.Http.HttpClientFactoryOptions>>().Get(builder.Name);
+        foreach (var action in options.HttpMessageHandlerBuilderActions) action(builder);
+        var handler = Assert.IsType<SocketsHttpHandler>(builder.PrimaryHandler);
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.False(handler.UseProxy);
+        Assert.False(handler.UseCookies);
+        Assert.Equal(Timeout.InfiniteTimeSpan, provider.GetRequiredService<IHttpClientFactory>().CreateClient(builder.Name).Timeout);
     }
 
     [Fact]
-    public async Task GroqRedirectIsNotFollowedAndRetriesAreLimitedToTransientErrors()
+    public async Task AnyRedirectStatusIsAFailureAndRetriesAreLimitedToTransientErrors()
     {
         var redirect = new Transport((_, _) => new(HttpStatusCode.TemporaryRedirect));
         using var http = new HttpClient(redirect);

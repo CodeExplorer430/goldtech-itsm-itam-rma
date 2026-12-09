@@ -7,6 +7,9 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('evaluate', ROOT / 'scripts/evaluate-ai-drafts.py')
 evaluator = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(evaluator)
+binding_spec = importlib.util.spec_from_file_location('qualification_binding', ROOT / 'scripts/qualification_binding.py')
+binding = importlib.util.module_from_spec(binding_spec)
+binding_spec.loader.exec_module(binding)
 CORPUS = json.loads((ROOT / 'tests/ai/qualification-corpus.json').read_text())
 
 
@@ -65,6 +68,49 @@ class QualificationTests(unittest.TestCase):
         self.assertTrue(all(v == '' for v in result['physicalFields'].values()))
         with self.assertRaises(ValueError):
             evaluator.render_report({**facts, 'warranty': 'approved'}, narrative)
+
+    def test_binding_hashes_match_the_shared_vector_and_detect_tampering(self):
+        # The same literals are asserted by tests/Goldtech.Api.Tests/AiQualificationBindingTests.cs.
+        self.assertEqual('09e6e8f12a56efb83efe548e9f7cd27327944688a9d270177981a019230e8db2',
+                         binding.prompt_sha256('Vector prompt: caf\u00e9 \u201cquoted\u201d \\ \n\t end'))
+        schema = {'type': 'object', 'properties': {'status': {'type': 'string', 'enum': ['suggested', 'needs_clarification']},
+                  'suggestion': {'type': 'string'}}, 'required': ['status', 'suggestion'], 'additionalProperties': False}
+        options = {'provider': 'groq', 'model': 'openai/gpt-oss-20b', 'temperature': 0, 'token_parameter': 'max_completion_tokens',
+                   'max_completion_tokens': 1024, 'reasoning_effort': 'low',
+                   'response_format': {'type': 'json_schema', 'json_schema': {'name': 'draft', 'strict': True, 'schema': schema}},
+                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v1'}
+        self.assertEqual('f9db9bbfe58f9c1c634f95b910612b36be1371c60fc12b88b4b3dfaee271b3b9', binding.options_sha256(options))
+        record = {'schema': 1, 'status': 'accepted', '_comment': 'x', 'provider': 'groq', 'model_id': 'openai/gpt-oss-20b',
+                  'model_version_evidence': 'unavailable', 'prompt_sha256': 'a' * 64, 'options_sha256': 'b' * 64, 'corpus_version': 1,
+                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v1', 'evidence_report_sha256': 'd' * 64,
+                  'reviewers': [{'name_as_recorded': 'Reviewer \u00c9', 'role': 'factual_review', 'date': '2026-01-02'},
+                                {'name_as_recorded': 'Reviewer B', 'role': 'usefulness_review', 'date': '2026-01-03'}],
+                  'owner_acceptance_url': 'https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7543726298',
+                  'binding_sha256': '0' * 64}
+        digest = '01fc2273880bcf9f30577c2c22bcc2d58e4082d99e344c0557404145d9c65d66'
+        self.assertEqual(digest, binding.binding_sha256(record))
+        self.assertEqual(digest, binding.binding_sha256({**record, 'status': 'inactive', '_comment': 'y', 'binding_sha256': digest}))
+        for field, value in (('provider', 'ollama'), ('model_id', 'other'), ('corpus_version', 2), ('safety_policy_version', 'punctuation-v1'),
+                             ('reviewers', record['reviewers'][:1]), ('owner_acceptance_url', None)):
+            with self.subTest(field=field):
+                self.assertNotEqual(digest, binding.binding_sha256({**record, field: value}))
+        # Control characters, a non-BMP character, a lone-escape-free DEL/U+2028 and a non-ASCII key; digests computed here, asserted again in C#.
+        escaped = {'k': 'a\u0001\b\f\u001f\U0001F600\u007f\u2028z', '\u00e9': None, 'b': [1, True]}
+        self.assertEqual('{"b":[1,true],"k":"a\\u0001\\b\\f\\u001f\U0001F600\u007f\u2028z","\u00e9":null}', binding.canonical(escaped))
+        self.assertEqual('f9165ebc75c855e8ac4ba9450d0f5942a5526d2ebc8e2a10c1c11ad462484ebc', binding.options_sha256(escaped))
+        self.assertEqual('38b42b36668a8701359aca2f9f54b3cb12fe8938c466643a7432bc2f3fe26a40', binding.prompt_sha256('p\u0001\U0001F600'))
+        with self.assertRaises(ValueError):
+            binding.canonical({'x': 1.5})
+        with self.assertRaises(ValueError):
+            json.loads('{"a": 1, "a": 2}', object_pairs_hook=binding.unique_object)
+        import subprocess, sys, tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'record.json'
+            path.write_text(json.dumps({**record, 'binding_sha256': digest}))
+            cmd = [sys.executable, '-I', str(ROOT / 'scripts/qualification_binding.py'), 'verify', str(path)]
+            self.assertEqual(0, subprocess.run(cmd).returncode)
+            path.write_text(json.dumps({**record, 'binding_sha256': digest, 'provider': 'ollama'}))
+            self.assertEqual(1, subprocess.run(cmd).returncode)
 
     def test_hosted_evidence_is_bound_to_candidate_bytes_and_remains_unqualified(self):
         import hashlib

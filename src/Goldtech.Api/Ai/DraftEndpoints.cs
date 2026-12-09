@@ -18,12 +18,12 @@ public static class DraftEndpoints
     public static void MapDrafts(this WebApplication app)
     {
         // Tells a client where text would go before it sends any. No provider name, model, address or credential.
-        app.MapGet("/api/v1/ai/capabilities", (IConfiguration config) =>
+        app.MapGet("/api/v1/ai/capabilities", (IConfiguration config, IHostEnvironment env) =>
         {
             try
             {
                 var provider = DraftProvider.Resolve(config);
-                return new DraftCapability(true, provider.External, Qualified: false, ConsentRequired: provider.External);
+                return new DraftCapability(true, provider.External, Qualified: QualificationBinding.IsQualified(provider, config, env.EnvironmentName), ConsentRequired: provider.External);
             }
             catch (AiDraftFailure)
             {
@@ -79,7 +79,12 @@ public static class DraftEndpoints
             try
             {
                 var draft = await service.DraftAsync(new DraftInput(input.Task, source, input.Language, input.ExternalProcessingConsent), ctx.RequestAborted);
-                if (draft.Status == "needs_clarification" || !Fidelity.Preserves(source, draft.Suggestion ?? ""))
+                // The check follows the policy the adapter reported for this very request. Configuration is not read again, so a reload
+                // between the send and the check can neither loosen the check nor turn a sent request into a 503. Unknown or missing: strict.
+                var suggestion = draft.Suggestion ?? "";
+                var faithful = !OutputScreen.Introduces(source, suggestion) &&
+                    (EditPolicy.IsBounded(draft.Provenance?.EditPolicy) ? BoundedFidelity.Check(source, suggestion) : Fidelity.Preserves(source, suggestion));
+                if (draft.Status == "needs_clarification" || !faithful)
                     return Results.Ok(new DraftResponse("needs_clarification", null, ["fidelity_review_required"], true, source, input.SourceVersion, draft.Provenance));
                 return Results.Ok(new DraftResponse("suggested", draft.Suggestion, [], true, source, input.SourceVersion, draft.Provenance));
             }

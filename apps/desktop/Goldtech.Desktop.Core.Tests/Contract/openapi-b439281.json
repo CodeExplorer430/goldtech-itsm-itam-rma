@@ -7855,6 +7855,12 @@
           "reviewStatus": {
             "type": "string",
             "default": "required"
+          },
+          "editPolicy": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

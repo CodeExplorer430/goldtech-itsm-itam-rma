@@ -19,11 +19,39 @@ public static class DraftProviderCatalog
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public static bool TryGet(string name, out DraftProviderSpec spec) => Specs.TryGetValue(name, out spec!);
+
+    // The one place that decides what a model may be sent. Groq documents reasoning_effort and strict json_schema for the openai/gpt-oss-* family
+    // only; any other model id gets json_object and no effort, because an unsupported parameter is a 400 that would trip the circuit breaker.
+    // Our own parser still demands exactly {status, suggestion} either way.
+    // shortcut: a name-prefix rule, not a per-model table; unverified against live Groq until the qualification run, then replace it with the real list.
+    public static DraftProviderSpec ForModel(string provider, DraftProviderSpec spec, string model) =>
+        provider == "groq" && !model.StartsWith("openai/gpt-oss-", StringComparison.Ordinal) ? spec with { ReasoningEffort = false, StrictSchema = false } : spec;
+}
+
+// What the adapter puts on the wire for structured output, shared with the qualification hash so the two cannot drift.
+public static class DraftWire
+{
+    public static readonly object Schema = new { type = "object", properties = new { status = new { type = "string", @enum = new[] { "suggested", "needs_clarification" } }, suggestion = new { type = "string" } }, required = new[] { "status", "suggestion" }, additionalProperties = false };
+
+    // ollama sends the schema itself as `format`; every other provider sends a response_format wrapper around it.
+    public static object ResponseFormat(DraftProvider p) => p.Name == "ollama" ? Schema
+        : p.Spec.StrictSchema ? new { type = "json_schema", json_schema = new { name = "draft", strict = true, schema = Schema } } : new { type = "json_object" };
 }
 
 // One reading of the operator settings, so the adapter, the capability answer and the consent check cannot disagree.
-public sealed record DraftProvider(string Name, string Model, bool External, Uri Endpoint, string? Key, DraftProviderSpec Spec, int MaxTokens = 128, string ReasoningEffort = "low")
+public sealed record DraftProvider(string Name, string Model, bool External, Uri Endpoint, string? Key, DraftProviderSpec Spec, int MaxTokens = 128, string ReasoningEffort = "low", EditMode Policy = EditMode.Punctuation)
 {
+    // The compiler-generated ToString would print the key into any log line or exception that formats this record.
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Name = {Name}, Model = {Model}, External = {External}, Endpoint = {Endpoint}, Key = {(Key is null ? "null" : "[redacted]")}, Spec = {Spec}, MaxTokens = {MaxTokens}, ReasoningEffort = {ReasoningEffort}, Policy = {Policy}");
+        return true;
+    }
+
+    // The value of the provider's token-limit parameter exactly as sent, and the reasoning effort only when it is sent at all.
+    public int OutputTokens => External ? MaxTokens : 128;
+    public string? SentReasoningEffort => Spec.ReasoningEffort ? ReasoningEffort : null;
+
     public static string NameFrom(IConfiguration config) => config["Ai:Provider"] ?? "ollama";
 
     // Anything that is not a known local runtime counts as external, so an unknown name is never described as local.
@@ -47,7 +75,7 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
             if (!Uri.TryCreate(configured, UriKind.Absolute, out var origin) || origin.Scheme is not ("http" or "https") || origin.UserInfo.Length != 0 || origin.PathAndQuery != "/" || origin.Fragment.Length != 0 ||
                 !(origin.IsLoopback || (provider == "ollama" && origin.AbsoluteUri == "http://ollama:11434/") || (provider == "local-compatible" && origin.AbsoluteUri == "http://inference:8080/")))
                 throw new AiDraftFailure("ai_configuration", 503);
-            return new(provider, model, false, new(origin, provider == "ollama" ? "/api/chat" : "/v1/chat/completions"), null, spec);
+            return new(provider, model, false, new(origin, provider == "ollama" ? "/api/chat" : "/v1/chat/completions"), null, spec, Policy: EditPolicy.Resolve(config));
         }
         if (config["Ai:AllowExternalSynthetic"] != "true" || config["Ai:SyntheticDataOnly"] != "true" || config["ASPNETCORE_ENVIRONMENT"] != "Staging")
             throw new AiDraftFailure("ai_configuration", 503);
@@ -58,6 +86,6 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
             throw new AiDraftFailure("ai_configuration", 503);
         var effort = config["Ai:ReasoningEffort"] ?? "low";
         if (spec.ReasoningEffort && effort is not ("low" or "medium" or "high")) throw new AiDraftFailure("ai_configuration", 503);
-        return new(provider, model, true, new(spec.Endpoint!), key, spec, tokens, effort);
+        return new(provider, model, true, new(spec.Endpoint!), key, DraftProviderCatalog.ForModel(provider, spec, model), tokens, effort, EditPolicy.Resolve(config));
     }
 }
