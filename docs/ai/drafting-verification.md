@@ -7,6 +7,28 @@ Scope: ticket-context read-only drafting backend. Spec006, generated OpenAPI and
 - Conservative fidelity checking permits only narrow transformations. It does not prove truthfulness; suggestions always require user review. Source/output bodies are not logged. Test adapters are injected only by test hosts, not a publicly selectable production mode.
 - No schema migration and no client-owned edits in this endpoint PR. New-record accepted/original provenance belongs in a separately reviewed ordinary-save change; the generation endpoint must remain write-free.
 
+## Known limits of the bounded checker
+
+`BoundedFidelity` (policy `bounded-v1`, ADR-0008) is deterministic and fails closed, but it compares exact protected scalars and small English/Filipino word lists. A pass is never evidence that the rewrite means the same thing; every suggestion still needs human review and the checker is not a truthfulness or diagnosis certificate.
+
+What it compares (multisets unless noted): identifiers and numbers (also in order for identifiers and dates), quantity-unit pairs and bare unit words (Mbps is not Gbps), signed numbers, comparison and sign symbols with their adjacent number (ordered), number words and ordinals, dates and times, directional words (from/to/by/with/via) before an identifier or number, negation (English as one class; `hindi`/`di`/`'di` as one Filipino class, `wala/walang` and `ayaw` as separate classes), uncertainty and qualifiers, modality/future/condition cues, quantifiers, status and outcome words, actor role words (ordered), and mid-sentence capitalised names. Forbidden words (approvals, outcomes, recommendations, diagnoses, causes such as "due to") may not appear more often than in the source. Antonym pairs may not be introduced. Output with invisible, direction-changing or private-use characters the source lacked is refused, and Unicode minus, dash and fullwidth signs are folded to ASCII first.
+
+Thresholds (constants in `BoundedFidelity`): output length 0.5 to 1.6 times the source plus a flat 40 characters, at most 6000 characters; new content words at most 35% of the output's content words and at most 3 plus 10% of the source's content words (distinct); at most 35% of the source's content words missing; language shift (share of Filipino function words) at most 0.5. They were set against the 60 synthetic corpus references, not against model output, and need re-measuring with real model output during qualification.
+
+Inherent limits, not covered and not to be presented as covered:
+
+- Verb and actor binding. "Customer restarted PC-004, technician replaced PSU" and the same sentence with the verbs swapped look identical.
+- Negation scope. "Did not reseat cable; cleaned fan" and "Reseated cable; did not clean fan" have the same negation count.
+- Who did what to which item when no identifier, unit or cue word marks it; nouns swapped without a cue.
+- Causality or diagnosis stated without a listed cue word, and new facts that stay under the novelty limits.
+- Words and phrasings outside the lexicons, including most Taglish constructions.
+- Number-to-noun pairing when the number has no unit and the source has fewer than two identifiers or quantities.
+- Language shifts when the source has no function words.
+
+The checker refuses some faithful rewrites (false rejects are accepted by design): it keeps `hindi` and `wala` apart, and refuses a rewrite that reorders identifiers, dates or directional phrases. Of the 60 synthetic corpus references, 48 pass; the pinned list of the other 12 and the reason for each is in `tests/Goldtech.Api.Tests/AiBoundedFidelityTests.cs`. The `KnownLimit_` tests in `AiBoundedHardeningTests.cs` assert the two limits above that the checker currently lets through.
+
+The checker source is pinned: `AiQualificationBindingTests.CheckerSourceIsPinnedToItsSafetyPolicyVersions` fails when any checker, lexicon, threshold, strict-guard or edit-policy file changes without the `bounded-v1` / `punctuation-v1` version being bumped and the fingerprint re-pinned. A qualification record binds the version, so a changed checker needs re-qualification (see `docs/ai/qualification.md`).
+
 ## Hardware/model experiment
 
 Installed Ollama0.13.5 rejected qwen3.5:4b pull withHTTP412 (newer runtime required). Downloaded official Ollama0.40.13 LinuxAMD64 archive into ignored task-local storage, verified its published SHA256, and started it on loopback11439 with cloud disabled, integrated GPU off, one request/model, context2048. No global binary replacement or production service was performed.
@@ -42,3 +64,7 @@ The bounded final experiment used official qwen3.5:2b (digest0689d44085e06d16516
 Authenticated HTTPS calls through the actual drafting endpoint returned suggested with requiresUserReview=true: English14.339seconds,Filipino16.495seconds,Taglish13.999seconds. A fourth unpunctuated Taglish input gained only comma/final punctuation in20.285seconds. All4 outputs passed the fidelity guard. No authoritative records or statuses were written by generation. These are small-fixture results on a shared CPU, not throughput or production latency guarantees. At the time of this experiment the adapter defaulted to the 2B model with 128 output tokens, two CPU threads and context 2048. That implicit model default has now been removed. These punctuation-only samples do not qualify the model for documentation assistance. Explicit operator model configuration and separate factual/usefulness assessment are required. The guard now rejects any added/dropped word, including function words, and changes to case-sensitive units, comparison signs, numeric commas or uncertainty marks, including moving those symbols to another fact; human review remains mandatory and token matching is not a semantic truth certificate. The30second timeout remains unchanged.
 
 Original4B and0.8B failures above remain valid negative evidence. No valid2B peak memory measurement was completed; do not reuse the4B snapshot or0.8B sampler result for it. License metadata and exact downloaded digest were recorded locally; deployment still requires operator review.
+
+## Scope note (2026-12-09)
+
+Everything above is historical local-model evidence under the `punctuation` policy. It does not cover the `bounded` policy or any hosted provider (ADR-0008); no hosted request has been made and no model is qualified. New evidence for those must be recorded separately under `docs/ai/qualification.md`.
