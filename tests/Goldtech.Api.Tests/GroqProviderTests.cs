@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Goldtech.Api.Ai;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Goldtech.Api.Tests;
@@ -312,8 +313,27 @@ public sealed class GroqProviderTests
         Assert.DoesNotContain(reasoning, JsonSerializer.Serialize(draft));
     }
 
+    // Exercises the handler AddDrafting() really registers: a plain HttpClient in a test says nothing about it.
     [Fact]
-    public async Task GroqRedirectIsNotFollowedAndRetriesAreLimitedToTransientErrors()
+    public void TheRegisteredPrimaryHandlerNeverFollowsRedirectsOrUsesProxiesOrCookies()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddSingleton<IConfiguration>(Config(Settings()));
+        services.AddDrafting();
+        using var provider = services.BuildServiceProvider();
+        var builder = provider.GetRequiredService<Microsoft.Extensions.Http.HttpMessageHandlerBuilder>();
+        builder.Name = nameof(IAiDocumentDraftService);
+        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.Extensions.Http.HttpClientFactoryOptions>>().Get(builder.Name);
+        foreach (var action in options.HttpMessageHandlerBuilderActions) action(builder);
+        var handler = Assert.IsType<SocketsHttpHandler>(builder.PrimaryHandler);
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.False(handler.UseProxy);
+        Assert.False(handler.UseCookies);
+        Assert.Equal(Timeout.InfiniteTimeSpan, provider.GetRequiredService<IHttpClientFactory>().CreateClient(builder.Name).Timeout);
+    }
+
+    [Fact]
+    public async Task AnyRedirectStatusIsAFailureAndRetriesAreLimitedToTransientErrors()
     {
         var redirect = new Transport((_, _) => new(HttpStatusCode.TemporaryRedirect));
         using var http = new HttpClient(redirect);
