@@ -1,64 +1,50 @@
-using System.Net;
-using Microsoft.AspNetCore.HttpOverrides;
-
 namespace Goldtech.Api;
 
+// Public Render ingress: no proxy or visitor address is known or trusted.
+// Assumptions and residual risk: docs/security/render-ingress.md.
 internal sealed class RenderIngress
 {
+    // One window shared by all sources. A password check costs about 0.1 core-second, so 30 a minute
+    // stays near half of a 0.1-CPU instance and far above a demo's few eight-hour sign-ins.
+    public const int LoginsPerMinute = 30;
     private readonly string _host;
-    private readonly IPAddress _proxy;
 
     public RenderIngress(IConfiguration configuration)
     {
         var host = configuration["RenderIngress:Host"];
-        if (Uri.CheckHostName(host) != UriHostNameType.Dns ||
-            !IPAddress.TryParse(configuration["RenderIngress:ProxyAddress"], out var proxy) ||
-            proxy.Equals(IPAddress.Any) || proxy.Equals(IPAddress.IPv6Any) ||
-            configuration.GetValue<bool>("ASPNETCORE_FORWARDEDHEADERS_ENABLED"))
-            throw new InvalidOperationException("Render ingress requires an exact DNS host and a verified proxy address.");
-
+        // The framework's automatic forwarded-headers switch would trust any peer.
+        if (Uri.CheckHostName(host) != UriHostNameType.Dns || configuration.GetValue<bool>("ForwardedHeaders_Enabled"))
+            throw new InvalidOperationException("Render ingress requires an exact DNS host and automatic forwarded headers off.");
         _host = host!;
-        _proxy = Normalize(proxy);
     }
 
-    public void Configure(WebApplication app)
+    public void Configure(WebApplication app) => app.Use(async (context, next) =>
     {
-        var options = new ForwardedHeadersOptions
+        var request = context.Request;
+        var https = request.Headers["X-Forwarded-Proto"] == "https";
+        // Platform health probes carry the configured Host but are not assumed to carry forwarding headers.
+        if (!string.Equals(request.Host.Value, _host, StringComparison.OrdinalIgnoreCase) ||
+            !https && !request.Path.StartsWithSegments("/health"))
         {
-            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-            ForwardLimit = 1
-        };
-        options.KnownProxies.Clear();
-        options.KnownIPNetworks.Clear();
-        options.KnownProxies.Add(_proxy);
+            context.Response.StatusCode = StatusCodes.Status421MisdirectedRequest;
+            return;
+        }
 
-        app.Use(async (context, next) =>
-        {
-            var request = context.Request;
-            var peer = context.Connection.RemoteIpAddress;
-            if (peer is null || !Normalize(peer).Equals(_proxy) ||
-                !string.Equals(request.Host.Value, _host, StringComparison.OrdinalIgnoreCase) ||
-                request.Headers["X-Forwarded-Proto"] != "https" ||
-                !IPAddress.TryParse(request.Headers.GetCommaSeparatedValues("X-Forwarded-For").LastOrDefault(), out _))
-            {
-                context.Response.StatusCode = StatusCodes.Status421MisdirectedRequest;
-                return;
-            }
+        if (https) request.Scheme = "https";
+        foreach (var name in request.Headers.Keys.Where(IsUntrusted).ToArray())
+            request.Headers.Remove(name);
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+        context.Response.Headers.CacheControl = "no-store";
+        await next();
+    });
 
-            context.Response.Headers.XContentTypeOptions = "nosniff";
-            context.Response.Headers["Referrer-Policy"] = "no-referrer";
-            context.Response.Headers.CacheControl = "no-store";
-            request.Headers.Remove("Forwarded");
-            request.Headers.Remove("X-Forwarded-Host");
-            request.Headers.Remove("X-Forwarded-Port");
-            request.Headers.Remove("X-Correlation-ID");
-            await next();
-        });
-        app.UseForwardedHeaders(options);
-    }
+    private static bool IsUntrusted(string header) =>
+        header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
+        header.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase) ||
+        new[] { "Forwarded", "X-Real-IP", "True-Client-IP", "CF-Connecting-IP", "X-Correlation-ID" }
+            .Contains(header, StringComparer.OrdinalIgnoreCase);
 
     public static bool IsPortalPath(PathString path) =>
         !path.StartsWithSegments("/api") && !path.StartsWithSegments("/health") && !path.StartsWithSegments("/openapi");
-
-    private static IPAddress Normalize(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 }

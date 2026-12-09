@@ -1,78 +1,73 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
+using Goldtech.Api.Data;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Goldtech.Api.Tests;
 
-[Collection("Render ingress")]
-public sealed class RenderIngressTests : IDisposable
+[Collection("PostgreSQL")]
+public sealed class RenderIngressTests(PilotFixture f) : IDisposable
 {
+    private const string Login = "/api/v1/auth/login";
     private readonly string _webRoot = Directory.CreateTempSubdirectory("goldtech-render-test-").FullName;
-
     private readonly Dictionary<string, string?> _previousEnvironment = new();
 
-    private WebApplicationFactory<Program> CreateApp(bool verifiedProxy = true)
+    // Every app gets its own login window; Program reads these before test configuration hooks run.
+    private WebApplicationFactory<Program> CreateApp(string? host = "staging.example")
     {
         File.WriteAllText(Path.Combine(_webRoot, "index.html"), "<title>Goldtech portal test</title>");
         File.WriteAllText(Path.Combine(_webRoot, "client.js"), "document.title = 'Goldtech';");
-
-        SetEnvironment("RenderIngress__Host", "staging.example");
-        SetEnvironment("RenderIngress__ProxyAddress", verifiedProxy ? "192.0.2.2" : "192.0.2.3");
-        SetEnvironment("AllowedHosts", "staging.example");
+        if (host is not null) SetEnvironment("RenderIngress__Host", host);
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
             builder.UseWebRoot(_webRoot);
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:Database"] = "Host=localhost;Database=unused_test"
-            }));
         });
     }
 
-    private static async Task<HttpResponseMessage> Send(
-        WebApplicationFactory<Program> app, string path, string host, string? forwardedScheme = "https", string? method = null,
-        string clientAddress = "198.51.100.9", string prefixAddress = "203.0.113.4", string? json = null)
+    // What the container receives: plain HTTP from the edge, which states the public scheme.
+    private static HttpClient Client(WebApplicationFactory<Program> app, string? proto = "https", string host = "staging.example")
     {
-        // TestServer starts with the transport settings, then runs the full app pipeline.
-        var response = await app.Server.SendAsync(context =>
-        {
-            context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.2");
-            context.Request.Scheme = "http";
-            context.Request.Host = new(host);
-            context.Request.Path = path;
-            context.Request.Method = method ?? "GET";
-            context.Request.Headers["X-Forwarded-Host"] = "untrusted.example";
-            context.Request.Headers["X-Forwarded-For"] = $"{prefixAddress}, {clientAddress}";
-            if (json is not null)
-            {
-                var body = Encoding.UTF8.GetBytes(json);
-                context.Request.ContentType = "application/json";
-                context.Request.ContentLength = body.Length;
-                context.Request.Body = new MemoryStream(body);
-            }
-            if (forwardedScheme is not null)
-                context.Request.Headers["X-Forwarded-Proto"] = forwardedScheme;
-        });
-        var result = new HttpResponseMessage((HttpStatusCode)response.Response.StatusCode);
-        result.Content = new StreamContent(response.Response.Body);
-        foreach (var header in response.Response.Headers)
-            if (!result.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray()))
-                result.Content.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
-        return result;
+        var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri($"http://{host}"), AllowAutoRedirect = false, HandleCookies = false });
+        if (proto is not null) client.DefaultRequestHeaders.Add("X-Forwarded-Proto", proto);
+        return client;
+    }
+
+    private static Task<HttpResponseMessage> SignIn(HttpClient client, string username, string password = PilotFixture.Password,
+        bool useCookies = false, string? forwardedFor = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, Login) { Content = JsonContent.Create(new { username, password, useCookies }) };
+        if (forwardedFor is not null) request.Headers.Add("X-Forwarded-For", forwardedFor);
+        return client.SendAsync(request);
+    }
+
+    private async Task<string> NewUser()
+    {
+        using var scope = f.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var user = new User { Id = Guid.NewGuid(), UserName = $"render-{Guid.NewGuid():N}" };
+        Assert.True((await users.CreateAsync(user, PilotFixture.Password)).Succeeded);
+        Assert.True((await users.AddToRoleAsync(user, "Requester")).Succeeded);
+        return user.UserName;
     }
 
     [Theory]
     [InlineData("/", "Goldtech portal test")]
     [InlineData("/tickets/assigned", "Goldtech portal test")]
     [InlineData("/client.js", "document.title")]
-    public async Task ServesPortalAndStaticFilesBehindVerifiedIngress(string route, string expected)
+    public async Task ServesPortalAndStaticFilesBehindIngress(string route, string expected)
     {
         using var app = CreateApp();
-        using var response = await Send(app, route, "staging.example");
+        using var response = await Client(app).GetAsync(route);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains(expected, await response.Content.ReadAsStringAsync());
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
@@ -89,65 +84,208 @@ public sealed class RenderIngressTests : IDisposable
     public async Task NonPortalRequestsDoNotFallBackToIndex(string route, string method)
     {
         using var app = CreateApp();
-        using var response = await Send(app, route, "staging.example", method: method);
+        using var response = await Client(app).SendAsync(new HttpRequestMessage(new HttpMethod(method), route));
         Assert.False(response.IsSuccessStatusCode);
         Assert.DoesNotContain("Goldtech portal test", await response.Content.ReadAsStringAsync());
     }
 
     [Theory]
-    [InlineData(false, "staging.example", "https")]
-    [InlineData(true, "staging.example:9999", "https")]
-    [InlineData(true, "staging.example", "http")]
-    [InlineData(true, "staging.example", "http, https")]
-    [InlineData(true, "staging.example", null)]
-    public async Task IngressRequiresCanonicalRawHostTrustedPeerAndHttps(bool verifiedProxy, string host, string? forwardedScheme)
-    {
-        using var app = CreateApp(verifiedProxy);
-        using var response = await Send(app, "/", host, forwardedScheme);
-        Assert.Equal(421, (int)response.StatusCode);
-    }
-
-    [Fact]
-    public async Task HealthAndApiRoutesKeepTheirResponseTypes()
+    [InlineData("staging.example:9999", "https", 421)]
+    [InlineData("untrusted.example", "https", 400)]
+    [InlineData("staging.example", "http", 421)]
+    [InlineData("staging.example", "http, https", 421)]
+    [InlineData("staging.example", null, 421)]
+    public async Task IngressRequiresExactHostAndSingleHttpsScheme(string host, string? proto, int expected)
     {
         using var app = CreateApp();
-        using var health = await Send(app, "/health/live", "staging.example");
-        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
-        Assert.Equal("application/json", health.Content.Headers.ContentType?.MediaType);
-        using var api = await Send(app, "/api/v1/tickets", "staging.example");
-        Assert.Equal(HttpStatusCode.Unauthorized, api.StatusCode);
-    }
-
-    [Fact]
-    public async Task ForwardedHostCannotReplaceTheCanonicalRawHost()
-    {
-        using var app = CreateApp();
-        using var response = await Send(app, "/", "untrusted.example");
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task LoginLimiterUsesAuthoritativeClientAddress()
-    {
-        using var app = CreateApp();
-
-        async Task<HttpStatusCode> Login(string clientAddress, string prefixAddress)
+        foreach (var path in new[] { "/", "/api/v1/auth/me" })
         {
-            using var response = await Send(app, "/api/v1/auth/login", "staging.example", method: "POST",
-                clientAddress: clientAddress, prefixAddress: prefixAddress, json: "{}");
-            return response.StatusCode;
+            var client = Client(app, proto, host);
+            client.DefaultRequestHeaders.Add("X-Forwarded-Host", "staging.example");
+            Assert.Equal(expected, (int)(await client.GetAsync(path)).StatusCode);
         }
+    }
 
-        for (var request = 0; request < 10; request++)
-            Assert.Equal(HttpStatusCode.BadRequest, await Login("198.51.100.9", $"203.0.113.{request + 1}"));
+    [Fact]
+    public async Task ClientAddressAndForwardingHeadersAreStrippedNotTrusted()
+    {
+        using var app = CreateApp();
+        string[] spoofed = ["Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Port", "X-Forwarded-Prefix",
+            "X-Original-Host", "X-Real-IP", "True-Client-IP", "CF-Connecting-IP", "X-Correlation-ID"];
+        var peer = IPAddress.Parse("198.51.100.200");
+        var context = await app.Server.SendAsync(c =>
+        {
+            c.Connection.RemoteIpAddress = peer;
+            c.Request.Scheme = "http";
+            c.Request.Host = new HostString("staging.example");
+            c.Request.Path = "/health/live";
+            foreach (var name in spoofed) c.Request.Headers[name] = "203.0.113.7";
+            c.Request.Headers["X-Forwarded-Proto"] = "https";
+        });
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal("https", context.Request.Scheme);
+        Assert.Equal("staging.example", context.Request.Host.Value);
+        Assert.Equal(peer, context.Connection.RemoteIpAddress);
+        Assert.DoesNotContain(context.Request.Headers.Keys, key => key.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase));
+        Assert.All(spoofed, name => Assert.False(context.Request.Headers.ContainsKey(name), name));
+    }
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, await Login("198.51.100.9", "203.0.113.20"));
-        Assert.Equal(HttpStatusCode.BadRequest, await Login("198.51.100.10", "203.0.113.20"));
+    [Fact]
+    public async Task HealthProbesNeedTheHostButNoForwardedHeaders()
+    {
+        using var app = CreateApp();
+        foreach (var path in new[] { "/health/live", "/health/ready" })
+        {
+            var response = await Client(app, proto: null).GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client(app, proto: null, host: "10.0.0.5").GetAsync("/health/ready")).StatusCode);
+    }
+
+    [Fact]
+    public async Task HealthcheckModeProbesTheRenderPortAndHost()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        SetEnvironment("RenderIngress__Host", "staging.example");
+        SetEnvironment("PORT", ((IPEndPoint)listener.LocalEndpoint).Port.ToString());
+        var probe = Task.Run(() => typeof(Program).Assembly.EntryPoint!.Invoke(null, [new[] { "--healthcheck" }]));
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var connection = await listener.AcceptTcpClientAsync(timeout.Token);
+            var buffer = new byte[4096];
+            var request = Encoding.ASCII.GetString(buffer, 0, await connection.GetStream().ReadAsync(buffer, timeout.Token));
+            await connection.GetStream().WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), timeout.Token);
+            await probe;
+            Assert.StartsWith("GET /health/ready ", request);
+            Assert.Contains("\r\nHost: staging.example\r\n", request);
+            Assert.DoesNotContain("X-Forwarded", request, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0, Environment.ExitCode);
+        }
+        finally
+        {
+            await probe;
+            Environment.ExitCode = 0;
+        }
+    }
+
+    [Fact]
+    public async Task CookieLoginAndAntiforgeryWorkThroughIngress()
+    {
+        using var app = CreateApp();
+        var name = await NewUser();
+        var client = Client(app);
+        client.DefaultRequestHeaders.Add("Origin", "http://staging.example");
+        Assert.Equal(HttpStatusCode.Forbidden, (await SignIn(client, name, useCookies: true)).StatusCode);
+        client.DefaultRequestHeaders.Remove("Origin");
+        client.DefaultRequestHeaders.Add("Origin", "https://staging.example");
+        var login = await SignIn(client, name, useCookies: true);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var setCookie = login.Headers.GetValues("Set-Cookie").Single(x => x.StartsWith("__Host-Goldtech=", StringComparison.Ordinal));
+        Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
+        var cookie = setCookie.Split(';')[0];
+        client.DefaultRequestHeaders.Add("Cookie", cookie);
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var ticket = new { title = "Ingress CSRF", description = "Synthetic ingress fixture" };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/tickets", ticket)).StatusCode);
+        var csrf = await client.GetAsync("/api/v1/auth/csrf");
+        Assert.Equal(HttpStatusCode.OK, csrf.StatusCode);
+        client.DefaultRequestHeaders.Remove("Cookie");
+        client.DefaultRequestHeaders.Add("Cookie", cookie + "; " + csrf.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", (await csrf.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString());
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/v1/tickets", ticket)).StatusCode);
+    }
+
+    [Fact]
+    public async Task BearerLoginAndLogoutWorkThroughIngress()
+    {
+        using var app = CreateApp();
+        var client = Client(app);
+        var login = await SignIn(client, await NewUser());
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/v1/auth/logout", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ManyUsersBehindOneProxyAreNotThrottledByThePerAddressLimit()
+    {
+        using var app = CreateApp();
+        var client = Client(app);
+        for (var user = 0; user < 12; user++)
+            Assert.Equal(HttpStatusCode.OK, (await SignIn(client, await NewUser())).StatusCode);
+    }
+
+    [Fact]
+    public async Task DistributedGuessingAgainstOneAccountLocksIt()
+    {
+        using var app = CreateApp();
+        var client = Client(app);
+        var name = await NewUser();
+        for (var guess = 0; guess < 5; guess++)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(client, name, "Synthetic!WrongPassword", forwardedFor: $"203.0.113.{guess}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(client, name, forwardedFor: "198.51.100.1")).StatusCode);
+    }
+
+    [Fact]
+    public async Task LoginWindowIsGlobalSoSpoofedAddressesCannotResetIt()
+    {
+        using var app = CreateApp();
+        var client = Client(app);
+        for (var attempt = 0; attempt < 30; attempt++)
+            Assert.Equal(HttpStatusCode.BadRequest, (await SignIn(client, "", forwardedFor: $"203.0.113.{attempt}")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await SignIn(client, "", forwardedFor: "198.51.100.1")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client(app, proto: null).GetAsync("/health/live")).StatusCode);
+    }
+
+    [Fact]
+    public async Task WithoutRenderIngressTheLoginLimitStaysPerPeerAddress()
+    {
+        using var app = CreateApp(host: null);
+        async Task<int> Attempt(string peer) => (await app.Server.SendAsync(c =>
+        {
+            c.Connection.RemoteIpAddress = IPAddress.Parse(peer);
+            c.Request.Scheme = "https";
+            c.Request.Host = new HostString("localhost");
+            c.Request.Method = "POST";
+            c.Request.Path = Login;
+            c.Request.ContentType = "application/json";
+            c.Request.ContentLength = 2;
+            c.Request.Body = new MemoryStream("{}"u8.ToArray());
+        })).Response.StatusCode;
+        for (var attempt = 0; attempt < 10; attempt++) Assert.Equal(400, await Attempt("192.0.2.10"));
+        Assert.Equal(429, await Attempt("192.0.2.10"));
+        Assert.Equal(400, await Attempt("192.0.2.11"));
+    }
+
+    [Theory]
+    [InlineData("RenderIngress__Host", "*")]
+    [InlineData("RenderIngress__Host", "*.example")]
+    [InlineData("RenderIngress__Host", "https://staging.example")]
+    [InlineData("RenderIngress__Host", "staging.example:443")]
+    [InlineData("RenderIngress__Host", "192.0.2.1")]
+    [InlineData("RenderIngress__Other", "no host at all")]
+    [InlineData("ASPNETCORE_FORWARDEDHEADERS_ENABLED", "true")]
+    [InlineData("DOTNET_FORWARDEDHEADERS_ENABLED", "true")]
+    [InlineData("StagingProxy__Address", "192.0.2.2")]
+    public void UnsafeStartupConfigurationFailsClosed(string name, string value)
+    {
+        if (name != "RenderIngress__Host" && name != "RenderIngress__Other") SetEnvironment("RenderIngress__Host", "staging.example");
+        if (name == "StagingProxy__Address") SetEnvironment("StagingProxy__Host", "staging.example");
+        SetEnvironment(name, value);
+        using var app = CreateApp(host: null);
+        var error = Assert.ThrowsAny<Exception>(() => app.CreateClient());
+        Assert.Contains("ingress", error.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
     private void SetEnvironment(string name, string value)
     {
-        _previousEnvironment.Add(name, Environment.GetEnvironmentVariable(name));
+        _previousEnvironment.TryAdd(name, Environment.GetEnvironmentVariable(name));
         Environment.SetEnvironmentVariable(name, value);
     }
 
@@ -158,6 +296,3 @@ public sealed class RenderIngressTests : IDisposable
         Directory.Delete(_webRoot, recursive: true);
     }
 }
-
-[CollectionDefinition("Render ingress", DisableParallelization = true)]
-public sealed class RenderIngressCollection;

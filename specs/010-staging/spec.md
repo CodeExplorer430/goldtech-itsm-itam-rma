@@ -11,3 +11,14 @@ AI: reuse existing drafting service; no domain writes; remote experiments off by
 CD: manual immutable approved SHA only, protected environment, secrets server-side, exact-source CI, checksums/provenance, preflight and observed HTTPS smoke, rollback. No resource creation/billing; missing credentials means BLOCKED.
 
 Evidence must distinguish real Windows/Android/browser tests from backend-only verification. Existing module PRs must be reviewed individually; composed historical test success never substitutes for current source gates.
+
+## Amendment 2026-12-09: public synthetic cloud origin
+
+Owner decision: the academic cloud staging origin may be public once security gates pass, with fictional data only. Render Free cannot restrict inbound addresses and the proxy address the application sees is unverified. For Render only, this replaces the "exact trusted proxy" and observed-access-restriction acceptance above; local Compose staging is unchanged.
+
+- Given the configured `Host` and `X-Forwarded-Proto: https` from any peer, the portal, cookie/CSRF and bearer sign-in work.
+- Given a wrong `Host` or any other scheme value, the request is refused. Health probes need only the `Host`.
+- Spoofed client-address headers are removed and change no decision.
+- Sign-ins from all sources share one window of 30 per minute; five failed password checks lock that account's new sign-ins.
+
+Assumptions and residual risk: [docs/security/render-ingress.md](../../docs/security/render-ingress.md).
