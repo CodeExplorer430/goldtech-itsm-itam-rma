@@ -69,6 +69,10 @@ public sealed partial class DemoAiDraftApi : IAiDraftApi
         return ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, suggestion, warnings, true, request.SourceText, request.SourceVersion));
     }
 
+    /// <summary>The demo runs in this process, so nothing leaves the computer.</summary>
+    public Task<ApiResult<AiProcessing>> GetCapabilityAsync(CancellationToken ct) =>
+        Task.FromResult(ApiResult<AiProcessing>.Ok(new AiProcessing(true, External: false, ConsentRequired: false)));
+
     /// <summary>Deterministic, word-preserving clean-up. Identifier-like first words are left in their original case.</summary>
     public static string Tidy(string text)
     {

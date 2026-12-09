@@ -71,7 +71,9 @@ public sealed class DraftProviderTests
     {
         using var handler = new Transport((request, _) => { Assert.Equal(url, request.RequestUri!.AbsoluteUri); Assert.Equal("synthetic-key", request.Headers.Authorization!.Parameter); return Good(); }); using var http = new HttpClient(handler);
         var config = Config(provider, ("Ai:AllowExternalSynthetic", "true"), ("Ai:SyntheticDataOnly", "true"), ("ASPNETCORE_ENVIRONMENT", "Staging"), ($"Ai:{provider}:ApiKey", "synthetic-key"));
-        var draft = await new OllamaDraftService(http, config).DraftAsync(Input, default);
+        var refused = await Assert.ThrowsAsync<AiDraftFailure>(() => new OllamaDraftService(http, config).DraftAsync(Input, default));
+        Assert.Equal("ai_consent_required", refused.Code); Assert.Equal(0, handler.Calls);
+        var draft = await new OllamaDraftService(http, config).DraftAsync(Input with { ExternalProcessingConsent = true }, default);
         Assert.True(draft.Provenance!.External);
     }
     [Fact]

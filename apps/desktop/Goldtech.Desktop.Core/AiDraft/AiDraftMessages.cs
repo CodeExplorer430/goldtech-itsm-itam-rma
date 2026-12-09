@@ -22,6 +22,16 @@ public static class AiDraftMessages
 
     public const string SaveBusy = "Another save is in progress. Wait for it to finish, then accept again. Your text is kept.";
 
+    public const string DestinationLocal = "Where your text goes: the AI service run for the Goldtech server. It is not sent to an external provider.";
+
+    public const string DestinationExternal = "Where your text goes: an external AI service outside Goldtech. Use synthetic text only.";
+
+    public const string DestinationUnknown = "Where your text goes: the server has not confirmed it, so treat it as an external AI service.";
+
+    public const string DestinationDemo = "Demo: your text stays on this computer.";
+
+    public const string TurnedOff = "AI suggestions are turned off or not set up on the server. You can edit and save your text yourself.";
+
     public static string TooLong => $"The text is longer than the {AiDraftLimits.MaxSourceLength} characters the assistant accepts, so nothing was sent. {ManualStillWorks}";
 
     public static string For(ApiError error)
@@ -36,6 +46,7 @@ public static class AiDraftMessages
         {
             { Kind: ApiErrorKind.Timeout } or { Code: "ai_timeout" } => "The AI suggestion timed out.",
             { Kind: ApiErrorKind.Unauthorized } => "AI suggestions need a valid session. Sign in again to use them.",
+            { Code: "ai_consent_required" } => "The server needs your consent to send this text to an external AI service. Tick the consent box, then ask again.",
             { Kind: ApiErrorKind.Forbidden } => "You are not permitted to request AI suggestions for this record.",
             { Kind: ApiErrorKind.NotFound } => "The ticket is not accessible for AI suggestions. Only the assigned technician can request them.",
             { Code: "input_too_long" or "output_too_long" or "ai_context_too_large" } => "The text is too long for the assistant.",

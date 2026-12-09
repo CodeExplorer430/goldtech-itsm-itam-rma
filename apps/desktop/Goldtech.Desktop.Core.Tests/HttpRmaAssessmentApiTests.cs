@@ -5,7 +5,7 @@ using Goldtech.Desktop.Core.Rma;
 
 namespace Goldtech.Desktop.Core.Tests;
 
-// Stub HttpMessageHandler responses shaped like the published product-service contract (pinned OpenAPI 383d2df). Every request the
+// Stub HttpMessageHandler responses shaped like the published product-service contract (pinned OpenAPI snapshot). Every request the
 // adapter sends and every canned success body is checked against the pinned contract. MOCK: not evidence of backend integration.
 [Trait("Kind", "Mock")]
 public class HttpRmaAssessmentApiTests
