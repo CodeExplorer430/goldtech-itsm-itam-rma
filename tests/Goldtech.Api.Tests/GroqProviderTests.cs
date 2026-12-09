@@ -29,7 +29,7 @@ public sealed class GroqProviderTests
 
     private static Dictionary<string, string?> Settings(string provider = "groq") => new()
     {
-        ["Ai:Model"] = "synthetic-model",
+        ["Ai:Model"] = provider == "groq" ? "openai/gpt-oss-20b" : "synthetic-model",
         ["Ai:Provider"] = provider,
         ["Ai:AllowExternalSynthetic"] = "true",
         ["Ai:SyntheticDataOnly"] = "true",
@@ -79,6 +79,39 @@ public sealed class GroqProviderTests
         Assert.Equal(["status", "suggestion"], schema.GetProperty("required").EnumerateArray().Select(x => x.GetString()));
         Assert.Equal(["suggested", "needs_clarification"], schema.GetProperty("properties").GetProperty("status").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
         Assert.DoesNotContain("consent", handler.Body!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("qwen/qwen3-32b")]
+    [InlineData("llama-3.3-70b-versatile")]
+    [InlineData("OpenAI/gpt-oss-20b")]
+    [InlineData("openai/gpt-oss")]
+    [InlineData("synthetic-model")]
+    public async Task OtherGroqModelsGetNeitherReasoningEffortNorStrictSchemaAndStillParseStrictly(string model)
+    {
+        var settings = Settings(); settings["Ai:Model"] = model; settings["Ai:ReasoningEffort"] = "high";
+        var (handler, draft) = await Run(settings);
+        var body = JsonDocument.Parse(handler.Body!).RootElement;
+        Assert.False(body.TryGetProperty("reasoning_effort", out _));
+        Assert.Equal("json_object", body.GetProperty("response_format").GetProperty("type").GetString());
+        Assert.Equal(1024, body.GetProperty("max_completion_tokens").GetInt32());
+        Assert.Equal("suggested", draft.Status);
+        var extra = await Refused(settings, (_, _) => Reply(new { content = "{\"status\":\"suggested\",\"suggestion\":\"Not tested.\",\"note\":\"x\"}" }));
+        Assert.Equal("ai_invalid_output", extra.Code);
+        settings["Ai:ReasoningEffort"] = "none"; // a bad setting is still refused, even where it would not be sent
+        Assert.Equal("ai_configuration", (await Refused(settings)).Code);
+    }
+
+    [Theory]
+    [InlineData("openai/gpt-oss-20b")]
+    [InlineData("openai/gpt-oss-120b")]
+    public async Task GptOssModelsGetReasoningEffortAndStrictSchema(string model)
+    {
+        var settings = Settings(); settings["Ai:Model"] = model; settings["Ai:ReasoningEffort"] = "medium";
+        var (handler, _) = await Run(settings);
+        var body = JsonDocument.Parse(handler.Body!).RootElement;
+        Assert.Equal("medium", body.GetProperty("reasoning_effort").GetString());
+        Assert.Equal("json_schema", body.GetProperty("response_format").GetProperty("type").GetString());
     }
 
     [Fact]

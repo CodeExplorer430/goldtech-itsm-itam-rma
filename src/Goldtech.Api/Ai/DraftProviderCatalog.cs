@@ -19,6 +19,13 @@ public static class DraftProviderCatalog
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public static bool TryGet(string name, out DraftProviderSpec spec) => Specs.TryGetValue(name, out spec!);
+
+    // The one place that decides what a model may be sent. Groq documents reasoning_effort and strict json_schema for the openai/gpt-oss-* family
+    // only; any other model id gets json_object and no effort, because an unsupported parameter is a 400 that would trip the circuit breaker.
+    // Our own parser still demands exactly {status, suggestion} either way.
+    // shortcut: a name-prefix rule, not a per-model table; unverified against live Groq until the qualification run, then replace it with the real list.
+    public static DraftProviderSpec ForModel(string provider, DraftProviderSpec spec, string model) =>
+        provider == "groq" && !model.StartsWith("openai/gpt-oss-", StringComparison.Ordinal) ? spec with { ReasoningEffort = false, StrictSchema = false } : spec;
 }
 
 // One reading of the operator settings, so the adapter, the capability answer and the consent check cannot disagree.
@@ -58,6 +65,6 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
             throw new AiDraftFailure("ai_configuration", 503);
         var effort = config["Ai:ReasoningEffort"] ?? "low";
         if (spec.ReasoningEffort && effort is not ("low" or "medium" or "high")) throw new AiDraftFailure("ai_configuration", 503);
-        return new(provider, model, true, new(spec.Endpoint!), key, spec, tokens, effort, EditPolicy.Resolve(config));
+        return new(provider, model, true, new(spec.Endpoint!), key, DraftProviderCatalog.ForModel(provider, spec, model), tokens, effort, EditPolicy.Resolve(config));
     }
 }
