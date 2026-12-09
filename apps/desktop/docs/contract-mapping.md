@@ -1,8 +1,8 @@
 # WPF module ↔ frozen backend contract mapping
 
 Module decisions were made against development candidate `383d2df` (draft PR #26, handoff in issue #5). The pinned copy is now
-`docs/api/openapi-v1.json` as of `578e692` (adds the AI capabilities route and consent field, SPEC-006):
-`Goldtech.Desktop.Core.Tests/Contract/openapi-578e692.json` (sha256 in `ContractSnapshot`). **Unmerged and unapproved:** PR #1 and the
+`docs/api/openapi-v1.json` as of `b439281` (adds the AI capabilities route and consent field, SPEC-006, and the optional `provenance.editPolicy`):
+`Goldtech.Desktop.Core.Tests/Contract/openapi-b439281.json` (sha256 in `ContractSnapshot`). **Unmerged and unapproved:** PR #1 and the
 asset, product-service and AI PRs still need human security/schema review. Codex: "Do not derive business policies from mock UI
 types". This document records, per UI feature, what the project documents require, which backend field carries it, and the decision.
 

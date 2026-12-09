@@ -7,6 +7,7 @@ The newest composition, PR #44 `fac3e81` (blob `52801ba`), only adds nullable `D
 (2026-12-08, with the test isolation fix `6c8fdff` for its provider circuit breaker).
 
 **Decided 2026-12-08 (maintainer):** the editor reads only `provenance.external` (states "local" or "external") and `provenance.qualification` (says when the model is not qualified), per SPEC-005 FR-013.
+It also reads the optional `provenance.editPolicy`: only the exact `bounded-v1` is stated to the user, and only the exact `qualification` word `qualified` is said to have passed qualification (any other word is shown as unqualified; no word makes no claim).
 
 ## Satisfied by the published contract
 Native login/logout/me (opaque 8h bearer), paged `GET /tickets`, `GET /tickets/{id}` with ETag, `GET /tickets/{id}/history`, `POST start | worklogs |

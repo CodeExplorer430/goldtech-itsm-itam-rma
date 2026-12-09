@@ -361,7 +361,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         }
 
         var draft = result.Value!;
-        ProcessingNotice = AiDraftMessages.Processing(draft.External, draft.Unqualified);
+        ProcessingNotice = AiDraftMessages.Processing(draft.External, draft.Qualification, draft.EditPolicy);
         foreach (var warning in draft.Warnings)
         {
             Warnings.Add(AiDraftMessages.Warning(AiDraftText.Sanitize(warning)));

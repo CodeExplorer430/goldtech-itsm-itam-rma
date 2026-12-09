@@ -13,8 +13,8 @@ namespace Goldtech.Desktop.Core.Tests;
 /// </summary>
 public static partial class ContractSnapshot
 {
-    public const string Revision = "578e692b28cabb3f1ae86bdf977202ac3a7f29fe";
-    public const string Sha256 = "43141e2dab83da4cc31b43805bea422dabae2949214de1774194a90f68b69070";
+    public const string Revision = "b4392811fe89172b53ddedee7a774ccf35e2c4e1";
+    public const string Sha256 = "ec458a505e90965c785d0b8143c32b34ec767e2abec595700a9a40e1136e6473";
 
     private static readonly Lazy<JsonElement> Doc = new(Load);
 
@@ -22,7 +22,7 @@ public static partial class ContractSnapshot
 
     private static JsonElement Load()
     {
-        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Contract", "openapi-578e692.json"));
+        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Contract", "openapi-b439281.json"));
         var actual = Convert.ToHexStringLower(SHA256.HashData(bytes));
         if (actual != Sha256)
         {
