@@ -79,7 +79,7 @@ internal sealed partial class BoundedFacts
         f.Roles = BoundedLexicon.Role.Matches(norm).Select(m => m.Groups[1].Value).ToList();
         f.AllWords = words;
         f.WordSet = words.ToHashSet();
-        f.Content = words.Where(w => w.Length >= 3 && !BoundedLexicon.Filipino.Contains(w) && !BoundedLexicon.English.Contains(w) && !BoundedLexicon.Filler.Contains(w)).Select(Stem).ToList();
+        f.Content = words.Where(w => w.Length >= 3 && !BoundedLexicon.Filipino.Contains(w) && !BoundedLexicon.English.Contains(w) && !BoundedLexicon.Filler.Contains(w) && !BoundedLexicon.IsNumberWord(w)).Select(Stem).ToList();
         f.Proper = ProperWords(split);
         return f;
     }

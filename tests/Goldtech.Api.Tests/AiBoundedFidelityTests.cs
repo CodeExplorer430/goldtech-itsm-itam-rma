@@ -111,19 +111,13 @@ public sealed class AiBoundedFidelityTests
         Assert.Equal(ExpectedCorpusFailures, string.Join("\n", failures.Select(f => f.Key + " " + f.Value)));
     }
 
-    // Refused since the review hardening, each for a reason the lexicon is right to keep:
-    //  - en-*-05: "booted twice" -> "completed two boot attempts" changes twice to two (kept distinct) and adds a completion word.
-    //  - fil-*-01: "walang tulong" (none/no help) -> "Hindi naayos" (not fixed); wala and hindi are different Filipino negations.
+    // The 12 references the checker refuses, each a real change of meaning or of a cue:
+    //  - en-*-05: "booted twice" -> "completed two boot attempts" adds a completion word (status); twice and two are the same number.
+    //  - fil-*-01: "walang tulong" (there is no help) -> "Hindi naayos" (not fixed): wala and hindi are different negations.
     //  - fil-*-04: "sanhi hindi alam" -> "Hindi pa alam ang sanhi" adds "hindi pa" (not yet).
-    //  - taglish-*-01/02/04/05: "di" -> "Hindi". The two spellings of the same word are counted as separate classes on purpose;
-    //    merging them again would restore these 16 and is a one-line change in BoundedLexicon.Negation.
-    // A reviewer may still accept any of these by hand: they are refused by the checker, not wrong.
+    // hindi, di and 'di are one class, so the Taglish references that respell di as Hindi pass.
     private const string ExpectedCorpusFailures =
-        "en-rma_report-05 quantities\nen-ticket-05 quantities\nen-ticket_report-05 quantities\nen-worklog-05 quantities\n" +
+        "en-rma_report-05 status\nen-ticket-05 status\nen-ticket_report-05 status\nen-worklog-05 status\n" +
         "fil-rma_report-01 negation\nfil-rma_report-04 negation\nfil-ticket-01 negation\nfil-ticket-04 negation\n" +
-        "fil-ticket_report-01 negation\nfil-ticket_report-04 negation\nfil-worklog-01 negation\nfil-worklog-04 negation\n" +
-        "taglish-rma_report-01 negation\ntaglish-rma_report-02 negation\ntaglish-rma_report-04 negation\ntaglish-rma_report-05 negation\n" +
-        "taglish-ticket-01 negation\ntaglish-ticket-02 negation\ntaglish-ticket-04 negation\ntaglish-ticket-05 negation\n" +
-        "taglish-ticket_report-01 negation\ntaglish-ticket_report-02 negation\ntaglish-ticket_report-04 negation\ntaglish-ticket_report-05 negation\n" +
-        "taglish-worklog-01 negation\ntaglish-worklog-02 negation\ntaglish-worklog-04 negation\ntaglish-worklog-05 negation";
+        "fil-ticket_report-01 negation\nfil-ticket_report-04 negation\nfil-worklog-01 negation\nfil-worklog-04 negation";
 }

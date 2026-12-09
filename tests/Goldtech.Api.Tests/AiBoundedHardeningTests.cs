@@ -36,7 +36,9 @@ public sealed class AiBoundedHardeningTests
     [InlineData("Installed 8 gigabytes of RAM.", "Installed 8 megabytes of RAM.", "quantities")]
     [InlineData("Link speed in Mbps.", "Link speed in Gbps.", "quantities")]
     [InlineData("Reseated twenty cables.", "Reseated thirty cables.", "quantities")]
-    [InlineData("Restarted twice.", "Restarted two times.", "quantities")]
+    [InlineData("Restarted once.", "Restarted twice.", "quantities")]
+    [InlineData("Restarted two times.", "Restarted three times.", "quantities")]
+    [InlineData("Restarted twice.", "Restarted three times.", "quantities")]
     [InlineData("Checked the first port.", "Checked the third port.", "quantities")]
     // causality and diagnosis without a named identifier
     [InlineData(LongNote, LongNote + " The failure is due to a clogged heatsink.", "forbidden_assertion")]
@@ -87,6 +89,11 @@ public sealed class AiBoundedHardeningTests
     [Theory]
     [InlineData("PC-004 black screen after restart; restart di gumana; testing pending.", "Black screen pa rin ang PC-004. Restart di gumana; pending pa ang testing.")]
     [InlineData("Fan was cleaned and the cable reseated on PC-004.", "On PC-004 the fan was cleaned and the cable was reseated.")]
+    // di, 'di and hindi are one word; twice is two times, thrice is three times.
+    [InlineData("Restart di gumana; di pa checked ang SSD-01.", "Hindi gumana ang restart; hindi pa checked ang SSD-01.")]
+    [InlineData("Hindi pa tapos ang PC-004; 'di pa sigurado ang sanhi.", "Di pa tapos ang PC-004; hindi pa sigurado ang sanhi.")]
+    [InlineData("USB-009 booted twice; load test pending.", "USB-009 booted two times; load test is pending.")]
+    [InlineData("USB-009 booted thrice; load test pending.", "USB-009 booted three times; load test is pending.")]
     [InlineData("SSD-01 possible fault; not tested; load test pending.", "Possible SSD-01 fault. It was not tested, and the load test is pending.")]
     public void FaithfulRewritesStillPass(string source, string rewrite)
     {

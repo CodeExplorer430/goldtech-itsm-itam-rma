@@ -22,14 +22,14 @@ internal static class BoundedLexicon
         (R(@"\bneed(?:s|ed)?\b|\bkailangan\b"), "need"),
     ];
 
-    // English negation is one class ("no help" -> "did not resolve" is fine). The Filipino negations are not interchangeable:
-    // hindi (not), wala/walang (none/there is no), di (its contraction, kept apart) and ayaw (refuses).
+    // English negation is one class ("no help" -> "did not resolve" is fine). In Filipino, hindi and its contractions di and 'di are one class;
+    // wala/walang (none/there is no) and ayaw (refuses) stay apart, so "hindi gumagana" cannot become "walang gumagana".
+    private const string Hindi = @"(?<!\p{L})'?(?:hindi|di)";
     public static readonly Cue[] Negation =
     [
-        C("neg", @"\b(?:not|no|never|without|cannot|none|nothing|nor)\b|n't\b"), C("hindi", @"\bhindi\b"), C("wala", @"\bwala(?:ng)?\b"),
-        C("di", @"(?<!\p{L})'?di(?!\p{L})"), C("ayaw", @"\bayaw\b"),
-        C("hindi pa", @"\bhindi pa\b"), C("di pa", @"(?<!\p{L})'?di pa\b"), C("hindi pa tapos", @"\bhindi pa tapos\b"), C("hindi pa nasubukan", @"\bhindi pa nasubukan\b"),
-        C("not tested", @"\bnot tested\b"), C("not yet", @"\bnot yet\b"), C("not sure", @"\bnot sure\b"), C("hindi sigurado", @"\bhindi sigurado\b"), C("di sigurado", @"(?<!\p{L})'?di sigurado\b"),
+        C("neg", @"\b(?:not|no|never|without|cannot|none|nothing|nor)\b|n't\b"), C("hindi", Hindi + @"(?!\p{L})"), C("wala", @"\bwala(?:ng)?\b"), C("ayaw", @"\bayaw\b"),
+        C("hindi pa", Hindi + @" pa\b"), C("hindi pa tapos", Hindi + @" pa tapos\b"), C("hindi pa nasubukan", Hindi + @" pa nasubukan\b"),
+        C("not tested", @"\bnot tested\b"), C("not yet", @"\bnot yet\b"), C("not sure", @"\bnot sure\b"), C("hindi sigurado", Hindi + @" sigurado\b"),
     ];
 
     // Uncertainty and qualifiers: dropping any of them makes a claim firmer than the source.
@@ -137,11 +137,13 @@ internal static class BoundedLexicon
         ["eighth"] = "8th",
         ["ninth"] = "9th",
         ["tenth"] = "10th",
-        ["twice"] = "twice",
-        ["thrice"] = "thrice",
+        ["twice"] = "2",
+        ["thrice"] = "3",
     };
     public static readonly Regex NumberWord = R(@"\b(?:" + string.Join("|", Numbers.Keys) + @")\b");
     public static string NumberKey(string word) => Numbers[word];
+    // Number words are compared exactly as quantities, so they are not "content" for the novelty ratio.
+    public static bool IsNumberWord(string word) => Numbers.ContainsKey(word);
 
     // Case-sensitive symbols (mV is not MV); the word units are matched case-insensitively and singularised.
     public static readonly Regex SymbolUnit = new(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)\s*(°\s?[CF]|%|[kKmMGT]?(?:V|A|W|Hz|B)|[kKMG]bps|ms|mm|cm|km|kg|mg|rpm|dpi|s|m|g)(?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
@@ -190,5 +192,5 @@ internal static class BoundedLexicon
         "their", "his", "her", "if", "than", "then", "when", "will", "would", "can", "could", "should", "been", "being", "also", "only",
     };
     // Filler a tidy rewrite adds freely; with the two lists above these are not "content" for the novelty ratio.
-    public static readonly HashSet<string> Filler = new(StringComparer.Ordinal) { "remains", "remain", "remained", "still", "yet", "any", "all", "one", "who", "what", "how" };
+    public static readonly HashSet<string> Filler = new(StringComparer.Ordinal) { "remains", "remain", "remained", "still", "yet", "any", "all", "one", "who", "what", "how", "times", "time" };
 }
