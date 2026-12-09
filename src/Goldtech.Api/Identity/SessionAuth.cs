@@ -39,6 +39,7 @@ public static class IdentityEndpoints
     // Waiting happens here, before any database connection is taken. A fixed set of stripes bounds memory for any input.
     // shortcut: serialises one API instance only; add a pg_advisory_xact_lock inside the gate before running more than one.
     private static readonly SemaphoreSlim[] SignInGates = Enumerable.Range(0, 4096).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private static string? _decoyHash;
     public static void MapIdentityEndpoints(this WebApplication app)
     {
         app.MapGet("/api/v1/auth/csrf", (HttpContext ctx, Microsoft.AspNetCore.Antiforgery.IAntiforgery csrf) =>
@@ -95,8 +96,14 @@ public static class IdentityEndpoints
             // A live cookie or token already loaded its user; a stale copy would lose the count or miss the lockout.
             db.ChangeTracker.Clear();
             var user = await users.FindByNameAsync(input.Username);
-            if (user is null || !user.Enabled || !(await signin.CheckPasswordSignInAsync(user, input.Password, true)).Succeeded) return null;
-            return user;
+            if (user is null || !user.Enabled || await users.IsLockedOutAsync(user))
+            {
+                // Identity would not hash for these; do the same work so timing does not reveal which usernames exist.
+                var decoy = new User();
+                users.PasswordHasher.VerifyHashedPassword(decoy, _decoyHash ??= users.PasswordHasher.HashPassword(decoy, Guid.NewGuid().ToString()), input.Password);
+                return null;
+            }
+            return (await signin.CheckPasswordSignInAsync(user, input.Password, true)).Succeeded ? user : null;
         }
         finally { gate.Release(); }
     }

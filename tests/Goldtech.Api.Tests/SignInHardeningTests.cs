@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -69,5 +70,36 @@ public sealed partial class TicketTests
         Assert.Equal(401, await correct);
         // Queued attempts hold no database connection, so one account cannot drain the pool.
         Assert.Equal(1, blockedBackends);
+    }
+
+    private sealed class CountingHasher : PasswordHasher<User>
+    {
+        public int Verifications;
+        public override PasswordVerificationResult VerifyHashedPassword(User user, string hashedPassword, string providedPassword)
+        {
+            Interlocked.Increment(ref Verifications);
+            return base.VerifyHashedPassword(user, hashedPassword, providedPassword);
+        }
+    }
+
+    [Theory]
+    [InlineData("wrong password")]
+    [InlineData("unknown")]
+    [InlineData("disabled")]
+    [InlineData("locked")]
+    public async Task EveryRejectedSignInCostsOnePasswordVerification(string state)
+    {
+        var account = await NewSession(DateTimeOffset.UtcNow.AddHours(1));
+        var name = state == "unknown" ? $"nobody-{Guid.NewGuid():N}" : account.Name;
+        using var scope = f.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var user = (await users.FindByIdAsync(account.Id.ToString()))!;
+        if (state == "disabled") { user.Enabled = false; Assert.True((await users.UpdateAsync(user)).Succeeded); }
+        if (state == "locked") Assert.True((await users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddMinutes(5))).Succeeded);
+        var hasher = new CountingHasher();
+        using var app = f.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<IPasswordHasher<User>>(hasher)));
+        Assert.Equal(401, await SignInFrom(app, name, state == "wrong password" ? "Synthetic!WrongPassword" : PilotFixture.Password, 1));
+        Assert.Equal(1, hasher.Verifications);
+        if (state == "unknown") Assert.Null(await users.FindByNameAsync(name));
     }
 }
