@@ -10,7 +10,7 @@ An integrated IT support, internal asset lifecycle, and external product service
 | Windows | Technician workbench: triage, repair, component records, RMA technical assessment, document drafting | .NET 10 / WPF / WPF UI / CommunityToolkit.Mvvm |
 | Android | Field assignments, QR asset lookup, site inspection notes | Flutter / Dart / Material 3 |
 | Shared backend | Auth, permissions, lifecycle transitions, audit, persistence, AI orchestration | ASP.NET Core 10 / PostgreSQL / EF Core 10 |
-| Local AI | Human-reviewed writing assistance only; never automatically changes records | Backend-controlled Ollama adapter (implementation planned) |
+| AI | Human-reviewed writing assistance only; never automatically changes records | Backend-controlled adapter: local Ollama by default; hosted synthetic-only exception per ADR-0008 (implementation planned) |
 
 ## Read first
 

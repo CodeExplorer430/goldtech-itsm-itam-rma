@@ -5,7 +5,7 @@ using Goldtech.Desktop.Core.Assets;
 
 namespace Goldtech.Desktop.Core.Tests;
 
-// HttpAssetRepairApi against stub handlers shaped like the PINNED contract (openapi-578e692.json). ContractStubHandler validates every
+// HttpAssetRepairApi against stub handlers shaped like the PINNED contract (openapi-b439281.json). ContractStubHandler validates every
 // request the adapter sends and every canned response the test replays, so route, query names, headers and body shape drift fails here.
 // MOCK: this is not evidence of backend behavior; the Integration tests exercise the composed API.
 [Trait("Kind", "Mock")]

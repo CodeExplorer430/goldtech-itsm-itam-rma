@@ -2,7 +2,14 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PhoneCall, ShieldAlert, CheckCircle, Send, AlertCircle } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
-import { apiClient, ApiError, createIdempotencyKey } from "../../lib/api-client";
+import {
+  apiClient,
+  ApiError,
+  buildCommandFingerprint,
+  PendingCommandKeyState,
+  resolvePendingCommandKey,
+  shouldRotateCommandKey,
+} from "../../lib/api-client";
 import { IntakeChannel, Ticket } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
 
@@ -18,7 +25,7 @@ export const ManualIntakeForm: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedTicket, setSubmittedTicket] = useState<Ticket | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [formIdempotencyKey, setFormIdempotencyKey] = useState<string>(() => createIdempotencyKey());
+  const [pendingKey, setPendingKey] = useState<PendingCommandKeyState | null>(null);
 
   if (!canIntake) {
     return (
@@ -48,32 +55,39 @@ export const ManualIntakeForm: React.FC = () => {
       return;
     }
 
+    const payload: {
+      title: string;
+      description: string;
+      sourceChannel: IntakeChannel;
+      requesterId?: string;
+    } = {
+      title: title.trim(),
+      description: description.trim(),
+      sourceChannel: channel,
+    };
+
+    if (requesterId.trim()) {
+      payload.requesterId = requesterId.trim();
+    }
+
+    const fingerprint = buildCommandFingerprint("/api/v1/tickets", null, payload);
+    const nextKeyState = resolvePendingCommandKey(pendingKey, fingerprint);
+    setPendingKey(nextKeyState);
+
     setIsSubmitting(true);
     try {
-      const payload: {
-        title: string;
-        description: string;
-        sourceChannel: IntakeChannel;
-        requesterId?: string;
-      } = {
-        title: title.trim(),
-        description: description.trim(),
-        sourceChannel: channel,
-      };
-
-      if (requesterId.trim()) {
-        payload.requesterId = requesterId.trim();
-      }
-
       const res = await apiClient<Ticket>("/api/v1/tickets", {
         method: "POST",
         body: JSON.stringify(payload),
-        idempotencyKey: formIdempotencyKey,
+        idempotencyKey: nextKeyState.key,
       });
 
       setSubmittedTicket(res.data);
-      setFormIdempotencyKey(createIdempotencyKey());
+      setPendingKey(null);
     } catch (err) {
+      if (shouldRotateCommandKey(err)) {
+        setPendingKey(null);
+      }
       if (err instanceof ApiError) {
         setErrorMsg(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);
       } else {

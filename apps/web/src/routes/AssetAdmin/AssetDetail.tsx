@@ -1,91 +1,262 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import QRCode from "qrcode";
 import {
   ArrowLeft,
-  HardDrive,
   Cpu,
   Building,
   MapPin,
-  User,
-  Clock,
   Printer,
-  QrCode,
   ShieldAlert,
-  Calendar,
   CheckCircle2,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
-import { InternalAsset, AssetStatus } from "../../lib/types";
-import { apiClient, ApiError } from "../../lib/api-client";
+import {
+  AssetEvent,
+  AssetHistoryPage,
+  AssetInspection,
+  AssetTechnicalReport,
+  AssetView,
+  AssignAssetTechnician,
+  ComponentChange,
+  ComponentChangePage,
+  ComponentPage,
+  InspectionPage,
+  InstalledComponentView,
+  TransferCustody,
+} from "../../lib/types";
+import {
+  apiClient,
+  ApiError,
+  buildCommandFingerprint,
+  formatApiError,
+  isValidQrToken,
+  PendingCommandKeyState,
+  resolvePendingCommandKey,
+  shouldRotateCommandKey,
+} from "../../lib/api-client";
+import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import {
+  AssetCustodyForms,
+  AssetSidebarCards,
+  AssetTechnicalPanels,
+} from "./AssetDetailSections";
 
 export const AssetDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const { isAssetAdmin, isSupervisor } = useAuth();
 
-  const [asset, setAsset] = useState<InternalAsset | null>(null);
+  const [asset, setAsset] = useState<AssetView | null>(null);
+  const [history, setHistory] = useState<AssetEvent[]>([]);
+  const [components, setComponents] = useState<InstalledComponentView[]>([]);
+  const [componentChanges, setComponentChanges] = useState<ComponentChange[]>([]);
+  const [inspections, setInspections] = useState<AssetInspection[]>([]);
+  const [technicalReport, setTechnicalReport] = useState<AssetTechnicalReport | null>(null);
+  const [technicalNotice, setTechnicalNotice] = useState<string | null>(null);
+
   const [isLoading, setIsLoading] = useState(true);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
+  const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function fetchAsset() {
-      if (!id) return;
-      setIsLoading(true);
-      setErrorMessage(null);
+  // CustodyTransfer form state (AssetAdmin)
+  const [custodyUserId, setCustodyUserId] = useState("");
+  const [custodyNote, setCustodyNote] = useState("");
+  const [isSubmittingCustody, setIsSubmittingCustody] = useState(false);
+  const pendingCustodyKeyRef = useRef<PendingCommandKeyState | null>(null);
 
-      try {
-        const res = await apiClient<InternalAsset>(`/api/v1/assets/${id}`);
-        setAsset(res.data);
-      } catch (err) {
-        setAsset(null);
-        if (err instanceof ApiError && err.status === 404) {
-          setErrorMessage(`Asset "${id}" not found in authoritative database.`);
-        } else if (err instanceof ApiError && err.status === 403) {
-          setErrorMessage(`Unauthorized: You do not have permissions to view asset "${id}".`);
-        } else {
-          setErrorMessage(`Asset record "${id}" unavailable. Backend ITAM service endpoint pending Wave 2 deployment.`);
-        }
-      } finally {
-        setIsLoading(false);
+  // TechnicianAssignment form state (Supervisor)
+  const [techAssignId, setTechAssignId] = useState("");
+  const [techAssignNote, setTechAssignNote] = useState("");
+  const [isSubmittingTech, setIsSubmittingTech] = useState(false);
+  const pendingTechKeyRef = useRef<PendingCommandKeyState | null>(null);
+
+  const fetchAssetBundle = useCallback(async () => {
+    if (!id) return;
+    setIsLoading(true);
+    setErrorMessage(null);
+    setTechnicalNotice(null);
+
+    try {
+      const assetRes = await apiClient<AssetView>(`/api/v1/assets/${id}`);
+      setAsset(assetRes.data);
+      setCustodyUserId(assetRes.data.custodianId ?? "");
+      setTechAssignId(assetRes.data.technicianId ?? "");
+
+      const [histRes, compRes, changeRes, inspRes, reportRes] = await Promise.allSettled([
+        apiClient<AssetHistoryPage>(`/api/v1/assets/${id}/history?limit=25`),
+        apiClient<ComponentPage>(`/api/v1/assets/${id}/components?limit=25`),
+        apiClient<ComponentChangePage>(`/api/v1/assets/${id}/component-changes?limit=25`),
+        apiClient<InspectionPage>(`/api/v1/assets/${id}/inspections?limit=25`),
+        apiClient<AssetTechnicalReport>(`/api/v1/assets/${id}/technical-report?limit=25`, {
+          version: assetRes.data.version,
+        }),
+      ]);
+
+      const failedSubSections: string[] = [];
+      if (histRes.status === "fulfilled") {
+        setHistory(histRes.value.data.items || []);
+      } else {
+        failedSubSections.push("custody/history");
       }
+      if (compRes.status === "fulfilled") {
+        setComponents(compRes.value.data.items || []);
+      } else {
+        failedSubSections.push("installed components");
+      }
+      if (changeRes.status === "fulfilled") {
+        setComponentChanges(changeRes.value.data.items || []);
+      } else {
+        failedSubSections.push("component changes");
+      }
+      if (inspRes.status === "fulfilled") {
+        setInspections(inspRes.value.data.items || []);
+      } else {
+        failedSubSections.push("field inspections");
+      }
+      if (reportRes.status === "fulfilled") {
+        setTechnicalReport(reportRes.value.data);
+      } else {
+        setTechnicalReport(null);
+        if (
+          reportRes.reason instanceof ApiError &&
+          reportRes.reason.status === 404
+        ) {
+          failedSubSections.push("technical report (endpoint not enabled)");
+        } else {
+          failedSubSections.push("technical report");
+        }
+      }
+      if (failedSubSections.length > 0) {
+        setTechnicalNotice(
+          `Partial record load: unable to retrieve ${failedSubSections.join(", ")}. Authoritative asset summary remains loaded.`
+        );
+      }
+    } catch (err) {
+      setAsset(null);
+      if (err instanceof ApiError) {
+        if (err.status === 404) {
+          setErrorMessage(`Asset "${id}" not found or outside your resource scope (HTTP 404).`);
+        } else if (err.status === 403) {
+          setErrorMessage(
+            formatApiError(err, `Unauthorized (HTTP 403) to view asset "${id}".`)
+          );
+        } else if (err.status === 401) {
+          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
+        } else {
+          setErrorMessage(formatApiError(err, `Failed to load asset "${id}".`));
+        }
+      } else {
+        setErrorMessage(`Unable to reach asset endpoint for "${id}".`);
+      }
+    } finally {
+      setIsLoading(false);
     }
-
-    fetchAsset();
   }, [id]);
 
   useEffect(() => {
-    if (asset?.opaqueToken) {
-      QRCode.toDataURL(`gtq://asset/${asset.opaqueToken}`, {
-        width: 180,
-        margin: 1,
-        color: { dark: "#000000", light: "#ffffff" },
-      })
-        .then(setQrDataUrl)
-        .catch(() => setQrDataUrl(""));
-    }
-  }, [asset?.opaqueToken]);
+    fetchAssetBundle();
+  }, [fetchAssetBundle]);
 
-  const handlePrint = () => {
-    window.print();
+  useEffect(() => {
+    const token = isAssetAdmin && isValidQrToken(asset?.qrToken) ? asset.qrToken : null;
+    if (!token) {
+      setQrDataUrl("");
+      return;
+    }
+
+    QRCode.toDataURL(`gtq://asset/${token}`, {
+      width: 180,
+      margin: 1,
+      color: { dark: "#000000", light: "#ffffff" },
+    })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(""));
+  }, [asset?.qrToken, isAssetAdmin]);
+
+  const handleCustodyTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!asset) return;
+    setActionErrorMsg(null);
+    setActionSuccessMsg(null);
+
+    const payload: TransferCustody = {
+      userId: custodyUserId.trim() ? custodyUserId.trim() : null,
+      note: custodyNote.trim() ? custodyNote.trim() : null,
+    };
+
+    const url = `/api/v1/assets/${asset.id}/custody`;
+    const fingerprint = buildCommandFingerprint(url, asset.version, payload);
+    const keyState = resolvePendingCommandKey(pendingCustodyKeyRef.current, fingerprint);
+    pendingCustodyKeyRef.current = keyState;
+
+    setIsSubmittingCustody(true);
+    try {
+      await apiClient<AssetView>(url, {
+        method: "POST",
+        version: asset.version,
+        body: JSON.stringify(payload),
+        idempotencyKey: keyState.key,
+      });
+
+      pendingCustodyKeyRef.current = null;
+      setCustodyNote("");
+      setActionSuccessMsg("Asset custody updated.");
+      await fetchAssetBundle();
+    } catch (err) {
+      if (shouldRotateCommandKey(err)) {
+        pendingCustodyKeyRef.current = null;
+      }
+      setActionErrorMsg(formatApiError(err, "Custody transfer failed."));
+    } finally {
+      setIsSubmittingCustody(false);
+    }
   };
 
-  const getStatusBadge = (status: AssetStatus) => {
-    switch (status) {
-      case "InService":
-        return <Badge variant="success">In Service</Badge>;
-      case "InRepair":
-        return <Badge variant="warning">In Repair</Badge>;
-      case "Reserved":
-        return <Badge variant="info">Reserved</Badge>;
-      case "Decommissioned":
-        return <Badge variant="neutral">Decommissioned</Badge>;
-      default:
-        return <Badge variant="default">{status}</Badge>;
+  const handleTechnicianAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!asset) return;
+    setActionErrorMsg(null);
+    setActionSuccessMsg(null);
+
+    const payload: AssignAssetTechnician = {
+      technicianId: techAssignId.trim() ? techAssignId.trim() : null,
+      note: techAssignNote.trim() ? techAssignNote.trim() : null,
+    };
+
+    const url = `/api/v1/assets/${asset.id}/technician-assignment`;
+    const fingerprint = buildCommandFingerprint(url, asset.version, payload);
+    const keyState = resolvePendingCommandKey(pendingTechKeyRef.current, fingerprint);
+    pendingTechKeyRef.current = keyState;
+
+    setIsSubmittingTech(true);
+    try {
+      await apiClient<AssetView>(url, {
+        method: "POST",
+        version: asset.version,
+        body: JSON.stringify(payload),
+        idempotencyKey: keyState.key,
+      });
+
+      pendingTechKeyRef.current = null;
+      setTechAssignNote("");
+      setActionSuccessMsg("Assigned technician updated.");
+      await fetchAssetBundle();
+    } catch (err) {
+      if (shouldRotateCommandKey(err)) {
+        pendingTechKeyRef.current = null;
+      }
+      setActionErrorMsg(formatApiError(err, "Technician assignment failed."));
+    } finally {
+      setIsSubmittingTech(false);
     }
   };
 
-  if (isLoading) {
+  if (isLoading && !asset) {
     return (
       <div className="py-16 text-center">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-primary border-t-transparent mx-auto" />
@@ -98,175 +269,176 @@ export const AssetDetail: React.FC = () => {
     return (
       <div className="max-w-md mx-auto py-16 text-center space-y-3">
         <ShieldAlert className="h-10 w-10 text-status-danger mx-auto" />
-        <h2 className="text-base font-bold text-text-primary">Asset Not Found</h2>
-        <p className="text-xs text-text-secondary">{errorMessage || `No asset found with identifier ${id}.`}</p>
+        <h2 className="text-base font-bold text-text-primary">Asset Not Found or Inaccessible</h2>
+        <p className="text-xs text-text-secondary">
+          {errorMessage || `No asset found with identifier ${id}.`}
+        </p>
         <Link to="/assets">
           <Button variant="outline" size="sm">
-            Return to Asset Catalog
+            Return to Asset Registry
           </Button>
         </Link>
       </div>
     );
   }
 
+  const validToken = isAssetAdmin && isValidQrToken(asset.qrToken) ? asset.qrToken : null;
+
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
+    <div className="max-w-5xl mx-auto space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link to="/assets" className="text-text-secondary hover:text-text-primary print:hidden">
+          <Link
+            to="/assets"
+            aria-label="Back to Asset Catalog"
+            className="text-text-secondary hover:text-text-primary print:hidden"
+          >
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-lg font-bold text-brand-primary">{asset.serviceTag}</span>
-              {getStatusBadge(asset.status)}
-              <span className="text-3xs text-brand-primary bg-brand-primary/10 border border-brand-primary/20 px-2 py-0.5 rounded-full font-bold">
-                Stitch W-A2
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-lg font-bold text-brand-primary tabular-nums">
+                {asset.serviceTag}
+              </span>
+              <Badge variant="info">{asset.condition}</Badge>
+              <span className="font-mono text-3xs text-text-secondary tabular-nums">
+                ETag: &quot;{asset.version}&quot;
               </span>
             </div>
-            <p className="text-xs text-text-secondary">
-              {asset.makeModel} &bull; Serial: <span className="font-mono">{asset.serialNumber}</span>
-            </p>
+            <p className="text-xs text-text-secondary">{asset.description}</p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 print:hidden">
-          <Button variant="outline" size="sm" onClick={handlePrint} className="gap-1.5">
+          <Button variant="ghost" size="sm" onClick={fetchAssetBundle} title="Sync latest state">
+            <RefreshCw className="h-3.5 w-3.5" />
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5">
             <Printer className="h-3.5 w-3.5" />
-            <span>Print Label Card</span>
+            <span>Print Technical Report &amp; Label</span>
           </Button>
         </div>
       </div>
 
+      {actionErrorMsg && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/10 p-3.5 text-xs text-status-danger print:hidden"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div>{actionErrorMsg}</div>
+        </div>
+      )}
+
+      {actionSuccessMsg && (
+        <div className="flex items-start gap-2 rounded-lg border border-status-success/30 bg-status-success/10 p-3.5 text-xs text-status-success print:hidden">
+          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+          <div>{actionSuccessMsg}</div>
+        </div>
+      )}
+
       {/* Main Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Left Column: Specifications & Custody */}
-        <div className="md:col-span-2 space-y-4">
-          {/* Hardware Specs Card */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Left 2 Columns */}
+        <div className="lg:col-span-2 space-y-4">
+          {/* Core Asset Specifications */}
           <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
               <Cpu className="h-3.5 w-3.5" />
-              <span>Hardware Specifications</span>
+              <span>Hardware Profile &amp; Specifications</span>
             </h2>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <span className="block text-3xs text-text-secondary">Category</span>
-                <span className="font-medium text-text-primary">{asset.assetType}</span>
+                <span className="block text-3xs text-text-secondary">Asset UUID</span>
+                <span className="font-mono text-3xs text-text-primary break-all">{asset.id}</span>
               </div>
               <div>
-                <span className="block text-3xs text-text-secondary">Manufacturer / Model</span>
-                <span className="font-medium text-text-primary">{asset.makeModel}</span>
-              </div>
-              <div>
-                <span className="block text-3xs text-text-secondary">OEM Serial Number</span>
-                <span className="font-mono font-medium text-text-primary">{asset.serialNumber}</span>
-              </div>
-              <div>
-                <span className="block text-3xs text-text-secondary">Registration Date</span>
-                <span className="text-text-primary">{new Date(asset.registeredAt).toLocaleDateString()}</span>
-              </div>
-
-              {Object.entries(asset.specifications || {}).map(([key, val]) => (
-                <div key={key}>
-                  <span className="block text-3xs text-text-secondary">{key}</span>
-                  <span className="font-medium text-text-primary">{val}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Custody and Location Card */}
-          <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
-              <Building className="h-3.5 w-3.5" />
-              <span>Custody & Location</span>
-            </h2>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <span className="block text-3xs text-text-secondary">Current Custodian</span>
-                <span className="font-medium text-text-primary">
-                  {asset.assignedToUser || <span className="text-text-secondary italic">Unassigned Stock</span>}
+                <span className="block text-3xs text-text-secondary">Registered At (UTC)</span>
+                <span className="text-text-primary">
+                  {new Date(asset.createdAt).toLocaleString()}
                 </span>
               </div>
               <div>
-                <span className="block text-3xs text-text-secondary">Operating Department</span>
-                <span className="font-medium text-text-primary">{asset.assignedDepartment}</span>
+                <span className="block text-3xs text-text-secondary">Current Condition</span>
+                <span className="font-medium text-text-primary">{asset.condition}</span>
               </div>
-              <div className="col-span-2">
-                <span className="block text-3xs text-text-secondary">Physical Station / Room</span>
-                <span className="font-medium text-text-primary flex items-center gap-1 mt-0.5">
-                  <MapPin className="h-3.5 w-3.5 text-text-secondary" />
+              <div>
+                <span className="block text-3xs text-text-secondary">Physical Location</span>
+                <span className="font-medium text-text-primary flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 text-text-secondary shrink-0" />
                   <span>{asset.location}</span>
                 </span>
               </div>
+              <div className="sm:col-span-2">
+                <span className="block text-3xs text-text-secondary mb-1">Specifications</span>
+                <div className="rounded-md border border-border-default bg-canvas p-2.5 text-xs text-text-primary whitespace-pre-wrap">
+                  {asset.specifications || "No technical specifications recorded."}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Maintenance & Inspection History */}
-          <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+          {/* Custody & Technician Assignment */}
+          <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
-              <Clock className="h-3.5 w-3.5" />
-              <span>Inspection & Maintenance Log</span>
+              <Building className="h-3.5 w-3.5" />
+              <span>Custody &amp; Technician Assignment</span>
             </h2>
 
-            <div className="text-xs space-y-2">
-              <div className="flex items-center justify-between py-1.5 border-b border-border-default/50">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-status-success" />
-                  <span className="font-medium text-text-primary">Physical Field Verification</span>
-                </div>
-                <span className="text-3xs text-text-secondary">
-                  {asset.lastInspectionDate ? new Date(asset.lastInspectionDate).toLocaleString() : "Pending Inspection"}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="block text-3xs text-text-secondary">Current Custodian UUID</span>
+                <span className="font-mono text-xs text-text-primary break-all">
+                  {asset.custodianId || "Unassigned Stock"}
                 </span>
               </div>
-              <p className="text-3xs text-text-secondary">
-                Inspections are performed on-site using the Goldtech Android Companion and synchronized to this record.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Printable QR Label Card */}
-        <div>
-          <div className="rounded-xl border-2 border-border-default bg-white p-5 shadow-2xs space-y-4 text-center print:border-black print:shadow-none">
-            <div className="border-b border-border-default pb-3 print:border-black">
-              <span className="text-3xs font-black tracking-widest text-brand-primary uppercase block">
-                Goldtech International Distributors
-              </span>
-              <span className="text-3xs text-text-secondary uppercase tracking-wider">Internal IT Asset</span>
-            </div>
-
-            <div className="flex justify-center py-2">
-              {qrDataUrl ? (
-                <img
-                  src={qrDataUrl}
-                  alt={`QR code for ${asset.serviceTag}`}
-                  className="w-44 h-44 border border-border-default p-1 bg-white print:border-black"
-                />
-              ) : (
-                <div className="w-44 h-44 flex items-center justify-center bg-canvas text-3xs text-text-secondary">
-                  Generating QR...
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <div className="font-mono text-base font-extrabold text-text-primary tracking-wider">
-                {asset.serviceTag}
+              <div>
+                <span className="block text-3xs text-text-secondary">Assigned Technician UUID</span>
+                <span className="font-mono text-xs text-text-primary break-all">
+                  {asset.technicianId || "Unassigned"}
+                </span>
               </div>
-              <div className="text-3xs font-mono text-text-secondary">{asset.serialNumber}</div>
-              <div className="text-3xs text-text-secondary">{asset.makeModel}</div>
             </div>
 
-            <div className="border-t border-border-default pt-3 text-3xs text-text-secondary print:border-black leading-tight">
-              Opaque Reference:
-              <div className="font-mono text-3xs break-all mt-0.5 text-text-primary/70">{asset.opaqueToken}</div>
-            </div>
+            <AssetCustodyForms
+              isAssetAdmin={isAssetAdmin}
+              isSupervisor={isSupervisor}
+              custodyUserId={custodyUserId}
+              custodyNote={custodyNote}
+              isSubmittingCustody={isSubmittingCustody}
+              onCustodyUserIdChange={setCustodyUserId}
+              onCustodyNoteChange={setCustodyNote}
+              onSubmitCustody={handleCustodyTransfer}
+              techAssignId={techAssignId}
+              techAssignNote={techAssignNote}
+              isSubmittingTech={isSubmittingTech}
+              onTechAssignIdChange={setTechAssignId}
+              onTechAssignNoteChange={setTechAssignNote}
+              onSubmitTech={handleTechnicianAssignment}
+            />
           </div>
+
+          <AssetTechnicalPanels
+            components={components}
+            inspections={inspections}
+            componentChanges={componentChanges}
+            history={history}
+          />
         </div>
+
+        <AssetSidebarCards
+          asset={asset}
+          isAssetAdmin={isAssetAdmin}
+          validToken={validToken}
+          qrDataUrl={qrDataUrl}
+          technicalReport={technicalReport}
+          technicalNotice={technicalNotice}
+          componentsCount={components.length}
+          inspectionsCount={inspections.length}
+          changesCount={componentChanges.length}
+        />
       </div>
     </div>
   );

@@ -12,10 +12,11 @@ import { useEffect, useState } from "react";
 import { BrandLogo } from "../components/BrandLogo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { DownloadPanel } from "../components/DownloadPanel";
-import { fetchReleaseManifest, getArtifact } from "../services/releaseManifest";
+import { fetchReleaseManifest, getArtifact, isSafeDistributionUrl } from "../services/releaseManifest";
 import { ReleaseManifest } from "../types/release";
 
-const PORTAL_URL = import.meta.env.VITE_PORTAL_URL || "http://localhost:5173";
+const RAW_PORTAL_URL = (import.meta.env.VITE_PORTAL_URL || "").trim();
+const PORTAL_URL = isSafeDistributionUrl(RAW_PORTAL_URL) ? RAW_PORTAL_URL : "https://localhost:5173";
 
 function LandingBackground() {
   return (
@@ -38,8 +39,7 @@ export function LandingPage() {
     fetchReleaseManifest().then(setManifest);
   }, []);
 
-  const windowsExe = manifest ? getArtifact(manifest, "windows-x64", "exe") : undefined;
-  const windowsMsi = manifest ? getArtifact(manifest, "windows-x64", "msi") : undefined;
+  const windowsZip = manifest ? getArtifact(manifest, "windows-x64", "zip") : undefined;
   const androidApk = manifest ? getArtifact(manifest, "android-arm64", "apk") : undefined;
 
   return (
@@ -71,7 +71,7 @@ export function LandingPage() {
 
       <main className="relative z-10">
         {/* Hero Section */}
-        <section className="relative overflow-hidden">
+        <section id="system" className="relative overflow-hidden">
           <div className="mx-auto grid min-h-[540px] max-w-[1440px] items-start gap-14 px-5 pt-8 pb-12 sm:px-8 sm:pt-10 sm:pb-14 lg:grid-cols-[minmax(0,0.9fr)_minmax(520px,1.1fr)] lg:px-12">
             <div className="landing-hero-copy max-w-2xl">
               <h1 className="landing-hero-title text-5xl leading-[0.98] font-semibold tracking-[-0.035em] text-balance text-ink sm:text-6xl xl:text-[5.25rem]">
@@ -123,7 +123,7 @@ export function LandingPage() {
                     <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Linked Asset</p>
                     <p className="mt-1 font-mono text-xs font-semibold text-brand">GT-AST-00042</p>
                     <p className="mt-1 text-xs text-ink-muted">Dell Precision 3660</p>
-                    <span className="mt-2 inline-block rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700">InRepair</span>
+                    <span className="mt-2 inline-block rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-semibold text-warning">InRepair</span>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-on-brand/15 pt-4 text-xs text-on-brand-muted">
@@ -140,8 +140,7 @@ export function LandingPage() {
         <section id="apps" className="py-16">
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
             <div className="mb-10 max-w-2xl">
-              <span className="font-mono text-xs font-semibold text-gold-ink uppercase">Platform Clients</span>
-              <h2 className="mt-2 text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">Client software ecosystem</h2>
+              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">Client software ecosystem</h2>
               <p className="mt-3 text-base text-ink-muted">
                 Each client operates within its strict platform domain. Installers and application packages require verifiable CI release provenance.
               </p>
@@ -183,18 +182,17 @@ export function LandingPage() {
                   description="Assigned technical bench work, diagnostic measurements, component replacement verification, and service output."
                   wide={true}
                   packages={[
-                    { type: "exe", label: ".NET 10 Self-Contained", artifact: windowsExe },
-                    { type: "msi", label: "WiX MSI Installer", artifact: windowsMsi },
+                    { type: "zip", label: "Portable ZIP", artifact: windowsZip },
                   ]}
                 />
 
                 <DownloadPanel
                   icon={Smartphone}
-                  title="Field Companion Companion"
+                  title="Field Companion"
                   platform="Android"
                   description="On-site physical QR scanning, assigned inspection tasks, asset spec sheet inspection, and offline-resilient submission."
                   packages={[
-                    { type: "apk", label: "Signed Release APK", artifact: androidApk },
+                    { type: "apk", label: "Evaluation APK", artifact: androidApk },
                   ]}
                 />
               </div>
@@ -206,8 +204,7 @@ export function LandingPage() {
         <section id="boundaries" className="landing-boundary-surface py-16 text-on-brand">
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
             <div className="max-w-2xl mb-12">
-              <span className="font-mono text-xs font-semibold text-gold uppercase">Boundary Integrity</span>
-              <h2 className="mt-2 text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
                 Disciplined domain separation
               </h2>
               <p className="mt-3 text-base text-on-brand-muted">

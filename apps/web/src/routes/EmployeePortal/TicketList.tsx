@@ -121,6 +121,7 @@ export const TicketList: React.FC = () => {
           <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-text-secondary" />
           <input
             type="text"
+            aria-label="Search support tickets"
             placeholder="Search tickets by ID, title, or reporter..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}

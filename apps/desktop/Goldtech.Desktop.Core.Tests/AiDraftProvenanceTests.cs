@@ -194,7 +194,7 @@ public class AiDraftProvenanceTests
     }
 
     [Theory]
-    [InlineData("fidelity_review_required", "changed more than punctuation")]
+    [InlineData("fidelity_review_required", "may have changed facts or wording the checker protects")]
     [InlineData("remove_sensitive_input", "password, key or token")]
     [InlineData("instruction_like_source", "instructions to the assistant")]
     public async Task Documented_warning_codes_are_shown_with_fixed_plain_wording(string code, string expected)
@@ -241,35 +241,93 @@ public class AiDraftProvenanceTests
     }
 
     [Theory]
-    [InlineData(true, true, "external AI service", true)]
-    [InlineData(null, true, null, true)]
-    [InlineData(false, false, "local AI service", false)]
-    public async Task An_unqualified_model_is_said_to_be_experimental(bool? external, bool unqualified, string? where, bool warned)
+    [InlineData(true, "unqualified", "external AI service", "experimental and not qualified")]
+    [InlineData(null, "unqualified", null, "experimental and not qualified")]
+    [InlineData(false, "something-new", "local AI service", "experimental and not qualified")]
+    [InlineData(false, "", "local AI service", "experimental and not qualified")]
+    [InlineData(false, "Qualified", "local AI service", "experimental and not qualified")]
+    [InlineData(true, "qualified", "external AI service", "passed the documented qualification")]
+    public async Task Only_the_exact_word_qualified_is_said_to_be_qualified(bool? external, string qualification, string? where, string expected)
     {
         var vm = NewEditor();
 
-        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, external, unqualified)));
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, external, qualification)));
 
-        Assert.Equal(warned, vm.ProcessingNotice!.Contains("experimental and not qualified", StringComparison.Ordinal));
+        Assert.Contains(expected, vm.ProcessingNotice, StringComparison.Ordinal);
+        Assert.Equal(qualification == "qualified", vm.ProcessingNotice!.Contains("passed the documented", StringComparison.Ordinal));
+        Assert.Equal(qualification != "qualified", vm.ProcessingNotice.Contains("experimental and not qualified", StringComparison.Ordinal));
+        Assert.Contains("check", vm.ProcessingNotice, StringComparison.OrdinalIgnoreCase);
         if (where is not null)
         {
             Assert.Contains(where, vm.ProcessingNotice, StringComparison.Ordinal);
         }
     }
 
+    [Fact]
+    public async Task A_qualified_notice_never_calls_the_answer_verified_or_correct()
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, false, "qualified", "bounded-v1")));
+
+        foreach (var claim in new[] { "verified", "correct", "accurate", "safe", "approved", "certified" })
+        {
+            Assert.DoesNotContain(claim, vm.ProcessingNotice, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task No_qualification_word_means_no_claim_either_way()
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, false)));
+
+        Assert.DoesNotContain("qualif", vm.ProcessingNotice, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
-    [InlineData("""{"external":true,"qualification":"unqualified"}""", true)]
-    [InlineData("""{"external":true,"qualification":"qualified"}""", false)]
-    [InlineData("""{"external":true}""", false)]
-    [InlineData("null", false)]
-    public async Task The_adapter_reads_the_servers_qualification_word(string provenance, bool unqualified)
+    [InlineData("bounded-v1", true)]
+    [InlineData("punctuation-v1", false)]
+    [InlineData("bounded-v2", false)]
+    [InlineData("Bounded-v1", false)]
+    [InlineData(null, false)]
+    public async Task The_bounded_edit_policy_is_stated_plainly_and_only_when_exactly_bounded(string? policy, bool stated)
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, true, "unqualified", policy)));
+
+        Assert.Equal(stated, vm.ProcessingNotice!.Contains("The AI may reword, shorten or reorder the text. Check every fact.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_edit_policy_alone_never_makes_a_model_qualified()
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, false, "unqualified", "bounded-v1")));
+
+        Assert.DoesNotContain("passed the documented", vm.ProcessingNotice, StringComparison.Ordinal);
+        Assert.Contains("experimental and not qualified", vm.ProcessingNotice, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"external":true,"qualification":"unqualified","editPolicy":"bounded-v1"}""", "unqualified", "bounded-v1")]
+    [InlineData("""{"external":true,"qualification":"qualified","editPolicy":"punctuation-v1"}""", "qualified", "punctuation-v1")]
+    [InlineData("""{"external":true,"qualification":"qualified","editPolicy":null}""", "qualified", null)]
+    [InlineData("""{"external":true,"qualification":"future-word","editPolicy":"future-v9","extra":1}""", "future-word", "future-v9")]
+    [InlineData("""{"external":true}""", null, null)]
+    [InlineData("null", null, null)]
+    public async Task The_adapter_reads_the_servers_qualification_word_and_edit_policy(string provenance, string? qualification, string? policy)
     {
         var body = $$"""{"status":"suggested","suggestion":"S.","warnings":[],"requiresUserReview":true,"sourceText":"note","sourceVersion":7,"provenance":{{provenance}}}""";
         using var http = new HttpClient(new FixedReply(body)) { BaseAddress = new Uri("https://localhost/") };
 
         var result = await new HttpAiDraftApi(http).DraftAsync(new AiDraftRequest(AiDraftTask.RefineWorklog, RecordId, "note", "en", 7), TestContext.Current.CancellationToken);
 
-        Assert.Equal(unqualified, result.Value!.Unqualified);
+        Assert.Equal(qualification, result.Value!.Qualification);
+        Assert.Equal(policy, result.Value.EditPolicy);
     }
 
     private sealed class FixedReply(string body) : HttpMessageHandler

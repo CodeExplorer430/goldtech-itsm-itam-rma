@@ -31,7 +31,7 @@ export const Button: React.FC<ButtonProps> = ({
     outline: "border border-border-default bg-surface-pure text-text-primary hover:bg-surface-secondary",
     danger: "bg-status-danger text-white hover:bg-red-700",
     ghost: "text-text-primary hover:bg-surface-secondary",
-    gold: "bg-brand-gold text-white hover:bg-[#a88636]",
+    gold: "bg-[#765a09] text-white hover:bg-[#5a4300]",
   };
 
   return (

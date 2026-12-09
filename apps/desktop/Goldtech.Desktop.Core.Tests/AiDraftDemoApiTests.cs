@@ -36,6 +36,15 @@ public partial class AiDraftDemoApiTests
     }
 
     [Fact]
+    public async Task Demo_never_claims_the_model_is_qualified_or_names_an_edit_policy()
+    {
+        var result = await new DemoAiDraftApi().DraftAsync(Request("printer offline since morning"), TestContext.Current.CancellationToken);
+
+        Assert.NotEqual("qualified", result.Value!.Qualification);
+        Assert.Null(result.Value.EditPolicy);
+    }
+
+    [Fact]
     public async Task Demo_is_deterministic()
     {
         var api = new DemoAiDraftApi();
