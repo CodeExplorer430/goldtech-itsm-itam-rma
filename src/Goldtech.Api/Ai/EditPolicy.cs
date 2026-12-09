@@ -17,6 +17,9 @@ public static class EditPolicy
         _ => throw new AiDraftFailure("ai_configuration", 503)
     };
 
+    // Only the exact bounded version selects the bounded check; anything else, including null, is the strict one.
+    public static bool IsBounded(string? safetyPolicyVersion) => safetyPolicyVersion == BoundedVersion;
+
     public static string SafetyPolicyVersion(EditMode mode) => mode == EditMode.Bounded ? BoundedVersion : PunctuationVersion;
 
     public static string Prompt(EditMode mode) => mode == EditMode.Bounded ? Bounded : Punctuation;
