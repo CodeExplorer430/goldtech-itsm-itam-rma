@@ -28,6 +28,16 @@ public static class DraftProviderCatalog
         provider == "groq" && !model.StartsWith("openai/gpt-oss-", StringComparison.Ordinal) ? spec with { ReasoningEffort = false, StrictSchema = false } : spec;
 }
 
+// What the adapter puts on the wire for structured output, shared with the qualification hash so the two cannot drift.
+public static class DraftWire
+{
+    public static readonly object Schema = new { type = "object", properties = new { status = new { type = "string", @enum = new[] { "suggested", "needs_clarification" } }, suggestion = new { type = "string" } }, required = new[] { "status", "suggestion" }, additionalProperties = false };
+
+    // ollama sends the schema itself as `format`; every other provider sends a response_format wrapper around it.
+    public static object ResponseFormat(DraftProvider p) => p.Name == "ollama" ? Schema
+        : p.Spec.StrictSchema ? new { type = "json_schema", json_schema = new { name = "draft", strict = true, schema = Schema } } : new { type = "json_object" };
+}
+
 // One reading of the operator settings, so the adapter, the capability answer and the consent check cannot disagree.
 public sealed record DraftProvider(string Name, string Model, bool External, Uri Endpoint, string? Key, DraftProviderSpec Spec, int MaxTokens = 128, string ReasoningEffort = "low", EditMode Policy = EditMode.Punctuation)
 {
@@ -37,6 +47,10 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
         builder.Append($"Name = {Name}, Model = {Model}, External = {External}, Endpoint = {Endpoint}, Key = {(Key is null ? "null" : "[redacted]")}, Spec = {Spec}, MaxTokens = {MaxTokens}, ReasoningEffort = {ReasoningEffort}, Policy = {Policy}");
         return true;
     }
+
+    // The value of the provider's token-limit parameter exactly as sent, and the reasoning effort only when it is sent at all.
+    public int OutputTokens => External ? MaxTokens : 128;
+    public string? SentReasoningEffort => Spec.ReasoningEffort ? ReasoningEffort : null;
 
     public static string NameFrom(IConfiguration config) => config["Ai:Provider"] ?? "ollama";
 

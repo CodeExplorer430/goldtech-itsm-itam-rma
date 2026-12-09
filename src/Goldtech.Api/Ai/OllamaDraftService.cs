@@ -10,11 +10,10 @@ namespace Goldtech.Api.Ai;
 public sealed class OllamaDraftService(HttpClient http, IConfiguration config, DraftProviderCircuit? circuit = null) : IAiDocumentDraftService
 {
     private readonly DraftProviderCircuit breaker = circuit ?? new();
-    // One schema for every structured-output provider; only the wrapper around it differs.
-    private static readonly object DraftSchema = new { type = "object", properties = new { status = new { type = "string", @enum = new[] { "suggested", "needs_clarification" } }, suggestion = new { type = "string" } }, required = new[] { "status", "suggestion" }, additionalProperties = false };
     public async Task<ModelDraft> DraftAsync(DraftInput input, CancellationToken ct)
     {
-        var (provider, model, external, endpoint, key, spec, maxTokens, effort, policy) = DraftProvider.Resolve(config);
+        var resolved = DraftProvider.Resolve(config);
+        var (provider, model, external, endpoint, key, spec, _, _, policy) = resolved;
         // Checked against the very values the text is sent with, so a settings reload cannot slip between the two.
         // Consent is an extra condition only: Resolve has already applied every server flag.
         if (external && !input.ExternalProcessingConsent) throw new AiDraftFailure("ai_consent_required", 403);
@@ -41,18 +40,18 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
                 ["model"] = model,
                 ["stream"] = false,
                 ["temperature"] = 0,
-                [spec.TokenParameter] = external ? maxTokens : 128,
-                ["response_format"] = spec.StrictSchema ? new { type = "json_schema", json_schema = new { name = "draft", strict = true, schema = DraftSchema } } : new { type = "json_object" },
+                [spec.TokenParameter] = resolved.OutputTokens,
+                ["response_format"] = DraftWire.ResponseFormat(resolved),
                 ["messages"] = messages
             };
-            if (spec.ReasoningEffort) hosted["reasoning_effort"] = effort;
+            if (resolved.SentReasoningEffort is { } effort) hosted["reasoning_effort"] = effort;
             object body = provider == "ollama" ? new
             {
                 model,
                 stream = false,
                 think = false,
                 options = new { temperature = 0, num_ctx = 2048, num_predict = 128, num_gpu = 0, num_thread = 2 },
-                format = DraftSchema,
+                format = DraftWire.Schema,
                 messages
             } : hosted;
             for (var attempt = 0; ; attempt++)
@@ -92,7 +91,7 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
                 var suggestion = result.RootElement.GetProperty("suggestion").GetString();
                 if (status is not ("suggested" or "needs_clarification") || suggestion is null || suggestion.Length > 6000) throw new AiDraftFailure("ai_invalid_output", 502);
                 breaker.Success();
-                return new(status, suggestion, new(provider, external, model, config["Ai:ModelVersion"], DateTimeOffset.UtcNow, clock.Elapsed.TotalMilliseconds, EditPolicy: EditPolicy.SafetyPolicyVersion(policy)));
+                return new(status, suggestion, new(provider, external, model, config["Ai:ModelVersion"], DateTimeOffset.UtcNow, clock.Elapsed.TotalMilliseconds, QualificationBinding.Label(resolved, config), EditPolicy: EditPolicy.SafetyPolicyVersion(policy)));
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { breaker.Failure(); throw new AiDraftFailure("ai_timeout", 504); }

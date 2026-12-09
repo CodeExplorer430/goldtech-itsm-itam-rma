@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "status": "inactive",
+  "_comment": "Inactive placeholder: no model is qualified. The server reports qualified=true only when status is accepted AND every bound field equals the running configuration AND binding_sha256 matches. Never fill this from reference baselines, mocks, LLM judges or screening output; real evidence and a recorded owner acceptance are required (docs/ai/qualification.md, ADR-0008). Canonical JSON: UTF-8, object keys sorted, no whitespace, no trailing newline, integers as integers, null as null, non-ASCII not escaped. prompt_sha256 = SHA-256 of the exact system prompt text for the edit policy. options_sha256 = SHA-256 of canonical {provider, model, temperature, token_parameter, max_completion_tokens, reasoning_effort (null if not sent), response_format as sent, edit_policy, safety_policy_version}. binding_sha256 = SHA-256 of canonical JSON of every field except schema, status, _comment and binding_sha256. model_version_evidence is a 64-hex runtime digest or the literal unavailable. Verify with scripts/qualification_binding.py.",
+  "provider": null,
+  "model_id": null,
+  "model_version_evidence": null,
+  "prompt_sha256": null,
+  "options_sha256": null,
+  "corpus_version": null,
+  "corpus_sha256": null,
+  "safety_policy_version": null,
+  "evidence_report_sha256": null,
+  "reviewers": [],
+  "owner_acceptance_url": null,
+  "binding_sha256": null
+}
