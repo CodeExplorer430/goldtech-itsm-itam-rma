@@ -70,7 +70,7 @@ class NeonTargets(unittest.TestCase):
                     ops.rehearse(args)
             backup.assert_not_called()
 
-    def test_restore_cleanup_removes_anonymous_volumes_by_immutable_id(self):
+    def check_restore_cleanup(self, failed_at=None):
         container_id = "a" * 64
         commands = []
 
@@ -82,8 +82,15 @@ class NeonTargets(unittest.TestCase):
                 return b"dump"
             if command and command[0] == "gpg":
                 return b"dump"
-            if command[:3] == ["docker", "run", "-d"]:
+            if command[:2] == ["docker", "create"]:
+                if failed_at == "create":
+                    raise ops.RehearsalError("creation interrupted")
                 return (container_id + "\n").encode()
+            if command[:2] == ["docker", "ps"]:
+                self.assertIn("label=org.goldtech.restore-run=", command[-1])
+                return (container_id + "\n").encode()
+            if command[:2] == ["docker", "start"] and failed_at == "start":
+                raise ops.RehearsalError("start failed")
             if command[:3] == ["docker", "exec", "-i"] and "pg_isready" in command:
                 return b""
             if command[:3] == ["docker", "exec", "-i"] and "pg_dump" in command:
@@ -97,8 +104,18 @@ class NeonTargets(unittest.TestCase):
             archive = Path(directory) / "backup"
             passphrase = Path(directory) / "passphrase"
             passphrase.write_text("secret")
-            ops.backup_restore({}, archive, passphrase)
+            if failed_at:
+                with self.assertRaises(ops.RehearsalError):
+                    ops.backup_restore({}, archive, passphrase)
+            else:
+                ops.backup_restore({}, archive, passphrase)
 
         cleanup = next(command for command in commands if command[:3] == ["docker", "rm", "-fv"])
         self.assertEqual(["docker", "rm", "-fv", container_id], cleanup)
         self.assertNotIn("goldtech-neon-restore-", cleanup)
+
+
+    def test_restore_cleanup_removes_anonymous_volumes_by_immutable_id(self):
+        for stage in (None, "create", "start"):
+            with self.subTest(stage=stage):
+                self.check_restore_cleanup(stage)

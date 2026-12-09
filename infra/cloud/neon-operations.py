@@ -162,14 +162,18 @@ def backup_restore(config, archive, passphrase):
     recovered = run([*gpg, "--decrypt", str(archive)], "Backup decryption")
     require(recovered == dump, "Recovered backup differs from original archive")
 
-    name = "goldtech-neon-restore-" + secrets.token_hex(6)
-    local = ["docker", "exec", "-i", name]
-    container_id = run(["docker", "run", "-d", "--name", name, "--network", "none",
-                        "-e", "POSTGRES_HOST_AUTH_METHOD=trust", POSTGRES],
-                       "Isolated restore container").decode().strip()
-    require(re.fullmatch(r"[0-9a-f]{64}", container_id), "Restore container returned an invalid ID")
-    local = ["docker", "exec", "-i", container_id]
+    nonce = secrets.token_hex(16)
+    name = "goldtech-neon-restore-" + nonce
+    label = "org.goldtech.restore-run"
+    container_id = None
     try:
+        created = run(["docker", "create", "--name", name, "--label", f"{label}={nonce}",
+                       "--network", "none", "-e", "POSTGRES_HOST_AUTH_METHOD=trust", POSTGRES],
+                      "Create isolated restore container").decode().strip()
+        require(re.fullmatch(r"[0-9a-f]{64}", created), "Restore container returned an invalid ID")
+        container_id = created
+        run(["docker", "start", container_id], "Start isolated restore container")
+        local = ["docker", "exec", "-i", container_id]
         # The init server accepts sockets before bootstrap is complete. TCP is final-server-only.
         run([*local, "sh", "-ec",
              'for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -U postgres >/dev/null && exit 0; sleep 1; done; exit 1'],
@@ -188,7 +192,15 @@ def backup_restore(config, archive, passphrase):
         require(normalized_schema(restored_schema) == source_schema and source_history == restored_history,
                 "Restored schema or EF history differs from the source")
     finally:
-        run(["docker", "rm", "-fv", container_id], "Restore container cleanup")
+        if container_id is None:
+            # Creation may have succeeded before the CLI returned its ID.
+            matches = run(["docker", "ps", "-aq", "--no-trunc", "--filter", f"label={label}={nonce}"],
+                          "Find this run's restore container").decode().splitlines()
+            require(len(matches) <= 1 and all(re.fullmatch(r"[0-9a-f]{64}", item) for item in matches),
+                    "Unexpected restore container inventory")
+            container_id = matches[0] if matches else None
+        if container_id is not None:
+            run(["docker", "rm", "-fv", container_id], "Restore container cleanup")
     return hashlib.sha256(archive.read_bytes()).hexdigest()
 
 
