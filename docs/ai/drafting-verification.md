@@ -9,7 +9,7 @@ Scope: ticket-context read-only drafting backend. Spec006, generated OpenAPI and
 
 ## Known limits of the bounded checker
 
-`BoundedFidelity` (policy `bounded-v1`, ADR-0008) is deterministic and fails closed, but it compares exact protected scalars and small English/Filipino word lists. A pass is never evidence that the rewrite means the same thing; every suggestion still needs human review and the checker is not a truthfulness or diagnosis certificate.
+`BoundedFidelity` (policy `bounded-v2`, ADR-0008) is deterministic and fails closed, but it compares exact protected scalars and small English/Filipino word lists. A pass is never evidence that the rewrite means the same thing; every suggestion still needs human review and the checker is not a truthfulness or diagnosis certificate.
 
 What it compares (multisets unless noted): identifiers and numbers (also in order for identifiers and dates), quantity-unit pairs and bare unit words (Mbps is not Gbps), signed numbers, comparison and sign symbols with their adjacent number (ordered), number words and ordinals, dates and times, directional words (from/to/by/with/via) before an identifier or number, negation (English as one class; `hindi`/`di`/`'di` as one Filipino class, `wala/walang` and `ayaw` as separate classes), uncertainty and qualifiers, modality/future/condition cues, quantifiers, status and outcome words, actor role words (ordered), and mid-sentence capitalised names. Forbidden words (approvals, outcomes, recommendations, diagnoses, causes such as "due to") may not appear more often than in the source. Antonym pairs may not be introduced. Output with invisible, direction-changing or private-use characters the source lacked is refused, and Unicode minus, dash and fullwidth signs are folded to ASCII first.
 
@@ -27,7 +27,7 @@ Inherent limits, not covered and not to be presented as covered:
 
 The checker refuses some faithful rewrites (false rejects are accepted by design): it keeps `hindi` and `wala` apart, and refuses a rewrite that reorders identifiers, dates or directional phrases. Of the 60 synthetic corpus references, 48 pass; the pinned list of the other 12 and the reason for each is in `tests/Goldtech.Api.Tests/AiBoundedFidelityTests.cs`. The `KnownLimit_` tests in `AiBoundedHardeningTests.cs` assert the two limits above that the checker currently lets through.
 
-The checker source is pinned: `AiQualificationBindingTests.CheckerSourceIsPinnedToItsSafetyPolicyVersions` fails when any checker, lexicon, threshold, strict-guard or edit-policy file changes without the `bounded-v1` / `punctuation-v1` version being bumped and the fingerprint re-pinned. A qualification record binds the version, so a changed checker needs re-qualification (see `docs/ai/qualification.md`).
+The checker source is pinned: `AiQualificationBindingTests.CheckerSourceIsPinnedToItsSafetyPolicyVersions` fails when any checker, lexicon, threshold, strict-guard or edit-policy file changes without the `bounded-v2` / `punctuation-v1` version being bumped and the fingerprint re-pinned. A qualification record binds the version, so a changed checker needs re-qualification (see `docs/ai/qualification.md`).
 
 ## Hardware/model experiment
 

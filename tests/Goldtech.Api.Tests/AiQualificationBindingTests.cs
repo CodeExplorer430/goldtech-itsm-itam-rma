@@ -17,7 +17,7 @@ public sealed class AiQualificationBindingTests : IDisposable
     private readonly QualificationFixtures fixtures = new();
     public void Dispose() => fixtures.Dispose();
 
-    private const string VectorOptions = "{\"edit_policy\":\"bounded\",\"max_completion_tokens\":1024,\"model\":\"openai/gpt-oss-20b\",\"provider\":\"groq\",\"reasoning_effort\":\"low\",\"response_format\":{\"json_schema\":{\"name\":\"draft\",\"schema\":{\"additionalProperties\":false,\"properties\":{\"status\":{\"enum\":[\"suggested\",\"needs_clarification\"],\"type\":\"string\"},\"suggestion\":{\"type\":\"string\"}},\"required\":[\"status\",\"suggestion\"],\"type\":\"object\"},\"strict\":true},\"type\":\"json_schema\"},\"safety_policy_version\":\"bounded-v1\",\"temperature\":0,\"token_parameter\":\"max_completion_tokens\"}";
+    private const string VectorOptions = "{\"edit_policy\":\"bounded\",\"max_completion_tokens\":1024,\"model\":\"openai/gpt-oss-20b\",\"provider\":\"groq\",\"reasoning_effort\":\"low\",\"response_format\":{\"json_schema\":{\"name\":\"draft\",\"schema\":{\"additionalProperties\":false,\"properties\":{\"status\":{\"enum\":[\"suggested\",\"needs_clarification\"],\"type\":\"string\"},\"suggestion\":{\"type\":\"string\"}},\"required\":[\"status\",\"suggestion\"],\"type\":\"object\"},\"strict\":true},\"type\":\"json_schema\"},\"safety_policy_version\":\"bounded-v2\",\"temperature\":0,\"token_parameter\":\"max_completion_tokens\"}";
 
     [Fact]
     public void SharedVectorMatchesPython()
@@ -25,10 +25,10 @@ public sealed class AiQualificationBindingTests : IDisposable
         Assert.Equal("09e6e8f12a56efb83efe548e9f7cd27327944688a9d270177981a019230e8db2", QualificationBinding.PromptSha256("Vector prompt: café “quoted” \\ \n\t end"));
         var live = QualificationFixtures.Resolve(QualificationFixtures.Groq());
         Assert.Equal(VectorOptions, QualificationBinding.Canonical(QualificationBinding.OptionsNode(live)));
-        Assert.Equal("f9db9bbfe58f9c1c634f95b910612b36be1371c60fc12b88b4b3dfaee271b3b9", QualificationBinding.OptionsSha256(live));
-        var record = new QualificationRecord(1, "accepted", "groq", "openai/gpt-oss-20b", "unavailable", new string('a', 64), new string('b', 64), 1, new string('c', 64), "bounded-v1", new string('d', 64),
+        Assert.Equal("d0cea4bf59d5429de53ef2250fdb2782889b667039dd8f691ce06560067f0f84", QualificationBinding.OptionsSha256(live));
+        var record = new QualificationRecord(1, "accepted", "groq", "openai/gpt-oss-20b", "unavailable", new string('a', 64), new string('b', 64), 1, new string('c', 64), "bounded-v2", new string('d', 64),
             [new("Reviewer É", "factual_review", "2026-01-02"), new("Reviewer B", "usefulness_review", "2026-01-03")], QualificationFixtures.OwnerUrl, new string('0', 64));
-        const string digest = "01fc2273880bcf9f30577c2c22bcc2d58e4082d99e344c0557404145d9c65d66";
+        const string digest = "d6f1641b3e3bfec3801dae1f9cba176dcc15683f50266ee64f22ab38d639659d";
         Assert.Equal(digest, QualificationBinding.BindingSha256(record));
         Assert.Equal(digest, QualificationBinding.BindingSha256(record with { Status = "inactive", BindingSha256 = digest }));
         Assert.NotEqual(digest, QualificationBinding.BindingSha256(record with { Provider = "ollama" }));
@@ -91,8 +91,8 @@ public sealed class AiQualificationBindingTests : IDisposable
         var ai = Path.Combine(RepoRoot(), "src", "Goldtech.Api", "Ai");
         var text = string.Concat(Fingerprinted.Select(f => $"\n--- {f} ---\n{Lf(Path.Combine(ai, f))}"));
         var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
-        // DocumentDrafts.cs holds the strict guard (punctuation-v1); the Bounded* files and OutputScreen are bounded-v1; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
-        Assert.True(("punctuation-v1", "bounded-v1", "10762251df0e9d501b3ed7c206a8230330d8a6e9296fba9fcc9f0f52871991e0") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+        // DocumentDrafts.cs holds the strict guard (punctuation-v1); the Bounded* files and OutputScreen are bounded-v2; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
+        Assert.True(("punctuation-v1", "bounded-v2", "9736b3b9aaf39ffc34fc7017266d2ff52e96a9b89cc1841dab5e581fb3900abb") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
             $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
             "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
             "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");
@@ -103,8 +103,8 @@ public sealed class AiQualificationBindingTests : IDisposable
     {
         // A change to a prompt, schema or option silently unqualifies every record bound to the old text; this makes that visible in review.
         Assert.Equal("8a75f09731323b014d7ef2bc701bfcb224dcf607f027134b6f285c796d969dec", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Punctuation)));
-        Assert.Equal("91dd2a097d08dfbd31d38846c6ac4fb5aa97019fde8ec27e6a60d06123109e80", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Bounded)));
-        Assert.Equal("2b7345bd94dc05301a353083c7d432dfe12d0b8e180ad19453f9b478e9442f93", QualificationBinding.OptionsSha256(QualificationFixtures.Resolve(QualificationFixtures.Local())));
+        Assert.Equal("0770055ad5603054c25d6b7e5c36eb6b7ba98b69f004e26905818f6d993a7f63", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Bounded)));
+        Assert.Equal("c60debd0d1d7e5bc245cd7c7a909ce268448ace50a589d966d52252d732677d1", QualificationBinding.OptionsSha256(QualificationFixtures.Resolve(QualificationFixtures.Local())));
     }
 
     [Theory]
