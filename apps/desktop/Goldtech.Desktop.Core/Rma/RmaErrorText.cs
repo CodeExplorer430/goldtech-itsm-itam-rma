@@ -13,6 +13,9 @@ public static partial class RmaErrorText
     {
         var text = error.Kind switch
         {
+            _ when error.Code == ApiError.OutcomeUnknownCode =>
+                "No usable answer came from the server, so this may already have been saved. Retrying now, without reloading, will not apply it twice. "
+                + "Reload the latest version to check what was saved. Your input is kept.",
             ApiErrorKind.StaleVersion => "The service case was changed by someone else. Reload the latest version; your input is kept.",
             ApiErrorKind.Forbidden => ForbiddenText(error.Code),
             ApiErrorKind.NotFound => "The service case was not found or is not assigned to you.",
