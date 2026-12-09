@@ -83,6 +83,8 @@ public sealed class AiQualificationBindingTests : IDisposable
 
     // The record binds safety_policy_version, but the checker is code. This fails on ANY change to the fingerprinted files. That the version moves with a behaviour
     // change is enforced by review and by the message below, not by code: re-pinning without a bump would pass.
+    // Documented exception: the only change since bf617558...636f4 is the operator log line in DraftEndpoints (a fixed policy/reason token when a suggestion is refused).
+    // The checks and the HTTP response are unchanged, so the versions stay punctuation-v1/bounded-v1 and an existing record stays valid; the fingerprint was re-pinned only.
     [Fact]
     public void CheckerSourceIsPinnedToItsSafetyPolicyVersions()
     {
@@ -90,7 +92,7 @@ public sealed class AiQualificationBindingTests : IDisposable
         var text = string.Concat(Fingerprinted.Select(f => $"\n--- {f} ---\n{Lf(Path.Combine(ai, f))}"));
         var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
         // DocumentDrafts.cs holds the strict guard (punctuation-v1); the Bounded* files and OutputScreen are bounded-v1; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
-        Assert.True(("punctuation-v1", "bounded-v1", "bf617558ae1f339c5da5873f661d979a996adc30ae32690827bf6d26c84636f4") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+        Assert.True(("punctuation-v1", "bounded-v1", "10762251df0e9d501b3ed7c206a8230330d8a6e9296fba9fcc9f0f52871991e0") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
             $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
             "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
             "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");
