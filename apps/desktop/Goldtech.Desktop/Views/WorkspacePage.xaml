@@ -78,18 +78,7 @@
                   <Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsCommand}" />
                   <Ellipse Width="6" Height="6" Margin="12,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Gold}"
                            Visibility="{Binding IsFindingsDirty, Converter={StaticResource BoolToVisibility}}" />
-                  <TextBlock Margin="6,0,0,0" VerticalAlignment="Center">
-                    <TextBlock.Style>
-                      <Style TargetType="TextBlock" BasedOn="{StaticResource LiveStatus}">
-                        <Setter Property="Text" Value="Saved" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding IsFindingsDirty}" Value="True">
-                            <Setter Property="Text" Value="Unsaved changes" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </TextBlock.Style>
-                  </TextBlock>
+                  <TextBlock Text="{Binding FindingsState}" Style="{StaticResource LiveStatus}" Margin="6,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
               </StackPanel>
             </Border>
@@ -116,7 +105,7 @@
               <StackPanel>
                 <TextBlock Text="Work log and audit trail" Style="{StaticResource CardTitle}" />
                 <TextBlock Text="Append-only entries, attributed by the server." Style="{StaticResource Hint}" />
-                <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=WorkLogList}" Text="No work log entries yet." />
+                <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=WorkLogList}" Text="{Binding WorkLogEmptyText}" />
                 <ItemsControl x:Name="WorkLogList" ItemsSource="{Binding WorkLogs}" AutomationProperties.Name="Work log entries">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>

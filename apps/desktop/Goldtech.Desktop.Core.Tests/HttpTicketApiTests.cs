@@ -92,10 +92,16 @@ public class HttpTicketApiTests
 
         await detail.LoadCommand.ExecuteAsync(Id);
         Assert.Equal("Diagnosis details are not shown to you for this ticket.", detail.DiagnosisSummary);
+        Assert.Equal("Findings are not shown to you for this ticket.", detail.FindingsState);
+        Assert.Equal("Work log entries are not shown to you for this ticket.", detail.WorkLogEmptyText);
+        detail.Findings = "typed before the ticket was reassigned";
+        Assert.Equal("Unsaved changes", detail.FindingsState);
 
         withheld = false;
         await detail.LoadCommand.ExecuteAsync(Id);
         Assert.Equal("No verified diagnosis saved for this work cycle.", detail.DiagnosisSummary);
+        Assert.Equal("Saved", detail.FindingsState);
+        Assert.Equal("No work log entries yet.", detail.WorkLogEmptyText);
     }
 
     [Fact]

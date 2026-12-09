@@ -168,6 +168,11 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     private bool _diagnosisWithheld;
 
+    // A withheld ticket arrives with empty findings and no work logs: neither may read as what is on record.
+    public string FindingsState => IsFindingsDirty ? "Unsaved changes" : _diagnosisWithheld ? "Findings are not shown to you for this ticket." : "Saved";
+
+    public string WorkLogEmptyText => _diagnosisWithheld ? "Work log entries are not shown to you for this ticket." : "No work log entries yet.";
+
     /// <summary>Why Resolve is unavailable, or null when it can be attempted. Resolution needs a saved verified diagnosis.</summary>
     public string? ResolveBlockedReason
     {
@@ -214,6 +219,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         {
             nameof(HasTicket), nameof(Title), nameof(ReportedProblem), nameof(StatusText), nameof(IsAssignedTechnician), nameof(CanStart),
             nameof(CanDocument), nameof(CanEditInput), nameof(IsFindingsDirty), nameof(DiagnosisSummary), nameof(ResolveBlockedReason),
+            nameof(FindingsState), nameof(WorkLogEmptyText),
             nameof(IsAiEditorOpen), nameof(CanOpenAiEditor),
         })
         {

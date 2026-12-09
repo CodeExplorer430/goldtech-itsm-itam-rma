@@ -215,6 +215,19 @@ public partial class XamlAccessibilityLintTests
         Assert.Contains(box.ElementsBeforeSelf(), e => e.Name.LocalName == "TextBlock" && Attr(e, "Text") == warning);
     }
 
+    [Fact]
+    public void The_workspace_takes_the_findings_state_and_the_empty_work_log_line_from_the_view_model()
+    {
+        // Fixed text here would tell a requester-only viewer that hidden findings are saved and hidden entries do not exist.
+        var page = XDocument.Load(Path.Combine(DesktopRoot(), "Views", "WorkspacePage.xaml")).Root!;
+        var texts = page.DescendantsAndSelf().Select(e => Attr(e, "Text") ?? Attr(e, "Value")).ToList();
+
+        Assert.Contains("{Binding FindingsState}", texts);
+        Assert.Contains("{Binding WorkLogEmptyText}", texts);
+        Assert.DoesNotContain("Saved", texts);
+        Assert.DoesNotContain("No work log entries yet.", texts);
+    }
+
     private static bool ErrorStyleIsLive()
     {
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
