@@ -103,6 +103,28 @@ Not done:
 - Known limit: after a lost answer, if the technician clears the box without reloading and types the same text again, the first request is repeated, so one entry is recorded; the screen says to check the history.
 - The release package must be rebuilt from the merged main commit.
 
+## 2026-12-09 merged main `f665bf7`
+
+State when written: #73, #74, #79, #80 (merged as `80ab14d`), #82, #84 and #85 are **merged**. `main` is `f665bf7`; its tree is identical to the approved head of #85 (`a98b2e8`). This section replaces the two sections above for current status.
+
+| Evidence | Result |
+|---|---|
+| CI on `a98b2e8` (same tree): compile, unit, automated Windows smoke, Linux desktop-to-API integration, API, backend, web, Flutter | all pass (the `api` job first failed to start for a GitHub billing reason, then passed on re-run) |
+| Desktop unit tests (Linux, SDK 10.0.404) | 936/936, run counts match `infra/ci/test-inventory.json` |
+| Desktop to real API, local backend, fake model | 48/48 including the slow-model case |
+| `-warnaserror --no-incremental` builds | 0 warnings, 0 errors |
+| Integrated local acceptance on `6d79451` (before #85), real HTTPS gateway, seeded synthetic data | API journey: ticket, diagnosis, resolve, requester redaction, asset and QR-token lookup, inspection, RMA intake, assessment, release, printable fields, negatives: pass |
+| Same run, web screens of `main` | **fail**: asset register, RMA intake, RMA release, lists and label sheet do not match the API |
+| Same run with PR #67 merged locally (not on `main`) | web: 10/10 browser checks; API journey 24 pass, 0 fail, 2 blocked (AI) |
+| Wine smoke | last run at the `#80` head against backend `bfc9571`; **not rerun** at `f665bf7`, and never showed the AI consent box (demo mode reports local processing) |
+| Package from `f665bf7` | `Goldtech.Desktop-1.0.0-win-x64.zip`, SHA-256 `27da4189fe79d7c8879b7e64f76efd93ae9a4ec00902c79d177c524138d196aa`, 405 files, **unsigned**, no hosted origin baked in (loopback only) |
+
+Not done:
+
+- **BLOCKED:** AI drafting on a real model (no qualified model), and cloud acceptance (no staging origin or accounts).
+- **NOT RUN:** interactive Windows 11, real 125/150% DPI, contrast themes, Narrator; the WPF app and the Android camera scan were not part of the gateway acceptance run (the QR step looked the token up through the API only).
+- **Web on `main` is broken for assets and RMA until #67 is merged.** The package above is the desktop only.
+
 ## Reproduction
 ```
 # unit/contract/lint (no backend)
