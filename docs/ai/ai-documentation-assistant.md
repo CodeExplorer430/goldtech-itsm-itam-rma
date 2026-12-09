@@ -10,7 +10,7 @@
 
 ## API shape
 
-`POST /api/v1/ai/document-drafts` with `{task, recordId?, sourceText?, sourceVersion?, language?, recordKind?}`. The recordKind default is ticket; product_service_case is supported only for report narratives. Backend loads permitted context for existing records. Return `{status, suggestion, warnings, requiresUserReview: true}`. Never write records in generation endpoint. Acceptance requires ordinary authorized save API, audit, and source-preservation policy. Input and output lengths must be bounded.
+`POST /api/v1/ai/document-drafts` with `{task, recordId?, sourceText?, sourceVersion?, language?, recordKind?, externalProcessingConsent?}`. `GET /api/v1/ai/capabilities` says before sending whether text would stay local; an external provider needs `externalProcessingConsent: true` (SPEC-006). The recordKind default is ticket; product_service_case is supported only for report narratives. Backend loads permitted context for existing records. Return `{status, suggestion, warnings, requiresUserReview: true}`. Never write records in generation endpoint. Acceptance requires ordinary authorized save API, audit, and source-preservation policy. Input and output lengths must be bounded.
 
 ## Trust boundaries
 

@@ -72,4 +72,5 @@ public sealed record HistoryEntry(long Id, Guid ActorId, string Action, string? 
 }
 
 /// <summary>Everything the workspace needs for one ticket, read consistently by the API adapter.</summary>
-public sealed record TicketDetail(Ticket Ticket, Diagnosis? VerifiedDiagnosis, IReadOnlyList<HistoryEntry> History);
+/// <param name="DiagnosisWithheld">The server does not show this viewer the diagnosis, so null says nothing about whether one exists.</param>
+public sealed record TicketDetail(Ticket Ticket, Diagnosis? VerifiedDiagnosis, IReadOnlyList<HistoryEntry> History, bool DiagnosisWithheld = false);

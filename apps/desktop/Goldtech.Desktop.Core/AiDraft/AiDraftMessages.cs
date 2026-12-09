@@ -22,6 +22,16 @@ public static class AiDraftMessages
 
     public const string SaveBusy = "Another save is in progress. Wait for it to finish, then accept again. Your text is kept.";
 
+    public const string DestinationLocal = "Where your text goes: the AI service run for the Goldtech server. It is not sent to an external provider.";
+
+    public const string DestinationExternal = "Where your text goes: an external AI service outside Goldtech. Use synthetic text only.";
+
+    public const string DestinationUnknown = "Where your text goes: the server has not confirmed it, so treat it as an external AI service.";
+
+    public const string DestinationDemo = "Demo: your text stays on this computer.";
+
+    public const string TurnedOff = "AI suggestions are turned off or not set up on the server. You can edit and save your text yourself.";
+
     public static string TooLong => $"The text is longer than the {AiDraftLimits.MaxSourceLength} characters the assistant accepts, so nothing was sent. {ManualStillWorks}";
 
     public static string For(ApiError error)
@@ -36,6 +46,7 @@ public static class AiDraftMessages
         {
             { Kind: ApiErrorKind.Timeout } or { Code: "ai_timeout" } => "The AI suggestion timed out.",
             { Kind: ApiErrorKind.Unauthorized } => "AI suggestions need a valid session. Sign in again to use them.",
+            { Code: "ai_consent_required" } => "The server needs your consent to send this text to an external AI service. Tick the consent box, then ask again.",
             { Kind: ApiErrorKind.Forbidden } => "You are not permitted to request AI suggestions for this record.",
             { Kind: ApiErrorKind.NotFound } => "The ticket is not accessible for AI suggestions. Only the assigned technician can request them.",
             { Code: "input_too_long" or "output_too_long" or "ai_context_too_large" } => "The text is too long for the assistant.",
@@ -43,6 +54,8 @@ public static class AiDraftMessages
             { Kind: ApiErrorKind.Validation } => "The assistant rejected the request. The text must not be blank or longer than the limit.",
             { Kind: ApiErrorKind.RateLimited } => "The assistant is busy. Wait a moment before asking again.",
             { Code: "ai_invalid_output" } => "The assistant returned an answer the server could not use.",
+            { Code: "ai_disabled" } => "AI suggestions are turned off on the server.",
+            { Code: "ai_circuit_open" } => "AI suggestions are paused after repeated failures. Try again later.",
             { Code: "source_version_required" } => "The request was missing the ticket version. Reload the ticket, then request again.",
             _ => "The AI assistant is unavailable right now.",
         };
@@ -65,8 +78,23 @@ public static class AiDraftMessages
         "fidelity_review_required" => "The assistant changed more than punctuation, so its wording was not offered. Review your original text and edit it yourself.",
         "remove_sensitive_input" => "Your text looks like it contains a password, key or token. Remove it before asking again.",
         "instruction_like_source" => "Your text contains wording that looks like instructions to the assistant. Rephrase it as a plain note before asking again.",
-        _ => code,
+        _ => code.Length <= MaxUnknownWarning ? code : code[..MaxUnknownWarning] + "…",
     };
+
+    private const int MaxUnknownWarning = 200;
+
+    public const string Unqualified = "The model is experimental and not qualified; check every statement.";
+
+    public static string? Processing(bool? external, bool unqualified)
+    {
+        var where = external switch
+        {
+            true => "This answer was processed by an external AI service.",
+            false => "This answer was processed by the local AI service.",
+            _ => null,
+        };
+        return unqualified ? $"{where} {Unqualified}".TrimStart() : where;
+    }
 
     private static string WithReference(string text, ApiError error) =>
         error.CorrelationId is null ? text : $"{text} (ref {error.CorrelationId})";

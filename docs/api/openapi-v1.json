@@ -622,6 +622,78 @@
         ]
       }
     },
+    "/api/v1/ai/capabilities": {
+      "get": {
+        "tags": [
+          "AI documentation"
+        ],
+        "operationId": "get_api_v1_ai_capabilities",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftCapability"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session expired/revoked.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor lacks permission for this operation.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/ai/document-drafts": {
       "post": {
         "tags": [
@@ -686,7 +758,7 @@
             }
           },
           "403": {
-            "description": "Actor lacks permission for this operation.",
+            "description": "Actor lacks permission, or ai_consent_required: the configured provider is external and externalProcessingConsent was not true.",
             "headers": {
               "X-Correlation-ID": {
                 "description": "Server-generated request correlation identifier.",
@@ -881,6 +953,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "List visible tickets. Requester views return empty findings and a null verifiedDiagnosisId.",
         "operationId": "get_api_v1_tickets",
         "parameters": [
           {
@@ -1133,6 +1206,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "Read a visible ticket. Requester views return empty findings and a null verifiedDiagnosisId.",
         "operationId": "get_api_v1_tickets_id",
         "parameters": [
           {
@@ -1258,6 +1332,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "Read visible history. Requesters see intake, assignment and status changes, and resolution. Internal events are filtered before pagination. Assignment and start text is withheld.",
         "operationId": "get_api_v1_tickets_id_history",
         "parameters": [
           {
@@ -1401,6 +1476,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "Read accepted draft origins. Requesters see only their own ticket-description originals. Assigned technicians and supervisors can read technical origins.",
         "operationId": "get_api_v1_tickets_id_draft-origins",
         "parameters": [
           {
@@ -1540,6 +1616,7 @@
         "tags": [
           "Tickets"
         ],
+        "description": "Read the current diagnosis as the assigned technician or supervisor. Returns 403 for requester-only access to a visible ticket and 404 outside ticket scope.",
         "operationId": "get_api_v1_tickets_id_diagnosis",
         "parameters": [
           {
@@ -7673,6 +7750,29 @@
           }
         }
       },
+      "DraftCapability": {
+        "required": [
+          "enabled",
+          "external",
+          "qualified",
+          "consentRequired"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "qualified": {
+            "type": "boolean"
+          },
+          "consentRequired": {
+            "type": "boolean"
+          }
+        }
+      },
       "DraftOriginInput": {
         "required": [
           "sourceText",
@@ -7796,6 +7896,10 @@
           "recordKind": {
             "type": "string",
             "default": "ticket"
+          },
+          "externalProcessingConsent": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

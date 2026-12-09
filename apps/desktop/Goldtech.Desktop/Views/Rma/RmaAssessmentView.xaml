@@ -106,6 +106,9 @@
                              AutomationProperties.LiveSetting="Assertive" Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVisibility}}" />
                   <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding ReadOnlyReason}" Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
                   <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding ServerChangeNotice}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" />
+                  <Button Content="Discard typed input" Command="{Binding DiscardInputCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                          AutomationProperties.Name="Discard typed input that can no longer be saved"
+                          Visibility="{Binding CanDiscardInput, Converter={StaticResource BoolToVisibility}}" />
                   <ui:Button Content="Start assessment" Appearance="Primary" Command="{Binding StartAssessmentCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
                              Visibility="{Binding ShowStart, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>

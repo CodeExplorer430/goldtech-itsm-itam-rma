@@ -2,6 +2,7 @@ using System.Net;
 using Goldtech.Desktop.Core.AiDraft;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Models;
+using Goldtech.Desktop.Core.ViewModels;
 
 namespace Goldtech.Desktop.Core.Tests;
 
@@ -53,6 +54,54 @@ public class HttpTicketApiTests
         Assert.Null(result.Value.VerifiedDiagnosis);
         Assert.Equal([5L, 6L], result.Value.History.Select(h => h.Id));
         Assert.Equal(4, handler.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("technical_history_forbidden", true)]
+    [InlineData("forbidden", false)]
+    [InlineData(null, false)]
+    public async Task Only_the_technical_history_refusal_of_the_diagnosis_read_means_no_diagnosis(string? code, bool loads)
+    {
+        var handler = new StubHandler(r => r.RequestUri!.AbsolutePath switch
+        {
+            var p when p.EndsWith("/diagnosis") => StubHandler.Json(code is null ? "{}" : $$"""{"code":"{{code}}"}""", HttpStatusCode.Forbidden),
+            var p when p.EndsWith("/history") => StubHandler.Json("""{"items":[],"nextCursor":null}"""),
+            _ => StubHandler.Json(TicketJson(), etag: "\"3\""),
+        });
+
+        var result = await new HttpTicketApi(StubHandler.Client(handler)).GetDetailAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(loads, result.IsSuccess);
+        Assert.Null(result.Value?.VerifiedDiagnosis);
+        Assert.Equal(loads ? null : ApiErrorKind.Forbidden, result.Error?.Kind);
+    }
+
+    [Fact]
+    public async Task A_withheld_diagnosis_is_said_to_be_hidden_not_missing_until_a_ticket_that_shows_it()
+    {
+        var withheld = true;
+        var handler = new StubHandler(r => r.RequestUri!.AbsolutePath switch
+        {
+            var p when p.EndsWith("/diagnosis") => withheld
+                ? StubHandler.Json("""{"code":"technical_history_forbidden"}""", HttpStatusCode.Forbidden)
+                : new HttpResponseMessage(HttpStatusCode.NoContent),
+            var p when p.EndsWith("/history") => StubHandler.Json("""{"items":[],"nextCursor":null}"""),
+            _ => StubHandler.Json(TicketJson(), etag: "\"3\""),
+        });
+        var detail = new TicketDetailViewModel(new HttpTicketApi(StubHandler.Client(handler)), TestSupport.SignedInTechnician());
+
+        await detail.LoadCommand.ExecuteAsync(Id);
+        Assert.Equal("Diagnosis details are not shown to you for this ticket.", detail.DiagnosisSummary);
+        Assert.Equal("Findings are not shown to you for this ticket.", detail.FindingsState);
+        Assert.Equal("Work log entries are not shown to you for this ticket.", detail.WorkLogEmptyText);
+        detail.Findings = "typed before the ticket was reassigned";
+        Assert.Equal("Unsaved changes", detail.FindingsState);
+
+        withheld = false;
+        await detail.LoadCommand.ExecuteAsync(Id);
+        Assert.Equal("No verified diagnosis saved for this work cycle.", detail.DiagnosisSummary);
+        Assert.Equal("Saved", detail.FindingsState);
+        Assert.Equal("No work log entries yet.", detail.WorkLogEmptyText);
     }
 
     [Fact]

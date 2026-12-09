@@ -224,12 +224,13 @@ public class AssetRepairIntegrationTests(BackendFixture fx)
         await form.SubmitCommand.ExecuteAsync(null);
 
         Assert.Contains("may or may not be recorded", form.ErrorMessage);
-        Assert.False(form.HasConflict);
+        Assert.True(form.HasConflict); // "Reload latest" is offered so the history can be checked
         Assert.Equal(1, await AssetSetup.CountChangesAsync(fx.Technician, asset.Id)); // the server did apply it
 
         await form.SubmitCommand.ExecuteAsync(null);
 
         Assert.Null(form.ErrorMessage);
+        Assert.False(form.HasConflict);
         Assert.Equal(1, await AssetSetup.CountChangesAsync(fx.Technician, asset.Id));
         Assert.Single(vm.ComponentChanges);
         Assert.Single(vm.Components);

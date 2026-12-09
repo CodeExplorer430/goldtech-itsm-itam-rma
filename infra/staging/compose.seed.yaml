@@ -1,0 +1,10 @@
+# Expose PostgreSQL only to the local host for the staging seed operator.
+services:
+  postgres:
+    ports: ['127.0.0.1:15432:5432']
+    volumes:
+      - ./init-seed-target.sql:/docker-entrypoint-initdb.d/20-seed-target.sql:ro
+networks:
+  database:
+    # Docker's internal-only bridge disables host-published ports; only the loopback port above is exposed.
+    internal: false

@@ -77,6 +77,9 @@ def main():
         send('Technician', 'POST', tp + '/resolve', {'text':'Synthetic invalid premature resolution'}, tv, expected=409)
         _, tv = send('Technician', 'POST', tp + '/diagnosis', {'diagnosis':'Synthetic cable discontinuity','evidence':'Synthetic controlled test observed an open circuit'}, tv)
         _, tv = send('Technician', 'POST', tp + '/resolve', {'text':'Synthetic cable replacement recorded'}, tv)
+        send('Requester', 'GET', tp + '/history?limit=10')
+        send('Requester', 'GET', tp + '/diagnosis', expected=403)
+        send('Technician', 'GET', tp + '/diagnosis')
         send('Requester', 'GET', tp + '/draft-origins')
         asset, av = send('AssetAdmin', 'POST', '/api/v1/assets', {'description':'Synthetic fixture laptop','specifications':'RAM 16GB','condition':'Not tested','location':'Synthetic lab'}, expected=201)
         ap = '/api/v1/assets/' + asset['id']

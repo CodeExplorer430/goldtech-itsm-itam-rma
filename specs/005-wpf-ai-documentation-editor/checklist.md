@@ -12,3 +12,9 @@ Evidence date: 2026-11-05. Host: Linux, .NET SDK 10, `EnableWindowsTargeting=tru
 - [x] No model/telemetry display, no confidence score, no diagnosis, no auto-submit (view and view model; the fake-model tests do not weaken this)
 - [ ] CI pass; Windows runtime/UI validation (`NATIVE_WINDOWS_UI_UNVERIFIED` until performed); workspace XAML hosting (entry button, editor panel, template merge) by the composition owner
 - [x] Docs and design mapping updated (`apps/desktop/docs/design-ai-documentation.md`, `contract-mapping.md` decisions followed); human review; cleanup
+
+## Consent before sending (FR-014..016), 2026-12-09, Linux
+
+- [x] Mock tests `AiDraftConsentTests` (20 of 21 failed first against empty stubs; the "no field without consent" case is a guard): unknown, failed, unanswered and external all need an unticked box; one request per tick; local needs none; disabled state keeps manual save; server `ai_consent_required` asks again without retry; capability parsing; consent on the wire only when given
+- [x] Review follow-up: the box is disabled while a request runs (failed first). `dotnet test ... --filter 'Kind!=Integration'`: 936 passed, 0 failed, 0 skipped. `python3 scripts/verify-desktop-integration.py .`: 48 passed against the in-tree API with the fake model
+- [ ] Windows: consent box layout, keyboard and Narrator behaviour (not run; the demo reports local processing, so the smoke run never shows the box)

@@ -109,7 +109,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Cookies.ContainsKey("__Host-Goldtech") && !ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && ctx.Request.Method is not ("GET" or "HEAD" or "OPTIONS"))
+    if (ctx.Request.Cookies.ContainsKey("__Host-Goldtech") && !ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && ctx.Request.Method is not ("GET" or "HEAD" or "OPTIONS")
+        // A dead session cannot fetch a CSRF token; cookie login is guarded by its same-origin Origin check.
+        && !ctx.Request.Path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase))
     {
         try { await ctx.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(ctx); }
         catch (AntiforgeryValidationException) { await Results.Problem(statusCode: 400, title: "csrf_validation_failed").ExecuteAsync(ctx); return; }

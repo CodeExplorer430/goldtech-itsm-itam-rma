@@ -61,6 +61,7 @@ public class AiDraftIntegrationTests(BackendFixture fx) : IAsyncLifetime
         // The product never retries by itself. The test does, only when another test class happens to hold the single model slot.
         for (var attempt = 0; attempt < 6; attempt++)
         {
+            await editor.ProcessingCheck; // an unanswered capability would ask for consent and send nothing
             await editor.RequestSuggestionCommand.ExecuteAsync(null);
             if (editor.AiMessage?.Contains("busy", StringComparison.OrdinalIgnoreCase) != true)
             {
@@ -382,6 +383,7 @@ public class AiDraftIntegrationTests(BackendFixture fx) : IAsyncLifetime
         detail.OpenAiEditorCommand.Execute(null);
         var editor = detail.AiEditor!;
 
+        await editor.ProcessingCheck;
         await editor.RequestSuggestionCommand.ExecuteAsync(null); // the 30 s client timeout and the 30 s server timeout race; both end here
 
         Assert.Equal(AiDraftEditorState.Failed, editor.State);
