@@ -22,7 +22,7 @@ public static class DraftProviderCatalog
 }
 
 // One reading of the operator settings, so the adapter, the capability answer and the consent check cannot disagree.
-public sealed record DraftProvider(string Name, string Model, bool External, Uri Endpoint, string? Key, DraftProviderSpec Spec, int MaxTokens = 128, string ReasoningEffort = "low")
+public sealed record DraftProvider(string Name, string Model, bool External, Uri Endpoint, string? Key, DraftProviderSpec Spec, int MaxTokens = 128, string ReasoningEffort = "low", EditMode Policy = EditMode.Punctuation)
 {
     public static string NameFrom(IConfiguration config) => config["Ai:Provider"] ?? "ollama";
 
@@ -47,7 +47,7 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
             if (!Uri.TryCreate(configured, UriKind.Absolute, out var origin) || origin.Scheme is not ("http" or "https") || origin.UserInfo.Length != 0 || origin.PathAndQuery != "/" || origin.Fragment.Length != 0 ||
                 !(origin.IsLoopback || (provider == "ollama" && origin.AbsoluteUri == "http://ollama:11434/") || (provider == "local-compatible" && origin.AbsoluteUri == "http://inference:8080/")))
                 throw new AiDraftFailure("ai_configuration", 503);
-            return new(provider, model, false, new(origin, provider == "ollama" ? "/api/chat" : "/v1/chat/completions"), null, spec);
+            return new(provider, model, false, new(origin, provider == "ollama" ? "/api/chat" : "/v1/chat/completions"), null, spec, Policy: EditPolicy.Resolve(config));
         }
         if (config["Ai:AllowExternalSynthetic"] != "true" || config["Ai:SyntheticDataOnly"] != "true" || config["ASPNETCORE_ENVIRONMENT"] != "Staging")
             throw new AiDraftFailure("ai_configuration", 503);
@@ -58,6 +58,6 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
             throw new AiDraftFailure("ai_configuration", 503);
         var effort = config["Ai:ReasoningEffort"] ?? "low";
         if (spec.ReasoningEffort && effort is not ("low" or "medium" or "high")) throw new AiDraftFailure("ai_configuration", 503);
-        return new(provider, model, true, new(spec.Endpoint!), key, spec, tokens, effort);
+        return new(provider, model, true, new(spec.Endpoint!), key, spec, tokens, effort, EditPolicy.Resolve(config));
     }
 }
