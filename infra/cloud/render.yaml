@@ -19,8 +19,6 @@ services:
         sync: false
       - key: RenderIngress__Host
         sync: false
-      - key: RenderIngress__ProxyAddress
-        sync: false
       - key: Ai__Enabled
         value: 'false'
       - key: Ai__AllowExternalSynthetic
