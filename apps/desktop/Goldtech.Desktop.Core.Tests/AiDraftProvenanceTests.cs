@@ -220,6 +220,85 @@ public class AiDraftProvenanceTests
         Assert.Equal(["some_new_server_notice"], vm.Warnings);
     }
 
+    [Theory]
+    [InlineData(true, "external AI service")]
+    [InlineData(false, "local AI service")]
+    [InlineData(null, null)]
+    public async Task The_user_is_told_only_whether_processing_was_local_or_external(bool? external, string? expected)
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, external)));
+
+        if (expected is null)
+        {
+            Assert.Null(vm.ProcessingNotice);
+        }
+        else
+        {
+            Assert.Contains(expected, vm.ProcessingNotice, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true, "external AI service", true)]
+    [InlineData(null, true, null, true)]
+    [InlineData(false, false, "local AI service", false)]
+    public async Task An_unqualified_model_is_said_to_be_experimental(bool? external, bool unqualified, string? where, bool warned)
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, external, unqualified)));
+
+        Assert.Equal(warned, vm.ProcessingNotice!.Contains("experimental and not qualified", StringComparison.Ordinal));
+        if (where is not null)
+        {
+            Assert.Contains(where, vm.ProcessingNotice, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"external":true,"qualification":"unqualified"}""", true)]
+    [InlineData("""{"external":true,"qualification":"qualified"}""", false)]
+    [InlineData("""{"external":true}""", false)]
+    [InlineData("null", false)]
+    public async Task The_adapter_reads_the_servers_qualification_word(string provenance, bool unqualified)
+    {
+        var body = $$"""{"status":"suggested","suggestion":"S.","warnings":[],"requiresUserReview":true,"sourceText":"note","sourceVersion":7,"provenance":{{provenance}}}""";
+        using var http = new HttpClient(new FixedReply(body)) { BaseAddress = new Uri("https://localhost/") };
+
+        var result = await new HttpAiDraftApi(http).DraftAsync(new AiDraftRequest(AiDraftTask.RefineWorklog, RecordId, "note", "en", 7), TestContext.Current.CancellationToken);
+
+        Assert.Equal(unqualified, result.Value!.Unqualified);
+    }
+
+    private sealed class FixedReply(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
+    }
+
+    [Fact]
+    public async Task The_processing_notice_of_an_earlier_suggestion_is_cleared_by_the_next_request()
+    {
+        var vm = NewEditor();
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, true)));
+
+        await Request(vm, ApiResult<AiDraftResult>.Fail(new ApiError(ApiErrorKind.Server, Code: "ai_unavailable")));
+
+        Assert.Null(vm.ProcessingNotice);
+    }
+
+    [Fact]
+    public async Task An_oversized_unknown_warning_is_cut_short()
+    {
+        var vm = NewEditor();
+
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [new string('x', 5000)], true, Echo, 7)));
+
+        Assert.Equal(201, Assert.Single(vm.Warnings).Length);
+    }
+
     [Fact]
     public async Task A_busy_host_save_is_reported_without_losing_the_text()
     {
@@ -253,6 +332,8 @@ public class AiDraftProvenanceTests
     [InlineData(ApiErrorKind.Server, "ai_timeout", "timed out")]
     [InlineData(ApiErrorKind.Server, "ai_unavailable", "unavailable")]
     [InlineData(ApiErrorKind.Server, "ai_configuration", "unavailable")]
+    [InlineData(ApiErrorKind.Server, "ai_disabled", "turned off")]
+    [InlineData(ApiErrorKind.Server, "ai_circuit_open", "paused")]
     [InlineData(ApiErrorKind.Server, "ai_invalid_output", "could not use")]
     [InlineData(ApiErrorKind.Server, "ai_context_too_large", "too long")]
     [InlineData(ApiErrorKind.Server, "source_version_required", "ticket version")]

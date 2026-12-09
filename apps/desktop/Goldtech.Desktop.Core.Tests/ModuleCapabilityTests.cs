@@ -73,7 +73,7 @@ public class ModuleCapabilityTests
     [Fact]
     public async Task Opening_an_unavailable_module_shows_the_reason_and_no_data_then_sign_out_resets()
     {
-        var session = new SessionState();
+        var session = TestSupport.SignedInTechnician();
         var tickets = new DemoTicketApi();
         var auth = new DemoAuthApi();
         var assets = WorkbenchModule.Unavailable(ModuleKind.Assets, "Assets", "no api yet");

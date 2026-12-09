@@ -199,7 +199,7 @@ public class RmaWriteAccessTests
     }
 
     /// <summary>Every write waits for the test to complete it by hand; reads go to the demo adapter.</summary>
-    private sealed class ManualWritesApi(DemoRmaAssessmentApi inner) : IRmaAssessmentApi
+    internal sealed class ManualWritesApi(DemoRmaAssessmentApi inner) : IRmaAssessmentApi
     {
         public List<TaskCompletionSource<ApiResult<RmaCase>>> Pending { get; } = [];
 

@@ -1,7 +1,8 @@
 # WPF module ↔ frozen backend contract mapping
 
-Contract: development candidate `383d2df18906b0d098599dfd917aa69ab7541e66` (draft PR #26, handoff in issue #5). Pinned copy:
-`Goldtech.Desktop.Core.Tests/Contract/openapi-383d2df.json` (sha256 in `ContractSnapshot`). **Unmerged and unapproved:** PR #1 and the
+Module decisions were made against development candidate `383d2df` (draft PR #26, handoff in issue #5). The pinned copy is now
+`docs/api/openapi-v1.json` as of `578e692` (adds the AI capabilities route and consent field, SPEC-006):
+`Goldtech.Desktop.Core.Tests/Contract/openapi-578e692.json` (sha256 in `ContractSnapshot`). **Unmerged and unapproved:** PR #1 and the
 asset, product-service and AI PRs still need human security/schema review. Codex: "Do not derive business policies from mock UI
 types". This document records, per UI feature, what the project documents require, which backend field carries it, and the decision.
 
@@ -51,6 +52,7 @@ value as saved.
 ## AI documentation editor (SPEC-005)
 | Feature | Document basis | Contract field | Decision |
 |---|---|---|---|
+| Say where the text goes, and ask before it leaves | SPEC-005 FR-014..016 | `GET /ai/capabilities`; `externalProcessingConsent` on the draft request | Build. Anything but a clear local answer is treated as external; the consent box starts unticked and covers one request |
 | Request a work-log wording suggestion | docs/ai | `POST /ai/document-drafts {task: "refine_worklog", recordId: ticketId, sourceVersion: ticket.version, sourceText, language}` | Build. Assigned technician only; stale version → 412 |
 | Result | docs/ai | `{status: suggested|needs_clarification, suggestion, warnings, requiresUserReview, sourceText, sourceVersion}` | Build; warnings (`fidelity_review_required`, `remove_sensitive_input`, `instruction_like_source`) shown as text |
 | Accept | ADR-0004 | `POST /tickets/{id}/worklogs {text, draftOrigin: {sourceText, reviewAccepted}}` with `If-Match` and `Idempotency-Key` | Build. `sourceText` is the server-echoed original; `reviewAccepted` only when the technician ticked the facts-confirmed box. Omitted for manual saves |

@@ -28,6 +28,10 @@ A generation has one 30-second budget including up to two exponential-backoff re
 
 Successful and fidelity-rejected responses include additive `provenance`: provider, external/local indicator, requested model, optional configured version, generation UTC time, elapsed milliseconds, `qualification=unqualified`, `reviewStatus=required`. Early refusal has null provenance because no generation happened. This adds OpenAPI types; regenerate the composed running API contract during serial integration. No database migration is introduced.
 
+Local providers refuse model names ending in `-cloud` or `:cloud` (503 `ai_configuration`), because a signed-in daemon forwards them to its vendor. The check is by name: also disable cloud models on the runtime itself.
+
+Selecting a remote provider also changes the client contract: `GET /api/v1/ai/capabilities` reports `external: true`, and every draft request needs `externalProcessingConsent: true` or gets 403 `ai_consent_required` before any provider call (SPEC-006). Clients that do not send the field stop getting suggestions from a remote provider; manual editing is unaffected. Consent adds a condition and never replaces the flags above.
+
 Qualification remains governed by `docs/ai/qualification.md`: synthetic English/Filipino/Taglish screening, measured cold/warm/first-token and total latency, process-tree memory, concurrency and independent factual/usefulness review. Non-streaming adapters cannot claim first-token timing; measure it in a separate direct runtime benchmark. No 4B/9B/12B/20B model should be downloaded/run until capacity permits. Historical failures stay negative evidence. Core manual operations remain usable when inference is unavailable.
 
 ## Verification evidence (2026-11-08)

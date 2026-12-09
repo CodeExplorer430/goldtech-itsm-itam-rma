@@ -6,6 +6,9 @@
     python3 apps/desktop/tools/package-windows.py <publish> -o <out> [--source <checkout that was published>]
     python3 apps/desktop/tools/package-windows.py --self-check
 
+For a build that may use a hosted API, add -p:GoldtechApprovedApiOrigins=https://host (several joined with %3B) to the
+publish and give the same list, ';' separated, as --approved-origins here. It is checked against the assembly and recorded.
+
 Publish into an empty directory: every file in it except *.pdb is shipped. gitDirty and dotnetSdk describe the machine at
 packaging time, so package right after publishing. The package is UNSIGNED. Zip bytes are only comparable between machines that use the same zlib build.
 """
@@ -13,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -38,6 +42,31 @@ def product_version(dll):
     return text.lstrip("\0").split("\0", 1)[0]
 
 
+def approved_origins(dll):
+    """The AssemblyMetadata value the GoldtechApprovedApiOrigins build property writes, or "" when the build has none."""
+    with open(dll, "rb") as f:
+        data = f.read()
+    key = b"GoldtechApprovedApiOrigins"
+    at = data.find(bytes([len(key)]) + key)  # attribute blob: length-prefixed UTF-8 strings (ECMA-335 II.23.3)
+    if at < 0:
+        return ""
+    at += 1 + len(key)
+    size, width = data[at], 1
+    if size & 0x80:
+        size, width = ((size & 0x3F) << 8) | data[at + 1], 2
+    return data[at + width:at + width + size].decode("utf-8")
+
+
+def origin_list(baked):
+    """The entries of a baked list. The app silently ignores anything but an https origin, so recording one would mislead."""
+    entries = [entry.strip() for entry in baked.split(";") if entry.strip()]
+    for entry in entries:
+        match = re.fullmatch(r"https://(?:[\w-]+(?:\.[\w-]+)*\.?|\[[0-9a-f:.]+\])(?::(\d{1,5}))?/?", entry, re.IGNORECASE)
+        if not match or int(match[1] or 0) > 65535:
+            raise SystemExit(f"approved API origin '{entry}' is not https://host[:port]: the app would ignore it")
+    return entries
+
+
 def payload(publish):
     files = []
     for folder, dirs, names in os.walk(publish):
@@ -51,7 +80,7 @@ def payload(publish):
     return sorted(files)
 
 
-def package(publish, out, commit, dirty, sdk):
+def package(publish, out, commit, dirty, sdk, origins=""):
     publish, out = os.path.realpath(publish), os.path.realpath(out)
     if out == publish or out.startswith(publish + os.sep):
         raise SystemExit("the output directory must be outside the publish directory")
@@ -68,6 +97,10 @@ def package(publish, out, commit, dirty, sdk):
     built_from = version.partition("+")[2]
     if not built_from or not commit.startswith(built_from):
         raise SystemExit(f"{app}.dll was built from '{built_from or 'an unknown commit'}', but --source is at {commit}")
+    baked = approved_origins(os.path.join(publish, app + ".dll"))
+    if baked != origins:
+        raise SystemExit(f"{app}.dll allows the API origins '{baked}', but --approved-origins is '{origins}'")
+    listed = origin_list(baked)
 
     os.makedirs(out, exist_ok=True)
     name = f"{app}-{version.partition('+')[0]}-win-x64.zip"
@@ -90,6 +123,7 @@ def package(publish, out, commit, dirty, sdk):
         "dotnetSdk": sdk,
         "includedFrameworks": {f["name"]: f["version"] for f in frameworks},
         "productVersion": version,
+        "approvedApiOrigins": listed,
         "signature": "unsigned",
     }
     record = os.path.join(out, "provenance.json")
@@ -125,13 +159,30 @@ def self_check():
         with zipfile.ZipFile(os.path.join(root, "one", first["package"])) as archive:
             assert archive.namelist() == ["App.dll", "App.runtimeconfig.json", "sub/b.txt"], archive.namelist()
 
-        def refused(commit):
+        def refused(commit, origins=""):
             try:
-                package(publish, os.path.join(root, "bad"), commit, False, "10.0.0")
+                package(publish, os.path.join(root, "bad"), commit, False, "10.0.0", origins)
             except SystemExit:
                 return True
             return False
 
+        assert first["approvedApiOrigins"] == [], "origins reported for a build that has none"
+        listed = "https://a.example.test/; https://b.example.test:8443;https://[::1]:7443"
+        assert refused("abc123def", listed), "origins that are not in the build were recorded"
+
+        def bake(origins):
+            write("App.dll", b"MZ" + "ProductVersion\0\x001.2.3+abc123\0".encode("utf-16-le")
+                  + b"\x01\x00\x1aGoldtechApprovedApiOrigins" + bytes([len(origins)]) + origins.encode() + b"\x00\x00")
+
+        for ignored in ("https://a.example.test/api", "http://a.example.test", "https://user@a.example.test",
+                        "https://a.example.test?x=1", "https://a.example.test#x", "a.example.test",
+                        "https://a.example.test:70000", "https://a.example.test\\api"):
+            bake(f"https://b.example.test;{ignored}")
+            assert refused("abc123def", f"https://b.example.test;{ignored}"), f"the app ignores {ignored}, yet it was recorded"
+        bake(listed)
+        third = package(publish, os.path.join(root, "three"), "abc123def", False, "10.0.0", listed)
+        assert third["approvedApiOrigins"] == ["https://a.example.test/", "https://b.example.test:8443", "https://[::1]:7443"]
+        assert refused("abc123def"), "a build with approved origins was packaged without naming them"
         assert refused("ffff"), "a build from another commit was accepted"
         write("App.dll", b"MZ" + "ProductVersion\0\x001.2.3\0".encode("utf-16-le"))
         assert refused("abc123def"), "a build that records no commit was accepted"
@@ -145,6 +196,8 @@ def main():
     parser.add_argument("publish", nargs="?", help="published app directory")
     parser.add_argument("-o", "--out", help="output directory")
     parser.add_argument("--source", default=os.path.dirname(os.path.abspath(__file__)), help="git checkout the app was published from")
+    parser.add_argument("--approved-origins", default="",
+                        help="the GoldtechApprovedApiOrigins value given to dotnet publish, ';' separated; must match the build")
     parser.add_argument("--self-check", action="store_true")
     args = parser.parse_args()
     if args.self_check:
@@ -155,7 +208,7 @@ def main():
     def run(*command):
         return subprocess.run(command, cwd=args.source, check=True, capture_output=True, text=True).stdout.strip()
 
-    result = package(args.publish, args.out, run("git", "rev-parse", "HEAD"), bool(run("git", "status", "--porcelain")), run("dotnet", "--version"))
+    result = package(args.publish, args.out, run("git", "rev-parse", "HEAD"), bool(run("git", "status", "--porcelain")), run("dotnet", "--version"), args.approved_origins)
     print(json.dumps(result, indent=2))
 
 

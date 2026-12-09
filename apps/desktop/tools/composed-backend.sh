@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Runs the FROZEN composed backend candidate for desktop E2E tests. Throwaway and loopback-only.
+# Runs a backend checkout (normally current main) for desktop E2E tests. Throwaway and loopback-only.
 #   composed-backend.sh up   <backend-source-dir> <state-dir>   build, migrate, provision 6 synthetic users, start API + fake model
 #   composed-backend.sh env  <state-dir>                         print the environment for `dotnet test --filter Kind=Integration`
 #   composed-backend.sh down <state-dir>                         stop API + stub, remove the container, delete secrets
-# <backend-source-dir> must be a checkout of the frozen candidate (draft PR 26, SHA recorded in the test project's
-# ContractSnapshot). Secrets (database password, shared test password) live only in <state-dir>/secrets.env (0600).
+# <backend-source-dir> is a checkout of the backend under test; record its SHA with the results. Secrets (database password, shared test password) live only in <state-dir>/secrets.env (0600).
 # Uses its own container name and ports; never touches other containers or ~/.wine. The model runtime is replaced by
 # fake-ollama.py: AI success-path results are therefore NOT evidence of real model behaviour.
 set -euo pipefail
@@ -50,7 +49,7 @@ up)
   echo $! >"$STATE/model.pid"
   ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_URLS="https://127.0.0.1:$API_PORT" \
     ASPNETCORE_Kestrel__Certificates__Default__Path="$STATE/cert.pem" ASPNETCORE_Kestrel__Certificates__Default__KeyPath="$STATE/key.pem" \
-    Ai__OllamaUrl="http://127.0.0.1:$MODEL_PORT" \
+    Ai__OllamaUrl="http://127.0.0.1:$MODEL_PORT" Ai__Model=test-double \
     nohup dotnet "$STATE/api/Goldtech.Api.dll" >"$STATE/api.log" 2>&1 &
   echo $! >"$STATE/api.pid"
   for _ in $(seq 1 40); do

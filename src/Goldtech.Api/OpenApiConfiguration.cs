@@ -64,6 +64,8 @@ public static class OpenApiConfiguration
                             }
                         }
                     }
+                    if (path == "/api/v1/ai/document-drafts")
+                        AddProblem(operation, document, "403", "Actor lacks permission, or ai_consent_required: the configured provider is external and externalProcessingConsent was not true.");
                     if (path == "/api/v1/auth/login")
                     {
                         AddHeader(operation, "Origin", false, "Required for useCookies=true; must exactly match the API origin.");

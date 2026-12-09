@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Goldtech.Desktop.Core.Api;
@@ -18,13 +17,6 @@ public sealed class HttpAssetRepairApi(HttpClient http) : IAssetRepairApi
 
     /// <summary>Pages read per record list before the list is reported as truncated.</summary>
     public const int MaxRecordPages = 20;
-
-    // Missing or null required members make the body malformed (invalid_response) instead of surfacing as null references.
-    private static readonly JsonSerializerOptions Strict = new(ApiCall.Json)
-    {
-        RespectNullableAnnotations = true,
-        RespectRequiredConstructorParameters = true,
-    };
 
     private sealed record AssetDto(
         Guid Id, string ServiceTag, string Description, string Specifications, string Condition, string Location,
@@ -66,8 +58,8 @@ public sealed class HttpAssetRepairApi(HttpClient http) : IAssetRepairApi
             new HttpRequestMessage(HttpMethod.Get, path),
             async (response, token) =>
             {
-                var page = await ReadAsync<AssetPageDto>(response, token).ConfigureAwait(false);
-                return new AssetListPage([.. page.Items.Select(i => ToAsset(i, null))], page.NextCursor);
+                var page = await ApiCall.ReadStrictAsync<AssetPageDto>(response, token).ConfigureAwait(false);
+                return new AssetListPage([.. ApiCall.NoNulls(page.Items).Select(i => ToAsset(i, null))], page.NextCursor);
             },
             ct);
     }
@@ -135,13 +127,18 @@ public sealed class HttpAssetRepairApi(HttpClient http) : IAssetRepairApi
         {
             var url = $"{path}?limit={RecordPageSize.ToString(CultureInfo.InvariantCulture)}"
                 + (after is { } cursor ? $"&after={Uri.EscapeDataString(string.Create(CultureInfo.InvariantCulture, $"{cursor}"))}" : string.Empty);
-            var result = await ApiCall.SendAsync(http, new HttpRequestMessage(HttpMethod.Get, url), ReadAsync<PageDto<TItem, TCursor>>, ct).ConfigureAwait(false);
+            var result = await ApiCall.SendAsync(http, new HttpRequestMessage(HttpMethod.Get, url), ApiCall.ReadStrictAsync<PageDto<TItem, TCursor>>, ct).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 return ApiResult<Collected<TItem>>.Fail(result.Error!);
             }
 
-            all.AddRange(result.Value!.Items);
+            if (result.Value!.Items.Exists(i => i is null))
+            {
+                return ApiResult<Collected<TItem>>.Fail(new ApiError(ApiErrorKind.Server, Code: "invalid_response"));
+            }
+
+            all.AddRange(result.Value.Items);
             if (result.Value.NextCursor is not { } next)
             {
                 return ApiResult<Collected<TItem>>.Ok(new Collected<TItem>(all, false));
@@ -153,12 +150,8 @@ public sealed class HttpAssetRepairApi(HttpClient http) : IAssetRepairApi
         return ApiResult<Collected<TItem>>.Ok(new Collected<TItem>(all, true));
     }
 
-    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, CancellationToken ct) =>
-        await response.Content.ReadFromJsonAsync<T>(Strict, ct).ConfigureAwait(false)
-        ?? throw new JsonException("empty body");
-
     private static async Task<InternalAsset> ReadAsset(HttpResponseMessage response, CancellationToken ct) =>
-        ToAsset(await ReadAsync<AssetDto>(response, ct).ConfigureAwait(false), ApiCall.ETagOf(response));
+        ToAsset(await ApiCall.ReadStrictAsync<AssetDto>(response, ct).ConfigureAwait(false), ApiCall.ETagOf(response));
 
     private static InternalAsset ToAsset(AssetDto d, string? etag) => new(
         d.Id == Guid.Empty ? throw new JsonException("empty asset id") : new InternalAssetId(d.Id), d.ServiceTag, d.Description, d.Specifications, d.Condition, d.Location,
