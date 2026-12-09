@@ -70,7 +70,7 @@ public enum AiDraftStatus
 /// <summary>
 /// Draft response. <see cref="RequiresUserReview"/> is always true by contract. There is no confidence score, model name or
 /// telemetry field on purpose: the client must not show or invent them. <see cref="External"/> (null when the server does not
-/// say) and <see cref="Unqualified"/> are the only parts of the server's provenance the client reads. <see cref="SourceText"/> and <see cref="SourceVersion"/>
+/// say), <see cref="Qualification"/> and <see cref="EditPolicy"/> (both the server's words, null when absent) are the only parts of the server's provenance the client reads. <see cref="SourceText"/> and <see cref="SourceVersion"/>
 /// are the server's echo of what it drafted from; the echoed text is what a later accept records as the draft's origin.
 /// </summary>
 public sealed record AiDraftResult(
@@ -81,7 +81,8 @@ public sealed record AiDraftResult(
     string? SourceText = null,
     long? SourceVersion = null,
     bool? External = null,
-    bool Unqualified = false);
+    string? Qualification = null,
+    string? EditPolicy = null);
 
 /// <summary>An application-owned value (id, date, quantity, warranty field, signature) the editor shows but can never change.</summary>
 public sealed record LockedField(string Label, string Value);
