@@ -35,8 +35,16 @@ builder.Services.AddAuthentication(SessionAuth.SchemeName).AddScheme<Authenticat
 builder.Services.AddAuthorization();
 builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
 var renderIngress = builder.Configuration.GetSection("RenderIngress").Exists() ? new RenderIngress(builder.Configuration) : null;
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ReadinessProbe>();
 // Behind Render no source address is trustworthy, so one window covers everyone and Identity lockout covers each account.
-builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429; o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(renderIngress is null ? c.Connection.RemoteIpAddress?.ToString() ?? "unknown" : "render", _ => new FixedWindowRateLimiterOptions { PermitLimit = renderIngress is null ? 10 : RenderIngress.LoginsPerMinute, Window = TimeSpan.FromMinutes(1) })); });
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = 429;
+    if (renderIngress is not null)
+        o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(RenderIngress.CreateGlobalPartition);
+    o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(renderIngress is null ? c.Connection.RemoteIpAddress?.ToString() ?? "unknown" : "render", _ => new FixedWindowRateLimiterOptions { PermitLimit = renderIngress is null ? 10 : RenderIngress.LoginsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+});
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c => { c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier; c.ProblemDetails.Extensions.TryAdd("code", $"http_{c.ProblemDetails.Status}"); });
 builder.Services.AddPilotOpenApi();
 builder.Services.AddDrafting();
@@ -124,10 +132,13 @@ app.Use(async (ctx, next) =>
 });
 if (renderIngress is not null)
 {
-    app.UseWhen(context => context.Request.IsHttps && RenderIngress.IsPortalPath(context.Request.Path), portal => portal.UseStaticFiles());
     app.UseRouting();
 }
 app.UseRateLimiter();
+if (renderIngress is not null)
+{
+    app.UseWhen(context => context.Request.IsHttps && RenderIngress.IsPortalPath(context.Request.Path), portal => portal.UseStaticFiles());
+}
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(async (ctx, next) =>
@@ -142,11 +153,8 @@ app.Use(async (ctx, next) =>
     await next();
 });
 app.MapGet("/health/live", () => Results.Ok(new { status = "up" }));
-app.MapGet("/health/ready", async (Database db, CancellationToken ct) =>
-{
-    try { return await db.Database.CanConnectAsync(ct) && !(await db.Database.GetPendingMigrationsAsync(ct)).Any() ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503); }
-    catch (Exception) { return Results.StatusCode(503); }
-});
+app.MapGet("/health/ready", async (ReadinessProbe probe, CancellationToken ct) =>
+    await probe.IsReadyAsync(ct) ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503));
 if (renderIngress is null) app.MapOpenApi();
 app.MapIdentityEndpoints();
 app.MapTicketEndpoints();
