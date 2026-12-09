@@ -6,4 +6,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15"><PrivateAssets>all</PrivateAssets></PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The reviewed qualification record ships beside the binaries. Docker builds only see src/, so an image needs infra to COPY it in; without it the image is simply unqualified. -->
+    <Content Include="../../docs/ai/qualification-record.json" Link="qualification-record.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../docs/ai/qualification-record.json')" />
+  </ItemGroup>
 </Project>

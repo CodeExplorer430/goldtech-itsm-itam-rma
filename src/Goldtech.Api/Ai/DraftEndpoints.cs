@@ -23,7 +23,7 @@ public static class DraftEndpoints
             try
             {
                 var provider = DraftProvider.Resolve(config);
-                return new DraftCapability(true, provider.External, Qualified: false, ConsentRequired: provider.External);
+                return new DraftCapability(true, provider.External, Qualified: QualificationBinding.IsQualified(provider, config), ConsentRequired: provider.External);
             }
             catch (AiDraftFailure)
             {
