@@ -35,6 +35,49 @@ public sealed class AiQualificationBindingTests : IDisposable
     }
 
     [Fact]
+    public void SharedVectorCoversControlCharactersNonBmpAndNonAsciiKeys()
+    {
+        var node = new JsonObject { ["k"] = "a\u0001\b\f\u001f\U0001F600\u007f\u2028z", ["\u00e9"] = null, ["b"] = new JsonArray(1, true) };
+        var canonical = QualificationBinding.Canonical(node);
+        Assert.Equal("{\"b\":[1,true],\"k\":\"a\\u0001\\b\\f\\u001f\U0001F600\u007f\u2028z\",\"\u00e9\":null}", canonical);
+        Assert.Equal("f9165ebc75c855e8ac4ba9450d0f5942a5526d2ebc8e2a10c1c11ad462484ebc", QualificationBinding.Sha256Hex(canonical));
+        Assert.Equal("38b42b36668a8701359aca2f9f54b3cb12fe8938c466643a7432bc2f3fe26a40", QualificationBinding.PromptSha256("p\u0001\U0001F600"));
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AGENTS.md"))) dir = dir.Parent;
+        return Assert.IsType<DirectoryInfo>(dir).FullName;
+    }
+
+    // CRLF is folded to LF so a Windows checkout with autocrlf hashes the same text as the Linux image.
+    private static string Lf(string path) => File.ReadAllText(path).Replace("\r\n", "\n");
+
+    [Fact]
+    public void CorpusSha256ConstantEqualsTheCorpusFile()
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(Lf(Path.Combine(RepoRoot(), "tests", "ai", "qualification-corpus.json")));
+        Assert.Equal(QualificationBinding.QualificationCorpusSha256, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
+    }
+
+    // The record binds safety_policy_version, but the checker is code. Changing any file below changes what a "bounded-v1" or "punctuation-v1"
+    // draft is allowed to contain, so the version must move with it and the new behaviour must be re-qualified.
+    [Fact]
+    public void CheckerSourceIsPinnedToItsSafetyPolicyVersions()
+    {
+        var ai = Path.Combine(RepoRoot(), "src", "Goldtech.Api", "Ai");
+        var all = new[] { "BoundedFidelity.cs", "BoundedFacts.cs", "BoundedLexicon.cs", "OutputScreen.cs", "DocumentDrafts.cs", "EditPolicy.cs" };
+        var text = string.Concat(all.Select(f => $"\n--- {f} ---\n{Lf(Path.Combine(ai, f))}"));
+        var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+        // DocumentDrafts.cs holds the strict guard (punctuation-v1); BoundedFidelity, BoundedFacts, BoundedLexicon and OutputScreen are bounded-v1; EditPolicy holds both versions and prompts.
+        Assert.True(("punctuation-v1", "bounded-v1", "61b5acfabd67b542069df391206736e03364ffc107e79f9f50b9bde6ff98e59a") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+            $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
+            "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
+            "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");
+    }
+
+    [Fact]
     public void LivePromptAndOptionsHashesArePinned()
     {
         // A change to a prompt, schema or option silently unqualifies every record bound to the old text; this makes that visible in review.
@@ -94,6 +137,16 @@ public sealed class AiQualificationBindingTests : IDisposable
     }
 
     [Fact]
+    public void TheCommittedRecordIsEvaluatedAndInactive()
+    {
+        // Activation is its own reviewed change: the PR that accepts a real record replaces this expectation with the evidence it adds.
+        var committed = Path.Combine(RepoRoot(), "docs", "ai", "qualification-record.json");
+        foreach (var settings in new[] { QualificationFixtures.Local(), QualificationFixtures.Groq() })
+            Assert.Equal(new QualificationResult(false, "status_not_accepted"),
+                QualificationFixtures.Evaluate(QualificationFixtures.Resolve(settings), QualificationFixtures.ConfigWithRecord(settings, committed)));
+    }
+
+    [Fact]
     public void TheShippedRecordIsTheReviewedFileAndNeverThrows()
     {
         var shipped = Path.Combine(AppContext.BaseDirectory, QualificationBinding.RecordFileName);
@@ -111,7 +164,7 @@ public sealed class AiQualificationBindingTests : IDisposable
     {
         var settings = hosted ? QualificationFixtures.Groq() : QualificationFixtures.Local();
         var path = fixtures.WriteText("""{"schema":1,"status":"inactive","_comment":"c","provider":null,"model_id":null,"model_version_evidence":null,"prompt_sha256":null,"options_sha256":null,"corpus_version":null,"corpus_sha256":null,"safety_policy_version":null,"evidence_report_sha256":null,"reviewers":[],"owner_acceptance_url":null,"binding_sha256":null}""");
-        var result = QualificationBinding.Evaluate(QualificationFixtures.Resolve(settings), QualificationFixtures.ConfigWithRecord(settings, path));
+        var result = QualificationFixtures.Evaluate(QualificationFixtures.Resolve(settings), QualificationFixtures.ConfigWithRecord(settings, path));
         Assert.Equal(new QualificationResult(false, "status_not_accepted"), result);
     }
 
@@ -123,9 +176,9 @@ public sealed class AiQualificationBindingTests : IDisposable
         var settings = hosted ? QualificationFixtures.Groq() : QualificationFixtures.Local();
         var path = fixtures.Write(QualificationFixtures.ValidFor(QualificationFixtures.Resolve(settings)));
         var config = QualificationFixtures.ConfigWithRecord(settings, path);
-        Assert.Equal(new QualificationResult(true, "ok"), QualificationBinding.Evaluate(QualificationFixtures.Resolve(settings), config));
+        Assert.Equal(new QualificationResult(true, "ok"), QualificationFixtures.Evaluate(QualificationFixtures.Resolve(settings), config));
         using var http = new HttpClient(new Capture(_ => { }));
-        var draft = await new OllamaDraftService(http, config).DraftAsync(new("refine_ticket", "Not tested.", "en", true), default);
+        var draft = await new OllamaDraftService(http, config, null, QualificationFixtures.Dev).DraftAsync(new("refine_ticket", "Not tested.", "en", true), default);
         Assert.Equal("qualified", draft.Provenance!.Qualification);
     }
 
@@ -135,7 +188,7 @@ public sealed class AiQualificationBindingTests : IDisposable
         var settings = QualificationFixtures.Local();
         var path = fixtures.Write(QualificationFixtures.ValidFor(QualificationFixtures.Resolve(QualificationFixtures.Local(("Ai:Model", "another-model:1b")))));
         using var http = new HttpClient(new Capture(_ => { }));
-        var draft = await new OllamaDraftService(http, QualificationFixtures.ConfigWithRecord(settings, path)).DraftAsync(new("refine_ticket", "Not tested.", "en", true), default);
+        var draft = await new OllamaDraftService(http, QualificationFixtures.ConfigWithRecord(settings, path), null, QualificationFixtures.Dev).DraftAsync(new("refine_ticket", "Not tested.", "en", true), default);
         Assert.Equal("unqualified", draft.Provenance!.Qualification);
     }
 }
@@ -147,10 +200,14 @@ public sealed class AiQualificationCapabilityTests(PilotFixture f) : IDisposable
     private readonly QualificationFixtures fixtures = new();
     public void Dispose() => fixtures.Dispose();
 
-    private async Task<JsonElement> Capability(Dictionary<string, string?> settings, string recordPath)
+    private async Task<JsonElement> Capability(Dictionary<string, string?> settings, string recordPath, string? hostEnvironment = null)
     {
         settings["Ai:QualificationRecordPath"] = recordPath;
-        using var host = f.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(settings)));
+        using var host = f.WithWebHostBuilder(b =>
+        {
+            if (hostEnvironment is not null) b.UseEnvironment(hostEnvironment);
+            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(settings));
+        });
         using var client = host.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
         using var original = f.Client(f.RequesterId);
         client.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
@@ -169,6 +226,17 @@ public sealed class AiQualificationCapabilityTests(PilotFixture f) : IDisposable
         Assert.True(matching.GetProperty("enabled").GetBoolean());
         Assert.False((await Capability(QualificationFixtures.Groq(("Ai:Model", "openai/gpt-oss-120b")), good)).GetProperty("qualified").GetBoolean());
         Assert.False((await Capability(QualificationFixtures.Groq(), fixtures.MissingPath())).GetProperty("qualified").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("Staging")]
+    [InlineData("Production")]
+    public async Task ARecordPathOverrideIsIgnoredWhenTheHostIsNotDevelopmentOrTesting(string environment)
+    {
+        var good = fixtures.Write(QualificationFixtures.ValidFor(QualificationFixtures.Resolve(QualificationFixtures.Groq())));
+        var body = await Capability(QualificationFixtures.Groq(("ASPNETCORE_ENVIRONMENT", "Staging")), good, environment);
+        Assert.False(body.GetProperty("qualified").GetBoolean());
+        Assert.True((await Capability(QualificationFixtures.Groq(), good, "Development")).GetProperty("qualified").GetBoolean());
     }
 
     [Theory]

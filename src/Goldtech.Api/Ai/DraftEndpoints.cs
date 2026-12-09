@@ -18,12 +18,12 @@ public static class DraftEndpoints
     public static void MapDrafts(this WebApplication app)
     {
         // Tells a client where text would go before it sends any. No provider name, model, address or credential.
-        app.MapGet("/api/v1/ai/capabilities", (IConfiguration config) =>
+        app.MapGet("/api/v1/ai/capabilities", (IConfiguration config, IHostEnvironment env) =>
         {
             try
             {
                 var provider = DraftProvider.Resolve(config);
-                return new DraftCapability(true, provider.External, Qualified: QualificationBinding.IsQualified(provider, config), ConsentRequired: provider.External);
+                return new DraftCapability(true, provider.External, Qualified: QualificationBinding.IsQualified(provider, config, env.EnvironmentName), ConsentRequired: provider.External);
             }
             catch (AiDraftFailure)
             {

@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Goldtech.Api.Ai;
 
 // The existing type name remains compatible with the pilot's adapter registration and tests.
-public sealed class OllamaDraftService(HttpClient http, IConfiguration config, DraftProviderCircuit? circuit = null) : IAiDocumentDraftService
+public sealed class OllamaDraftService(HttpClient http, IConfiguration config, DraftProviderCircuit? circuit = null, IHostEnvironment? host = null) : IAiDocumentDraftService
 {
     private readonly DraftProviderCircuit breaker = circuit ?? new();
     public async Task<ModelDraft> DraftAsync(DraftInput input, CancellationToken ct)
@@ -91,7 +91,7 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
                 var suggestion = result.RootElement.GetProperty("suggestion").GetString();
                 if (status is not ("suggested" or "needs_clarification") || suggestion is null || suggestion.Length > 6000) throw new AiDraftFailure("ai_invalid_output", 502);
                 breaker.Success();
-                return new(status, suggestion, new(provider, external, model, config["Ai:ModelVersion"], DateTimeOffset.UtcNow, clock.Elapsed.TotalMilliseconds, QualificationBinding.Label(resolved, config), EditPolicy: EditPolicy.SafetyPolicyVersion(policy)));
+                return new(status, suggestion, new(provider, external, model, config["Ai:ModelVersion"], DateTimeOffset.UtcNow, clock.Elapsed.TotalMilliseconds, QualificationBinding.Label(resolved, config, host?.EnvironmentName), EditPolicy: EditPolicy.SafetyPolicyVersion(policy)));
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { breaker.Failure(); throw new AiDraftFailure("ai_timeout", 504); }

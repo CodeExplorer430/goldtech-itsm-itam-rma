@@ -27,6 +27,8 @@ Inherent limits, not covered and not to be presented as covered:
 
 The checker refuses some faithful rewrites (false rejects are accepted by design): it keeps `hindi` and `wala` apart, and refuses a rewrite that reorders identifiers, dates or directional phrases. Of the 60 synthetic corpus references, 48 pass; the pinned list of the other 12 and the reason for each is in `tests/Goldtech.Api.Tests/AiBoundedFidelityTests.cs`. The `KnownLimit_` tests in `AiBoundedHardeningTests.cs` assert the two limits above that the checker currently lets through.
 
+The checker source is pinned: `AiQualificationBindingTests.CheckerSourceIsPinnedToItsSafetyPolicyVersions` fails when any checker, lexicon, threshold, strict-guard or edit-policy file changes without the `bounded-v1` / `punctuation-v1` version being bumped and the fingerprint re-pinned. A qualification record binds the version, so a changed checker needs re-qualification (see `docs/ai/qualification.md`).
+
 ## Hardware/model experiment
 
 Installed Ollama0.13.5 rejected qwen3.5:4b pull withHTTP412 (newer runtime required). Downloaded official Ollama0.40.13 LinuxAMD64 archive into ignored task-local storage, verified its published SHA256, and started it on loopback11439 with cloud disabled, integrated GPU off, one request/model, context2048. No global binary replacement or production service was performed.

@@ -7,7 +7,23 @@ namespace Goldtech.Api.Tests;
 public sealed class QualificationFixtures : IDisposable
 {
     public const string OwnerUrl = "https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7543726298";
+    public const string ModelVersion = "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0";
+    public static readonly string CorpusSha256 = QualificationBinding.QualificationCorpusSha256;
     private readonly List<string> files = [];
+
+    private sealed class Env(string name) : Microsoft.Extensions.Hosting.IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+        public string ApplicationName { get; set; } = "test";
+        public string ContentRootPath { get; set; } = "";
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+    }
+    public static Microsoft.Extensions.Hosting.IHostEnvironment Host(string name) => new Env(name);
+    public static readonly Microsoft.Extensions.Hosting.IHostEnvironment Dev = Host("Development");
+
+    // The record path override is honoured only in Development and Testing, so unit tests evaluate as Development.
+    public static QualificationResult Evaluate(DraftProvider live, IConfiguration config, string environment = "Development") => QualificationBinding.Evaluate(live, config, environment);
+    public static bool IsQualified(DraftProvider live, IConfiguration config, string environment = "Development") => QualificationBinding.IsQualified(live, config, environment);
 
     public static Dictionary<string, string?> Groq(params (string Key, string Value)[] changes) => With(new()
     {
@@ -24,7 +40,8 @@ public sealed class QualificationFixtures : IDisposable
     {
         ["Ai:Provider"] = "ollama",
         ["Ai:Model"] = "synthetic-model:1b",
-        ["Ai:EditPolicy"] = "bounded"
+        ["Ai:EditPolicy"] = "bounded",
+        ["Ai:ModelVersion"] = ModelVersion
     }, changes);
 
     private static Dictionary<string, string?> With(Dictionary<string, string?> settings, (string Key, string Value)[] changes)
@@ -36,8 +53,8 @@ public sealed class QualificationFixtures : IDisposable
     public static IConfiguration Config(Dictionary<string, string?> settings) => new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
     public static DraftProvider Resolve(Dictionary<string, string?> settings) => DraftProvider.Resolve(Config(settings));
 
-    public static QualificationRecord ValidFor(DraftProvider p) => QualificationBinding.Sign(new(1, "accepted", p.Name, p.Model, p.External ? "unavailable" : new string('e', 64),
-        QualificationBinding.PromptSha256(EditPolicy.Prompt(p.Policy)), QualificationBinding.OptionsSha256(p), QualificationBinding.QualificationCorpusVersion, new string('c', 64),
+    public static QualificationRecord ValidFor(DraftProvider p) => QualificationBinding.Sign(new(1, "accepted", p.Name, p.Model, p.External ? "unavailable" : ModelVersion,
+        QualificationBinding.PromptSha256(EditPolicy.Prompt(p.Policy)), QualificationBinding.OptionsSha256(p), QualificationBinding.QualificationCorpusVersion, CorpusSha256,
         EditPolicy.SafetyPolicyVersion(p.Policy), new string('d', 64),
         [new("Reviewer One", "factual_review", "2026-01-02"), new("Reviewer Two", "usefulness_review", "2026-01-03")], OwnerUrl, null));
 

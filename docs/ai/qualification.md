@@ -29,3 +29,23 @@ Passing the proposed gate only makes the evidence eligible for the separately re
 `render_report` in the evaluator is a plain-text, versioned non-AI formatting baseline. It renders exactly supplied case/model/serial/received/status fields and recorded narrative; external signature and approval fields remain blank. It rejects missing or extra authoritative fields. This template is not connected to the user-facing report API and is not an approved Goldtech form. Existing API report JSON and client workflows remain unchanged.
 
 No migration, new role or endpoint shape is introduced. Resource authorization, source-version checks, original preservation, explicit human acceptance and write-free generation remain required. Wider semantic rewriting requires a revised safety specification and human security review, not a relaxed test oracle.
+
+## Binding rules, residual risks and the checker fingerprint
+
+These rules are enforced by `src/Goldtech.Api/Ai/QualificationBinding.cs` and mirrored for hashing by `scripts/qualification_binding.py`. Qualification is true only when every one holds: status `accepted`; schema 1; provider and model id equal the running ones (case-sensitive); the record's prompt and options hashes equal the live ones; the safety-policy version equals the live edit policy's; `corpus_version` and `corpus_sha256` equal the constants compiled into the API (`QualificationCorpusVersion`, `QualificationCorpusSha256`, kept equal to `tests/ai/qualification-corpus.json` by a test); the evidence report hash is 64-hex; at least two distinct reviewers cover `factual_review` and `usefulness_review`, each with a valid ISO date from 2026-01-01 and not in the future; the owner acceptance is a link to an issue or pull request comment or review in this repository; and the binding hash equals its recomputation. A reviewer name is compared after Unicode NFKC, removal of format and zero-width characters, whitespace collapsing, trimming and case-insensitive comparison.
+
+Model version evidence: for a local runtime it must be the 64-hex digest the runtime reports and must equal the operator's `Ai:ModelVersion` (case-sensitive). For an external provider it must be the literal `unavailable`; a hosted provider cannot truthfully claim a weight digest, and a digest is never invented.
+
+Where the record is read: `qualification-record.json` beside the API binaries (copied from `docs/ai/qualification-record.json`; an image build must also copy that file into its build context or the image stays unqualified). `Ai:QualificationRecordPath` is a test seam honoured only when the host environment is Development or Testing; Staging and Production ignore it.
+
+### The checker is part of the qualified behaviour
+
+The record binds `safety_policy_version`, but a version string alone cannot notice that the checker changed. `AiQualificationBindingTests.CheckerSourceIsPinnedToItsSafetyPolicyVersions` hashes `BoundedFidelity.cs`, `BoundedFacts.cs`, `BoundedLexicon.cs`, `OutputScreen.cs`, `DocumentDrafts.cs` (the strict guard, `punctuation-v1`) and `EditPolicy.cs` (line endings normalised to LF) and compares them with a pinned fingerprint and the pinned version strings. Rule: any change to those files, including lexicons and thresholds, requires bumping `EditPolicy.BoundedVersion` and/or `PunctuationVersion` for the policy affected, re-pinning the test, and re-qualifying; an existing record then fails with `safety_policy_mismatch`. Do not re-pin the fingerprint without the bump.
+
+### Honest residuals
+
+- The binding hash is unkeyed. It detects drift between a record and the running configuration; it does not prove the record is authentic. Anyone who can change the repository can write a self-consistent record. The control is human pull-request review of the record plus the owner acceptance comment it links. A required-review rule (for example CODEOWNERS on `docs/ai/qualification-record.json`) is recommended but does not exist yet.
+- Not bound by the hashes: Ollama `num_ctx`, `num_gpu`, `num_thread` and `think`; the local runtime endpoint; the few-shot example turns used by `punctuation`; the JSON wrapping of the user message; request timeouts, retries and the circuit breaker; provider-side weight changes behind the same hosted model id.
+- The parsed record is cached once per process. Revoking a qualification, or fixing a record, needs a restart. A transient read error on first use is cached too and also needs a restart; the failure mode is always unqualified, never qualified.
+- The deterministic checker is a heuristic, and qualification never replaces the mandatory human review of each draft.
+

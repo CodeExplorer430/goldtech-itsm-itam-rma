@@ -23,6 +23,8 @@ public static partial class QualificationBinding
 {
     // Equals "version" in tests/ai/qualification-corpus.json; a test keeps the two in step.
     public const int QualificationCorpusVersion = 1;
+    // SHA-256 of tests/ai/qualification-corpus.json; a test keeps it in step with the file. A record must name exactly this corpus.
+    public const string QualificationCorpusSha256 = "3ca5b2be89f090c7cfafdbd3435fb93815c9fa4022742c0b9fc43e7e7fe63e77";
     public const string RecordFileName = "qualification-record.json";
     public const int MaxRecordBytes = 64 * 1024;
 
@@ -32,6 +34,10 @@ public static partial class QualificationBinding
     private static partial Regex OwnerUrl();
 
     // shortcut: keyed by path and never evicted; the path is operator/test configuration, not input, and a record is static for an image.
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex Spaces();
+    private static readonly DateOnly EarliestReviewDate = new(2026, 1, 1);
+
     private static readonly ConcurrentDictionary<string, (QualificationRecord? Record, string Reason)> Cache = new(StringComparer.Ordinal);
 
     public static string Sha256Hex(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -112,18 +118,24 @@ public static partial class QualificationBinding
         text.Append('"');
     }
 
-    public static string RecordPath(IConfiguration config) =>
-        config["Ai:QualificationRecordPath"] is { Length: > 0 } test ? test : Path.Combine(AppContext.BaseDirectory, RecordFileName); // The override is for tests only.
+    // Ai:QualificationRecordPath is a test seam: honoured only when the host runs as Development or Testing, ignored everywhere else (fail closed).
+    public static string RecordPath(IConfiguration config, string? environment) =>
+        config["Ai:QualificationRecordPath"] is { Length: > 0 } test && (string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase) || string.Equals(environment, "Testing", StringComparison.OrdinalIgnoreCase))
+            ? test : Path.Combine(AppContext.BaseDirectory, RecordFileName);
 
-    public static bool IsQualified(DraftProvider live, IConfiguration config) => Evaluate(live, config).Qualified;
-    public static string Label(DraftProvider live, IConfiguration config) => IsQualified(live, config) ? "qualified" : "unqualified";
+    public static bool IsQualified(DraftProvider live, IConfiguration config, string? environment) => Evaluate(live, config, environment).Qualified;
+    public static string Label(DraftProvider live, IConfiguration config, string? environment) => IsQualified(live, config, environment) ? "qualified" : "unqualified";
 
     // The reason is a fixed code that never carries a value; it exists for tests and is deliberately not logged or returned to clients.
-    public static QualificationResult Evaluate(DraftProvider live, IConfiguration config)
+    public static QualificationResult Evaluate(DraftProvider live, IConfiguration config, string? environment)
     {
-        var (record, loadReason) = Cache.GetOrAdd(RecordPath(config), Load);
-        var reason = record is null ? loadReason : Check(record, live);
-        return new(reason == "ok", reason);
+        try
+        {
+            var (record, loadReason) = Cache.GetOrAdd(RecordPath(config, environment), Load);
+            var reason = record is null ? loadReason : Check(record, live, config);
+            return new(reason == "ok", reason);
+        }
+        catch (Exception) { return new(false, "record_invalid"); } // Never throws into a request, whatever the record contains.
     }
 
     private static (QualificationRecord?, string) Load(string path)
@@ -143,7 +155,7 @@ public static partial class QualificationBinding
         catch (Exception) { return (null, "record_invalid"); } // Unreadable, malformed, duplicate or unknown keys, wrong types: never an exception, always inactive.
     }
 
-    private static string Check(QualificationRecord r, DraftProvider live)
+    private static string Check(QualificationRecord r, DraftProvider live, IConfiguration config)
     {
         if (r.Status != "accepted") return "status_not_accepted";
         if (r.Schema != 1) return "schema_unsupported";
@@ -154,8 +166,10 @@ public static partial class QualificationBinding
         if (r.SafetyPolicyVersion != EditPolicy.SafetyPolicyVersion(live.Policy)) return "safety_policy_mismatch";
         if (r.CorpusVersion != QualificationCorpusVersion) return "corpus_version_mismatch";
         if (!IsHex(r.CorpusSha256)) return "corpus_hash_invalid";
+        if (r.CorpusSha256 != QualificationCorpusSha256) return "corpus_hash_mismatch";
         if (!IsHex(r.EvidenceReportSha256)) return "evidence_hash_invalid";
-        if (r.ModelVersionEvidence != "unavailable" && !IsHex(r.ModelVersionEvidence)) return "model_version_evidence_invalid";
+        // A hosted provider cannot truthfully claim a weight digest; a local runtime must name the digest it reports, which the operator also sets as Ai:ModelVersion.
+        if (live.External ? r.ModelVersionEvidence != "unavailable" : !IsHex(r.ModelVersionEvidence) || r.ModelVersionEvidence != config["Ai:ModelVersion"]) return "model_version_evidence_invalid";
         if (!ReviewersValid(r.Reviewers)) return "reviewers_invalid";
         if (r.OwnerAcceptanceUrl is null || !OwnerUrl().IsMatch(r.OwnerAcceptanceUrl)) return "owner_acceptance_invalid";
         return r.BindingSha256 == BindingSha256(r) ? "ok" : "binding_mismatch";
@@ -163,10 +177,21 @@ public static partial class QualificationBinding
 
     private static bool IsHex(string? value) => value is not null && Hex64().IsMatch(value);
 
+    // NFKC, no format (zero-width, bidi, BOM) characters, collapsed whitespace, trimmed: so one person cannot be listed twice under look-alike spellings.
+    public static string NormalizeName(string name)
+    {
+        var text = new StringBuilder();
+        foreach (var rune in name.Normalize(NormalizationForm.FormKC).EnumerateRunes())
+            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format) text.Append(rune.ToString());
+        return Spaces().Replace(text.ToString(), " ").Trim();
+    }
+
+    private static bool ReviewDate(string? date) => DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) &&
+        d >= EarliestReviewDate && d <= DateOnly.FromDateTime(DateTime.UtcNow);
+
     private static bool ReviewersValid(IReadOnlyList<QualificationReviewer> reviewers) =>
         reviewers.Count >= 2 &&
-        reviewers.All(r => !string.IsNullOrWhiteSpace(r.NameAsRecorded) && !string.IsNullOrWhiteSpace(r.Role) &&
-            DateOnly.TryParseExact(r.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) &&
-        reviewers.Select(r => r.NameAsRecorded!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == reviewers.Count &&
+        reviewers.All(r => r.NameAsRecorded is not null && NormalizeName(r.NameAsRecorded).Length > 0 && !string.IsNullOrWhiteSpace(r.Role) && ReviewDate(r.Date)) &&
+        reviewers.Select(r => NormalizeName(r.NameAsRecorded!)).Distinct(StringComparer.OrdinalIgnoreCase).Count() == reviewers.Count &&
         reviewers.Any(r => r.Role == "factual_review") && reviewers.Any(r => r.Role == "usefulness_review");
 }

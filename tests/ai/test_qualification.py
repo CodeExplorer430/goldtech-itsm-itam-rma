@@ -94,6 +94,11 @@ class QualificationTests(unittest.TestCase):
                              ('reviewers', record['reviewers'][:1]), ('owner_acceptance_url', None)):
             with self.subTest(field=field):
                 self.assertNotEqual(digest, binding.binding_sha256({**record, field: value}))
+        # Control characters, a non-BMP character, a lone-escape-free DEL/U+2028 and a non-ASCII key; digests computed here, asserted again in C#.
+        escaped = {'k': 'a\u0001\b\f\u001f\U0001F600\u007f\u2028z', '\u00e9': None, 'b': [1, True]}
+        self.assertEqual('{"b":[1,true],"k":"a\\u0001\\b\\f\\u001f\U0001F600\u007f\u2028z","\u00e9":null}', binding.canonical(escaped))
+        self.assertEqual('f9165ebc75c855e8ac4ba9450d0f5942a5526d2ebc8e2a10c1c11ad462484ebc', binding.options_sha256(escaped))
+        self.assertEqual('38b42b36668a8701359aca2f9f54b3cb12fe8938c466643a7432bc2f3fe26a40', binding.prompt_sha256('p\u0001\U0001F600'))
         with self.assertRaises(ValueError):
             binding.canonical({'x': 1.5})
         with self.assertRaises(ValueError):
