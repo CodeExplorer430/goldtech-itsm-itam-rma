@@ -1,3 +1,4 @@
+using System.Reflection;
 using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.Composition;
 using Goldtech.Desktop.Core.Demo;
@@ -21,6 +22,22 @@ public class CompositionTests
         Assert.IsType<HttpAuthApi>(build.Services!.GetRequiredService<IAuthApi>());
         Assert.Equal(string.Empty, build.Shell.DataSourceNotice);
         Assert.Equal("localhost:7443", build.Shell.ServerLabel);
+    }
+
+    [Fact]
+    public void Real_http_handler_follows_no_redirects_keeps_no_cookies_and_validates_certificates_normally()
+    {
+        using var build = WorkbenchServices.Build([], NoEnv);
+        var client = build.Services!.GetRequiredService<HttpClient>();
+
+        // HttpClient does not expose its handler; read the one actually in use rather than trusting a registration.
+        var outer = typeof(HttpMessageInvoker).GetField("_handler", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(client);
+        var activity = Assert.IsType<ActivityHandler>(Assert.IsType<BearerHandler>(outer).InnerHandler);
+        var sockets = Assert.IsType<SocketsHttpHandler>(activity.InnerHandler);
+
+        Assert.False(sockets.AllowAutoRedirect);
+        Assert.False(sockets.UseCookies);
+        Assert.Null(sockets.SslOptions.RemoteCertificateValidationCallback);
     }
 
     [Fact]

@@ -93,6 +93,8 @@
                    Visibility="{Binding IsRequesting, Converter={StaticResource BoolToVisibility}}" />
       <TextBlock Style="{StaticResource ErrorText}" Text="{Binding AiMessage}" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
+      <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding ProcessingNotice}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
       <WrapPanel Margin="0,0,0,8">
         <Button Content="Suggest clearer wording" Command="{Binding RequestSuggestionCommand}" Margin="0,0,8,4"
                 AutomationProperties.Name="Suggest clearer wording, ask the assistant to reword your text" />
