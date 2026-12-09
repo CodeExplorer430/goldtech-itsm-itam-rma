@@ -111,3 +111,27 @@ class QualificationTests(unittest.TestCase):
             self.assertEqual(0, subprocess.run(cmd).returncode)
             path.write_text(json.dumps({**record, 'binding_sha256': digest, 'provider': 'ollama'}))
             self.assertEqual(1, subprocess.run(cmd).returncode)
+
+    def test_hosted_evidence_is_bound_to_candidate_bytes_and_remains_unqualified(self):
+        import hashlib
+        import subprocess
+        import sys
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outputs = root / 'outputs.json'
+            metadata = root / 'metadata.json'
+            outputs.write_text(json.dumps({c['id']: c['reference'] for c in CORPUS['cases']}))
+            metadata.write_text(json.dumps(dict(provider='groq', model_id='openai/gpt-oss-20b',
+                prompt_sha256='a' * 64, options_sha256='b' * 64,
+                outputs_sha256=hashlib.sha256(outputs.read_bytes()).hexdigest())))
+            cmd = [sys.executable, str(ROOT / 'scripts/evaluate-ai-drafts.py'),
+                   '--outputs', str(outputs), '--groq-provenance', str(metadata)]
+            report = json.loads(subprocess.check_output(cmd))
+            self.assertEqual('UNQUALIFIED', report['qualification'])
+            self.assertIsNone(report['provenance']['weight_digest'])
+            outputs.write_text(outputs.read_text() + '\n')
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(2, result.returncode)
+            self.assertIn('output checksum differs', result.stderr)

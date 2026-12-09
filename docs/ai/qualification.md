@@ -1,6 +1,6 @@
 # Documentation assistance qualification
 
-No model is currently qualified for the mandatory documentation pilot. The historical Qwen3.5 2B measurements show narrow punctuation preservation and latency only. They do not demonstrate useful ticket refinement, work-log refinement or technical/RMA narrative drafting. The backend now requires an explicit `Ai:Model` configuration; absent or blank configuration fails with the existing `ai_configuration` 503 error before network I/O. Configuration is an operator selection, not a model acceptance decision. Manual record operations remain independent.
+No model is currently qualified for the documentation pilot, local or hosted. No provider or model is assumed free or accepted. The historical Qwen3.5 2B measurements show narrow punctuation preservation and latency only. They do not demonstrate useful ticket refinement, work-log refinement or technical/RMA narrative drafting. The backend now requires an explicit `Ai:Model` configuration; absent or blank configuration fails with the existing `ai_configuration` 503 error before network I/O. Configuration is an operator selection, not a model acceptance decision. Manual record operations remain independent.
 
 ## Reproducible evaluation
 
@@ -30,6 +30,16 @@ Passing the proposed gate only makes the evidence eligible for the separately re
 
 No migration, new role or endpoint shape is introduced. Resource authorization, source-version checks, original preservation, explicit human acceptance and write-free generation remain required. Wider semantic rewriting requires a revised safety specification and human security review, not a relaxed test oracle.
 
+## Qualification record and binding (ADR-0008)
+
+Qualification is a separate activation, recorded in `docs/ai/qualification-record.json`. The committed file is an inactive placeholder. It stays inactive until a real evidence packet and an owner acceptance exist, and it must not be filled from reference baselines, mocks or judge output.
+
+The record binds these fields: provider; exact model id; model version evidence; system-prompt SHA-256; inference options hash; corpus version and hash; safety-policy version; evidence report hash; reviewers as recorded; owner acceptance reference. The model version evidence is the runtime digest where one exists (Ollama). Groq exposes no immutable weight digest, so for `groq` it is the literal `unavailable`; a digest is never invented, and provider-side weight changes are a known residual risk.
+
+The binding hash is the SHA-256 over the UTF-8 canonical JSON of the binding fields: object keys sorted, no insignificant whitespace. The server recomputes it from the running configuration (provider, model id, prompt, options) plus the record's corpus, policy, report and acceptance fields. If any bound value differs, the configuration is unqualified, the capability `qualified` is false, and provenance reports `unqualified`. A matching active record is the only way `qualified` becomes true. `scripts/qualification_binding.py` and the C# binding assert the same test vector, including control characters and a non-BMP character.
+
+The record also depends on the edit policy: evidence gathered under `punctuation` does not qualify `bounded`, and the safety-policy version in the record names the policy it covers.
+
 ## Binding rules, residual risks and the checker fingerprint
 
 These rules are enforced by `src/Goldtech.Api/Ai/QualificationBinding.cs` and mirrored for hashing by `scripts/qualification_binding.py`. Qualification is true only when every one holds: status `accepted`; schema 1; provider and model id equal the running ones (case-sensitive); the record's prompt and options hashes equal the live ones; the safety-policy version equals the live edit policy's; `corpus_version` and `corpus_sha256` equal the constants compiled into the API (`QualificationCorpusVersion`, `QualificationCorpusSha256`, kept equal to `tests/ai/qualification-corpus.json` by a test); the evidence report hash is 64-hex; at least two distinct reviewers cover `factual_review` and `usefulness_review`, each with a valid ISO date from 2026-01-01 and not in the future; the owner acceptance is a link to an issue or pull request comment or review in this repository; and the binding hash equals its recomputation. A reviewer name is compared after Unicode NFKC, removal of format and zero-width characters, whitespace collapsing, trimming and case-insensitive comparison.
@@ -49,3 +59,6 @@ The record binds `safety_policy_version`, but a version string alone cannot noti
 - The parsed record is cached once per process. Revoking a qualification, or fixing a record, needs a restart. A transient read error on first use is cached too and also needs a restart; the failure mode is always unqualified, never qualified.
 - The deterministic checker is a heuristic, and qualification never replaces the mandatory human review of each draft.
 
+## What is not human acceptance
+
+An LLM judge, a reference baseline, unit-test mocks, the screening evaluator, a passing CI run and a successful fidelity check are not human acceptance. Factual-faithfulness and usefulness decisions come from independent human reviewers, and the acceptance decision is the owner's, recorded separately. Do not fabricate reviewer identities or approvals.
