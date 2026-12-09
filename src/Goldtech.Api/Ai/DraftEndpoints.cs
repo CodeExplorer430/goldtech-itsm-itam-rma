@@ -32,7 +32,7 @@ public static class DraftEndpoints
                 return new DraftCapability(false, external, Qualified: false, ConsentRequired: external);
             }
         }).RequireAuthorization().WithTags("AI documentation").Produces<DraftCapability>();
-        app.MapPost("/api/v1/ai/document-drafts", async (DraftRequest input, HttpContext ctx, Database db, IAiDocumentDraftService service, DraftCapacity capacity, IRmaNarrativeContextReader rmaReader) =>
+        app.MapPost("/api/v1/ai/document-drafts", async (DraftRequest input, HttpContext ctx, Database db, IAiDocumentDraftService service, DraftCapacity capacity, IRmaNarrativeContextReader rmaReader, IConfiguration config) =>
         {
             IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
             if (input.Task is not ("refine_ticket" or "refine_worklog" or "draft_report_narrative") || input.Language is not ("en" or "fil" or "taglish") || input.RecordKind is not ("ticket" or "product_service_case") || (input.Task != "draft_report_narrative" && (string.IsNullOrWhiteSpace(input.SourceText) || input.SourceText.Length > 4000)))
@@ -79,7 +79,10 @@ public static class DraftEndpoints
             try
             {
                 var draft = await service.DraftAsync(new DraftInput(input.Task, source, input.Language, input.ExternalProcessingConsent), ctx.RequestAborted);
-                if (draft.Status == "needs_clarification" || !Fidelity.Preserves(source, draft.Suggestion ?? ""))
+                // The adapter has already refused an invalid Ai:EditPolicy; a faked adapter still gets the same 503 here.
+                var suggestion = draft.Suggestion ?? "";
+                var faithful = EditPolicy.Resolve(config) == EditMode.Bounded ? BoundedFidelity.Check(source, suggestion) : Fidelity.Preserves(source, suggestion);
+                if (draft.Status == "needs_clarification" || !faithful)
                     return Results.Ok(new DraftResponse("needs_clarification", null, ["fidelity_review_required"], true, source, input.SourceVersion, draft.Provenance));
                 return Results.Ok(new DraftResponse("suggested", draft.Suggestion, [], true, source, input.SourceVersion, draft.Provenance));
             }
