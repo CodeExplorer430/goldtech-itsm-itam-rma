@@ -115,6 +115,19 @@ public sealed class GroqProviderTests
     }
 
     [Fact]
+    public void AResolvedProviderNeverPrintsItsKey()
+    {
+        var provider = DraftProvider.Resolve(Config(Settings()));
+        Assert.Equal("test-key-not-real", provider.Key);
+        foreach (var text in new[] { provider.ToString(), $"{provider}", string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}", provider), provider with { Model = "other" } + "" })
+        {
+            Assert.DoesNotContain("test-key-not-real", text);
+            Assert.Contains("groq", text); Assert.Contains("[redacted]", text);
+        }
+        Assert.DoesNotContain("[redacted]", DraftProvider.Resolve(Config(new() { ["Ai:Model"] = "synthetic-model" })).ToString()); // a local runtime has no key to hide
+    }
+
+    [Fact]
     public async Task OtherProvidersKeepTheirOwnShapes()
     {
         var (router, _) = await Run(Settings("openrouter"));

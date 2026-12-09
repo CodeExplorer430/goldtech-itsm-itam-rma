@@ -31,6 +31,13 @@ public static class DraftProviderCatalog
 // One reading of the operator settings, so the adapter, the capability answer and the consent check cannot disagree.
 public sealed record DraftProvider(string Name, string Model, bool External, Uri Endpoint, string? Key, DraftProviderSpec Spec, int MaxTokens = 128, string ReasoningEffort = "low", EditMode Policy = EditMode.Punctuation)
 {
+    // The compiler-generated ToString would print the key into any log line or exception that formats this record.
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"Name = {Name}, Model = {Model}, External = {External}, Endpoint = {Endpoint}, Key = {(Key is null ? "null" : "[redacted]")}, Spec = {Spec}, MaxTokens = {MaxTokens}, ReasoningEffort = {ReasoningEffort}, Policy = {Policy}");
+        return true;
+    }
+
     public static string NameFrom(IConfiguration config) => config["Ai:Provider"] ?? "ollama";
 
     // Anything that is not a known local runtime counts as external, so an unknown name is never described as local.
