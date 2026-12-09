@@ -25,7 +25,7 @@ Verify each on the deployed service before sharing its address.
 ## Residual risk accepted by making the origin public
 
 - A stranger can use up the global window with about one request every two seconds, and then nobody can start a new session. Existing sessions keep working.
-- A stranger who knows a username can keep that account locked out of new sign-ins. Keeping existing sessions alive during lockout depends on the `fix/auth-public-origin` change; deploy both together, or lockout also signs the user out.
-- Lockout counting is not strict under parallel guessing. On 2026-12-09, 20 simultaneous wrong passwords against a local instance raised the failed count by one and did not lock the account. The global window is the hard ceiling (30 guesses a minute), so provisioned passwords must be long, random and unique.
-- Unknown usernames skip password hashing, so response time can reveal which usernames exist. Use usernames that are not guessable from real people.
+- A stranger who knows a username can keep that account locked out of new sign-ins. Existing sessions survive the lockout only with the `fix/auth-public-origin` change, which the next two items also assume. Deploy it together with this one.
+- Password checks for one username are queued inside the API process, so simultaneous guesses are all counted. This holds for one running instance only. A flood against one username also delays that user's own sign-in.
+- Unknown, disabled and locked accounts cost one password verification, like a wrong password. A wrong password on a real account also writes a failure count, so a small timing difference may remain; it was not measured.
 - There is no per-visitor throttling of other routes, including `/health/ready`, which queries the database. Provider-level protection is not verified.
