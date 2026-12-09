@@ -12,7 +12,14 @@ import {
   Play,
   FileText,
 } from "lucide-react";
-import { Diagnosis, HistoryPage, Ticket, TicketEvent, TicketStatus } from "../../lib/types";
+import {
+  Diagnosis,
+  HistoryPage,
+  Ticket,
+  TicketEvent,
+  TicketStatus,
+  UserSession,
+} from "../../lib/types";
 import {
   apiClient,
   ApiError,
@@ -26,7 +33,7 @@ import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 
-function formatTicketFindings(findings: Ticket["findings"]): string {
+export function formatTicketFindings(findings: Ticket["findings"]): string {
   if (Array.isArray(findings)) {
     return findings
       .map((entry) => entry.trim())
@@ -36,10 +43,87 @@ function formatTicketFindings(findings: Ticket["findings"]): string {
   return typeof findings === "string" ? findings.trim() : "";
 }
 
+/**
+ * Matches backend TicketEndpoints.CanReadTechnical:
+ * Supervisors see technical data for all visible tickets; Technicians see technical
+ * data ONLY for tickets assigned to them; Requesters and unassigned Technicians do not.
+ */
+export function canReadTicketTechnical(
+  session: Pick<UserSession, "id" | "roles"> | null | undefined,
+  ticket: Pick<Ticket, "technicianId"> | null | undefined
+): boolean {
+  if (!session || !Array.isArray(session.roles)) return false;
+  if (session.roles.includes("Supervisor")) return true;
+  if (!ticket) return false;
+  return (
+    session.roles.includes("Technician") &&
+    Boolean(ticket.technicianId) &&
+    ticket.technicianId === session.id
+  );
+}
+
+/**
+ * Matches backend TicketEndpoints start/worklogs/resolve authorization:
+ * only the assigned Technician can invoke technician workflow actions.
+ */
+export function canPerformTechnicianActions(
+  session: Pick<UserSession, "id" | "roles"> | null | undefined,
+  ticket: Pick<Ticket, "technicianId"> | null | undefined
+): boolean {
+  if (!session || !ticket || !Array.isArray(session.roles)) return false;
+  return (
+    session.roles.includes("Technician") &&
+    Boolean(ticket.technicianId) &&
+    ticket.technicianId === session.id
+  );
+}
+
+export function getTicketEventDisplay(
+  event: Pick<TicketEvent, "text">,
+  canReadTechnical: boolean
+): { isPlaceholder: boolean; displayText: string } {
+  if (event.text == null) {
+    return {
+      isPlaceholder: true,
+      displayText: canReadTechnical
+        ? "No event details recorded."
+        : "Technical text withheld per requester privacy policy",
+    };
+  }
+  if (event.text.trim().length > 0) {
+    return {
+      isPlaceholder: false,
+      displayText: event.text,
+    };
+  }
+  return {
+    isPlaceholder: true,
+    displayText: "No event details recorded.",
+  };
+}
+
+export function getVisibleTechnicalSummary(
+  ticket: Pick<Ticket, "findings" | "verifiedDiagnosisId"> | null | undefined,
+  diagnosis: Diagnosis | null,
+  canReadTechnical: boolean
+): { visible: boolean; findingsText: string; diagnosis: Diagnosis | null } {
+  if (!ticket || !canReadTechnical) {
+    return {
+      visible: false,
+      findingsText: "",
+      diagnosis: null,
+    };
+  }
+  return {
+    visible: true,
+    findingsText: formatTicketFindings(ticket.findings),
+    diagnosis: ticket.verifiedDiagnosisId ? diagnosis : null,
+  };
+}
+
 export const TicketDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { isTechnician, isSupervisor } = useAuth();
-  const canReadTechnical = isTechnician || isSupervisor;
+  const { session } = useAuth();
 
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
@@ -72,8 +156,9 @@ export const TicketDetail: React.FC = () => {
       setHistory(historyRes.data.items);
       setHistoryNextCursor(historyRes.data.nextCursor ?? null);
 
-      // Never call /diagnosis for requesters; backend enforces 403 for non-technical roles.
-      if (canReadTechnical && ticketRes.data.verifiedDiagnosisId) {
+      // Never call /diagnosis for requesters or unassigned technicians; backend enforces 403.
+      const technicalAccess = canReadTicketTechnical(session, ticketRes.data);
+      if (technicalAccess && ticketRes.data.verifiedDiagnosisId) {
         try {
           const diagRes = await apiClient<Diagnosis>(`/api/v1/tickets/${id}/diagnosis`);
           setDiagnosis(diagRes.data && typeof diagRes.data.id === "string" ? diagRes.data : null);
@@ -92,7 +177,7 @@ export const TicketDetail: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [id, canReadTechnical]);
+  }, [id, session]);
 
   const loadMoreHistory = async () => {
     if (!id || historyNextCursor === null || isLoadingMoreHistory) return;
@@ -228,8 +313,13 @@ export const TicketDetail: React.FC = () => {
     );
   }
 
-  const findingsText = formatTicketFindings(ticket.findings);
-  const hasVerifiedDiagnosis = Boolean(ticket.verifiedDiagnosisId && diagnosis);
+  const canReadTechnical = canReadTicketTechnical(session, ticket);
+  const canOperateTechnical = canPerformTechnicianActions(session, ticket);
+  const isRequesterOwner = Boolean(session?.id && ticket.requesterId === session.id);
+  const technicalSummary = getVisibleTechnicalSummary(ticket, diagnosis, canReadTechnical);
+  const findingsText = technicalSummary.findingsText;
+  const visibleDiagnosis = technicalSummary.diagnosis;
+  const hasVerifiedDiagnosis = Boolean(visibleDiagnosis);
 
   return (
     <div className="max-w-3xl mx-auto space-y-4">
@@ -370,14 +460,14 @@ export const TicketDetail: React.FC = () => {
               <span className="text-3xs uppercase font-semibold text-text-secondary block mb-1">
                 Verified Diagnosis
               </span>
-              {hasVerifiedDiagnosis && diagnosis ? (
+              {hasVerifiedDiagnosis && visibleDiagnosis ? (
                 <div className="rounded-lg bg-canvas p-3 text-xs space-y-1.5 border border-border-default">
-                  <p className="text-text-primary whitespace-pre-wrap">{diagnosis.text}</p>
+                  <p className="text-text-primary whitespace-pre-wrap">{visibleDiagnosis.text}</p>
                   <p className="text-3xs text-text-secondary font-mono">
-                    Evidence: {diagnosis.evidence}
+                    Evidence: {visibleDiagnosis.evidence}
                   </p>
                   <p className="text-3xs text-text-secondary font-mono">
-                    Work Cycle {diagnosis.workCycle} • Verified {new Date(diagnosis.at).toLocaleString()}
+                    Work Cycle {visibleDiagnosis.workCycle} • Verified {new Date(visibleDiagnosis.at).toLocaleString()}
                   </p>
                 </div>
               ) : (
@@ -396,36 +486,40 @@ export const TicketDetail: React.FC = () => {
           <div>
             <h3 className="text-xs font-bold text-status-success">Technician Resolved Issue</h3>
             <p className="text-3xs text-text-secondary mt-0.5">
-              Please verify workstation operations and either close or reopen this ticket.
+              {isRequesterOwner
+                ? "Please verify workstation operations and either close or reopen this ticket."
+                : "Awaiting requester confirmation to close or reopen this ticket."}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/reopen`)}
-              isLoading={isSubmittingAction}
-              className="gap-1 border-status-warning text-status-warning hover:bg-status-warning/10"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>Reopen Ticket</span>
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/close`)}
-              isLoading={isSubmittingAction}
-              className="gap-1 bg-status-success hover:bg-emerald-700"
-            >
-              <Check className="h-3 w-3" />
-              <span>Confirm &amp; Close</span>
-            </Button>
-          </div>
+          {isRequesterOwner && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/reopen`)}
+                isLoading={isSubmittingAction}
+                className="gap-1 border-status-warning text-status-warning hover:bg-status-warning/10"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Reopen Ticket</span>
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/close`)}
+                isLoading={isSubmittingAction}
+                className="gap-1 bg-status-success hover:bg-emerald-700"
+              >
+                <Check className="h-3 w-3" />
+                <span>Confirm &amp; Close</span>
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
       {/* Technician Workflow Operations */}
-      {isTechnician && (
+      {canOperateTechnical && (
         <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             Technician Service Actions
@@ -535,31 +629,28 @@ export const TicketDetail: React.FC = () => {
           <p className="text-3xs text-text-secondary py-2">No history recorded yet.</p>
         ) : (
           <div className="space-y-2 border-l-2 border-border-default pl-3 ml-2">
-            {history.map((event) => (
-              <div key={event.id} className="relative text-xs space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-brand-primary">{event.action}</span>
-                  <span className="font-mono text-3xs text-text-secondary">
-                    by {event.actorId.slice(0, 8)}... at {new Date(event.at).toLocaleString()}
-                  </span>
+            {history.map((event) => {
+              const eventDisplay = getTicketEventDisplay(event, canReadTechnical);
+              return (
+                <div key={event.id} className="relative text-xs space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-brand-primary">{event.action}</span>
+                    <span className="font-mono text-3xs text-text-secondary">
+                      by {event.actorId.slice(0, 8)}... at {new Date(event.at).toLocaleString()}
+                    </span>
+                  </div>
+                  {eventDisplay.isPlaceholder ? (
+                    <p className="text-3xs italic text-text-secondary bg-canvas p-1.5 rounded border border-border-default">
+                      {eventDisplay.displayText}
+                    </p>
+                  ) : (
+                    <p className="text-3xs text-text-primary bg-canvas p-1.5 rounded border border-border-default font-mono whitespace-pre-wrap">
+                      {eventDisplay.displayText}
+                    </p>
+                  )}
                 </div>
-                {event.text == null ? (
-                  <p className="text-3xs italic text-text-secondary bg-canvas p-1.5 rounded border border-border-default">
-                    {canReadTechnical
-                      ? "No event details recorded."
-                      : "Technical text withheld per requester privacy policy"}
-                  </p>
-                ) : event.text.trim().length > 0 ? (
-                  <p className="text-3xs text-text-primary bg-canvas p-1.5 rounded border border-border-default font-mono whitespace-pre-wrap">
-                    {event.text}
-                  </p>
-                ) : (
-                  <p className="text-3xs italic text-text-secondary bg-canvas p-1.5 rounded border border-border-default">
-                    No event details recorded.
-                  </p>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

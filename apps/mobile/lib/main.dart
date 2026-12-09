@@ -227,7 +227,7 @@ class GoldtechFieldApp extends StatefulWidget {
 }
 
 class _GoldtechFieldAppState extends State<GoldtechFieldApp> {
-  late final MobileApiService _apiService;
+  late MobileApiService _apiService;
 
   @override
   void initState() {
@@ -238,6 +238,14 @@ class _GoldtechFieldAppState extends State<GoldtechFieldApp> {
           baseUrl: defaultApiUrl,
           sessionStorage: const SecureSessionStorage(),
         );
+  }
+
+  @override
+  void didUpdateWidget(covariant GoldtechFieldApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.apiService != null && widget.apiService != _apiService) {
+      _apiService = widget.apiService!;
+    }
   }
 
   @override
@@ -264,6 +272,7 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   bool _isRestoringSession = false;
+  String? _authNoticeMessage;
 
   @override
   void initState() {
@@ -274,21 +283,52 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
+  @override
+  void didUpdateWidget(covariant AuthGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.apiService != widget.apiService) {
+      if (oldWidget.apiService.onUnauthorized == _handleUnauthorized) {
+        oldWidget.apiService.onUnauthorized = null;
+      }
+      widget.apiService.onUnauthorized = _handleUnauthorized;
+      _authNoticeMessage = null;
+      _isRestoringSession = false;
+      if (!widget.apiService.isAuthenticated && widget.apiService.hasSessionStorage) {
+        _restoreAndVerifySession();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.apiService.onUnauthorized == _handleUnauthorized) {
+      widget.apiService.onUnauthorized = null;
+    }
+    super.dispose();
+  }
+
   void _handleUnauthorized() {
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
-    setState(() {});
+    setState(() {
+      _isRestoringSession = false;
+      _authNoticeMessage = 'Session expired or was replaced. Please sign in again.';
+    });
   }
 
   Future<void> _restoreAndVerifySession() async {
     setState(() => _isRestoringSession = true);
     try {
-      final restored = await widget.apiService.restoreSession();
-      if (restored) {
-        await widget.apiService.getMe();
+      final result = await widget.apiService.restoreVerifiedSession();
+      if (!mounted) return;
+      if (result.status != SessionRestoreStatus.superseded) {
+        _authNoticeMessage = result.isAuthenticated ? null : result.message;
       }
     } catch (_) {
-      // Fail closed: any 401/error leaves user on LoginScreen.
+      // Fail closed: any error leaves user on LoginScreen.
+      if (mounted && !widget.apiService.isAuthenticated) {
+        _authNoticeMessage = 'Could not verify your saved session. Please sign in again.';
+      }
     } finally {
       if (mounted) {
         setState(() => _isRestoringSession = false);
@@ -297,7 +337,9 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   void _onAuthStateChanged() {
-    setState(() {});
+    setState(() {
+      _authNoticeMessage = null;
+    });
   }
 
   Future<void> _handleLogout() async {
@@ -331,6 +373,7 @@ class _AuthGateState extends State<AuthGate> {
     if (!widget.apiService.isAuthenticated) {
       return LoginScreen(
         apiService: widget.apiService,
+        initialErrorMessage: _authNoticeMessage,
         onLoginSuccess: _onAuthStateChanged,
       );
     }

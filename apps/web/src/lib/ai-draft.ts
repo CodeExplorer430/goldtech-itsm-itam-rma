@@ -1,5 +1,6 @@
 import {
   AiDraftLanguage,
+  DraftCapability,
   DraftOriginInput,
   DraftProvenance,
   DraftRequest,
@@ -21,13 +22,15 @@ export function validateAiSourceText(sourceText: string): string | null {
 
 export function buildDraftRequest(
   sourceText: string,
-  language: AiDraftLanguage
+  language: AiDraftLanguage,
+  externalProcessingConsent = false
 ): DraftRequest {
   return {
     task: "refine_ticket",
     sourceText: sourceText.trim(),
     language,
     recordKind: "ticket",
+    externalProcessingConsent: externalProcessingConsent === true,
   };
 }
 
@@ -95,25 +98,20 @@ export function createAcceptedDraftOrigin(sourceText: string): DraftOriginInput 
   };
 }
 
-export interface AiCapabilityResponse {
-  enabled?: boolean;
-  external?: boolean | null;
-  provider?: string | null;
-  qualified?: boolean | null;
-}
+export type AiCapabilityResponse = DraftCapability;
 
 export interface AiCapabilityState {
   enabled: boolean;
   external: boolean | null;
   externalBoundaryUnknown: boolean;
-  provider: string | null;
   qualified: boolean;
+  consentRequired: boolean;
 }
 
 /**
  * Resolves AI service capability safely. When the backend capability endpoint
  * is absent (404) or omits boundary metadata, falls back fail-closed with
- * externalBoundaryUnknown = true so pre-send consent is required.
+ * externalBoundaryUnknown = true and consentRequired = true.
  */
 export function resolveAiCapabilityState(
   raw?: AiCapabilityResponse | null
@@ -123,30 +121,38 @@ export function resolveAiCapabilityState(
       enabled: true,
       external: null,
       externalBoundaryUnknown: true,
-      provider: null,
       qualified: false,
+      consentRequired: true,
     };
   }
 
   const hasKnownBoundary = typeof raw.external === "boolean";
+  const external = hasKnownBoundary ? (raw.external as boolean) : null;
+  const consentRequired =
+    typeof raw.consentRequired === "boolean"
+      ? raw.consentRequired
+      : external !== false;
+
   return {
     enabled: raw.enabled !== false,
-    external: hasKnownBoundary ? (raw.external as boolean) : null,
+    external,
     externalBoundaryUnknown: !hasKnownBoundary,
-    provider:
-      typeof raw.provider === "string" && raw.provider.trim()
-        ? raw.provider.trim()
-        : null,
     qualified: raw.qualified === true,
+    consentRequired,
   };
 }
 
 /**
  * Never transmit text without explicit opt-in consent unless backend
- * capability explicitly certifies local-only processing (external === false).
+ * capability explicitly certifies local-only processing (external === false
+ * and consentRequired === false).
  */
 export function requiresPreSendConsent(capability: AiCapabilityState): boolean {
-  return capability.external !== false || capability.externalBoundaryUnknown;
+  return (
+    capability.consentRequired ||
+    capability.external !== false ||
+    capability.externalBoundaryUnknown
+  );
 }
 
 /**
@@ -166,19 +172,189 @@ export function formatAiDraftError(
   code: string | undefined,
   fallbackFormatted: string
 ): string {
-  if (status === 503) {
-    return code === "ai_disabled"
-      ? "AI documentation assistant is disabled on the server. Your manual description was preserved."
-      : "AI documentation assistant is unavailable or unconfigured on the server. Your manual description was preserved.";
+  if (status === 403) {
+    if (code === "ai_consent_required") {
+      return "External AI processing consent is required before sending text to an external provider. Your manual description was preserved.";
+    }
+    if (code === "ai_context_required") {
+      return "Ticket context is required for this AI operation. Your manual description was preserved.";
+    }
+    return "You are not authorized to use AI refinement for this request. Your manual description was preserved.";
   }
-  if (status === 504) {
-    return "AI refinement request timed out. Your manual description was preserved.";
+  if (status === 429 || code === "ai_busy") {
+    return "AI drafting service is currently busy handling another request. Please retry shortly; your manual description was preserved.";
   }
   if (status === 502) {
     return "AI drafting service returned an invalid response. Your manual description was preserved.";
   }
-  if (status === 403) {
-    return "You are not authorized to use AI refinement for this request. Your manual description was preserved.";
+  if (status === 503) {
+    if (code === "ai_disabled") {
+      return "AI documentation assistant is disabled on the server. Your manual description was preserved.";
+    }
+    if (code === "ai_circuit_open") {
+      return "AI documentation assistant is temporarily paused after repeated provider errors. Your manual description was preserved.";
+    }
+    return "AI documentation assistant is unavailable or unconfigured on the server. Your manual description was preserved.";
+  }
+  if (status === 504) {
+    return "AI refinement request timed out. Your manual description was preserved.";
   }
   return fallbackFormatted;
+}
+
+export type TicketAiRefinementOutcome =
+  | {
+      kind: "blocked";
+      reason: "disabled" | "invalid_input" | "consent_required";
+      message: string;
+      highlightConsent: boolean;
+      nextPreSendConsent: boolean;
+    }
+  | {
+      kind: "needs_clarification";
+      warnings: string[];
+      provenance: DraftProvenance | null;
+      nextPreSendConsent: false;
+    }
+  | {
+      kind: "suggestion";
+      sourceText: string;
+      suggestion: string;
+      warnings: string[];
+      provenance: DraftProvenance | null;
+      requiresUserReview: boolean;
+      nextPreSendConsent: false;
+    }
+  | {
+      kind: "empty";
+      message: string;
+      nextPreSendConsent: false;
+    }
+  | {
+      kind: "error";
+      message: string;
+      highlightConsent: boolean;
+      nextPreSendConsent: false;
+    };
+
+export async function executeTicketAiRefinement(params: {
+  description: string;
+  language: AiDraftLanguage;
+  capability: AiCapabilityState;
+  hasPreSendConsent: boolean;
+  requestDraft: (payload: DraftRequest) => Promise<DraftResponse>;
+  extractErrorDetails?: (err: unknown) => {
+    status?: number;
+    code?: string;
+    fallbackMessage: string;
+  };
+}): Promise<TicketAiRefinementOutcome> {
+  const {
+    description,
+    language,
+    capability,
+    hasPreSendConsent,
+    requestDraft,
+    extractErrorDetails,
+  } = params;
+
+  if (!capability.enabled) {
+    return {
+      kind: "blocked",
+      reason: "disabled",
+      message:
+        "AI documentation assistant is disabled by server configuration. Your manual description remains usable.",
+      highlightConsent: false,
+      nextPreSendConsent: hasPreSendConsent,
+    };
+  }
+
+  const validationError = validateAiSourceText(description);
+  if (validationError) {
+    return {
+      kind: "blocked",
+      reason: "invalid_input",
+      message: validationError,
+      highlightConsent: false,
+      nextPreSendConsent: hasPreSendConsent,
+    };
+  }
+
+  const consentRequired = requiresPreSendConsent(capability);
+  if (consentRequired && !hasPreSendConsent) {
+    return {
+      kind: "blocked",
+      reason: "consent_required",
+      message:
+        "Pre-send consent required: confirm the Pre-Send AI Processing Boundary Notice opt-in checkbox before sending text for AI refinement.",
+      highlightConsent: true,
+      nextPreSendConsent: false,
+    };
+  }
+
+  const consentForRequest = consentRequired && hasPreSendConsent;
+  try {
+    const response = await requestDraft(
+      buildDraftRequest(description, language, consentForRequest)
+    );
+    const interpreted = interpretDraftResponse(response);
+
+    if (interpreted.kind === "needs_clarification") {
+      return {
+        kind: "needs_clarification",
+        warnings:
+          interpreted.warnings.length > 0
+            ? interpreted.warnings
+            : [
+                "Additional factual details are required before an AI refinement can be proposed. Your manual description was kept unchanged.",
+              ],
+        provenance: interpreted.provenance,
+        nextPreSendConsent: false,
+      };
+    }
+
+    if (interpreted.kind === "suggestion") {
+      return {
+        kind: "suggestion",
+        sourceText: interpreted.sourceText || description.trim(),
+        suggestion: interpreted.suggestion,
+        warnings: interpreted.warnings,
+        provenance: interpreted.provenance,
+        requiresUserReview: interpreted.requiresUserReview,
+        nextPreSendConsent: false,
+      };
+    }
+
+    return {
+      kind: "empty",
+      message:
+        "AI refinement returned no suggestion for the provided text. Please proceed with manual editing.",
+      nextPreSendConsent: false,
+    };
+  } catch (err) {
+    const details = extractErrorDetails
+      ? extractErrorDetails(err)
+      : {
+          status:
+            typeof err === "object" && err !== null && "status" in err
+              ? Number((err as { status?: unknown }).status)
+              : undefined,
+          code:
+            typeof err === "object" && err !== null && "code" in err
+              ? String((err as { code?: unknown }).code)
+              : undefined,
+          fallbackMessage:
+            "AI refinement endpoint unavailable. Manual editing preserved.",
+        };
+    return {
+      kind: "error",
+      message: formatAiDraftError(
+        details.status,
+        details.code,
+        details.fallbackMessage
+      ),
+      highlightConsent: details.code === "ai_consent_required",
+      nextPreSendConsent: false,
+    };
+  }
 }

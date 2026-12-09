@@ -53,6 +53,13 @@ export interface DraftOriginPage {
   nextCursor: string | null;
 }
 
+export interface DraftCapability {
+  enabled: boolean;
+  external?: boolean;
+  qualified?: boolean;
+  consentRequired?: boolean;
+}
+
 export interface DraftRequest {
   task: string;
   sourceText?: string | null;
@@ -60,6 +67,7 @@ export interface DraftRequest {
   sourceVersion?: number | null;
   language?: AiDraftLanguage | string;
   recordKind?: string;
+  externalProcessingConsent?: boolean;
 }
 
 export interface DraftProvenance {

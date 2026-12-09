@@ -58,12 +58,18 @@ export const Modal: React.FC<ModalProps> = ({
         e.preventDefault();
         return;
       }
+      const active = document.activeElement as HTMLElement | null;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      if (!active || !container.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+        return;
+      }
+      if (e.shiftKey && (active === first || active === container)) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && (active === last || active === container)) {
         e.preventDefault();
         first.focus();
       }

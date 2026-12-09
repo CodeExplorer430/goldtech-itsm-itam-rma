@@ -302,15 +302,41 @@ export async function apiClient<T>(
     }
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const {
+    timeoutMs: optTimeoutMs,
+    idempotencyKey: _idempotencyKey,
+    version: _version,
+    skipCsrf: _skipCsrf,
+    signal: callerSignal,
+    ...fetchOptions
+  } = options;
+  const effectiveTimeoutMs = optTimeoutMs ?? timeoutMs;
+
+  const timeoutController = new AbortController();
+  const timeoutId = setTimeout(() => timeoutController.abort(), effectiveTimeoutMs);
+
+  let combinedSignal: AbortSignal = timeoutController.signal;
+  let cleanupCallerSignal: (() => void) | null = null;
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      timeoutController.abort(callerSignal.reason);
+      combinedSignal = timeoutController.signal;
+    } else if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function") {
+      combinedSignal = AbortSignal.any([callerSignal, timeoutController.signal]);
+    } else {
+      const onCallerAbort = () => timeoutController.abort(callerSignal.reason);
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+      cleanupCallerSignal = () => callerSignal.removeEventListener("abort", onCallerAbort);
+    }
+  }
 
   try {
     const response = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       headers,
       credentials: "include",
-      signal: options.signal || controller.signal,
+      signal: combinedSignal,
     });
 
     if (response.status === 401) {
@@ -355,5 +381,6 @@ export async function apiClient<T>(
     return { data, etag, version };
   } finally {
     clearTimeout(timeoutId);
+    if (cleanupCallerSignal) cleanupCallerSignal();
   }
 }

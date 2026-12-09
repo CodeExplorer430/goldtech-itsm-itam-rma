@@ -108,9 +108,11 @@ export const PreSendAiBoundaryNotice: React.FC<PreSendAiBoundaryNoticeProps> = (
     : isCapabilityChecking
       ? "Checking AI Boundary..."
       : !capability.externalBoundaryUnknown && capability.external === false
-        ? `Local-Only${capability.provider ? ` (${capability.provider})` : ""}`
+        ? capability.consentRequired
+          ? "Local-Only (Consent Required)"
+          : "Local-Only"
         : capability.external === true
-          ? `External Staging Provider${capability.provider ? ` (${capability.provider})` : ""}`
+          ? "External Staging Provider"
           : "External / Unverified Boundary";
 
   return (
@@ -129,28 +131,38 @@ export const PreSendAiBoundaryNotice: React.FC<PreSendAiBoundaryNoticeProps> = (
           <ShieldAlert className="h-3.5 w-3.5 text-brand-primary shrink-0" />
           <span>Pre-Send AI Processing Boundary Notice</span>
         </div>
-        <span className="rounded-full border border-border-default bg-white px-2 py-0.5 text-[10px] font-medium text-text-primary">
-          {boundaryBadge}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {!aiDisabled && !capability.qualified && (
+            <span className="rounded-full border border-status-warning/40 bg-status-warning/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7a4b00]">
+              Unqualified
+            </span>
+          )}
+          <span className="rounded-full border border-border-default bg-white px-2 py-0.5 text-[10px] font-medium text-text-primary">
+            {boundaryBadge}
+          </span>
+        </div>
       </div>
 
       {aiDisabled ? (
         <p className="leading-relaxed">
-          AI documentation drafting is currently disabled on the server. Manual ticket description entry remains fully available.
+          AI documentation drafting is currently disabled or unconfigured on the server. Manual ticket description entry and submission remain fully available.
         </p>
       ) : (
         <>
           <p className="leading-relaxed">
             {consentRequired
-              ? "Your ticket description text will be transmitted to the configured AI drafting service (local model or external staging provider when server boundary is external or unverified). Avoid including sensitive credentials or confidential data. Original input is always preserved if declined, cancelled, or on service errors."
-              : `Server capability certifies local-only AI processing${
-                  capability.provider ? ` (${capability.provider})` : ""
-                }. Your description text stays on the configured local host. Human review is required before saving.`}
+              ? capability.external === true
+                ? "Your ticket description text will be transmitted to an external staging AI drafting provider. Explicit pre-send consent is required. Avoid including sensitive credentials or confidential data. Original input is always preserved if declined, cancelled, or on service errors."
+                : "Your ticket description text will be transmitted to the configured AI drafting service (server boundary is external or unverified). Explicit pre-send consent is required. Avoid including sensitive credentials or confidential data. Original input is always preserved if declined, cancelled, or on service errors."
+              : "Server capability certifies local-only AI processing. Your description text stays on the configured local host. Human review is required before saving."}
           </p>
 
           {!capability.qualified && (
-            <p className="font-medium text-[#7a4b00]">
-              Model qualification notice: current models are experimental/unqualified; verify all facts manually before saving.
+            <p
+              data-testid="ai-unqualified-capability-notice"
+              className="font-medium text-[#7a4b00]"
+            >
+              Model qualification notice: current models are experimental/unqualified; verify all facts manually before saving, or submit your ticket manually without AI.
             </p>
           )}
 

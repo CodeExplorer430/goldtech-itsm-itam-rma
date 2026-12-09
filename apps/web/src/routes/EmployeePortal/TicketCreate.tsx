@@ -21,14 +21,10 @@ import {
 import {
   AiCapabilityResponse,
   AiCapabilityState,
-  buildDraftRequest,
   createAcceptedDraftOrigin,
-  formatAiDraftError,
-  interpretDraftResponse,
+  executeTicketAiRefinement,
   MAX_AI_SOURCE_TEXT_LENGTH,
-  requiresPreSendConsent,
   resolveAiCapabilityState,
-  validateAiSourceText,
 } from "../../lib/ai-draft";
 import {
   AiDraftLanguage,
@@ -109,79 +105,72 @@ export const TicketCreate: React.FC = () => {
   }, []);
 
   const aiDisabled = !aiCapability.enabled;
-  const consentRequired = requiresPreSendConsent(aiCapability);
 
   const handleAiRefine = async () => {
-    if (aiDisabled) {
-      setErrorMsg(
-        "AI documentation assistant is disabled by server configuration. Your manual description remains usable."
-      );
-      return;
-    }
-
-    const validationError = validateAiSourceText(description);
-    if (validationError) {
-      setErrorMsg(validationError);
-      return;
-    }
-
-    if (consentRequired && !hasPreSendConsent) {
-      setConsentPromptHighlighted(true);
-      setErrorMsg(
-        "Pre-send consent required: confirm the Pre-Send AI Processing Boundary Notice opt-in checkbox before sending text for AI refinement."
-      );
-      return;
-    }
-
-    setConsentPromptHighlighted(false);
     setErrorMsg(null);
     setClarificationNotice(null);
     setIsAiLoading(true);
 
     try {
-      const response = await apiClient<DraftResponse>("/api/v1/ai/document-drafts", {
-        method: "POST",
-        body: JSON.stringify(buildDraftRequest(description, aiLanguage)),
-        timeoutMs: 30000,
+      const outcome = await executeTicketAiRefinement({
+        description,
+        language: aiLanguage,
+        capability: aiCapability,
+        hasPreSendConsent,
+        requestDraft: async (payload) => {
+          const response = await apiClient<DraftResponse>("/api/v1/ai/document-drafts", {
+            method: "POST",
+            body: JSON.stringify(payload),
+            timeoutMs: 30000,
+          });
+          return response.data;
+        },
+        extractErrorDetails: (err) => {
+          const apiErr = err instanceof ApiError ? err : null;
+          return {
+            status: apiErr?.status,
+            code: apiErr?.code,
+            fallbackMessage: formatApiError(
+              err,
+              "AI refinement endpoint unavailable. Manual editing preserved."
+            ),
+          };
+        },
       });
 
-      const interpreted = interpretDraftResponse(response.data);
-      if (interpreted.kind === "needs_clarification") {
+      setHasPreSendConsent(outcome.nextPreSendConsent);
+
+      if (outcome.kind === "blocked") {
+        setConsentPromptHighlighted(outcome.highlightConsent);
+        setErrorMsg(outcome.message);
+        return;
+      }
+
+      setConsentPromptHighlighted(false);
+
+      if (outcome.kind === "needs_clarification") {
         // Never surface suggestion text or overwrite manual text on clarification
         setClarificationNotice({
-          warnings:
-            interpreted.warnings.length > 0
-              ? interpreted.warnings
-              : [
-                  "Additional factual details are required before an AI refinement can be proposed. Your manual description was kept unchanged.",
-                ],
-          provenance: interpreted.provenance,
+          warnings: outcome.warnings,
+          provenance: outcome.provenance,
         });
         return;
       }
 
-      if (interpreted.kind === "suggestion") {
-        setAiSourceSnapshot(interpreted.sourceText || description.trim());
-        setEditableRefinedDesc(interpreted.suggestion);
-        setAiWarnings(interpreted.warnings);
-        setAiProvenance(interpreted.provenance);
-        setAiRequiresReview(interpreted.requiresUserReview);
+      if (outcome.kind === "suggestion") {
+        setAiSourceSnapshot(outcome.sourceText);
+        setEditableRefinedDesc(outcome.suggestion);
+        setAiWarnings(outcome.warnings);
+        setAiProvenance(outcome.provenance);
+        setAiRequiresReview(outcome.requiresUserReview);
         setAiModalOpen(true);
         return;
       }
 
-      setErrorMsg(
-        "AI refinement returned no suggestion for the provided text. Please proceed with manual editing."
-      );
-    } catch (err) {
-      const apiErr = err instanceof ApiError ? err : null;
-      setErrorMsg(
-        formatAiDraftError(
-          apiErr?.status,
-          apiErr?.code,
-          formatApiError(err, "AI refinement endpoint unavailable. Manual editing preserved.")
-        )
-      );
+      if (outcome.kind === "error") {
+        setConsentPromptHighlighted(outcome.highlightConsent);
+      }
+      setErrorMsg(outcome.message);
     } finally {
       setIsAiLoading(false);
     }

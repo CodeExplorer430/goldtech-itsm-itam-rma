@@ -1,18 +1,23 @@
-import { describe, it, expect } from "vitest";
-import { isValidQrToken } from "../api-client";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { apiClient, isValidQrToken } from "../api-client";
+import {
+  canPerformTechnicianActions,
+  canReadTicketTechnical,
+  formatTicketFindings,
+  getTicketEventDisplay,
+  getVisibleTechnicalSummary,
+} from "../../routes/EmployeePortal/TicketDetail";
 import {
   AssetPage,
   AssetTechnicalReport,
   AssetView,
   CaseDto,
   CasePage,
-  HistoryPage,
+  Diagnosis,
   IntakeRequest,
   RegisterAsset,
   ServiceCommand,
   ServiceReport,
-  Ticket,
-  TicketEvent,
 } from "../types";
 
 describe("OpenAPI Asset & RMA adapter contracts", () => {
@@ -140,57 +145,135 @@ describe("OpenAPI Asset & RMA adapter contracts", () => {
       isDraft: false,
     };
     expect(report.isDraft).toBe(false);
+  });
 
-    const redactedTicket: Ticket = {
-      id: "55555555-5555-5555-5555-555555555555",
-      requesterId: "66666666-6666-6666-6666-666666666666",
-      reportedBy: "juan.requester",
-      technicianId: "77777777-7777-7777-7777-777777777777",
-      title: "Workstation cannot reach network printer",
-      description: "Printer queue stays offline after reboot.",
-      sourceChannel: "Web",
-      status: "InProgress",
-      version: 3,
-      createdAt: "2026-12-08T01:00:00Z",
-      findings: [],
+  it("enforces TicketDetail technical visibility and requester privacy helpers across roles", () => {
+    const requesterSession = { id: "66666666-6666-6666-6666-666666666666", roles: ["Requester"] };
+    const assignedTechSession = { id: "77777777-7777-7777-7777-777777777777", roles: ["Technician"] };
+    const unassignedTechSession = { id: "99999999-9999-9999-9999-999999999999", roles: ["Technician"] };
+    const supervisorSession = { id: "88888888-8888-8888-8888-888888888888", roles: ["Supervisor"] };
+
+    const assignedTicket = {
+      technicianId: assignedTechSession.id,
+      findings: ["  PSU rail unstable  ", "Replaced cable"],
+      verifiedDiagnosisId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    };
+    const unassignedTicket = {
+      technicianId: null,
+      findings: "Internal notes",
+      verifiedDiagnosisId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    };
+
+    expect(canReadTicketTechnical(requesterSession, assignedTicket)).toBe(false);
+    expect(canReadTicketTechnical(unassignedTechSession, assignedTicket)).toBe(false);
+    expect(canReadTicketTechnical(unassignedTechSession, unassignedTicket)).toBe(false);
+    expect(canReadTicketTechnical(assignedTechSession, assignedTicket)).toBe(true);
+    expect(canReadTicketTechnical(supervisorSession, assignedTicket)).toBe(true);
+    expect(canReadTicketTechnical(supervisorSession, unassignedTicket)).toBe(true);
+    expect(canReadTicketTechnical(null, assignedTicket)).toBe(false);
+
+    expect(canPerformTechnicianActions(requesterSession, assignedTicket)).toBe(false);
+    expect(canPerformTechnicianActions(unassignedTechSession, assignedTicket)).toBe(false);
+    expect(canPerformTechnicianActions(unassignedTechSession, unassignedTicket)).toBe(false);
+    expect(canPerformTechnicianActions(supervisorSession, assignedTicket)).toBe(false);
+    expect(canPerformTechnicianActions(assignedTechSession, assignedTicket)).toBe(true);
+
+    const sampleDiagnosis: Diagnosis = {
+      id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      ticketId: "55555555-5555-5555-5555-555555555555",
       workCycle: 1,
-      verifiedDiagnosisId: null,
+      verifiedBy: assignedTechSession.id,
+      text: "Faulty power supply rail",
+      evidence: "Multimeter 3.1V on 5V rail",
+      at: "2026-12-08T02:00:00Z",
     };
-    expect(redactedTicket.findings).toEqual([]);
-    expect(redactedTicket.verifiedDiagnosisId).toBeNull();
 
-    const redactedEvents: TicketEvent[] = [
-      {
-        id: 1,
-        ticketId: redactedTicket.id,
-        actorId: redactedTicket.requesterId,
-        action: "create",
-        text: redactedTicket.description,
-        at: "2026-12-08T01:00:00Z",
-      },
-      {
-        id: 2,
-        ticketId: redactedTicket.id,
-        actorId: "88888888-8888-8888-8888-888888888888",
-        action: "assign",
-        text: null,
-        at: "2026-12-08T01:05:00Z",
-      },
-      {
-        id: 3,
-        ticketId: redactedTicket.id,
-        actorId: "77777777-7777-7777-7777-777777777777",
-        action: "start",
-        text: null,
-        at: "2026-12-08T01:10:00Z",
-      },
-    ];
-    const redactedHistory: HistoryPage = {
-      items: redactedEvents,
-      nextCursor: 3,
-    };
-    expect(redactedHistory.items[1].text).toBeNull();
-    expect(redactedHistory.items[2].text).toBeNull();
-    expect(redactedHistory.nextCursor).toBe(3);
+    expect(formatTicketFindings(assignedTicket.findings)).toBe("PSU rail unstable\nReplaced cable");
+    expect(formatTicketFindings("  Single finding  ")).toBe("Single finding");
+    expect(formatTicketFindings(null)).toBe("");
+
+    expect(getVisibleTechnicalSummary(assignedTicket, sampleDiagnosis, false)).toEqual({
+      visible: false,
+      findingsText: "",
+      diagnosis: null,
+    });
+    expect(getVisibleTechnicalSummary(assignedTicket, sampleDiagnosis, true)).toEqual({
+      visible: true,
+      findingsText: "PSU rail unstable\nReplaced cable",
+      diagnosis: sampleDiagnosis,
+    });
+
+    expect(getTicketEventDisplay({ text: null }, false)).toEqual({
+      isPlaceholder: true,
+      displayText: "Technical text withheld per requester privacy policy",
+    });
+    expect(getTicketEventDisplay({ text: null }, true)).toEqual({
+      isPlaceholder: true,
+      displayText: "No event details recorded.",
+    });
+    expect(getTicketEventDisplay({ text: "   " }, true)).toEqual({
+      isPlaceholder: true,
+      displayText: "No event details recorded.",
+    });
+    expect(getTicketEventDisplay({ text: "Printer offline" }, false)).toEqual({
+      isPlaceholder: false,
+      displayText: "Printer offline",
+    });
+  });
+
+  describe("apiClient combined timeoutMs and caller AbortSignal", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("aborts via timeoutMs even when caller also supplies a non-aborted signal", async () => {
+      vi.useFakeTimers();
+      const callerController = new AbortController();
+      const fetchMock = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        });
+      });
+      globalThis.fetch = fetchMock as typeof fetch;
+
+      const reqPromise = apiClient("/api/v1/ai/capabilities", {
+        method: "GET",
+        timeoutMs: 250,
+        signal: callerController.signal,
+      });
+
+      const assertion = expect(reqPromise).rejects.toThrow(/Aborted/);
+      await vi.advanceTimersByTimeAsync(260);
+      await assertion;
+      expect(callerController.signal.aborted).toBe(false);
+    });
+
+    it("aborts immediately when caller signal aborts before timeoutMs", async () => {
+      const callerController = new AbortController();
+      const fetchMock = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          if (init?.signal?.aborted) {
+            reject(new DOMException("Caller Aborted", "AbortError"));
+            return;
+          }
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Caller Aborted", "AbortError"));
+          });
+        });
+      });
+      globalThis.fetch = fetchMock as typeof fetch;
+
+      const reqPromise = apiClient("/api/v1/ai/capabilities", {
+        method: "GET",
+        timeoutMs: 10000,
+        signal: callerController.signal,
+      });
+      callerController.abort();
+
+      await expect(reqPromise).rejects.toThrow(/Aborted/);
+    });
   });
 });

@@ -259,38 +259,159 @@ async function run() {
     await page.screenshot({ path: path.join(screenshotsDir, "07-offline-resilience.png") });
 
     // -------------------------------------------------------------
-    // Flow 9: AI Pre-Send Consent Gate & Unavailable Fail-Closed (Preserves Input)
+    // Flow 9: AI Capability Contract, Pre-Send Consent Gate & Fail-Closed Preservation
     // -------------------------------------------------------------
-    console.log("\n[Test 9] Verify AI pre-send consent gate blocks unconsented send and 503 preserves input");
-    let aiRequestsBeforeConsent = 0;
-    const aiReqListener = (req) => {
-      if (req.url().includes("/api/v1/ai/document-drafts")) {
-        aiRequestsBeforeConsent++;
-      }
-    };
-    page.on("request", aiReqListener);
-    await page.click('button:has-text("Refine Description")');
-    await page.waitForTimeout(300);
-    if (aiRequestsBeforeConsent !== 0) {
-      throw new Error("AI request was sent without explicit pre-send consent!");
-    }
-    console.log("✓ Pre-send boundary gate blocked transmission until explicit consent");
-
-    await page.check("#ai-presend-consent");
-    const [aiResp] = await Promise.all([
-      page.waitForResponse((res) => res.url().includes("/api/v1/ai/document-drafts") && res.request().method() === "POST"),
-      page.click('button:has-text("Send for AI Refinement")'),
+    console.log("\n[Test 9] Verify GET /api/v1/ai/capabilities contract, consent gate, and input preservation");
+    const [capResp] = await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes("/api/v1/ai/capabilities") && res.request().method() === "GET"
+      ),
+      page.goto(`${BASE_URL}/tickets/new`),
     ]);
-    page.off("request", aiReqListener);
-    if (aiResp.status() !== 503 && aiResp.status() !== 502 && aiResp.status() !== 403) {
-      throw new Error(`Expected unavailable/disabled status when server AI unconfigured, got ${aiResp.status()}`);
+    if (capResp.status() !== 200) {
+      throw new Error(`Expected 200 from GET /api/v1/ai/capabilities, got HTTP ${capResp.status()}`);
     }
-    await page.waitForSelector('[role="alert"]', { timeout: 8000 });
-    const descAfterAiFail = await page.inputValue("#ticket-desc-input");
-    if (descAfterAiFail !== "This submission should fail cleanly without fake success.") {
-      throw new Error("Manual input was overwritten on AI failure!");
+    const aiCap = await capResp.json();
+    if (
+      typeof aiCap.enabled !== "boolean" ||
+      typeof aiCap.external !== "boolean" ||
+      typeof aiCap.qualified !== "boolean" ||
+      typeof aiCap.consentRequired !== "boolean" ||
+      "provider" in aiCap
+    ) {
+      throw new Error(`Unexpected DraftCapability payload: ${JSON.stringify(aiCap)}`);
     }
-    console.log("✓ AI unavailable showed clean error and preserved user input");
+    console.log(`✓ Verified DraftCapability contract: ${JSON.stringify(aiCap)}`);
+
+    const preservedDescription = "This submission should fail cleanly without fake success.";
+    await page.fill("#ticket-title-input", "AI capability & consent contract check");
+    await page.fill("#ticket-desc-input", preservedDescription);
+
+    await page.waitForSelector('[data-testid="ai-presend-boundary-notice"]', { timeout: 5000 });
+    await page.waitForFunction(
+      () => !document.body.innerText.includes("Checking AI Boundary..."),
+      null,
+      { timeout: 6000 }
+    );
+
+    if (aiCap.enabled && !aiCap.qualified) {
+      await page.waitForSelector('[data-testid="ai-unqualified-capability-notice"]', { timeout: 5000 });
+    }
+    if (await page.locator('button[type="submit"]').isDisabled()) {
+      throw new Error("Manual ticket submission button must stay enabled regardless of AI qualification/enabled state!");
+    }
+
+    if (!aiCap.enabled) {
+      const refineDisabled = await page.locator('button:has-text("Refine Description")').isDisabled();
+      if (!refineDisabled) {
+        throw new Error("Expected Refine Description button to be disabled when capability.enabled is false!");
+      }
+      if ((await page.locator("#ai-presend-consent").count()) !== 0) {
+        throw new Error("Did not expect consent checkbox when AI is disabled!");
+      }
+      const failClosedCheck = await page.evaluate(async () => {
+        const csrfRes = await fetch("/api/v1/auth/csrf", { credentials: "include" });
+        const csrf = (await csrfRes.json()).token;
+        const res = await fetch("/api/v1/ai/document-drafts", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrf },
+          body: JSON.stringify({
+            task: "refine_ticket",
+            sourceText: "Scanner failed at bay 2",
+            language: "en",
+            recordKind: "ticket",
+            externalProcessingConsent: false,
+          }),
+        });
+        let code = null;
+        try {
+          code = (await res.json()).code ?? null;
+        } catch {
+          code = null;
+        }
+        return { status: res.status, code };
+      });
+      if (failClosedCheck.status !== 503 && !(failClosedCheck.status === 403 && failClosedCheck.code === "ai_consent_required")) {
+        throw new Error(`Expected fail-closed 503 or 403 ai_consent_required, got ${JSON.stringify(failClosedCheck)}`);
+      }
+      console.log(`✓ AI disabled state honored in UI and POST /api/v1/ai/document-drafts failed closed (${failClosedCheck.status})`);
+    } else if (aiCap.consentRequired || aiCap.external) {
+      let aiRequestsBeforeConsent = 0;
+      const aiReqListener = (req) => {
+        if (req.url().includes("/api/v1/ai/document-drafts")) {
+          aiRequestsBeforeConsent++;
+        }
+      };
+      page.on("request", aiReqListener);
+      await page.click('button:has-text("Refine Description")');
+      await page.waitForTimeout(300);
+      if (aiRequestsBeforeConsent !== 0) {
+        throw new Error("AI request was sent without explicit pre-send consent!");
+      }
+      console.log("✓ Pre-send boundary gate blocked transmission until explicit consent");
+
+      await page.check("#ai-presend-consent");
+      const [aiResp] = await Promise.all([
+        page.waitForResponse((res) => res.url().includes("/api/v1/ai/document-drafts") && res.request().method() === "POST"),
+        page.click('button:has-text("Send for AI Refinement")'),
+      ]);
+      page.off("request", aiReqListener);
+
+      const sentPayload = aiResp.request().postDataJSON();
+      if (sentPayload?.externalProcessingConsent !== true) {
+        throw new Error(`Expected externalProcessingConsent: true, got ${JSON.stringify(sentPayload)}`);
+      }
+
+      const consentStillChecked = await page.isChecked("#ai-presend-consent");
+      if (consentStillChecked) {
+        throw new Error("Expected hasPreSendConsent checkbox to reset to false after refinement request completes!");
+      }
+
+      if (aiCap.external) {
+        const noConsentCheck = await page.evaluate(async () => {
+          const csrfRes = await fetch("/api/v1/auth/csrf", { credentials: "include" });
+          const csrf = (await csrfRes.json()).token;
+          const res = await fetch("/api/v1/ai/document-drafts", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrf },
+            body: JSON.stringify({
+              task: "refine_ticket",
+              sourceText: "Scanner failed at bay 2",
+              language: "en",
+              recordKind: "ticket",
+              externalProcessingConsent: false,
+            }),
+          });
+          const body = await res.json().catch(() => ({}));
+          return { status: res.status, code: body.code ?? null };
+        });
+        if (noConsentCheck.status !== 403 || noConsentCheck.code !== "ai_consent_required") {
+          throw new Error(`Expected 403 ai_consent_required for unconsented external draft, got ${JSON.stringify(noConsentCheck)}`);
+        }
+      }
+      console.log(`✓ Consented AI draft request sent externalProcessingConsent=true and reset consent checkbox (status ${aiResp.status})`);
+    } else {
+      if ((await page.locator("#ai-presend-consent").count()) !== 0) {
+        throw new Error("Did not expect external consent gate when capability certifies local-only with consentRequired=false");
+      }
+      const [aiResp] = await Promise.all([
+        page.waitForResponse((res) => res.url().includes("/api/v1/ai/document-drafts") && res.request().method() === "POST"),
+        page.click('button:has-text("Refine Description")'),
+      ]);
+      const sentPayload = aiResp.request().postDataJSON();
+      if (sentPayload?.externalProcessingConsent !== false) {
+        throw new Error(`Expected externalProcessingConsent: false for local AI, got ${JSON.stringify(sentPayload)}`);
+      }
+      console.log(`✓ Local-only AI draft request sent externalProcessingConsent=false (status ${aiResp.status})`);
+    }
+
+    const descAfterAiCheck = await page.inputValue("#ticket-desc-input");
+    if (descAfterAiCheck !== preservedDescription) {
+      throw new Error("Manual input was overwritten during AI contract check!");
+    }
+    console.log("✓ Manual ticket description preserved and manual submission remains enabled");
 
     // -------------------------------------------------------------
     // Flow 10: ITAM Asset Registration, 64-Hex QR Label & Technical Report (AssetAdmin)
@@ -429,13 +550,54 @@ async function run() {
     }
     console.log("✓ Verified HTTP 412 stale concurrency rejection and real ticket assignment");
 
-    // Sign in as assigned mark.technician, start work and append internal worklog
+    // Sign in as mark.technician: verify unassigned technician vs assigned technician visibility
     await page.click('button:has-text("Sign Out")');
     await page.waitForSelector("#auth-username");
     await page.fill("#auth-username", "mark.technician");
     await page.fill("#auth-password", "TechnicianPass123!");
     await page.click('button[type="submit"]');
     await page.waitForSelector("text=mark.technician", { timeout: 8000 });
+
+    const unassignedTechCheck = await page.evaluate(async () => {
+      const csrfRes = await fetch("/api/v1/auth/csrf", { credentials: "include" });
+      const csrf = (await csrfRes.json()).token;
+
+      const createRes = await fetch("/api/v1/tickets", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-TOKEN": csrf,
+          "Idempotency-Key": "e2e-unassigned-tech-ticket",
+        },
+        body: JSON.stringify({
+          title: "Technician self-reported unassigned ticket",
+          description: "Checking unassigned technician technical visibility boundary.",
+          sourceChannel: "Web",
+        }),
+      });
+      const created = await createRes.json();
+      const diagRes = await fetch(`/api/v1/tickets/${created.id}/diagnosis`, { credentials: "include" });
+      return { createStatus: createRes.status, ticketId: created.id, diagStatus: diagRes.status };
+    });
+
+    if (unassignedTechCheck.createStatus !== 201 && unassignedTechCheck.createStatus !== 200) {
+      throw new Error(`Expected 201 creating unassigned technician ticket, got ${unassignedTechCheck.createStatus}`);
+    }
+    if (unassignedTechCheck.diagStatus !== 403) {
+      throw new Error(`Expected 403 on unassigned technician diagnosis read, got ${unassignedTechCheck.diagStatus}`);
+    }
+
+    await page.goto(`${BASE_URL}/tickets/${unassignedTechCheck.ticketId}`);
+    await page.waitForSelector("text=Requester Privacy Policy", { timeout: 8000 });
+    const unassignedText = await page.locator("main").innerText();
+    if (
+      unassignedText.includes("Technical Findings & Verified Diagnosis") ||
+      unassignedText.includes("Technician Service Actions")
+    ) {
+      throw new Error("Unassigned technician UI leaked technical findings or technician controls!");
+    }
+    console.log("✓ Unassigned technician visibility restricted cleanly (Requester Privacy Policy shown, technical sections hidden, /diagnosis 403)");
 
     const techCheck = await page.evaluate(async (ticketId) => {
       const csrfRes = await fetch("/api/v1/auth/csrf", { credentials: "include" });
@@ -476,7 +638,12 @@ async function run() {
     if (techCheck.startStatus !== 200 || techCheck.logStatus !== 200) {
       throw new Error(`Expected 200 start/worklog, got ${JSON.stringify(techCheck)}`);
     }
-    console.log("✓ Technician started ticket and logged internal worklog");
+
+    await page.goto(`${BASE_URL}/tickets/${createdTicketId}`);
+    await page.waitForSelector("text=Technical Findings & Verified Diagnosis", { timeout: 8000 });
+    await page.waitForSelector("text=Technician Service Actions", { timeout: 8000 });
+    await page.waitForSelector("text=Internal multimeter continuity fault on J3", { timeout: 8000 });
+    console.log("✓ Assigned technician saw technical sections, actions, and internal worklog");
 
     // Sign in as requester Juan and confirm PR #77 redaction + 403 /diagnosis
     await page.click('button:has-text("Sign Out")');
