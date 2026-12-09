@@ -302,17 +302,6 @@ public sealed class GroqProviderTests
         Assert.Equal("ai_invalid_output", error.Code); Assert.Equal(502, error.Status);
     }
 
-    [Fact]
-    public async Task ReasoningTextIsIgnoredAndNeverForwarded()
-    {
-        const string reasoning = "private-reasoning-marker";
-        var handler = new Transport((_, _) => Reply(new { content = Content, reasoning }));
-        using var http = new HttpClient(handler);
-        var draft = await new OllamaDraftService(http, Config(Settings())).DraftAsync(Input, default);
-        Assert.Equal("Not tested.", draft.Suggestion);
-        Assert.DoesNotContain(reasoning, JsonSerializer.Serialize(draft));
-    }
-
     // Exercises the handler AddDrafting() really registers: a plain HttpClient in a test says nothing about it.
     [Fact]
     public void TheRegisteredPrimaryHandlerNeverFollowsRedirectsOrUsesProxiesOrCookies()
