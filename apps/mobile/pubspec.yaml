@@ -1,6 +1,6 @@
 name: goldtech_field
 publish_to: none
-description: Goldtech field maintenance companion bootstrap.
+description: Goldtech field maintenance companion.
 version: 0.1.0+1
 environment:
   sdk: '>=3.8.0 <4.0.0'
