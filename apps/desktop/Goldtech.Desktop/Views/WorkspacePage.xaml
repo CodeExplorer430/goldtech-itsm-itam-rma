@@ -130,7 +130,7 @@
                 </StackPanel>
                 <TextBlock Text="{Binding AiUnavailableReason}" Style="{StaticResource LiveStatus}" Margin="0,4,0,0" />
                 <ContentControl Content="{Binding AiEditor}" IsTabStop="False" Margin="0,8,0,0" />
-                <Expander Header="Full audit history" Margin="0,12,0,0">
+                <Expander Header="Audit history" Margin="0,12,0,0">
                   <StackPanel>
                     <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=AuditList}" Text="No audit entries for this ticket." />
                     <ItemsControl x:Name="AuditList" ItemsSource="{Binding History}" AutomationProperties.Name="Audit history">
