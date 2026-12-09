@@ -9,6 +9,7 @@ With `RenderIngress__Host` set (not allowed together with `StagingProxy`):
 - The `Host` header must equal the configured DNS name. Every path except `/health/*` also needs exactly `X-Forwarded-Proto: https`, which sets the request scheme.
 - No client or proxy address is configured or read. `Forwarded`, `X-Forwarded-*`, `X-Original-*`, `X-Real-IP`, `True-Client-IP`, `CF-Connecting-IP` and `X-Correlation-ID` are removed before application code runs.
 - Sign-in has one fixed window of 30 requests per minute for all sources together. Identity locks an account out of new sign-ins for five minutes after five failed password checks.
+- Portal, static and API responses carry `Strict-Transport-Security: max-age=31536000` and `Content-Security-Policy: frame-ancestors 'none'`. HSTS has no `includeSubDomains` or preload. A browser that has visited refuses plain HTTP for that host name for a year, so keep any reuse of the name on HTTPS. Neither header is sent outside this mode.
 - Startup fails for a missing or non-DNS host, or when ASP.NET automatic forwarded headers are enabled.
 
 The figure 30 is an estimate, not a load test. One password check (PBKDF2-SHA512, 100,000 iterations) took about 0.1 s of one core on a development machine, so 30 a minute is about half of a 0.1-CPU instance. Sessions last eight hours, so a demonstration needs far fewer.

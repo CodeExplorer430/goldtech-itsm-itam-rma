@@ -73,6 +73,25 @@ public sealed class RenderIngressTests(PilotFixture f) : IDisposable
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        AssertBrowserProtections(response);
+    }
+
+    private static void AssertBrowserProtections(HttpResponseMessage response)
+    {
+        Assert.Equal("max-age=31536000", response.Headers.GetValues("Strict-Transport-Security").Single());
+        Assert.Equal("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
+    [Fact]
+    public async Task BrowserProtectionsCoverApiResponsesInRenderModeOnly()
+    {
+        using var outside = await f.Client().GetAsync("/api/v1/auth/me");
+        Assert.False(outside.Headers.Contains("Strict-Transport-Security"));
+        Assert.False(outside.Headers.Contains("Content-Security-Policy"));
+        using var app = CreateApp();
+        using var response = await Client(app).GetAsync("/api/v1/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        AssertBrowserProtections(response);
     }
 
     [Theory]

@@ -36,6 +36,9 @@ internal sealed class RenderIngress
         context.Response.Headers.XContentTypeOptions = "nosniff";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
         context.Response.Headers.CacheControl = "no-store";
+        // This host only: no includeSubDomains or preload for a name we may not own beyond the staging service.
+        context.Response.Headers.StrictTransportSecurity = "max-age=31536000";
+        context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
         await next();
     });
 
