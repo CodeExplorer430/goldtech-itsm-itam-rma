@@ -2,76 +2,108 @@ using System.Text.RegularExpressions;
 
 namespace Goldtech.Api.Ai;
 
+internal readonly record struct Cue(string Key, Regex Pattern);
+
 // Word lists behind BoundedFidelity. Deliberately small English and Filipino lexicons: they catch the usual ways a documentation
 // rewrite flips a fact, not every way. Anything outside them is invisible to the guard; human review remains mandatory.
 internal static class BoundedLexicon
 {
     private const RegexOptions Opts = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
     public static Regex R(string pattern) => new(pattern, Opts);
+    private static Cue C(string key, string pattern) => new(key, R(pattern));
 
     // Equivalent spellings collapse before cues are counted, so a harmless respelling never looks like a lost cue.
     public static readonly (Regex Pattern, string To)[] Canonical =
     [
         (R("[‘’`´]"), "'"),
         (R(@"\buntested\b"), "not tested"),
-        (R(@"(?<!\p{L})'?di(?!\p{L})"), "hindi"),
-        (R(@"\bposibleng\b"), "possible"),
+        (R(@"\bposibleng\b|\bposible\b"), "possible"),
+        (R(@"\bauthori[sz]ed\b"), "authorized"),
+        (R(@"\bneed(?:s|ed)?\b|\bkailangan\b"), "need"),
     ];
 
-    // Negation is one class so "no help" -> "did not resolve" is accepted, but dropping or adding any negation is not.
-    public static readonly Regex Negation = R(@"\b(?:not|no|never|without|cannot|none|nothing|nor|hindi|wala|walang|ayaw)\b|n't\b");
-
-    public static readonly (string Key, Regex Pattern)[] Phrases =
+    // English negation is one class ("no help" -> "did not resolve" is fine). The Filipino negations are not interchangeable:
+    // hindi (not), wala/walang (none/there is no), di (its contraction, kept apart) and ayaw (refuses).
+    public static readonly Cue[] Negation =
     [
-        ("hindi pa", R(@"\bhindi pa\b")), ("hindi pa tapos", R(@"\bhindi pa tapos\b")), ("hindi pa nasubukan", R(@"\bhindi pa nasubukan\b")),
-        ("not tested", R(@"\bnot tested\b")), ("not yet", R(@"\bnot yet\b")), ("not sure", R(@"\bnot sure\b")), ("hindi sigurado", R(@"\bhindi sigurado\b")),
+        C("neg", @"\b(?:not|no|never|without|cannot|none|nothing|nor)\b|n't\b"), C("hindi", @"\bhindi\b"), C("wala", @"\bwala(?:ng)?\b"),
+        C("di", @"(?<!\p{L})'?di(?!\p{L})"), C("ayaw", @"\bayaw\b"),
+        C("hindi pa", @"\bhindi pa\b"), C("di pa", @"(?<!\p{L})'?di pa\b"), C("hindi pa tapos", @"\bhindi pa tapos\b"), C("hindi pa nasubukan", @"\bhindi pa nasubukan\b"),
+        C("not tested", @"\bnot tested\b"), C("not yet", @"\bnot yet\b"), C("not sure", @"\bnot sure\b"), C("hindi sigurado", @"\bhindi sigurado\b"), C("di sigurado", @"(?<!\p{L})'?di sigurado\b"),
     ];
 
-    public static readonly (string Key, Regex Pattern)[] Uncertainty =
+    // Uncertainty and qualifiers: dropping any of them makes a claim firmer than the source.
+    public static readonly Cue[] Uncertainty =
     [
-        ("possible", R(@"\b(?:possible|possibly)\b")), ("likely", R(@"\b(?:likely|probably)\b")), ("suspected", R(@"\bsuspect(?:ed|s)?\b")),
-        ("appears", R(@"\b(?:appears?|seems?)\b")), ("baka", R(@"\bbaka\b")), ("siguro", R(@"\bsiguro\b")), ("parang", R(@"\bparang\b")),
+        C("possible", @"\b(?:possible|possibly)\b"), C("likely", @"\b(?:likely|probably)\b"), C("suspected", @"\bsuspect(?:ed|s)?\b"),
+        C("appears", @"\b(?:appears?|seems?)\b"), C("baka", @"\bbaka\b"), C("siguro", @"\bsiguro\b"), C("parang", @"\bparang\b"),
+        C("intermittent", @"\bintermittent(?:ly)?\b"), C("unknown", @"\bunknown\b"), C("unclear", @"\bunclear\b"), C("unconfirmed", @"\bunconfirmed\b"),
+        C("partial", @"\bpartial(?:ly)?\b"), C("zero", @"\bzero\b"), C("reported", @"\breported\b"), C("perhaps", @"\bperhaps\b"), C("could", @"\bcould\b"),
+        C("yata", @"\byata\b"), C("marahil", @"\bmarahil\b"), C("maaaring", @"\bmaaaring\b"), C("tila", @"\btila\b"), C("mukhang", @"\bmukhang\b"),
     ];
 
     // "may" is also the Filipino word for "there is", so it only counts in text that does not read as Filipino.
     public static readonly Regex May = R(@"\b(?:may|might|maybe)\b");
 
-    public static readonly (string Key, Regex Pattern)[] Status =
+    // Obligation, future, plan and condition. The future and planned forms are one cue, so "to be replaced" cannot become "was replaced".
+    public static readonly Cue[] Modality =
     [
-        ("pending", R(@"\b(?:pending|awaiting|waiting|nakabinbin|naghihintay)\b")), ("ongoing", R(@"\b(?:ongoing|in progress)\b")),
-        ("completed", R(@"\b(?:completed?|done|finished|performed)\b")), ("tested", R(@"\btested\b")), ("approved", R(@"\bapproved\b")),
-        ("rejected", R(@"\brejected\b")), ("released", R(@"\breleased\b")), ("replaced", R(@"\breplaced\b")), ("fixed", R(@"\b(?:fixed|repaired)\b")),
-        ("resolved", R(@"\bresolved\b")), ("passed", R(@"\bpassed\b")), ("failed", R(@"\bfailed\b")), ("tapos na", R(@"\btapos na\b")), ("subok na", R(@"\bsubok na\b")),
+        C("should", @"\bshould\b"), C("must", @"\bmust\b"), C("can", @"\bcan\b"), C("would", @"\bwould\b"), C("need", @"\bneed\b"), C("dapat", @"\bdapat\b"),
+        C("if", @"\bif\b"), C("only", @"\bonly\b"), C("future", @"\b(?:will(?: be)?|shall|going to be|to be|planned|scheduled|expected)\b"),
     ];
 
-    // A rewrite may repeat these only as often as the source does.
-    public static readonly (string Key, Regex Pattern)[] Forbidden =
+    public static readonly Cue[] Quantifiers = [C("some", @"\bsome\b"), C("any", @"\bany\b"), C("all", @"\ball\b"), C("every", @"\bevery\b"), C("one", @"\bone\b")];
+
+    public static readonly Cue[] Status =
     [
-        ("confirmed", R(@"\bconfirmed\b")), ("defective", R(@"\bdefective\b")), ("caused by", R(@"\bcaused by\b")), ("root cause", R(@"\broot cause\b")),
-        ("warranty approved", R(@"\bwarranty approved\b")), ("approved", R(@"\bapproved\b")), ("passed", R(@"\bpassed\b")), ("released", R(@"\breleased\b")),
-        ("replaced", R(@"\breplaced\b")), ("fixed", R(@"\bfixed\b")), ("resolved", R(@"\bresolved\b")), ("recommend", R(@"\brecommend(?:s|ed|ation)?\b")),
-        ("should replace", R(@"\bshould replace\b")), ("kailangang palitan", R(@"\bkailangang palitan\b")), ("na-approve", R(@"\bna-?approve\b")),
+        C("pending", @"\b(?:pending|awaiting|waiting|nakabinbin|naghihintay)\b"), C("ongoing", @"\b(?:ongoing|in progress)\b"),
+        C("completed", @"\b(?:completed?|done|finished|performed)\b"), C("tested", @"\btested\b"), C("approved", @"\bapproved\b"),
+        C("rejected", @"\brejected\b"), C("released", @"\breleased\b"), C("replaced", @"\breplaced\b"), C("fixed", @"\b(?:fixed|repaired)\b"),
+        C("resolved", @"\bresolved\b"), C("passed", @"\bpassed\b"), C("failed", @"\bfailed\b"), C("tapos na", @"\btapos na\b"), C("subok na", @"\bsubok na\b"),
+        C("granted", @"\bgranted\b"), C("authorized", @"\bauthorized\b"), C("accepted", @"\baccepted\b"), C("denied", @"\bdenied\b"), C("closed", @"\bclosed\b"),
+        C("shipped", @"\bshipped\b"), C("scheduled", @"\bscheduled\b"), C("diagnosed", @"\bdiagnosed\b"), C("verified", @"\bverified\b"), C("found", @"\bfound\b"),
+        C("determined", @"\bdetermined\b"), C("identified", @"\bidentified\b"),
     ];
 
-    public static readonly Regex NumberWord = R(@"\b(two|twice|dalawa(?:ng)?|three|tatlo(?:ng)?|four|apat|five|lima(?:ng)?|six|anim|seven|pito|eight|walo|nine|siyam|ten|sampu|eleven|twelve)\b");
-    public static string NumberKey(string word) => word.ToLowerInvariant() switch
+    // A rewrite may repeat these only as often as the source does: diagnoses, outcomes, approvals, recommendations and causes.
+    public static readonly Cue[] Forbidden =
+    [
+        C("confirmed", @"\bconfirmed\b"), C("defective", @"\bdefective\b"), C("caused by", @"\bcaused by\b"), C("root cause", @"\broot cause\b"),
+        C("warranty approved", @"\bwarranty approved\b"), C("approved", @"\bapproved\b"), C("passed", @"\bpassed\b"), C("released", @"\breleased\b"),
+        C("replaced", @"\breplaced\b"), C("fixed", @"\bfixed\b"), C("resolved", @"\bresolved\b"), C("recommend", @"\brecommend(?:s|ed|ation)?\b"),
+        C("should replace", @"\bshould replace\b"), C("kailangang palitan", @"\bkailangang palitan\b"), C("na-approve", @"\bna-?approve\b"),
+        C("diagnosed", @"\bdiagnosed\b"), C("verified", @"\bverified\b"), C("found", @"\bfound\b"), C("determined", @"\bdetermined\b"), C("identified", @"\bidentified\b"),
+        C("granted", @"\bgranted\b"), C("authorized", @"\bauthorized\b"), C("accepted", @"\baccepted\b"), C("shipped", @"\bshipped\b"),
+        C("cause", @"\bcaus(?:e|es|ed|ing)\b"), C("due to", @"\bdue to\b"), C("because", @"\bbecause\b"), C("result", @"\bresult(?:s|ed|ing)? (?:in|from)\b"),
+        C("led to", @"\b(?:led|leads|leading) to\b"), C("therefore", @"\b(?:therefore|thus|hence)\b"), C("dahil", @"\bdahil\b"), C("kaya", @"\bkaya\b"), C("sanhi", @"\bsanhi\b"),
+    ];
+
+    // Pairs where adding one side is a different claim. "on"/"off" are everyday prepositions, so they only count when the opposite is in the source.
+    public static readonly (string[] A, string[] B, bool Common)[] Antonyms =
+    [
+        (["works"], ["fails"], false), (["able"], ["unable"], false), (["known"], ["unknown"], false), (["on"], ["off"], true), (["open"], ["closed"], false),
+        (["pass"], ["fail"], false), (["noisy"], ["silent"], false), (["working"], ["faulty"], false), (["good"], ["bad"], false), (["replaced"], ["original"], false),
+    ];
+
+    private static readonly Dictionary<string, string> Numbers = new(StringComparer.OrdinalIgnoreCase)
     {
-        "two" or "twice" or "dalawa" or "dalawang" => "2",
-        "three" or "tatlo" or "tatlong" => "3",
-        "four" or "apat" => "4",
-        "five" or "lima" or "limang" => "5",
-        "six" or "anim" => "6",
-        "seven" or "pito" => "7",
-        "eight" or "walo" => "8",
-        "nine" or "siyam" => "9",
-        "ten" or "sampu" => "10",
-        "eleven" => "11",
-        _ => "12"
+        ["two"] = "2", ["dalawa"] = "2", ["dalawang"] = "2", ["three"] = "3", ["tatlo"] = "3", ["tatlong"] = "3", ["four"] = "4", ["apat"] = "4", ["five"] = "5",
+        ["lima"] = "5", ["limang"] = "5", ["six"] = "6", ["anim"] = "6", ["seven"] = "7", ["pito"] = "7", ["eight"] = "8", ["walo"] = "8", ["nine"] = "9",
+        ["siyam"] = "9", ["ten"] = "10", ["sampu"] = "10", ["eleven"] = "11", ["twelve"] = "12", ["thirteen"] = "13", ["fourteen"] = "14", ["fifteen"] = "15",
+        ["sixteen"] = "16", ["seventeen"] = "17", ["eighteen"] = "18", ["nineteen"] = "19", ["twenty"] = "20", ["thirty"] = "30", ["forty"] = "40",
+        ["fifty"] = "50", ["sixty"] = "60", ["seventy"] = "70", ["eighty"] = "80", ["ninety"] = "90", ["hundred"] = "100", ["thousand"] = "1000",
+        ["first"] = "1st", ["second"] = "2nd", ["third"] = "3rd", ["fourth"] = "4th", ["fifth"] = "5th", ["sixth"] = "6th", ["seventh"] = "7th",
+        ["eighth"] = "8th", ["ninth"] = "9th", ["tenth"] = "10th", ["twice"] = "twice", ["thrice"] = "thrice",
     };
+    public static readonly Regex NumberWord = R(@"\b(?:" + string.Join("|", Numbers.Keys) + @")\b");
+    public static string NumberKey(string word) => Numbers[word];
 
     // Case-sensitive symbols (mV is not MV); the word units are matched case-insensitively and singularised.
-    public static readonly Regex SymbolUnit = new(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)\s*(°\s?[CF]|%|[kKmMGTµ]?(?:V|A|W|Hz|B|Ω)|ms|mm|cm|km|kg|mg|rpm|dpi|s|m|g)(?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
-    public static readonly Regex WordUnit = R(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)\s*(volts?|amps?|watts?|ohms?|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|units?|pcs|pieces?|minuto|oras|araw|linggo|buwan|taon|piraso)(?![\p{L}\p{N}])");
+    public static readonly Regex SymbolUnit = new(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)\s*(°\s?[CF]|%|[kKmMGT]?(?:V|A|W|Hz|B)|[kKMG]bps|ms|mm|cm|km|kg|mg|rpm|dpi|s|m|g)(?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
+    private const string UnitWords = "volts?|amps?|watts?|ohms?|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|units?|pcs|pieces?|percent|inch(?:es)?|(?:kilo|mega|giga|tera)bytes?|minuto|oras|araw|linggo|buwan|taon|piraso";
+    public static readonly Regex WordUnit = R(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)\s*(" + UnitWords + @")(?![\p{L}\p{N}])");
+    // A unit written without its number still counts, so Mbps cannot become Gbps and megabytes cannot become gigabytes.
+    public static readonly Regex UnitToken = new(@"(?<![\p{L}\p{N}])(?:[kKMGT]B|[kKMG]bps|mV|kV|mA|kW|[kMG]Hz|Hz|ms|rpm|dpi)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:" + UnitWords.Replace("|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|units?|pcs|pieces?", "") + @")(?![\p{L}\p{N}])", Opts);
 
     public static readonly Regex Iso = R(@"\b\d{4}-\d{2}-\d{2}\b");
     public static readonly Regex Dmy = R(@"\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\b\d{1,2}-\d{1,2}-\d{4}\b");
@@ -95,14 +127,16 @@ internal static class BoundedLexicon
         var m => m[..3]
     };
 
-    public static readonly Regex Role = R(@"\b(technician|customer|requester|supplier|staff|tekniko|kliyente|humihiling)s?\b");
+    public static readonly Regex Role = R(@"\b(technician|customer|requester|supplier|staff|user|admin(?:istrator)?|vendor|client|manager|supervisor|tekniko|kliyente|humihiling)s?\b");
+    // A move is from/to something: swapping them swaps the direction.
+    public static readonly HashSet<string> Directional = new(StringComparer.Ordinal) { "from", "to", "into", "onto", "by", "with", "via" };
 
     // Function words only. Words that are both ("at", "may", "no") are left out of the language counts.
     public static readonly HashSet<string> Filipino = new(StringComparer.Ordinal)
     {
         "ang", "ng", "sa", "na", "pa", "ay", "mga", "ito", "nito", "para", "rin", "din", "ko", "mo", "namin", "natin", "niya", "nila", "kay", "kaya", "ngunit",
         "pero", "dahil", "kung", "ba", "lang", "naman", "noong", "bawat", "isa", "yung", "iyon", "dito", "doon", "mula", "hanggang", "habang", "pagkatapos",
-        "bago", "hindi", "wala", "walang", "ayaw", "yan", "po", "niyang", "nang", "sila", "kami", "tayo", "siya",
+        "bago", "hindi", "di", "wala", "walang", "ayaw", "yan", "po", "niyang", "nang", "sila", "kami", "tayo", "siya",
     };
     public static readonly HashSet<string> English = new(StringComparer.Ordinal)
     {

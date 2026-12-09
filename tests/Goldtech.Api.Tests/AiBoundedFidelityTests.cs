@@ -13,7 +13,7 @@ public sealed class AiBoundedFidelityTests
         // Reordered for readability while keeping the order of dates and identifiers.
         { "Reported 2026-11-03: SSD-01 shows possible fault, not tested.", "On 2026-11-03, a possible fault was reported on SSD-01, which was not tested." },
         { "SSD-01 posibleng sira kalusugan hindi pa sinuri", "Posibleng sira ang SSD-01. Hindi pa sinuri ang kalusugan nito." },
-        { "SSD-01 possible fault; disk health di pa checked", "May possible fault ang SSD-01. Hindi pa checked ang disk health nito." },
+        { "SSD-01 possible fault; disk health di pa checked", "May possible fault ang SSD-01. Di pa checked ang disk health nito." },
         { "Installed 2 modules, each 4 GB; load test pending.", "Installed 2 modules of 4 GB each. The load test is pending." },
         { "Customer reported black screen on 3/11/2026. Technician restarted PC-004.", "On 3/11/2026 the Customer reported a black screen. The Technician restarted PC-004." },
         { "Measured <5 mV at 20°C; cause unknown.", "Measured <5 mV at 20°C. The cause remains unknown." },
@@ -37,7 +37,7 @@ public sealed class AiBoundedFidelityTests
     [InlineData("Possible SSD-01 fault.", "SSD-01 fault.", "uncertainty")]
     [InlineData("Load test pending on PC-004.", "Load test completed on PC-004.", "status")]
     [InlineData("Possible cable fault; not tested.", "Possible cable fault; not tested. Repair approved.", "status")]
-    [InlineData("PC-004 black screen; restart no help.", "PC-004 black screen; restart no help. All tests passed.", "status")]
+    [InlineData("PC-004 black screen; restart no help.", "PC-004 black screen; restart no help. All tests passed.", "quantifiers")]
     [InlineData("Possible cable fault; not tested.", "Possible cable fault; not tested. We recommend a further check.", "forbidden_assertion")]
     // identifiers, quantities, dates
     [InlineData("Installed 8GB RAM in PC-004.", "Installed 8MB RAM in PC-004.", "locked_tokens")]
@@ -46,8 +46,8 @@ public sealed class AiBoundedFidelityTests
     [InlineData("SSD-01 possible fault; not tested.", "SSD-01 possible fault; not tested. Spare SN-4471 available.", "locked_tokens")]
     [InlineData("SSD-01 possible fault; not tested.", "SSD-01 possible fault; not tested. Replace the SSD.", "locked_tokens")]
     [InlineData("PC-004 black screen; restart no help.", "PC-004 black screen; restart no help after 3 attempts.", "locked_tokens")]
-    [InlineData("Is PC-004 faulty? Not tested.", "PC-004 is faulty. Not tested.", "quantities")]
-    [InlineData("Measured <5 mV.", "Measured >5 mV.", "quantities")]
+    [InlineData("Is PC-004 faulty? Not tested.", "PC-004 is faulty. Not tested.", "symbols")]
+    [InlineData("Measured <5 mV.", "Measured >5 mV.", "symbols")]
     [InlineData("Restarted PC-004 on March 5.", "Restarted PC-004 on April 5.", "dates")]
     [InlineData("On 2026-11-01 PC-004 was restarted. On 2026-11-02 SSD-01 was inspected.", "On 2026-11-02 SSD-01 was inspected. On 2026-11-01 PC-004 was restarted.", "chronology")]
     // who did what, names, language
@@ -111,8 +111,19 @@ public sealed class AiBoundedFidelityTests
         Assert.Equal(ExpectedCorpusFailures, string.Join("\n", failures.Select(f => f.Key + " " + f.Value)));
     }
 
-    // "booted twice" -> "completed two boot attempts" introduces a completion word (status), and Filipino "hindi alam" -> "hindi pa alam"
-    // adds "not yet" (negation). Both are genuine meaning shifts the lexicon is right to refuse; a reviewer may still accept them by hand.
-    private const string ExpectedCorpusFailures = "en-rma_report-05 status\nen-ticket-05 status\nen-ticket_report-05 status\nen-worklog-05 status\n" +
-        "fil-rma_report-04 negation\nfil-ticket-04 negation\nfil-ticket_report-04 negation\nfil-worklog-04 negation";
+    // Refused since the review hardening, each for a reason the lexicon is right to keep:
+    //  - en-*-05: "booted twice" -> "completed two boot attempts" changes twice to two (kept distinct) and adds a completion word.
+    //  - fil-*-01: "walang tulong" (none/no help) -> "Hindi naayos" (not fixed); wala and hindi are different Filipino negations.
+    //  - fil-*-04: "sanhi hindi alam" -> "Hindi pa alam ang sanhi" adds "hindi pa" (not yet).
+    //  - taglish-*-01/02/04/05: "di" -> "Hindi". The two spellings of the same word are counted as separate classes on purpose;
+    //    merging them again would restore these 16 and is a one-line change in BoundedLexicon.Negation.
+    // A reviewer may still accept any of these by hand: they are refused by the checker, not wrong.
+    private const string ExpectedCorpusFailures =
+        "en-rma_report-05 quantities\nen-ticket-05 quantities\nen-ticket_report-05 quantities\nen-worklog-05 quantities\n" +
+        "fil-rma_report-01 negation\nfil-rma_report-04 negation\nfil-ticket-01 negation\nfil-ticket-04 negation\n" +
+        "fil-ticket_report-01 negation\nfil-ticket_report-04 negation\nfil-worklog-01 negation\nfil-worklog-04 negation\n" +
+        "taglish-rma_report-01 negation\ntaglish-rma_report-02 negation\ntaglish-rma_report-04 negation\ntaglish-rma_report-05 negation\n" +
+        "taglish-ticket-01 negation\ntaglish-ticket-02 negation\ntaglish-ticket-04 negation\ntaglish-ticket-05 negation\n" +
+        "taglish-ticket_report-01 negation\ntaglish-ticket_report-02 negation\ntaglish-ticket_report-04 negation\ntaglish-ticket_report-05 negation\n" +
+        "taglish-worklog-01 negation\ntaglish-worklog-02 negation\ntaglish-worklog-04 negation\ntaglish-worklog-05 negation";
 }
