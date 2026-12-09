@@ -5,7 +5,7 @@ COPY src/Goldtech.Api/Goldtech.Api.csproj src/Goldtech.Api/packages.lock.json sr
 RUN dotnet restore src/Goldtech.Api/Goldtech.Api.csproj --locked-mode
 COPY src/Goldtech.Api/ src/Goldtech.Api/
 RUN dotnet publish src/Goldtech.Api/Goldtech.Api.csproj -c Release -o /publish --no-restore /p:UseAppHost=false
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:ec42ae2b180bd5ac1bb71d9aa746edacde13428a75ebc4d859917742a63edc30
 # Ubuntu USN-9730-1: remove when the pinned runtime base carries this fix.
 RUN sed -i "s|http://|https://|g" /etc/apt/sources.list.d/ubuntu.sources \
     && apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 update \
