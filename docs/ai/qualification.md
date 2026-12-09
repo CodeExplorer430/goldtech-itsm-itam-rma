@@ -1,6 +1,6 @@
 # Documentation assistance qualification
 
-No model is currently qualified for the mandatory documentation pilot. The historical Qwen3.5 2B measurements show narrow punctuation preservation and latency only. They do not demonstrate useful ticket refinement, work-log refinement or technical/RMA narrative drafting. The backend now requires an explicit `Ai:Model` configuration; absent or blank configuration fails with the existing `ai_configuration` 503 error before network I/O. Configuration is an operator selection, not a model acceptance decision. Manual record operations remain independent.
+No model is currently qualified for the documentation pilot, local or hosted. No provider or model is assumed free or accepted. The historical Qwen3.5 2B measurements show narrow punctuation preservation and latency only. They do not demonstrate useful ticket refinement, work-log refinement or technical/RMA narrative drafting. The backend now requires an explicit `Ai:Model` configuration; absent or blank configuration fails with the existing `ai_configuration` 503 error before network I/O. Configuration is an operator selection, not a model acceptance decision. Manual record operations remain independent.
 
 ## Reproducible evaluation
 
@@ -29,3 +29,17 @@ Passing the proposed gate only makes the evidence eligible for the separately re
 `render_report` in the evaluator is a plain-text, versioned non-AI formatting baseline. It renders exactly supplied case/model/serial/received/status fields and recorded narrative; external signature and approval fields remain blank. It rejects missing or extra authoritative fields. This template is not connected to the user-facing report API and is not an approved Goldtech form. Existing API report JSON and client workflows remain unchanged.
 
 No migration, new role or endpoint shape is introduced. Resource authorization, source-version checks, original preservation, explicit human acceptance and write-free generation remain required. Wider semantic rewriting requires a revised safety specification and human security review, not a relaxed test oracle.
+
+## Qualification record and binding (ADR-0008)
+
+Qualification is a separate activation, recorded in `docs/ai/qualification-record.json`. That file does not exist yet. It is inactive until a real evidence packet and an owner acceptance exist, and it must not be created from reference baselines, mocks or judge output.
+
+The record binds these fields: provider; exact model id; model version evidence; system-prompt SHA-256; inference options hash; corpus version and hash; safety-policy version; evidence report hash; reviewers as recorded; owner acceptance reference. The model version evidence is the runtime digest where one exists (Ollama). Groq exposes no immutable weight digest, so for `groq` it is the literal `unavailable`; a digest is never invented, and provider-side weight changes are a known residual risk.
+
+The binding hash is the SHA-256 over the UTF-8 canonical JSON of the binding fields: object keys sorted, no insignificant whitespace. The server recomputes it from the running configuration (provider, model id, prompt, options) plus the record's corpus, policy, report and acceptance fields. If any bound value differs, the configuration is unqualified, the capability `qualified` is false, and provenance reports `unqualified`. A matching active record is the only way `qualified` becomes true. A shared Python/C# test vector for the canonical form will be added by the implementation tasks; until then this paragraph is the only specification.
+
+The record also depends on the edit policy: evidence gathered under `punctuation` does not qualify `bounded`, and the safety-policy version in the record names the policy it covers.
+
+## What is not human acceptance
+
+An LLM judge, a reference baseline, unit-test mocks, the screening evaluator, a passing CI run and a successful fidelity check are not human acceptance. Factual-faithfulness and usefulness decisions come from independent human reviewers, and the acceptance decision is the owner's, recorded separately. Do not fabricate reviewer identities or approvals.
