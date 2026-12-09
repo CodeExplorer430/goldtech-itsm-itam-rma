@@ -60,3 +60,23 @@ class MigrationArtifactTests(unittest.TestCase):
         for args in [dict(tamper=True), dict(old=True), dict(deploy=91), dict(attempt=2)]:
             with self.subTest(args=args), self.assertRaises(ValueError):
                 verify(**args)
+
+    def test_disposable_proof_cannot_be_used_as_durable_or_skip_checks(self):
+        sha = 'a' * 40
+        proof = dict(lane='disposable', source_sha=sha, database='goldtech_synthetic',
+                     run_id=80, run_attempt=1, restore_verified=True, runtime_grants_verified=True,
+                     image_config_digest='sha256:' + 'b' * 64, backup_sha256='c' * 64,
+                     migration_ids=['20260101_Initial'])
+        with unittest.mock.patch.object(evidence, 'read_rehearsal', return_value=proof):
+            self.assertEqual(proof, evidence.verify_disposable(80, sha))
+            durable = dict(lane='durable', source_sha=sha, database='goldtech_synthetic',
+                           service_id='srv-test', project_id='synthetic-project', branch_id='br-test',
+                           image_digest=proof['image_config_digest'], migration_ids=proof['migration_ids'])
+            with self.assertRaises(ValueError):
+                evidence.verify(80, durable, 90, 1)
+        for change in (dict(lane='durable'), dict(image_config_digest='bad'),
+                       dict(restore_verified=False), dict(runtime_grants_verified=False),
+                       dict(migration_ids=[]), dict(source_sha='b' * 40)):
+            with self.subTest(change=change), unittest.mock.patch.object(
+                    evidence, 'read_rehearsal', return_value=proof | change), self.assertRaises(ValueError):
+                evidence.verify_disposable(80, sha)

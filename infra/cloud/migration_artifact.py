@@ -68,28 +68,14 @@ def unique_fields(pairs):
     return result
 
 
-def verify(run_id, target, deployment_run_id, deployment_attempt, now=None):
-    """Inputs identifying the release target come from protected caller configuration."""
-    if (type(run_id) is not int or run_id < 1 or type(deployment_run_id) is not int
-            or deployment_run_id < 1 or type(deployment_attempt) is not int
-            or deployment_attempt != 1):
-        raise ValueError('Require positive run IDs and a first deployment attempt')
-    now = now or datetime.now(timezone.utc)
-    patterns = {
-        'source_sha': r'[0-9a-f]{40}', 'image_digest': r'sha256:[0-9a-f]{64}',
-        'service_id': r'srv-[a-z0-9]+', 'project_id': r'[a-z0-9]+(?:-[a-z0-9]+)+',
-        'branch_id': r'br-[a-z0-9]+(?:-[a-z0-9]+)*',
-    }
-    require_fields(target, {'lane': 'durable', 'database': 'goldtech_synthetic'})
-    for key, pattern in patterns.items():
-        if not isinstance(target.get(key), str) or not re.fullmatch(pattern, target[key]):
-            raise ValueError('Missing or invalid protected migration target field')
-    ids = target.get('migration_ids')
+def validate_migrations(ids):
     if (not isinstance(ids, list) or not ids or
             any(not isinstance(item, str) or not re.fullmatch(r'[0-9]+_[A-Za-z0-9_]+', item)
                 for item in ids) or ids != sorted(set(ids))):
         raise ValueError('Require exact protected migration history')
-    sha = target['source_sha']
+
+
+def read_rehearsal(run_id, sha, now):
     repo = api('')['id']
     workflow = api('/actions/workflows/' + WORKFLOW)['id']
     run_path = f'/actions/runs/{run_id}'
@@ -125,12 +111,48 @@ def verify(run_id, target, deployment_run_id, deployment_attempt, now=None):
             raise ValueError('Unexpected migration evidence archive contents')
         with archive.open(archive.infolist()[0]) as manifest:
             proof = json.loads(manifest.read(LIMIT + 1), object_pairs_hook=unique_fields)
+    require_fields(api(run_path), expected_run)
+    require_fields(api('/git/ref/heads/main')['object'], {'sha': sha})
+    return proof
+
+
+def verify_disposable(run_id, sha, now=None):
+    if type(run_id) is not int or run_id < 1 or not re.fullmatch(r'[0-9a-f]{40}', sha):
+        raise ValueError('Require a positive run ID and an exact source SHA')
+    proof = read_rehearsal(run_id, sha, now or datetime.now(timezone.utc))
+    require_fields(proof, dict(lane='disposable', source_sha=sha, database='goldtech_synthetic',
+                              run_id=run_id, run_attempt=1, restore_verified=True,
+                              runtime_grants_verified=True))
+    for field, pattern in (('image_config_digest', r'sha256:[0-9a-f]{64}'),
+                           ('backup_sha256', r'[0-9a-f]{64}')):
+        if not isinstance(proof.get(field), str) or not re.fullmatch(pattern, proof[field]):
+            raise ValueError('Missing rehearsal image or backup digest')
+    validate_migrations(proof.get('migration_ids'))
+    return proof
+
+
+def verify(run_id, target, deployment_run_id, deployment_attempt, now=None):
+    """Inputs identifying the release target come from protected caller configuration."""
+    if (type(run_id) is not int or run_id < 1 or type(deployment_run_id) is not int
+            or deployment_run_id < 1 or type(deployment_attempt) is not int
+            or deployment_attempt != 1):
+        raise ValueError('Require positive run IDs and a first deployment attempt')
+    now = now or datetime.now(timezone.utc)
+    patterns = {
+        'source_sha': r'[0-9a-f]{40}', 'image_digest': r'sha256:[0-9a-f]{64}',
+        'service_id': r'srv-[a-z0-9]+', 'project_id': r'[a-z0-9]+(?:-[a-z0-9]+)+',
+        'branch_id': r'br-[a-z0-9]+(?:-[a-z0-9]+)*',
+    }
+    require_fields(target, {'lane': 'durable', 'database': 'goldtech_synthetic'})
+    for key, pattern in patterns.items():
+        if not isinstance(target.get(key), str) or not re.fullmatch(pattern, target[key]):
+            raise ValueError('Missing or invalid protected migration target field')
+    validate_migrations(target.get('migration_ids'))
+    proof = read_rehearsal(run_id, target['source_sha'], now)
     require_fields(proof, target | dict(run_id=run_id, run_attempt=1,
                    deployment_run_id=deployment_run_id, restore_verified=True,
                    runtime_grants_verified=True))
     backup = proof.get('backup_sha256')
     if not isinstance(backup, str) or not re.fullmatch('[0-9a-f]{64}', backup):
         raise ValueError('Missing verified backup digest')
-    require_fields(api(run_path), expected_run)
-    require_fields(api('/git/ref/heads/main')['object'], {'sha': sha})
     return proof
