@@ -69,3 +69,36 @@ class NeonTargets(unittest.TestCase):
                 with self.assertRaises(ops.RehearsalError):
                     ops.rehearse(args)
             backup.assert_not_called()
+
+    def test_restore_cleanup_removes_anonymous_volumes_by_immutable_id(self):
+        container_id = "a" * 64
+        commands = []
+
+        def fake_run(command, label, **kwargs):
+            commands.append(command)
+            if command[:2] == ["pg_dump", "--version"]:
+                return b"pg_dump (PostgreSQL) 18.4\n"
+            if command and command[0] == "pg_dump":
+                return b"dump"
+            if command and command[0] == "gpg":
+                return b"dump"
+            if command[:3] == ["docker", "run", "-d"]:
+                return (container_id + "\n").encode()
+            if command[:3] == ["docker", "exec", "-i"] and "pg_isready" in command:
+                return b""
+            if command[:3] == ["docker", "exec", "-i"] and "pg_dump" in command:
+                return b"schema"
+            return b""
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(ops, "run", side_effect=fake_run), \
+                patch.object(ops, "snapshot", return_value=([b"schema"], "")), \
+                patch.object(ops, "dump_scopes", return_value=[]):
+            archive = Path(directory) / "backup"
+            passphrase = Path(directory) / "passphrase"
+            passphrase.write_text("secret")
+            ops.backup_restore({}, archive, passphrase)
+
+        cleanup = next(command for command in commands if command[:3] == ["docker", "rm", "-fv"])
+        self.assertEqual(["docker", "rm", "-fv", container_id], cleanup)
+        self.assertNotIn("goldtech-neon-restore-", cleanup)

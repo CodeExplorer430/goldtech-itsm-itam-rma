@@ -164,8 +164,11 @@ def backup_restore(config, archive, passphrase):
 
     name = "goldtech-neon-restore-" + secrets.token_hex(6)
     local = ["docker", "exec", "-i", name]
-    run(["docker", "run", "-d", "--name", name, "--network", "none",
-         "-e", "POSTGRES_HOST_AUTH_METHOD=trust", POSTGRES], "Isolated restore container")
+    container_id = run(["docker", "run", "-d", "--name", name, "--network", "none",
+                        "-e", "POSTGRES_HOST_AUTH_METHOD=trust", POSTGRES],
+                       "Isolated restore container").decode().strip()
+    require(re.fullmatch(r"[0-9a-f]{64}", container_id), "Restore container returned an invalid ID")
+    local = ["docker", "exec", "-i", container_id]
     try:
         # The init server accepts sockets before bootstrap is complete. TCP is final-server-only.
         run([*local, "sh", "-ec",
@@ -185,7 +188,7 @@ def backup_restore(config, archive, passphrase):
         require(normalized_schema(restored_schema) == source_schema and source_history == restored_history,
                 "Restored schema or EF history differs from the source")
     finally:
-        run(["docker", "rm", "-f", name], "Restore container cleanup")
+        run(["docker", "rm", "-fv", container_id], "Restore container cleanup")
     return hashlib.sha256(archive.read_bytes()).hexdigest()
 
 
