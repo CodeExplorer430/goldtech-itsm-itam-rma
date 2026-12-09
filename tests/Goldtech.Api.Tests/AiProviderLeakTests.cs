@@ -37,8 +37,13 @@ public sealed class AiProviderLeakTests(PilotFixture f)
     {
         var settings = new Dictionary<string, string?>
         {
-            ["Ai:Provider"] = "groq", ["Ai:Model"] = "openai/gpt-oss-20b", ["Ai:Enabled"] = "true", ["Ai:AllowExternalSynthetic"] = "true",
-            ["Ai:SyntheticDataOnly"] = "true", ["ASPNETCORE_ENVIRONMENT"] = "Staging", ["Ai:groq:ApiKey"] = Key,
+            ["Ai:Provider"] = "groq",
+            ["Ai:Model"] = "openai/gpt-oss-20b",
+            ["Ai:Enabled"] = "true",
+            ["Ai:AllowExternalSynthetic"] = "true",
+            ["Ai:SyntheticDataOnly"] = "true",
+            ["ASPNETCORE_ENVIRONMENT"] = "Staging",
+            ["Ai:groq:ApiKey"] = Key,
         };
         host = f.WithWebHostBuilder(b =>
         {
