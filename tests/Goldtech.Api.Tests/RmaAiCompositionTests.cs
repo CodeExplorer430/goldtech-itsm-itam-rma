@@ -36,7 +36,7 @@ public sealed class RmaAiCompositionTests(PilotFixture f)
         using var authorized = f.Client(actor); client.DefaultRequestHeaders.Authorization = authorized.DefaultRequestHeaders.Authorization;
         return client;
     }
-    private async Task<Guid> Seed(string issue = "Not tested. Possible intermittent fault.", bool assigned = true)
+    internal async Task<Guid> Seed(string issue = "Not tested. Possible intermittent fault.", bool assigned = true)
     {
         using var scope = f.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<Database>();
         var product = new CustomerProduct { Id = Guid.NewGuid(), CustomerReference = "PRIVATE-CUSTOMER-REFERENCE", Model = "PRIVATE-PRODUCT-MODEL", SerialNumber = "PRIVATE-SERIAL-900" };

@@ -212,7 +212,7 @@ public class RmaAssessmentViewModelTests
     [InlineData(ApiErrorKind.Validation, "invalid_assessment", "none blank")]
     [InlineData(ApiErrorKind.Validation, "invalid_command", "longer than the server allows")]
     [InlineData(ApiErrorKind.Server, "precondition_required", "case version")]
-    [InlineData(ApiErrorKind.Server, "invalid_response", "unexpected format")]
+    [InlineData(ApiErrorKind.Server, "invalid_response", "may already have been saved")]
     public async Task Rule_rejections_show_safe_messages_with_correlation_id(ApiErrorKind kind, string code, string expected)
     {
         var vm = await OpenAssessingAsync(_demo, DemoRmaAssessmentApi.AssignedCaseId);

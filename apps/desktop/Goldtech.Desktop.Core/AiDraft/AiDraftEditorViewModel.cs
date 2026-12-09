@@ -35,7 +35,7 @@ public enum AiDraftOutcome
 public sealed partial class AiDraftEditorViewModel : ObservableObject
 {
     private static readonly HashSet<string> Inputs =
-        [nameof(State), nameof(WorkingText), nameof(ProposalText), nameof(FactsConfirmed), nameof(IsSaving)];
+        [nameof(State), nameof(WorkingText), nameof(ProposalText), nameof(FactsConfirmed), nameof(IsSaving), nameof(ExternalConsent)];
 
     private readonly IAiDraftApi _api;
     private readonly Func<string, DraftOrigin?, CancellationToken, Task<ApiError?>> _saveAccepted;
@@ -63,6 +63,10 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         Context = context;
         SourceVersion = context.SourceVersion;
         SetText(context.OriginalText);
+        if (capability.IsUsable)
+        {
+            ProcessingCheck = CheckProcessingAsync();
+        }
     }
 
     /// <summary>Raised once when the user accepts (after a successful save) or discards. The host closes the panel.</summary>
@@ -81,11 +85,11 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
 
     public string Heading => Context.Task == AiDraftTask.DraftReportNarrative ? "Draft report narrative" : "Refine work log wording";
 
-    public bool IsAiAvailable => Capability.IsUsable;
+    public bool IsAiAvailable => Capability.IsUsable && _processing is not { Enabled: false };
 
     public bool IsDemo => Capability.State == CapabilityState.Demo;
 
-    public string? UnavailableReason => IsAiAvailable ? null : Capability.Reason;
+    public string? UnavailableReason => IsAiAvailable ? null : Capability.IsUsable ? AiDraftMessages.TurnedOff : Capability.Reason;
 
     /// <summary>Server warnings for the current suggestion, shown verbatim as plain text.</summary>
     public ObservableCollection<string> Warnings { get; } = [];
@@ -158,7 +162,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         foreach (var name in new[]
         {
             nameof(IsRequesting), nameof(IsFinished), nameof(HasProposal), nameof(HasManualText), nameof(IsTextLocked),
-            nameof(CanConfirm), nameof(StatusText),
+            nameof(CanConfirm), nameof(CanGiveConsent), nameof(StatusText),
         })
         {
             OnPropertyChanged(name);
@@ -186,7 +190,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
     }
 
     private bool CanRequest() =>
-        IsAiAvailable && !IsFinished && !IsRequesting && !IsSaving && !string.IsNullOrWhiteSpace(OriginalText);
+        IsAiAvailable && !IsFinished && !IsRequesting && !IsSaving && !string.IsNullOrWhiteSpace(OriginalText) && (!NeedsConsent || ExternalConsent);
 
     /// <summary>Explicit user request. One at a time: while one is in flight a second invocation sends nothing.</summary>
     [RelayCommand(CanExecute = nameof(CanRequest), AllowConcurrentExecutions = true)]
@@ -203,18 +207,21 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
             return;
         }
 
+        var consent = NeedsConsent && ExternalConsent;
+        ExternalConsent = false;
         var cts = _requestCts = new CancellationTokenSource();
         var seq = ++_requestSeq;
         AiMessage = null;
         NeedsRecordReload = false;
         SessionExpired = false;
         Warnings.Clear();
+        ProcessingNotice = null;
         OnPropertyChanged(nameof(HasWarnings));
         State = AiDraftEditorState.Requesting;
         ApiResult<AiDraftResult> result;
         try
         {
-            result = await _api.DraftAsync(new AiDraftRequest(Context.Task, Context.RecordId, OriginalText, Language, SourceVersion), cts.Token).ConfigureAwait(true);
+            result = await _api.DraftAsync(new AiDraftRequest(Context.Task, Context.RecordId, OriginalText, Language, SourceVersion, consent), cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -344,11 +351,17 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         {
             NeedsRecordReload = result.Error!.Kind == ApiErrorKind.StaleVersion;
             SessionExpired = result.Error.Kind == ApiErrorKind.Unauthorized;
+            if (result.Error.Code == "ai_consent_required")
+            {
+                SetProcessing(new AiProcessing(Enabled: true, External: true, ConsentRequired: true));
+            }
+
             Fail(AiDraftMessages.For(result.Error));
             return;
         }
 
         var draft = result.Value!;
+        ProcessingNotice = AiDraftMessages.Processing(draft.External, draft.Unqualified);
         foreach (var warning in draft.Warnings)
         {
             Warnings.Add(AiDraftMessages.Warning(AiDraftText.Sanitize(warning)));
@@ -386,6 +399,21 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
     {
         AiMessage = message;
         State = AiDraftEditorState.Failed;
+    }
+
+    /// <summary>The user signed in again: drop the messages that only asked for that. The text and any proposal stay.</summary>
+    public void ForgetExpiredSession()
+    {
+        if (SessionExpired)
+        {
+            SessionExpired = false;
+            AiMessage = null;
+        }
+
+        if (ApiError.SaysSessionExpired(SaveErrorMessage))
+        {
+            SaveErrorMessage = null;
+        }
     }
 
     /// <summary>The host closed the editor without a user decision (another ticket, sign-out): stop any request and drop its result.</summary>

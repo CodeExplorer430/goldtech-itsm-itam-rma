@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Goldtech.Desktop.Core.Rma;
 
-// Shapes of the published product-service contract (docs/api/product-service.md, pinned OpenAPI 383d2df). They describe
+// Shapes of the published product-service contract (docs/api/product-service.md, pinned OpenAPI snapshot). They describe
 // CUSTOMER/retailer-owned products under RMA and deliberately share no type, key or field with Goldtech internal assets
 // (ADR-0003): no asset tag, custody, component movement or internal asset history.
 

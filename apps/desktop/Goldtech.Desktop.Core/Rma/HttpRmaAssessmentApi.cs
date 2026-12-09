@@ -129,13 +129,13 @@ public sealed class HttpRmaAssessmentApi(HttpClient http) : IRmaAssessmentApi
     private static async Task<(List<RmaCase> Cases, long? Next)> ReadCasePage(HttpResponseMessage response, CancellationToken ct)
     {
         var dto = await ApiCall.ReadJsonAsync<CasePageDto>(response, ct).ConfigureAwait(false);
-        return ([.. (dto.Items ?? throw new JsonException("missing items")).Select(i => ToCase(i, null))], dto.NextCursor);
+        return ([.. ApiCall.NoNulls(dto.Items ?? throw new JsonException("missing items")).Select(i => ToCase(i, null))], dto.NextCursor);
     }
 
     private static async Task<(List<ServiceHistoryEntry> Entries, long? Next)> ReadHistoryPage(HttpResponseMessage response, CancellationToken ct)
     {
         var dto = await ApiCall.ReadJsonAsync<HistoryPageDto>(response, ct).ConfigureAwait(false);
-        var entries = (dto.Items ?? throw new JsonException("missing items")).Select(ToEntry);
+        var entries = ApiCall.NoNulls(dto.Items ?? throw new JsonException("missing items")).Select(ToEntry);
         return ([.. entries], dto.NextCursor);
     }
 

@@ -2,7 +2,7 @@
 
 This contract is a development composition of the focused RMA and AI modules. It is not merged into main or approved for production use.
 
-POST `/api/v1/ai/document-drafts` accepts `recordKind: "product_service_case"` only with `task: "draft_report_narrative"`, a case UUID and `sourceVersion`. `sourceText` may be omitted and is ignored for persisted reports. Omitting `recordKind` preserves the existing ticket contract.
+POST `/api/v1/ai/document-drafts` accepts `recordKind: "product_service_case"` only with `task: "draft_report_narrative"`, a case UUID and `sourceVersion`. `sourceText` may be omitted and is ignored for persisted reports. With an external provider the request also needs `externalProcessingConsent: true` (SPEC-006). Omitting `recordKind` preserves the existing ticket contract.
 
 ```json
 {"task":"draft_report_narrative","recordKind":"product_service_case","recordId":"d22ef292-075b-434a-97a1-8b7f3314ab14","sourceVersion":1,"language":"taglish"}

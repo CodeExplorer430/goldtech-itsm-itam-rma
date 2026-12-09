@@ -27,6 +27,7 @@ public static class AssetLookup
         for (var page = 0; page < MaxPages; page++)
         {
             var result = await api.ListAssetsAsync(after, PageSize, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested(); // cancelled while paging (reset or expired session): send nothing more
             if (!result.IsSuccess)
             {
                 return ApiResult<InternalAsset>.Fail(result.Error!);

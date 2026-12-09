@@ -622,6 +622,78 @@
         ]
       }
     },
+    "/api/v1/ai/capabilities": {
+      "get": {
+        "tags": [
+          "AI documentation"
+        ],
+        "operationId": "get_api_v1_ai_capabilities",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftCapability"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session expired/revoked.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor lacks permission for this operation.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/ai/document-drafts": {
       "post": {
         "tags": [
@@ -686,7 +758,7 @@
             }
           },
           "403": {
-            "description": "Actor lacks permission for this operation.",
+            "description": "Actor lacks permission, or ai_consent_required: the configured provider is external and externalProcessingConsent was not true.",
             "headers": {
               "X-Correlation-ID": {
                 "description": "Server-generated request correlation identifier.",
@@ -7678,6 +7750,29 @@
           }
         }
       },
+      "DraftCapability": {
+        "required": [
+          "enabled",
+          "external",
+          "qualified",
+          "consentRequired"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "qualified": {
+            "type": "boolean"
+          },
+          "consentRequired": {
+            "type": "boolean"
+          }
+        }
+      },
       "DraftOriginInput": {
         "required": [
           "sourceText",
@@ -7801,6 +7896,10 @@
           "recordKind": {
             "type": "string",
             "default": "ticket"
+          },
+          "externalProcessingConsent": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

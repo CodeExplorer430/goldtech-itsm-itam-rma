@@ -32,7 +32,8 @@ public class ApiBasicsTests
 
     [Theory]
     [InlineData("https://localhost:7443", true)]
-    [InlineData("https://api.example.test/base", true)]
+    [InlineData("https://api.example.test/base", false)]
+    [InlineData("https://api.example.test/#top", false)]
     [InlineData("http://localhost:5000/", true)]
     [InlineData("http://127.0.0.1:5000/", true)]
     [InlineData("http://api.example.test/", false)]
