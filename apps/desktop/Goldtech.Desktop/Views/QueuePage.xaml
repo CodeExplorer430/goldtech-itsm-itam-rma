@@ -86,8 +86,16 @@
                 GridLinesVisibility="Horizontal" CanUserAddRows="False" HorizontalScrollBarVisibility="Auto"
                 x:Name="TicketGrid" PreviewKeyDown="OnGridKeyDown" RowStyle="{StaticResource QueueRow}" ColumnHeaderStyle="{StaticResource QueueHeader}" AutomationProperties.Name="Ticket queue">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="Ticket" Binding="{Binding ShortId}" Width="76" />
-          <DataGridTextColumn Header="Subject" Binding="{Binding Title}" Width="*" MinWidth="130" />
+          <!-- Auto: the id must never be cut, whatever the font or scaling. -->
+          <DataGridTextColumn Header="Ticket" Binding="{Binding ShortId}" Width="Auto" MinWidth="76" />
+          <DataGridTextColumn Header="Subject" Binding="{Binding Title}" Width="*" MinWidth="130">
+            <DataGridTextColumn.ElementStyle>
+              <Style TargetType="TextBlock">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="ToolTip" Value="{Binding Title}" />
+              </Style>
+            </DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
           <DataGridTemplateColumn Header="State" Width="124" SortMemberPath="Status" ClipboardContentBinding="{Binding StatusText}"
                                   CellTemplate="{StaticResource StatusBadge}" />
           <DataGridTextColumn Header="Source" Binding="{Binding SourceChannel}" Width="64" />

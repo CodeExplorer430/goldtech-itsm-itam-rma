@@ -25,8 +25,8 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
             new HttpRequestMessage(HttpMethod.Get, path),
             async (response, token) =>
             {
-                var dto = await ApiCall.ReadJsonAsync<TicketPageDto>(response, token).ConfigureAwait(false);
-                return new TicketPage([.. dto.Items.Select(i => ToTicket(i, null))], dto.NextCursor);
+                var dto = await ApiCall.ReadStrictAsync<TicketPageDto>(response, token).ConfigureAwait(false);
+                return new TicketPage([.. ApiCall.NoNulls(dto.Items).Select(i => ToTicket(i, null))], dto.NextCursor);
             },
             ct).ConfigureAwait(false);
     }
@@ -48,10 +48,12 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
         var diagnosis = await ApiCall.SendAsync(
             http,
             new HttpRequestMessage(HttpMethod.Get, $"api/v1/tickets/{id}/diagnosis"),
-            async (response, token) => ApiCall.IsNoContent(response) ? null : await ApiCall.ReadJsonAsync<Diagnosis>(response, token).ConfigureAwait(false),
+            async (response, token) => ApiCall.IsNoContent(response) ? null : await ApiCall.ReadStrictAsync<Diagnosis>(response, token).ConfigureAwait(false),
             ct).ConfigureAwait(false);
-        return diagnosis.IsSuccess
-            ? ApiResult<TicketDetail>.Ok(new TicketDetail(ticket.Value!, diagnosis.Value, history.Value!))
+        // A requester-only viewer may read the ticket but not its technical record. Any other refusal still fails the load.
+        var withheld = diagnosis.Error is { Kind: ApiErrorKind.Forbidden, Code: "technical_history_forbidden" };
+        return diagnosis.IsSuccess || withheld
+            ? ApiResult<TicketDetail>.Ok(new TicketDetail(ticket.Value!, diagnosis.Value, history.Value!, withheld))
             : ApiResult<TicketDetail>.Fail(diagnosis.Error!);
     }
 
@@ -86,7 +88,14 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
         for (var page = 0; page < MaxHistoryPages; page++)
         {
             var path = $"api/v1/tickets/{id}/history?limit=100" + (after is null ? string.Empty : $"&after={after}");
-            var result = await ApiCall.SendAsync(http, new HttpRequestMessage(HttpMethod.Get, path), ApiCall.ReadJsonAsync<HistoryPageDto>, ct).ConfigureAwait(false);
+            var result = await ApiCall.SendAsync(http, new HttpRequestMessage(HttpMethod.Get, path), 
+                async (response, token) =>
+                {
+                    var dto = await ApiCall.ReadStrictAsync<HistoryPageDto>(response, token).ConfigureAwait(false);
+                    ApiCall.NoNulls(dto.Items);
+                    return dto;
+                },
+                ct).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 return ApiResult<IReadOnlyList<HistoryEntry>>.Fail(result.Error!);
@@ -105,10 +114,10 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
     }
 
     private static async Task<Ticket> ReadTicket(HttpResponseMessage response, CancellationToken ct) =>
-        ToTicket(await ApiCall.ReadJsonAsync<TicketDto>(response, ct).ConfigureAwait(false), ApiCall.ETagOf(response));
+        ToTicket(await ApiCall.ReadStrictAsync<TicketDto>(response, ct).ConfigureAwait(false), ApiCall.ETagOf(response));
 
     private static Ticket ToTicket(TicketDto d, string? etag) => new(
-        d.Id, d.RequesterId, d.ReportedBy, d.TechnicianId, d.Title, d.Description, d.SourceChannel,
+        d.Id == Guid.Empty ? throw new System.Text.Json.JsonException("empty ticket id") : d.Id, d.RequesterId, d.ReportedBy, d.TechnicianId, d.Title, d.Description, d.SourceChannel,
         TicketPresentation.ParseStatus(d.Status), d.Version, d.Findings ?? string.Empty, d.WorkCycle, d.VerifiedDiagnosisId, d.CreatedAt,
         etag ?? $"\"{d.Version}\"");
 }

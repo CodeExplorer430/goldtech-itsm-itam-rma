@@ -3,11 +3,10 @@
 Consumed contract: `docs/api/openapi-v1.json` blob `49033f9` (backend `383d2df`, same at `c7fcc7e`), pinned in `Goldtech.Desktop.Core.Tests/Contract/`.
 These backend branches are **not merged**; `main` serves Identity and Tickets only. The desktop consumes the contract and adds no endpoints.
 
-The newest composition, PR #44 `fac3e81` (blob `52801ba`), only adds nullable `DraftResponse.provenance`. The client ignores it and the
-48 real-API tests pass against it (2026-12-08).
+The newest composition, PR #44 `fac3e81` (blob `52801ba`), only adds nullable `DraftResponse.provenance`. The 48 real-API tests pass against it
+(2026-12-08, with the test isolation fix `6c8fdff` for its provider circuit breaker).
 
-**Open decision (human):** `provenance.external` says whether the draft text went to an outside provider. SPEC-005 forbids any model or
-telemetry display, so nothing is shown. Recommended: amend SPEC-005 to show an "external provider used" notice before the PR #44 providers are enabled.
+**Decided 2026-12-08 (maintainer):** the editor reads only `provenance.external` (states "local" or "external") and `provenance.qualification` (says when the model is not qualified), per SPEC-005 FR-013.
 
 ## Satisfied by the published contract
 Native login/logout/me (opaque 8h bearer), paged `GET /tickets`, `GET /tickets/{id}` with ETag, `GET /tickets/{id}/history`, `POST start | worklogs |
@@ -23,5 +22,6 @@ findings | diagnosis | resolve` with `If-Match` + `Idempotency-Key`, `GET /ticke
 | 5 | A ticket-to-internal-asset link on the ticket itself | The asset repair page looks assets up separately |
 | 6 | `GET /tickets/{id}/worklogs` (optional) | Work logs are currently derived from history entries with action `worklogs` |
 | 7 | Cookie-less logout/expiry hint (`401` + code) | Distinguish expired vs revoked sessions in the message |
+| 8 | A way to learn **before sending** whether drafting is local, external or disabled (e.g. `GET /ai/capabilities`) | Disclosure today can only follow generation, after the text has already left the server |
 
 Environment: root `global.json` now pins `10.0.403` with `rollForward: disable` (PR #1); no local override is needed.

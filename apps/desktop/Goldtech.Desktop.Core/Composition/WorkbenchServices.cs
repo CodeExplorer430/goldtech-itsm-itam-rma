@@ -34,10 +34,11 @@ public static class WorkbenchServices
     public const string DemoFlag = "--demo";
     public const string DefaultApiAddress = "https://localhost:7443/";
 
-    public static WorkbenchBuild Build(IEnumerable<string> args, Func<string, string?> getEnvironmentVariable)
+    public static WorkbenchBuild Build(IEnumerable<string> args, Func<string, string?> getEnvironmentVariable, string? settingsFolder = null, string? approvedOrigins = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<SessionState>();
+        services.AddSingleton<ServerActivity>();
 
         string notice;
         string server;
@@ -51,7 +52,7 @@ public static class WorkbenchServices
         }
         else
         {
-            var options = ApiOptions.TryCreate(getEnvironmentVariable(ApiOptions.EnvironmentVariable) ?? DefaultApiAddress, out var problem);
+            var options = ApiOptions.Resolve(getEnvironmentVariable(ApiOptions.EnvironmentVariable), settingsFolder, DefaultApiAddress, approvedOrigins, out var problem);
             if (options is null)
             {
                 return new WorkbenchBuild(null, false, problem);
@@ -59,11 +60,14 @@ public static class WorkbenchServices
 
             services.AddSingleton(sp => new HttpClient(new BearerHandler(sp.GetRequiredService<SessionState>(), options.BaseAddress)
             {
-                InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = false },
+                InnerHandler = new ActivityHandler(sp.GetRequiredService<ServerActivity>())
+                {
+                    InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false },
+                },
             })
             {
                 BaseAddress = options.BaseAddress,
-                Timeout = TimeSpan.FromSeconds(30),
+                Timeout = TimeSpan.FromSeconds(90), // a sleeping hosted API and database can take a minute to answer
             });
             services.AddSingleton<ITicketApi>(sp => new HttpTicketApi(sp.GetRequiredService<HttpClient>()));
             services.AddSingleton<IAuthApi>(sp => new HttpAuthApi(sp.GetRequiredService<HttpClient>()));
@@ -97,7 +101,8 @@ public static class WorkbenchServices
             sp.GetRequiredService<IAuthApi>(),
             notice,
             server,
-            sp.GetServices<WorkbenchModule>().ToList()));
+            sp.GetServices<WorkbenchModule>().ToList(),
+            sp.GetRequiredService<ServerActivity>()));
         return new WorkbenchBuild(services.BuildServiceProvider(), demo, null);
     }
 }

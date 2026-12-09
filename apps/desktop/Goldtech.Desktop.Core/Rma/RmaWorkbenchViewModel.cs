@@ -12,7 +12,7 @@ namespace Goldtech.Desktop.Core.Rma;
 /// cases), a local filter over the loaded cases, and the assessment of the opened case. WPF never registers, assigns, releases
 /// or returns products; Web owns intake and return.
 /// </summary>
-public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleReset
+public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleReset, IModuleUnsavedInput
 {
     public const string BoundaryNotice =
         "Customer or retailer product under RMA. Not Goldtech IT infrastructure: no internal asset tag, custody or asset history. "
@@ -26,6 +26,7 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
     private CancellationTokenSource? _refreshCts;
     private bool _truncated;
     private bool _reverting;
+    private bool _listFailed;
 
     public RmaWorkbenchViewModel(IRmaAssessmentApi api, bool isDemo, SessionState? session = null)
     {
@@ -39,10 +40,20 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
             // Signing in makes a pending load possible; signing out (or expiry) must not trigger one.
             session.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(SessionState.IsSignedIn))
+                if (e.PropertyName != nameof(SessionState.IsSignedIn))
                 {
-                    OnPropertyChanged(nameof(NeedsInitialLoad));
+                    return;
                 }
+
+                if (session.IsSignedIn && _listFailed)
+                {
+                    // A list that could not be read is not "no cases": ask for it again in the new session.
+                    _listFailed = false;
+                    ListMessage = null;
+                    HasLoaded = false;
+                }
+
+                OnPropertyChanged(nameof(NeedsInitialLoad));
             };
         }
     }
@@ -91,11 +102,12 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
         try
         {
             var result = await _api.ListCasesAsync(cts.Token).ConfigureAwait(true);
-            if (cts.IsCancellationRequested)
+            if (cts.IsCancellationRequested || result.Error?.Kind == ApiErrorKind.StaleSession)
             {
-                return;
+                return; // superseded; after a stale 401 an unloaded list stays unloaded, so the view asks again
             }
 
+            _listFailed = !result.IsSuccess;
             _loaded.Clear();
             _truncated = false;
             HasLoaded = true;
@@ -143,9 +155,11 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
             return;
         }
 
-        if (Assessment.IsDraftDirty && Assessment.Current?.CaseId != newValue.CaseId)
+        if ((Assessment.HasUnsavedInput || Assessment.IsWriting) && Assessment.Current?.CaseId != newValue.CaseId)
         {
-            ListMessage = "Save or discard the open case's unsaved changes before opening another case.";
+            ListMessage = Assessment.IsWriting
+                ? StillSavingMessage
+                : "Save or discard the open case's unsaved changes before opening another case.";
             Select(oldValue);
             return;
         }
@@ -153,12 +167,15 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
         OpenCaseCommand.Execute(newValue);
     }
 
+    public bool HasUnsavedInput => Assessment.HasUnsavedInput;
+
     /// <summary>Drops cases, the open case and any unsaved draft; cancels in-flight work (sign-out or user switch).</summary>
     public void Reset()
     {
         _refreshCts?.Cancel();
         _loaded.Clear();
         _truncated = false;
+        _listFailed = false;
         HasLoaded = false;
         IsLoadingList = false;
         Select(null);
@@ -176,8 +193,15 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
     }
 
     /// <summary>Keeps the list row in step with the server record after a start, save or complete.</summary>
+    private const string StillSavingMessage = "The open case is still being saved. Wait for the answer before opening another case.";
+
     private void OnAssessmentChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(RmaAssessmentViewModel.IsWriting) && !Assessment.IsWriting && ListMessage == StillSavingMessage)
+        {
+            ListMessage = null;
+        }
+
         if (e.PropertyName != nameof(RmaAssessmentViewModel.Current) || Assessment.Current is not { } current)
         {
             return;

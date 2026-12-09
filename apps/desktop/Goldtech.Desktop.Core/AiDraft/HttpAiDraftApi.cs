@@ -11,7 +11,9 @@ public sealed class HttpAiDraftApi(HttpClient http) : IAiDraftApi
 {
     public const string Route = "api/v1/ai/document-drafts";
 
-    private sealed record DraftResponseDto(string? Status, string? Suggestion, List<string>? Warnings, bool RequiresUserReview, string? SourceText, long? SourceVersion);
+    private sealed record DraftResponseDto(string? Status, string? Suggestion, List<string>? Warnings, bool RequiresUserReview, string? SourceText, long? SourceVersion, ProvenanceDto? Provenance);
+
+    private sealed record ProvenanceDto(bool? External, string? Qualification);
 
     public async Task<ApiResult<AiDraftResult>> DraftAsync(AiDraftRequest request, CancellationToken ct)
     {
@@ -64,6 +66,6 @@ public sealed class HttpAiDraftApi(HttpClient http) : IAiDraftApi
             throw new System.Text.Json.JsonException("incomplete draft response");
         }
 
-        return new AiDraftResult(status, dto.Suggestion, dto.Warnings ?? [], dto.RequiresUserReview, dto.SourceText, dto.SourceVersion);
+        return new AiDraftResult(status, dto.Suggestion, dto.Warnings ?? [], dto.RequiresUserReview, dto.SourceText, dto.SourceVersion, dto.Provenance?.External, dto.Provenance?.Qualification == "unqualified");
     }
 }

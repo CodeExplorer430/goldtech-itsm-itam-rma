@@ -6,6 +6,7 @@
     <StackPanel DockPanel.Dock="Top">
       <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,6" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
       <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" />
+      <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource LiveStatus}" Foreground="{DynamicResource Brush.Success}" />
     </StackPanel>
 
     <Grid>
@@ -72,23 +73,12 @@
                 <TextBlock Text="Technician findings (preliminary)" Style="{StaticResource CardTitle}" />
                 <TextBlock Text="Working observations, not yet verified. Saving new findings clears the verified diagnosis for this work cycle." Style="{StaticResource Hint}" />
                 <TextBox x:Name="FindingsBox" Text="{Binding Findings, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding CanDocument}" AutomationProperties.Name="Preliminary findings" />
+                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Preliminary findings" />
                 <StackPanel Orientation="Horizontal">
                   <Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsCommand}" />
                   <Ellipse Width="6" Height="6" Margin="12,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Gold}"
                            Visibility="{Binding IsFindingsDirty, Converter={StaticResource BoolToVisibility}}" />
-                  <TextBlock Margin="6,0,0,0" VerticalAlignment="Center">
-                    <TextBlock.Style>
-                      <Style TargetType="TextBlock" BasedOn="{StaticResource LiveStatus}">
-                        <Setter Property="Text" Value="Saved" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding IsFindingsDirty}" Value="True">
-                            <Setter Property="Text" Value="Unsaved changes" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </TextBlock.Style>
-                  </TextBlock>
+                  <TextBlock Text="{Binding FindingsState}" Style="{StaticResource LiveStatus}" Margin="6,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
               </StackPanel>
             </Border>
@@ -102,10 +92,10 @@
                 </Border>
                 <Label Content="Diagnosis" Target="{Binding ElementName=DiagnosisBox}" />
                 <TextBox x:Name="DiagnosisBox" Text="{Binding DiagnosisText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding CanDocument}" AutomationProperties.Name="New verified diagnosis" />
+                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="New verified diagnosis" />
                 <Label Content="Evidence (tests run and results)" Target="{Binding ElementName=EvidenceBox}" />
                 <TextBox x:Name="EvidenceBox" Text="{Binding EvidenceText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding CanDocument}" AutomationProperties.Name="Diagnosis evidence" />
+                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Diagnosis evidence" />
                 <Button Content="Verify and save diagnosis" Command="{Binding SaveDiagnosisCommand}" HorizontalAlignment="Left" />
               </StackPanel>
             </Border>
@@ -115,7 +105,7 @@
               <StackPanel>
                 <TextBlock Text="Work log and audit trail" Style="{StaticResource CardTitle}" />
                 <TextBlock Text="Append-only entries, attributed by the server." Style="{StaticResource Hint}" />
-                <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=WorkLogList}" Text="No work log entries yet." />
+                <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=WorkLogList}" Text="{Binding WorkLogEmptyText}" />
                 <ItemsControl x:Name="WorkLogList" ItemsSource="{Binding WorkLogs}" AutomationProperties.Name="Work log entries">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -132,7 +122,7 @@
                 </ItemsControl>
                 <Label Content="Record new work action note" Target="{Binding ElementName=WorkLogBox}" />
                 <TextBox x:Name="WorkLogBox" Text="{Binding NewWorkLog, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding CanDocument}" AutomationProperties.Name="New work log entry" />
+                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="New work log entry" />
                 <StackPanel Orientation="Horizontal">
                   <Button Content="Add to audit history (Ctrl+Enter)" Command="{Binding AddWorkLogCommand}" HorizontalAlignment="Left" />
                   <Button Content="Review wording with AI..." Command="{Binding OpenAiEditorCommand}" Margin="8,0,0,0"
@@ -140,7 +130,7 @@
                 </StackPanel>
                 <TextBlock Text="{Binding AiUnavailableReason}" Style="{StaticResource LiveStatus}" Margin="0,4,0,0" />
                 <ContentControl Content="{Binding AiEditor}" IsTabStop="False" Margin="0,8,0,0" />
-                <Expander Header="Full audit history" Margin="0,12,0,0">
+                <Expander Header="Audit history" Margin="0,12,0,0">
                   <StackPanel>
                     <TextBlock Style="{StaticResource EmptyHint}" Tag="{Binding ElementName=AuditList}" Text="No audit entries for this ticket." />
                     <ItemsControl x:Name="AuditList" ItemsSource="{Binding History}" AutomationProperties.Name="Audit history">
@@ -165,6 +155,8 @@
                 <TextBlock Text="Workflow actions" Style="{StaticResource CardTitle}" />
                 <TextBlock Text="Only offered when the server would allow them for you; the API still decides." Style="{StaticResource Hint}" />
                 <Button Content="Start work" Command="{Binding StartCommand}" HorizontalAlignment="Stretch" AutomationProperties.Name="Start work on this ticket" />
+                <Button Content="Discard typed input" Command="{Binding DiscardInputCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                        AutomationProperties.Name="Discard typed input that can no longer be saved" />
               </StackPanel>
             </Border>
 
@@ -173,8 +165,10 @@
                 <TextBlock Text="Completed work (resolution)" Style="{StaticResource CardTitle}" />
                 <TextBlock Text="Resolve only after a saved verified diagnosis and a completed repair summary. A note alone never resolves a ticket." Style="{StaticResource Hint}" />
                 <Label Content="Completed repair / resolution summary" Target="{Binding ElementName=ResolutionBox}" />
+                <TextBlock Text="The requester will see this text." Style="{StaticResource Hint}" />
                 <TextBox x:Name="ResolutionBox" Text="{Binding ResolutionText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding CanDocument}" AutomationProperties.Name="Resolution summary" />
+                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Resolution summary"
+                         AutomationProperties.HelpText="The requester will see this text." />
                 <TextBlock Text="{Binding ResolveBlockedReason}" Style="{StaticResource LiveStatus}" FontSize="14" Foreground="{DynamicResource Brush.Warning}" />
                 <Button Content="Resolve ticket" Command="{Binding ResolveCommand}" HorizontalAlignment="Stretch" AutomationProperties.Name="Resolve ticket" />
               </StackPanel>

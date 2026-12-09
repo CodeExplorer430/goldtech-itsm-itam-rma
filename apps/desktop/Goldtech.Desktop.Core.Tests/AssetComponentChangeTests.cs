@@ -174,6 +174,7 @@ public partial class AssetComponentChangeTests
 
         await form.SubmitCommand.ExecuteAsync(null);
         Assert.Contains("may or may not be recorded", form.ErrorMessage);
+        Assert.True(form.HasConflict); // offers "Reload latest" so the history can be checked
         Assert.Equal(DemoAssetRepairApi.SpareSsdSerial, form.InstalledSerial);
         await form.SubmitCommand.ExecuteAsync(null);
 
@@ -360,11 +361,21 @@ internal sealed class RecordingAssetApi(DemoAssetRepairApi inner) : IAssetRepair
         return inner.GetRecordsAsync(id, ct);
     }
 
-    public Task<ApiResult<InternalAsset>> RecordComponentChangeAsync(InternalAssetId id, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct)
+    /// <summary>When set, the next change is applied by the demo server but its answer never arrives.</summary>
+    public bool LoseNextAnswer { get; set; }
+
+    public async Task<ApiResult<InternalAsset>> RecordComponentChangeAsync(InternalAssetId id, ComponentChange change, string etag, string idempotencyKey, CancellationToken ct)
     {
         Keys.Add(idempotencyKey);
         ETags.Add(etag);
         Changes.Add(change);
-        return inner.RecordComponentChangeAsync(id, change, etag, idempotencyKey, ct);
+        var result = await inner.RecordComponentChangeAsync(id, change, etag, idempotencyKey, ct);
+        if (!LoseNextAnswer)
+        {
+            return result;
+        }
+
+        LoseNextAnswer = false;
+        return ApiResult<InternalAsset>.Fail(new ApiError(ApiErrorKind.Network));
     }
 }
