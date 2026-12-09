@@ -35,6 +35,10 @@ public sealed class SessionAuth(IOptionsMonitor<AuthenticationSchemeOptions> opt
 public record LoginRequest(string Username, string Password, bool UseCookies = false);
 public static class IdentityEndpoints
 {
+    // Identity drops a failed-attempt count that collides with another write, so checks run one at a time per username.
+    // Waiting happens here, before any database connection is taken. A fixed set of stripes bounds memory for any input.
+    // shortcut: serialises one API instance only; add a pg_advisory_xact_lock inside the gate before running more than one.
+    private static readonly SemaphoreSlim[] SignInGates = Enumerable.Range(0, 4096).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
     public static void MapIdentityEndpoints(this WebApplication app)
     {
         app.MapGet("/api/v1/auth/csrf", (HttpContext ctx, Microsoft.AspNetCore.Antiforgery.IAntiforgery csrf) =>
@@ -46,8 +50,8 @@ public static class IdentityEndpoints
             // Login CSRF: browsers must send the configured same-origin Origin header.
             if (input.UseCookies && ctx.Request.Headers.Origin != $"{ctx.Request.Scheme}://{ctx.Request.Host}")
                 return Results.Problem(statusCode: 403, title: "Same-origin login required");
-            var user = await users.FindByNameAsync(input.Username);
-            if (user is null || !user.Enabled || !(await signin.CheckPasswordSignInAsync(user, input.Password, true)).Succeeded)
+            var user = await CheckCredentials(input, users, signin, db, ctx.RequestAborted);
+            if (user is null)
                 return Results.Problem(statusCode: 401, title: "Invalid credentials");
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var expiry = DateTimeOffset.UtcNow.AddHours(8);
@@ -81,6 +85,20 @@ public static class IdentityEndpoints
             ctx.Response.Cookies.Delete("__Host-Goldtech", new CookieOptions { Secure = true, Path = "/" });
             return Results.NoContent();
         }).RequireAuthorization();
+    }
+    private static async Task<User?> CheckCredentials(LoginRequest input, UserManager<User> users, SignInManager<User> signin, Database db, CancellationToken ct)
+    {
+        var gate = SignInGates[(uint)users.NormalizeName(input.Username).GetHashCode() % (uint)SignInGates.Length];
+        await gate.WaitAsync(ct);
+        try
+        {
+            // A live cookie or token already loaded its user; a stale copy would lose the count or miss the lockout.
+            db.ChangeTracker.Clear();
+            var user = await users.FindByNameAsync(input.Username);
+            if (user is null || !user.Enabled || !(await signin.CheckPasswordSignInAsync(user, input.Password, true)).Succeeded) return null;
+            return user;
+        }
+        finally { gate.Release(); }
     }
     // The delete row-locks: of concurrent revocations only one removes the row, so only one is audited.
     private static async Task<bool> Revoke(Database db, IQueryable<Session> target, CancellationToken ct)
