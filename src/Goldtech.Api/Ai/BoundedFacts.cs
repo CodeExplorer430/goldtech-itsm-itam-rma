@@ -30,7 +30,11 @@ internal sealed partial class BoundedFacts
             sb.Append(c switch
             {
                 '−' or '‐' or '‑' or '‒' or '–' or '—' or '―' or '﹣' or '－' => '-',
-                '＜' => '<', '＞' => '>', '＝' => '=', '＋' => '+', '？' => '?',
+                '＜' => '<',
+                '＞' => '>',
+                '＝' => '=',
+                '＋' => '+',
+                '？' => '?',
                 _ => c
             });
         return sb.ToString();
