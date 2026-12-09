@@ -19,9 +19,11 @@ public sealed class AiConsentTests(PilotFixture f)
     private sealed class Provider : HttpMessageHandler
     {
         public int Calls;
+        public List<Uri> Sent = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
+            Sent.Add(request.RequestUri!);
             const string content = "{\"status\":\"suggested\",\"suggestion\":\"Not tested.\"}";
             var message = new { content };
             object body = request.RequestUri!.AbsolutePath == "/api/chat" ? new { message } : new { choices = new[] { new { message } } };
@@ -33,25 +35,33 @@ public sealed class AiConsentTests(PilotFixture f)
     {
         var settings = new Dictionary<string, string?>
         {
-            ["Ai:Provider"] = provider, ["Ai:Model"] = "secret-model-name", ["Ai:Enabled"] = "true",
-            ["Ai:AllowExternalSynthetic"] = "true", ["Ai:SyntheticDataOnly"] = "true", ["ASPNETCORE_ENVIRONMENT"] = "Staging",
+            ["Ai:Provider"] = provider,
+            ["Ai:Model"] = "secret-model-name",
+            ["Ai:Enabled"] = "true",
+            ["Ai:AllowExternalSynthetic"] = "true",
+            ["Ai:SyntheticDataOnly"] = "true",
+            ["ASPNETCORE_ENVIRONMENT"] = "Staging",
             [$"Ai:{provider}:ApiKey"] = "synthetic-key",
         };
         foreach (var (key, value) in changes) settings[key] = value;
         return settings;
     }
 
-    private HttpClient Client(Dictionary<string, string?> settings, Provider provider, out WebApplicationFactory<Program> host, bool signedIn = true)
+    private HttpClient Client(Dictionary<string, string?> settings, Provider provider, out WebApplicationFactory<Program> host, bool signedIn = true, Guid? actor = null, IConfigurationSource? reload = null)
     {
         host = f.WithWebHostBuilder(b =>
         {
-            b.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings));
+            b.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(settings);
+                if (reload is not null) config.Add(reload);
+            });
             b.ConfigureServices(s => s.AddHttpClient<IAiDocumentDraftService, OllamaDraftService>().ConfigurePrimaryHttpMessageHandler(() => provider));
         });
         var client = host.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
         if (signedIn)
         {
-            using var original = f.Client(f.RequesterId);
+            using var original = f.Client(actor ?? f.RequesterId);
             client.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
         }
         return client;
@@ -145,6 +155,107 @@ public sealed class AiConsentTests(PilotFixture f)
         using var client = Client(Settings("ollama"), transport, out var host);
         using var owned = host;
         Assert.Equal(HttpStatusCode.OK, (await Draft(client, null)).StatusCode);
+        Assert.Equal(1, transport.Calls);
+    }
+
+    // The operator's file is reloaded between two reads of the provider name: local on the first, external afterwards.
+    private sealed class ReloadsAfterFirstRead : ConfigurationProvider, IConfigurationSource
+    {
+        private int reads;
+        public IConfigurationProvider Build(IConfigurationBuilder builder) => this;
+        public override bool TryGet(string key, out string? value)
+        {
+            value = null;
+            if (!string.Equals(key, "Ai:Provider", StringComparison.OrdinalIgnoreCase)) return false;
+            value = Interlocked.Increment(ref reads) == 1 ? "ollama" : "openrouter";
+            return true;
+        }
+    }
+
+    [Fact]
+    public async Task AReloadDuringARequestCannotSendTextOutWithoutConsent()
+    {
+        using var transport = new Provider();
+        using var client = Client(Settings("openrouter"), transport, out var host, reload: new ReloadsAfterFirstRead());
+        using var owned = host;
+        await Draft(client, null);
+        Assert.All(transport.Sent, uri => Assert.True(uri.IsLoopback, $"text left for {uri.Host}"));
+    }
+
+    [Theory]
+    [InlineData("Ai:Enabled", "false", "ai_disabled")]
+    [InlineData("Ai:AllowExternalSynthetic", "false", "ai_configuration")]
+    [InlineData("Ai:openrouter:ApiKey", "", "ai_configuration")]
+    public async Task AProhibitedExternalProviderSaysSoInsteadOfAskingForConsent(string key, string value, string code)
+    {
+        using var transport = new Provider();
+        using var client = Client(Settings("openrouter", (key, value)), transport, out var host);
+        using var owned = host;
+        var response = await Draft(client, null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(0, transport.Calls);
+    }
+
+    [Theory]
+    [InlineData("OpenRouter")]
+    [InlineData("HUGGINGFACE")]
+    [InlineData("Ollama")]
+    [InlineData("Local-Compatible")]
+    public async Task AMiscasedProviderNameIsRefusedAndNeverDescribedAsLocal(string provider)
+    {
+        using var transport = new Provider();
+        using var client = Client(Settings(provider), transport, out var host);
+        using var owned = host;
+        var capability = await client.GetFromJsonAsync<DraftCapability>("/api/v1/ai/capabilities");
+        Assert.Equal(new DraftCapability(false, true, false, true), capability);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Draft(client, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Draft(client, true)).StatusCode);
+        Assert.Equal(0, transport.Calls);
+    }
+
+    [Theory]
+    [InlineData("ollama", "gpt-oss:120b-cloud")]
+    [InlineData("ollama", "glm-4.6:cloud")]
+    [InlineData("ollama", "Synthetic:CLOUD ")]
+    [InlineData("local-compatible", "qwen3-coder:480b-cloud")]
+    public async Task ALocalProviderRefusesAModelTheRuntimeWouldForwardToACloud(string provider, string model)
+    {
+        using var transport = new Provider();
+        using var client = Client(Settings(provider, ("Ai:Model", model)), transport, out var host);
+        using var owned = host;
+        var capability = await client.GetFromJsonAsync<DraftCapability>("/api/v1/ai/capabilities");
+        Assert.Equal(new DraftCapability(false, true, false, true), capability);
+        var response = await Draft(client, true);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("ai_configuration", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(0, transport.Calls);
+    }
+
+    [Fact]
+    public async Task AModelThatOnlyMentionsCloudInItsNameStaysLocal()
+    {
+        using var transport = new Provider();
+        using var client = Client(Settings("ollama", ("Ai:Model", "cloud-support:7b")), transport, out var host);
+        using var owned = host;
+        Assert.Equal(HttpStatusCode.OK, (await Draft(client, null)).StatusCode);
+        Assert.Equal(1, transport.Calls);
+    }
+
+    [Fact]
+    public async Task TheRepairCaseReportPathNeedsTheSameConsent()
+    {
+        var id = await new RmaAiCompositionTests(f).Seed();
+        using var transport = new Provider();
+        using var client = Client(Settings("openrouter"), transport, out var host, actor: f.TechnicianId);
+        using var owned = host;
+        Task<HttpResponseMessage> Report(bool consent) => client.PostAsJsonAsync(Route,
+            new { task = "draft_report_narrative", recordKind = "product_service_case", recordId = id, sourceVersion = 1, externalProcessingConsent = consent });
+        var refused = await Report(false);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal("ai_consent_required", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(0, transport.Calls);
+        Assert.Equal(HttpStatusCode.OK, (await Report(true)).StatusCode);
         Assert.Equal(1, transport.Calls);
     }
 }

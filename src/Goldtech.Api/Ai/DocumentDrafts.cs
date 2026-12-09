@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Goldtech.Api.Ai;
@@ -5,7 +6,8 @@ namespace Goldtech.Api.Ai;
 public record DraftRequest(string Task, string? SourceText = null, Guid? RecordId = null, long? SourceVersion = null, string Language = "en", string RecordKind = "ticket", bool ExternalProcessingConsent = false);
 public record DraftCapability(bool Enabled, bool External, bool Qualified, bool ConsentRequired);
 public record DraftResponse(string Status, string? Suggestion, string[] Warnings, bool RequiresUserReview, string SourceText, long? SourceVersion, DraftProvenance? Provenance = null);
-public record DraftInput(string Task, string SourceText, string Language);
+// Consent travels with the text it covers. It is never serialized into the model prompt.
+public record DraftInput(string Task, string SourceText, string Language, [property: JsonIgnore] bool ExternalProcessingConsent = false);
 public record DraftProvenance(string Provider, bool External, string Model, string? ModelVersion, DateTimeOffset GeneratedAt, double DurationMs, string Qualification = "unqualified", string ReviewStatus = "required");
 public record ModelDraft(string Status, string? Suggestion, DraftProvenance? Provenance = null);
 public interface IAiDocumentDraftService

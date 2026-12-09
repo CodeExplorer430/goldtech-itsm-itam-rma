@@ -13,6 +13,9 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
     public async Task<ModelDraft> DraftAsync(DraftInput input, CancellationToken ct)
     {
         var (provider, model, external, endpoint, key) = DraftProvider.Resolve(config);
+        // Checked against the very values the text is sent with, so a settings reload cannot slip between the two.
+        // Consent is an extra condition only: Resolve has already applied every server flag.
+        if (external && !input.ExternalProcessingConsent) throw new AiDraftFailure("ai_consent_required", 403);
         if (input.SourceText.Length > 4000) throw new AiDraftFailure("ai_invalid_input", 400);
         ct.ThrowIfCancellationRequested();
         if (!breaker.TryEnter()) throw new AiDraftFailure("ai_circuit_open", 503);
@@ -30,7 +33,9 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
             };
             object body = provider == "ollama" ? new
             {
-                model, stream = false, think = false,
+                model,
+                stream = false,
+                think = false,
                 options = new { temperature = 0, num_ctx = 2048, num_predict = 128, num_gpu = 0, num_thread = 2 },
                 format = new { type = "object", properties = new { status = new { type = "string", @enum = new[] { "suggested", "needs_clarification" } }, suggestion = new { type = "string" } }, required = new[] { "status", "suggestion" }, additionalProperties = false },
                 messages
@@ -84,16 +89,23 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
 // One reading of the operator settings, so the adapter, the capability answer and the consent check cannot disagree.
 public sealed record DraftProvider(string Name, string Model, bool External, Uri Endpoint, string? Key)
 {
+    public static string NameFrom(IConfiguration config) => config["Ai:Provider"] ?? "ollama";
+
     // Anything that is not a known local runtime counts as external, so an unknown name is never described as local.
-    public static bool IsExternal(IConfiguration config) => (config["Ai:Provider"] ?? "ollama") is not ("ollama" or "local-compatible");
+    public static bool IsExternal(string provider) => provider is not ("ollama" or "local-compatible");
+
+    // A signed-in local daemon sends these tags to its vendor's cloud.
+    // shortcut: matches by name only; also turn cloud models off on the runtime before it holds real data.
+    public static bool ForwardsToCloud(string? model) => model?.TrimEnd() is { } name &&
+        (name.EndsWith("-cloud", StringComparison.OrdinalIgnoreCase) || name.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase));
 
     public static DraftProvider Resolve(IConfiguration config)
     {
         if (string.Equals(config["Ai:Enabled"], "false", StringComparison.OrdinalIgnoreCase)) throw new AiDraftFailure("ai_disabled", 503);
-        var provider = config["Ai:Provider"] ?? "ollama";
+        var provider = NameFrom(config);
         var model = config["Ai:Model"];
-        var external = IsExternal(config);
-        if (string.IsNullOrWhiteSpace(model) || model.Length > 200 || provider is not ("ollama" or "local-compatible" or "openrouter" or "huggingface"))
+        var external = IsExternal(provider);
+        if (string.IsNullOrWhiteSpace(model) || model.Length > 200 || provider is not ("ollama" or "local-compatible" or "openrouter" or "huggingface") || (!external && ForwardsToCloud(model)))
             throw new AiDraftFailure("ai_configuration", 503);
         Uri endpoint;
         string? key = null;
