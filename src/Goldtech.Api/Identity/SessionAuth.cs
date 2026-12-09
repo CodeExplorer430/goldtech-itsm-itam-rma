@@ -23,9 +23,10 @@ public sealed class SessionAuth(IOptionsMonitor<AuthenticationSchemeOptions> opt
         if (string.IsNullOrEmpty(token)) return AuthenticateResult.NoResult();
         if (token.Length > 128) return AuthenticateResult.Fail("Invalid session");
         var hash = Hash(token);
+        // Lockout gates sign-in only: anyone who knows a username can trigger it, so it must not end live sessions.
         var session = await db.Sessions.SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiresAt > DateTimeOffset.UtcNow, Context.RequestAborted);
         var user = session is null ? null : await users.FindByIdAsync(session.UserId.ToString());
-        if (user is null || !user.Enabled || session!.SecurityStamp != user.SecurityStamp || await users.IsLockedOutAsync(user)) return AuthenticateResult.Fail("Invalid session");
+        if (user is null || !user.Enabled || session!.SecurityStamp != user.SecurityStamp) return AuthenticateResult.Fail("Invalid session");
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, user.Id.ToString()), new("session", session!.Id.ToString()) };
         claims.AddRange((await users.GetRolesAsync(user)).Select(r => new Claim(ClaimTypes.Role, r)));
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName)), SchemeName));
@@ -34,6 +35,11 @@ public sealed class SessionAuth(IOptionsMonitor<AuthenticationSchemeOptions> opt
 public record LoginRequest(string Username, string Password, bool UseCookies = false);
 public static class IdentityEndpoints
 {
+    // Identity drops a failed-attempt count that collides with another write, so checks run one at a time per username.
+    // Waiting happens here, before any database connection is taken. A fixed set of stripes bounds memory for any input.
+    // shortcut: serialises one API instance only; add a pg_advisory_xact_lock inside the gate before running more than one.
+    private static readonly SemaphoreSlim[] SignInGates = Enumerable.Range(0, 4096).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private static string? _decoyHash;
     public static void MapIdentityEndpoints(this WebApplication app)
     {
         app.MapGet("/api/v1/auth/csrf", (HttpContext ctx, Microsoft.AspNetCore.Antiforgery.IAntiforgery csrf) =>
@@ -45,14 +51,22 @@ public static class IdentityEndpoints
             // Login CSRF: browsers must send the configured same-origin Origin header.
             if (input.UseCookies && ctx.Request.Headers.Origin != $"{ctx.Request.Scheme}://{ctx.Request.Host}")
                 return Results.Problem(statusCode: 403, title: "Same-origin login required");
-            var user = await users.FindByNameAsync(input.Username);
-            if (user is null || !user.Enabled || !(await signin.CheckPasswordSignInAsync(user, input.Password, true)).Succeeded)
+            var user = await CheckCredentials(input, users, signin, db, ctx.RequestAborted);
+            if (user is null)
                 return Results.Problem(statusCode: 401, title: "Invalid credentials");
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var expiry = DateTimeOffset.UtcNow.AddHours(8);
+            await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
+            // A replaced cookie would otherwise stay valid until expiry with nobody able to sign it out.
+            if (input.UseCookies && ctx.Request.Cookies["__Host-Goldtech"] is { Length: > 0 and <= 128 } previous)
+            {
+                var previousHash = SessionAuth.Hash(previous);
+                await Revoke(db, db.Sessions.Where(x => x.TokenHash == previousHash), ctx.RequestAborted);
+            }
             db.Sessions.Add(new Session { Id = Guid.NewGuid(), UserId = user.Id, SecurityStamp = user.SecurityStamp!, TokenHash = SessionAuth.Hash(token), ExpiresAt = expiry });
             db.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, Action = "login", At = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync(ctx.RequestAborted);
+            await tx.CommitAsync(ctx.RequestAborted);
             ctx.Response.Headers.CacheControl = "no-store";
             if (input.UseCookies)
             {
@@ -66,16 +80,39 @@ public static class IdentityEndpoints
         {
             var id = Guid.Parse(ctx.User.FindFirstValue("session")!);
             await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
-            // Serialize concurrent logout requests authenticated before the first revocation committed.
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({id.GetHashCode()})", ctx.RequestAborted);
-            var session = await db.Sessions.SingleOrDefaultAsync(x => x.Id == id, ctx.RequestAborted);
-            if (session is null) return Results.NoContent();
-            db.Sessions.Remove(session);
-            db.SecurityEvents.Add(new SecurityEvent { ActorId = session.UserId, Action = "logout", At = DateTimeOffset.UtcNow });
+            if (!await Revoke(db, db.Sessions.Where(x => x.Id == id), ctx.RequestAborted)) return Results.NoContent();
             await db.SaveChangesAsync(ctx.RequestAborted);
             await tx.CommitAsync(ctx.RequestAborted);
             ctx.Response.Cookies.Delete("__Host-Goldtech", new CookieOptions { Secure = true, Path = "/" });
             return Results.NoContent();
         }).RequireAuthorization();
+    }
+    private static async Task<User?> CheckCredentials(LoginRequest input, UserManager<User> users, SignInManager<User> signin, Database db, CancellationToken ct)
+    {
+        var gate = SignInGates[(uint)users.NormalizeName(input.Username).GetHashCode() % (uint)SignInGates.Length];
+        await gate.WaitAsync(ct);
+        try
+        {
+            // A live cookie or token already loaded its user; a stale copy would lose the count or miss the lockout.
+            db.ChangeTracker.Clear();
+            var user = await users.FindByNameAsync(input.Username);
+            if (user is null || !user.Enabled || await users.IsLockedOutAsync(user))
+            {
+                // Identity would not hash for these; do the same work so timing does not reveal which usernames exist.
+                var decoy = new User();
+                users.PasswordHasher.VerifyHashedPassword(decoy, _decoyHash ??= users.PasswordHasher.HashPassword(decoy, Guid.NewGuid().ToString()), input.Password);
+                return null;
+            }
+            return (await signin.CheckPasswordSignInAsync(user, input.Password, true)).Succeeded ? user : null;
+        }
+        finally { gate.Release(); }
+    }
+    // The delete row-locks: of concurrent revocations only one removes the row, so only one is audited.
+    private static async Task<bool> Revoke(Database db, IQueryable<Session> target, CancellationToken ct)
+    {
+        var actor = await target.Select(x => (Guid?)x.UserId).SingleOrDefaultAsync(ct);
+        if (actor is null || await target.ExecuteDeleteAsync(ct) == 0) return false;
+        db.SecurityEvents.Add(new SecurityEvent { ActorId = actor.Value, Action = "logout", At = DateTimeOffset.UtcNow });
+        return true;
     }
 }
