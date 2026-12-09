@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Goldtech.Api.Ai;
 
 // The existing type name remains compatible with the pilot's adapter registration and tests.
-public sealed class OllamaDraftService(HttpClient http, IConfiguration config, DraftProviderCircuit? circuit = null, IHostEnvironment? host = null) : IAiDocumentDraftService
+public sealed class OllamaDraftService(HttpClient http, IConfiguration config, DraftProviderCircuit? circuit = null, IHostEnvironment? host = null, ILogger<OllamaDraftService>? log = null) : IAiDocumentDraftService
 {
     private readonly DraftProviderCircuit breaker = circuit ?? new();
     public async Task<ModelDraft> DraftAsync(DraftInput input, CancellationToken ct)
@@ -19,7 +19,15 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
         if (external && !input.ExternalProcessingConsent) throw new AiDraftFailure("ai_consent_required", 403);
         if (input.SourceText.Length > 4000) throw new AiDraftFailure("ai_invalid_input", 400);
         ct.ThrowIfCancellationRequested();
-        if (!breaker.TryEnter()) throw new AiDraftFailure("ai_circuit_open", 503);
+        // Diagnostics: fixed fields only. Never a body, header, key, source or suggestion text, or an exception message (its type name only).
+        int? httpStatus = null, attempts = 0;
+        long? retryAfter = null;
+        string? reason = null;
+        void Fail(string outcome, Exception? cause = null) => log?.LogWarning(
+            "AI draft failed provider={Provider} model={Model} outcome={Outcome} http_status={HttpStatus} retry_after_s={RetryAfterSeconds} attempts={Attempts} reason={Reason} exception_type={ExceptionType}",
+            provider, model, outcome, httpStatus, retryAfter, attempts, reason, cause?.GetType().Name);
+        AiDraftFailure Invalid(string why) { reason = why; return new("ai_invalid_output", 502); }
+        if (!breaker.TryEnter()) { Fail("ai_circuit_open"); throw new AiDraftFailure("ai_circuit_open", 503); }
         var clock = Stopwatch.StartNew();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -56,13 +64,16 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
             } : hosted;
             for (var attempt = 0; ; attempt++)
             {
+                attempts = attempt + 1;
                 using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = JsonContent.Create(body) };
                 if (key is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
                 using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                httpStatus = (int)response.StatusCode;
+                var requested = response.Headers.RetryAfter?.Delta ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow);
+                retryAfter = requested is { } asked ? (long)Math.Ceiling(Math.Max(0, asked.TotalSeconds)) : null;
                 if (response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500)
                 {
                     if (attempt == 2) throw new AiDraftFailure("ai_unavailable", 503);
-                    var requested = response.Headers.RetryAfter?.Delta ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow);
                     var delay = requested ?? TimeSpan.FromMilliseconds(200 * (1 << attempt));
                     if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
                     if (delay > TimeSpan.FromSeconds(2)) throw new AiDraftFailure("ai_unavailable", 503);
@@ -76,30 +87,30 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
                 int count;
                 while ((count = await stream.ReadAsync(bytes, timeout.Token)) != 0)
                 {
-                    if (buffer.Length + count > 32768) throw new AiDraftFailure("ai_invalid_output", 502);
+                    if (buffer.Length + count > 32768) throw Invalid("over_32k");
                     buffer.Write(bytes, 0, count);
                 }
                 using var outer = JsonDocument.Parse(buffer.ToArray());
                 var choice = provider == "ollama" ? default : outer.RootElement.GetProperty("choices")[0];
                 var message = provider == "ollama" ? outer.RootElement.GetProperty("message") : choice.GetProperty("message");
                 // A local runtime may omit finish_reason; anything but a normal stop is a truncated, filtered or refused answer.
-                if (provider != "ollama" && choice.TryGetProperty("finish_reason", out var finish) && finish.ValueKind != JsonValueKind.Null && finish.GetString() != "stop") throw new AiDraftFailure("ai_invalid_output", 502);
-                if (message.TryGetProperty("tool_calls", out _) || message.TryGetProperty("function_call", out _) || (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind != JsonValueKind.Null)) throw new AiDraftFailure("ai_invalid_output", 502);
+                if (provider != "ollama" && choice.TryGetProperty("finish_reason", out var finish) && finish.ValueKind != JsonValueKind.Null && finish.GetString() != "stop") throw Invalid("finish_reason_not_stop");
+                if (message.TryGetProperty("tool_calls", out _) || message.TryGetProperty("function_call", out _) || (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind != JsonValueKind.Null)) throw Invalid("refusal_or_tool_call");
                 using var result = JsonDocument.Parse(message.GetProperty("content").GetString()!);
-                if (!result.RootElement.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(new[] { "status", "suggestion" })) throw new AiDraftFailure("ai_invalid_output", 502);
+                if (!result.RootElement.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(new[] { "status", "suggestion" })) throw Invalid("extra_fields");
                 var status = result.RootElement.GetProperty("status").GetString();
                 var suggestion = result.RootElement.GetProperty("suggestion").GetString();
-                if (status is not ("suggested" or "needs_clarification") || suggestion is null || suggestion.Length > 6000) throw new AiDraftFailure("ai_invalid_output", 502);
+                if (status is not ("suggested" or "needs_clarification") || suggestion is null) throw Invalid("bad_status");
+                if (suggestion.Length > 6000) throw Invalid("too_long");
                 breaker.Success();
                 return new(status, suggestion, new(provider, external, model, config["Ai:ModelVersion"], DateTimeOffset.UtcNow, clock.Elapsed.TotalMilliseconds, QualificationBinding.Label(resolved, config, host?.EnvironmentName), EditPolicy: EditPolicy.SafetyPolicyVersion(policy)));
             }
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { breaker.Failure(); throw new AiDraftFailure("ai_timeout", 504); }
-        catch (IOException) { breaker.Failure(); throw new AiDraftFailure("ai_unavailable", 503); }
-        catch (HttpRequestException) { breaker.Failure(); throw new AiDraftFailure("ai_unavailable", 503); }
+        catch (OperationCanceledException e) when (!ct.IsCancellationRequested) { Fail("ai_timeout", e); breaker.Failure(); throw new AiDraftFailure("ai_timeout", 504); }
+        catch (Exception e) when (e is IOException or HttpRequestException) { Fail("ai_unavailable", e); breaker.Failure(); throw new AiDraftFailure("ai_unavailable", 503); }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or IndexOutOfRangeException)
-        { breaker.Failure(); throw new AiDraftFailure("ai_invalid_output", 502); }
-        catch (AiDraftFailure) { breaker.Failure(); throw; }
+        { reason = "malformed_json"; Fail("ai_invalid_output", e); breaker.Failure(); throw new AiDraftFailure("ai_invalid_output", 502); }
+        catch (AiDraftFailure e) { Fail(e.Code); breaker.Failure(); throw; }
     }
 }
 

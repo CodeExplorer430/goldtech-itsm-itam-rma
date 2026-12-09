@@ -8,7 +8,9 @@
 **/obj
 **/build
 **/.dart_tool
-docs
+docs/**
+!docs/ai/
+!docs/ai/qualification-record.json
 specs
 apps
 tests
