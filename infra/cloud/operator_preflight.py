@@ -53,12 +53,14 @@ def preflight(sha, token):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sha', required=True)
-    parser.add_argument('--rehearsal-run', type=int, required=True)
+    parser.add_argument('--rehearsal-run', type=int, required=True,
+                        help='Run ID from the Staging migration evidence workflow on current main. '
+                             'Use its successful first attempt within 24 hours.')
     args = parser.parse_args()
     try:
         evidence = preflight(args.sha, os.environ['GH_TOKEN'])
         evidence['disposable_rehearsal'] = verify_disposable(args.rehearsal_run, args.sha)
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile, RuntimeError) as error:
         print(f'Operator preflight failed ({type(error).__name__}).', file=sys.stderr)
         return 1
     print(json.dumps(evidence, sort_keys=True))

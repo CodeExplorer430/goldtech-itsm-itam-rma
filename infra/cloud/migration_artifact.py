@@ -109,6 +109,8 @@ def read_rehearsal(run_id, sha, now):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         if archive.namelist() != ['migration-evidence.json'] or archive.infolist()[0].file_size > LIMIT:
             raise ValueError('Unexpected migration evidence archive contents')
+        if archive.infolist()[0].flag_bits & 1:
+            raise ValueError('Encrypted migration evidence archives are not accepted')
         with archive.open(archive.infolist()[0]) as manifest:
             proof = json.loads(manifest.read(LIMIT + 1), object_pairs_hook=unique_fields)
     require_fields(api(run_path), expected_run)
