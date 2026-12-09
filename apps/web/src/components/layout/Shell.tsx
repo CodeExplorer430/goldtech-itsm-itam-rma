@@ -8,6 +8,7 @@ import { LoginForm } from "../auth/LoginForm";
 export const Shell: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [slowWarmup, setSlowWarmup] = useState(false);
   const location = useLocation();
 
   // Close mobile drawer upon navigating
@@ -15,12 +16,28 @@ export const Shell: React.FC = () => {
     setMobileMenuOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!isLoading) {
+      setSlowWarmup(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowWarmup(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [isLoading]);
+
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-canvas flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
+      <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
+        <div className="flex flex-col items-center gap-3 text-center max-w-sm">
           <div className="h-8 w-8 animate-spin rounded-full border-3 border-brand-primary border-t-transparent" />
-          <span className="text-xs text-text-secondary font-medium">Connecting to session authority...</span>
+          <span className="text-xs text-text-secondary font-medium">
+            Connecting to session authority...
+          </span>
+          {slowWarmup && (
+            <span className="text-3xs text-text-secondary/80">
+              Staging service may be waking up from idle sleep. Please wait a moment.
+            </span>
+          )}
         </div>
       </div>
     );

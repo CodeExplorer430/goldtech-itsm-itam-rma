@@ -1,18 +1,48 @@
 import { Download, LucideIcon, ShieldCheck, ShieldAlert, Cpu } from "lucide-react";
-import { ReleaseArtifact } from "../types/release";
+import { isSafeDistributionUrl } from "../services/releaseManifest";
+import { PackageType, ReleaseArtifact, SignatureStatus } from "../types/release";
+
+interface DownloadPackage {
+  type: PackageType;
+  label: string;
+  artifact?: ReleaseArtifact;
+}
 
 interface DownloadPanelProps {
   icon: LucideIcon;
   title: string;
   platform: string;
   description: string;
-  artifact?: ReleaseArtifact;
-  packages: Array<{
-    type: "exe" | "msi" | "apk";
-    label: string;
-    artifact?: ReleaseArtifact;
-  }>;
+  packages: DownloadPackage[];
   wide?: boolean;
+}
+
+const SIGNATURE_LABELS: Record<SignatureStatus, string> = {
+  verified: "Verified",
+  "test-signed": "Test-Signed",
+  "self-signed": "Self-Signed",
+  unsigned: "Unsigned",
+  "not-applicable": "N/A",
+};
+
+function formatPackageStatus(packageType: PackageType, signatureStatus: SignatureStatus): string {
+  const packageLabel =
+    packageType === "zip"
+      ? "Portable ZIP"
+      : signatureStatus === "verified"
+        ? "Release APK"
+        : "Evaluation APK";
+  return `${packageLabel} · ${SIGNATURE_LABELS[signatureStatus]}`;
+}
+
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "Pending verified build";
+  }
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 export function DownloadPanel({
@@ -23,6 +53,11 @@ export function DownloadPanel({
   packages,
   wide = false,
 }: DownloadPanelProps) {
+  const primaryArtifact = packages[0]?.artifact;
+  const hasVerifiedDownload = packages.some((pkg) =>
+    Boolean(pkg.artifact?.isAvailable && isSafeDistributionUrl(pkg.artifact?.distributionUrl))
+  );
+
   return (
     <article
       className={`landing-download-panel rounded-2xl p-5 sm:p-6 ${
@@ -35,76 +70,115 @@ export function DownloadPanel({
         <div className="flex min-w-0 items-center gap-3">
           <span
             className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${
-              wide ? "bg-on-brand/10 text-gold" : "bg-surface-secondary text-brand"
+              wide ? "bg-on-brand/10 text-[#ffd87f]" : "bg-surface-secondary text-brand"
             }`}
           >
             <Icon className="size-5" aria-hidden="true" />
           </span>
           <div>
             <h3 className="text-base leading-6 tracking-[-0.01em] sm:text-lg">
-              <strong className={wide ? "text-gold" : "text-gold-ink"}>{platform}</strong>
+              <strong className={wide ? "text-[#ffd87f]" : "text-gold-ink"}>{platform}</strong>
               <span> — </span>
               <span className="font-semibold">{title}</span>
             </h3>
-            {packages[0]?.artifact && (
+            {primaryArtifact && (
               <p
-                className={`text-xs ${
+                className={`mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums ${
                   wide ? "text-on-brand-muted" : "text-ink-muted"
-                } flex items-center gap-2 mt-0.5`}
+                }`}
               >
-                <span>v{packages[0].artifact.version}</span>
-                <span>•</span>
-                <span>Min: {packages[0].artifact.minimumOs}</span>
+                <span>v{primaryArtifact.version}</span>
+                <span aria-hidden="true">·</span>
+                <span>Min: {primaryArtifact.minimumOs}</span>
+                {primaryArtifact.architecture && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>Arch: {primaryArtifact.architecture}</span>
+                  </>
+                )}
               </p>
             )}
           </div>
         </div>
         <div className="flex items-center gap-2 self-end sm:self-auto">
-          {packages.some((p) => p.artifact?.isAvailable) ? (
-            <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600">
-              <ShieldCheck className="size-3" /> Verified Build
+          {hasVerifiedDownload ? (
+            <span
+              className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
+                wide ? "bg-on-brand/15 text-on-brand" : "bg-success/10 text-success"
+              }`}
+            >
+              <ShieldCheck className="size-3" aria-hidden="true" /> Verified Build
             </span>
           ) : (
             <span
               className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
-                wide ? "bg-on-brand/10 text-on-brand-muted" : "bg-amber-500/10 text-amber-700"
+                wide ? "bg-on-brand/10 text-on-brand-muted" : "bg-warning/10 text-warning"
               }`}
             >
-              <ShieldAlert className="size-3" /> Unreleased / In Verification
+              <ShieldAlert className="size-3" aria-hidden="true" /> Unreleased / In Verification
             </span>
           )}
         </div>
       </div>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <div>
-          <p className={`max-w-[42ch] text-sm leading-6 ${wide ? "text-on-brand-muted" : "text-ink-muted"}`}>
+          <p className={`max-w-[46ch] text-sm leading-6 ${wide ? "text-on-brand-muted" : "text-ink-muted"}`}>
             {description}
           </p>
-          {packages[0]?.artifact && (
-            <div className={`mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono ${wide ? "text-on-brand-muted/80" : "text-ink-muted/80"}`}>
-              <span className="flex items-center gap-1">
-                <Cpu className="size-3" />
-                SHA: {packages[0].artifact.buildSha === "unreleased" ? "Pending CI" : packages[0].artifact.buildSha.slice(0, 8)}
-              </span>
-              <span>
-                Sig: {packages[0].artifact.signatureStatus}
-              </span>
-            </div>
+          {primaryArtifact && (
+            <dl
+              className={`mt-3 grid gap-x-5 gap-y-1.5 text-xs sm:grid-cols-2 ${
+                wide ? "text-on-brand-muted/90" : "text-ink-muted"
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <dt className="font-medium">Package:</dt>
+                <dd className="font-mono">
+                  {formatPackageStatus(primaryArtifact.packageType, primaryArtifact.signatureStatus)}
+                </dd>
+              </div>
+              <div className="flex items-center gap-1.5 tabular-nums">
+                <dt className="font-medium">Size:</dt>
+                <dd className="font-mono">{formatFileSize(primaryArtifact.fileSize)}</dd>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <dt className="flex items-center gap-1 font-medium">
+                  <Cpu className="size-3" aria-hidden="true" />
+                  Build:
+                </dt>
+                <dd className="font-mono">
+                  {primaryArtifact.buildSha === "unreleased"
+                    ? "Pending CI"
+                    : primaryArtifact.buildSha.slice(0, 8)}
+                </dd>
+              </div>
+              <div className="flex items-center gap-1.5 sm:col-span-2">
+                <dt className="shrink-0 font-medium">SHA-256:</dt>
+                <dd className="font-mono break-all">
+                  {primaryArtifact.checksumSha256 ?? "Pending CI verification"}
+                </dd>
+              </div>
+            </dl>
           )}
         </div>
 
         <div className={packages.length > 1 ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2 sm:justify-end"}>
           {packages.map((pkg) => {
-            const isAvailable = Boolean(pkg.artifact?.isAvailable && pkg.artifact?.distributionUrl);
-            const titleMsg = isAvailable
+            const safeUrl =
+              pkg.artifact?.isAvailable && isSafeDistributionUrl(pkg.artifact.distributionUrl)
+                ? pkg.artifact.distributionUrl
+                : null;
+            const titleMsg = safeUrl
               ? `Download ${pkg.label} (${pkg.artifact?.version})`
               : `${pkg.label} is unreleased or awaiting verified pipeline signature`;
 
-            return isAvailable ? (
+            return safeUrl ? (
               <a
                 key={pkg.type}
-                href={pkg.artifact?.distributionUrl || "#"}
+                href={safeUrl}
+                rel="noopener noreferrer"
+                download
                 className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition ${
                   wide ? "bg-on-brand text-brand shadow hover:bg-on-brand/90" : "bg-brand text-on-brand hover:bg-brand-hover"
                 }`}

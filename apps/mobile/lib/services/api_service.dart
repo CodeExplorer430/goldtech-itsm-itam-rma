@@ -1,10 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:http/http.dart' as http;
 import '../models/asset_model.dart';
 import '../models/field_task_model.dart';
 import '../models/inspection_model.dart';
+import 'session_storage.dart';
+
+export 'session_storage.dart';
+
+part 'api_service_auth.dart';
+part 'api_service_field.dart';
 
 class ApiException implements Exception {
   final int statusCode;
@@ -23,249 +30,202 @@ class ApiException implements Exception {
   }
 }
 
+class SessionRestoreResult {
+  final SessionRestoreStatus status;
+  final String? message;
+
+  const SessionRestoreResult(this.status, [this.message]);
+
+  bool get isAuthenticated => status == SessionRestoreStatus.authenticated;
+}
+
+enum SessionRestoreStatus {
+  authenticated,
+  noSession,
+  revoked,
+  unauthorizedRole,
+  serverUnavailable,
+  invalidResponse,
+  superseded,
+}
+
 class MobileApiService {
+  static final RegExp _qrTokenRegex = RegExp(r'^[0-9a-fA-F]{64}$');
+  static final Random _secureRandom = Random.secure();
+  static const Set<String> allowedFieldRoles = {'Technician', 'Supervisor'};
+
+  static bool isFieldRoleAuthorized(Iterable<String> roles) {
+    return roles.any(allowedFieldRoles.contains);
+  }
+
   final String baseUrl;
   String? _authToken;
   String? _currentUsername;
+  List<String> _currentRoles = const [];
+  int _sessionEpoch = 0;
+  Future<void> _storageQueue = Future<void>.value();
   final http.Client _client;
+  final SessionStorage? _sessionStorage;
+  void Function()? onUnauthorized;
 
   MobileApiService({
     this.baseUrl = 'https://localhost:7080',
     String? authToken,
     String? username,
+    List<String>? roles,
     http.Client? client,
+    SessionStorage? sessionStorage,
+    this.onUnauthorized,
   })  : _authToken = authToken,
         _currentUsername = username,
-        _client = client ?? http.Client();
+        _currentRoles = roles != null
+            ? List.unmodifiable(roles)
+            : (authToken != null && authToken.isNotEmpty ? const ['Technician'] : const []),
+        _client = client ?? http.Client(),
+        _sessionStorage = sessionStorage {
+    final parsed = Uri.tryParse(baseUrl);
+    if (parsed == null || parsed.scheme.toLowerCase() != 'https' || parsed.host.isEmpty) {
+      throw ArgumentError.value(baseUrl, 'baseUrl', 'MobileApiService requires an explicit HTTPS baseUrl.');
+    }
+  }
 
   String? get authToken => _authToken;
   String? get currentUsername => _currentUsername;
-  bool get isAuthenticated => _authToken != null && _authToken!.isNotEmpty;
+  List<String> get currentRoles => _currentRoles;
+  bool get isAuthenticated =>
+      _authToken != null && _authToken!.isNotEmpty && isFieldRoleAuthorized(_currentRoles);
+  bool get hasSessionStorage => _sessionStorage != null;
 
-  void setAuthSession(String? token, {String? username}) {
+  void setAuthSession(String? token, {String? username, List<String> roles = const []}) {
+    _sessionEpoch++;
     _authToken = token;
     _currentUsername = username;
+    _currentRoles = List.unmodifiable(roles);
   }
 
-  Map<String, String> _buildHeaders() {
-    final headers = {
+  /// Generates a cryptographically random idempotency key (max 128 chars).
+  static String generateIdempotencyKey({String prefix = 'insp'}) {
+    final bytes = List<int>.generate(16, (_) => _secureRandom.nextInt(256));
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final safePrefix = prefix.trim().isEmpty ? 'req' : prefix.trim();
+    final key = '$safePrefix-$hex';
+    return key.length > 128 ? key.substring(0, 128) : key;
+  }
+
+  Map<String, String> _buildHeaders({bool includeAuth = true, String? tokenOverride}) {
+    final headers = <String, String>{
       HttpHeaders.acceptHeader: 'application/json',
       HttpHeaders.contentTypeHeader: 'application/json',
     };
-    if (_authToken != null && _authToken!.isNotEmpty) {
-      headers[HttpHeaders.authorizationHeader] = 'Bearer $_authToken';
+    final effectiveToken = tokenOverride ?? _authToken;
+    if (includeAuth && effectiveToken != null && effectiveToken.isNotEmpty) {
+      headers[HttpHeaders.authorizationHeader] = 'Bearer $effectiveToken';
     }
     return headers;
   }
 
-  /// Authenticates native technician session via POST /api/v1/auth/login.
-  /// Requests opaque Bearer token (useCookies: false).
-  Future<Map<String, dynamic>> login(String username, String password) async {
-    final uri = Uri.parse('$baseUrl/api/v1/auth/login');
-    http.Response response;
-
+  Future<http.Response> _send(
+    Future<http.Response> Function() requestFn, {
+    required Duration timeout,
+    required String networkErrorMessage,
+  }) async {
     try {
-      response = await _client
-          .post(
-            uri,
-            headers: {
-              HttpHeaders.acceptHeader: 'application/json',
-              HttpHeaders.contentTypeHeader: 'application/json',
-            },
-            body: jsonEncode({
-              'username': username.trim(),
-              'password': password,
-              'useCookies': false,
-            }),
-          )
-          .timeout(const Duration(seconds: 8));
+      return await requestFn().timeout(timeout);
     } on TimeoutException {
-      throw const ApiException(504, 'Gateway Timeout', 'Login timed out after 8 seconds.', 'timeout');
-    } on SocketException catch (e) {
-      throw ApiException(503, 'Network Unavailable', 'Cannot connect to authentication service: ${e.message}', 'network_error');
-    } on http.ClientException catch (e) {
-      throw ApiException(503, 'Connection Failed', e.message, 'client_error');
-    }
-
-    if (response.statusCode == 200) {
-      try {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final token = data['accessToken'] as String?;
-        if (token != null && token.isNotEmpty) {
-          _authToken = token;
-          _currentUsername = username.trim();
-        }
-        return data;
-      } catch (e) {
-        throw ApiException(500, 'Malformed Response', 'Invalid login JSON: $e', 'malformed_json');
-      }
-    } else if (response.statusCode == 401) {
-      throw const ApiException(401, 'Invalid Credentials', 'The username or password entered is incorrect.', 'invalid_credentials');
-    } else if (response.statusCode == 403) {
-      throw const ApiException(403, 'Account Locked', 'Account is disabled or locked. Contact supervisor.', 'account_locked');
-    } else {
-      throw ApiException(response.statusCode, 'Authentication Error', response.body, 'auth_error');
-    }
-  }
-
-  /// Verifies current identity and technician role via GET /api/v1/auth/me.
-  Future<Map<String, dynamic>> getMe() async {
-    final uri = Uri.parse('$baseUrl/api/v1/auth/me');
-    http.Response response;
-
-    try {
-      response = await _client.get(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 8));
-    } on TimeoutException {
-      throw const ApiException(504, 'Gateway Timeout', 'Identity check timed out.', 'timeout');
-    } on SocketException catch (e) {
-      throw ApiException(503, 'Network Unavailable', 'Cannot verify session: ${e.message}', 'network_error');
-    } on http.ClientException catch (e) {
-      throw ApiException(503, 'Connection Failed', e.message, 'client_error');
-    }
-
-    if (response.statusCode == 200) {
-      try {
-        return jsonDecode(response.body) as Map<String, dynamic>;
-      } catch (e) {
-        throw ApiException(500, 'Malformed Response', 'Invalid identity response: $e', 'malformed_json');
-      }
-    } else if (response.statusCode == 401) {
-      _authToken = null;
-      throw const ApiException(401, 'Session Expired', 'Session has expired. Please sign in again.', 'unauthenticated');
-    } else {
-      throw ApiException(response.statusCode, 'Identity Verification Error', response.body, 'me_error');
-    }
-  }
-
-  /// Revokes active session via POST /api/v1/auth/logout.
-  Future<void> logout() async {
-    final uri = Uri.parse('$baseUrl/api/v1/auth/logout');
-
-    try {
-      await _client.post(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 6));
-      _authToken = null;
-      _currentUsername = null;
-    } on TimeoutException {
-      throw const ApiException(504, 'Gateway Timeout', 'Logout timed out after 6 seconds.', 'timeout');
-    } on SocketException catch (e) {
-      throw ApiException(503, 'Network Unavailable', 'Cannot reach authentication server to revoke session: ${e.message}', 'network_error');
-    } on http.ClientException catch (e) {
-      throw ApiException(503, 'Connection Failed', 'Logout failed: ${e.message}', 'client_error');
-    }
-  }
-
-  /// Resolves an opaque QR token (e.g. gtq_v1_00000000-0000-0000-0000-000000000001) through backend GET /api/v1/assets/qr/{token}.
-  /// Fails closed: Never returns fabricated data on network failure.
-  Future<AssetModel> lookupAssetByQrToken(String token) async {
-    final cleanToken = token.startsWith('gtq://asset/') ? token.replaceFirst('gtq://asset/', '') : token;
-
-    if (!cleanToken.startsWith('gtq_v1_')) {
-      throw const ApiException(
-        400,
-        'Invalid QR Format',
-        'The scanned QR code is not a valid Goldtech asset token.',
-        'invalid_qr',
-      );
-    }
-
-    final uri = Uri.parse('$baseUrl/api/v1/assets/qr/${Uri.encodeComponent(cleanToken)}');
-    http.Response response;
-
-    try {
-      response = await _client.get(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 8));
-    } on TimeoutException {
-      throw const ApiException(504, 'Gateway Timeout', 'Request timed out after 8 seconds.', 'timeout');
-    } on SocketException catch (e) {
-      throw ApiException(503, 'Network Unavailable', 'Cannot connect to backend service: ${e.message}', 'network_error');
-    } on http.ClientException catch (e) {
-      throw ApiException(503, 'Connection Failed', e.message, 'client_error');
-    }
-
-    if (response.statusCode == 200) {
-      try {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return AssetModel.fromJson(data);
-      } catch (e) {
-        throw ApiException(500, 'Malformed Response', 'Server returned invalid JSON: $e', 'malformed_json');
-      }
-    } else if (response.statusCode == 404) {
-      throw const ApiException(404, 'Asset Not Found', 'No registered equipment matches this token.', 'not_found');
-    } else if (response.statusCode == 401) {
-      throw const ApiException(401, 'Session Expired', 'Please re-authenticate your technician session.', 'unauthenticated');
-    } else if (response.statusCode == 403) {
-      throw const ApiException(403, 'Access Forbidden', 'You do not have permission to inspect this asset.', 'forbidden');
-    } else {
-      throw ApiException(response.statusCode, 'Server Error', response.body, 'server_error');
-    }
-  }
-
-  /// Submits technician inspection checklist and observations via POST /api/v1/assets/{id}/inspections.
-  /// Fails closed: Never reports success unless backend responds with 200/201.
-  Future<void> submitInspection(InspectionSubmission submission) async {
-    final uri = Uri.parse('$baseUrl/api/v1/assets/${Uri.encodeComponent(submission.assetId)}/inspections');
-    final idempotencyKey = 'insp-${submission.assetId.substring(0, submission.assetId.length.clamp(0, 8))}-${DateTime.now().millisecondsSinceEpoch}';
-
-    final headers = _buildHeaders();
-    headers['Idempotency-Key'] = idempotencyKey;
-    headers['If-Match'] = '"${submission.version}"';
-
-    http.Response response;
-
-    try {
-      response = await _client
-          .post(
-            uri,
-            headers: headers,
-            body: jsonEncode(submission.toApiJson()),
-          )
-          .timeout(const Duration(seconds: 8));
-    } on TimeoutException {
-      throw const ApiException(504, 'Gateway Timeout', 'Request timed out after 8 seconds.', 'timeout');
-    } on SocketException catch (e) {
-      throw ApiException(503, 'Network Unavailable', 'Cannot submit inspection: ${e.message}', 'network_error');
-    } on http.ClientException catch (e) {
-      throw ApiException(503, 'Connection Failed', e.message, 'client_error');
-    }
-
-    if (response.statusCode != 200 && response.statusCode != 201) {
       throw ApiException(
-        response.statusCode,
-        'Inspection Submission Failed',
-        response.body,
-        'submission_failed',
+        504,
+        'Gateway Timeout',
+        'Request timed out after ${timeout.inSeconds} seconds.',
+        'timeout',
+      );
+    } on SocketException catch (e) {
+      throw ApiException(
+        503,
+        'Network Unavailable',
+        '$networkErrorMessage: ${e.message}',
+        'network_error',
+      );
+    } on http.ClientException catch (e) {
+      throw ApiException(
+        503,
+        'Connection Failed',
+        e.message,
+        'client_error',
       );
     }
   }
 
-  /// Fetches assigned field tasks for technician via GET /api/v1/technician/field-tasks.
-  /// Fails closed: Never returns fabricated task lists on failure.
-  Future<List<FieldTaskModel>> getFieldTasks() async {
-    final uri = Uri.parse('$baseUrl/api/v1/technician/field-tasks');
-    http.Response response;
-
-    try {
-      response = await _client.get(uri, headers: _buildHeaders()).timeout(const Duration(seconds: 8));
-    } on TimeoutException {
-      throw const ApiException(504, 'Gateway Timeout', 'Request timed out after 8 seconds.', 'timeout');
-    } on SocketException catch (e) {
-      throw ApiException(503, 'Network Unavailable', 'Cannot reach task server: ${e.message}', 'network_error');
-    } on http.ClientException catch (e) {
-      throw ApiException(503, 'Connection Failed', e.message, 'client_error');
+  Future<ApiException> _buildProblemException(
+    http.Response response, {
+    required String fallbackTitle,
+    required String fallbackCode,
+    bool revokeSessionOn401 = true,
+    int? requestEpoch,
+  }) async {
+    if (response.statusCode == 401 &&
+        revokeSessionOn401 &&
+        (requestEpoch == null || requestEpoch == _sessionEpoch)) {
+      await _clearSessionState(expectedEpoch: requestEpoch);
+      onUnauthorized?.call();
     }
 
-    if (response.statusCode == 200) {
+    String title = fallbackTitle;
+    String? detail;
+    String code = fallbackCode;
+
+    switch (response.statusCode) {
+      case 401:
+        title = 'Session Expired';
+        detail = 'Please re-authenticate your technician session.';
+        code = 'unauthenticated';
+      case 403:
+        title = 'Access Forbidden';
+        detail = 'You do not have permission for this operation.';
+        code = 'forbidden';
+      case 404:
+        title = 'Record Not Found';
+        detail = 'Record absent or outside your resource scope.';
+        code = 'not_found';
+    }
+
+    final body = response.body.trim();
+    if (body.isNotEmpty) {
       try {
-        final list = jsonDecode(response.body) as List<dynamic>;
-        return list.map((e) => FieldTaskModel.fromJson(e as Map<String, dynamic>)).toList();
-      } catch (e) {
-        throw ApiException(500, 'Malformed Response', 'Server returned invalid JSON list: $e', 'malformed_json');
+        final decoded = jsonDecode(body);
+        if (decoded is Map<String, dynamic>) {
+          final parsedTitle = decoded['title'];
+          final parsedDetail = decoded['detail'];
+          final parsedCode = decoded['code'];
+
+          if (parsedTitle is String && parsedTitle.trim().isNotEmpty) {
+            title = parsedTitle.trim();
+          }
+          if (parsedDetail is String && parsedDetail.trim().isNotEmpty) {
+            detail = parsedDetail.trim();
+          }
+          if (parsedCode is String && parsedCode.trim().isNotEmpty) {
+            code = parsedCode.trim();
+          }
+        } else {
+          detail ??= body;
+        }
+      } catch (_) {
+        detail ??= body;
       }
-    } else if (response.statusCode == 401) {
-      throw const ApiException(401, 'Session Expired', 'Please re-authenticate your technician session.', 'unauthenticated');
-    } else if (response.statusCode == 403) {
-      throw const ApiException(403, 'Access Forbidden', 'Technician privileges required.', 'forbidden');
-    } else {
-      throw ApiException(response.statusCode, 'Task Service Error', response.body, 'task_error');
+    }
+
+    return ApiException(response.statusCode, title, detail, code);
+  }
+
+  Map<String, dynamic> _decodeJsonObject(http.Response response, String context) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      throw FormatException('Expected JSON object for $context');
+    } catch (e) {
+      throw ApiException(500, 'Malformed Response', 'Invalid JSON for $context: $e', 'malformed_json');
     }
   }
 }

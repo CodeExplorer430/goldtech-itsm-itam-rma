@@ -4,11 +4,13 @@ import '../services/api_service.dart';
 class LoginScreen extends StatefulWidget {
   final MobileApiService apiService;
   final VoidCallback onLoginSuccess;
+  final String? initialErrorMessage;
 
   const LoginScreen({
     super.key,
     required this.apiService,
     required this.onLoginSuccess,
+    this.initialErrorMessage,
   });
 
   @override
@@ -23,6 +25,20 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _errorMessage = widget.initialErrorMessage;
+  }
+
+  @override
+  void didUpdateWidget(covariant LoginScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialErrorMessage != oldWidget.initialErrorMessage) {
+      _errorMessage = widget.initialErrorMessage;
+    }
+  }
 
   @override
   void dispose() {
@@ -43,15 +59,10 @@ class _LoginScreenState extends State<LoginScreen> {
       final username = _usernameController.text.trim();
       final password = _passwordController.text;
 
-      // 1. Authenticate credentials
       await widget.apiService.login(username, password);
+      if (!mounted) return;
 
-      // 2. Verify Technician role
-      final me = await widget.apiService.getMe();
-      final roles = (me['roles'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
-
-      if (!roles.contains('Technician') && !roles.contains('Supervisor')) {
-        await widget.apiService.logout();
+      if (!widget.apiService.isAuthenticated) {
         setState(() {
           _errorMessage = 'Access denied: Technician role is required to operate this field terminal.';
         });
@@ -60,10 +71,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
       widget.onLoginSuccess();
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.detail ?? e.title;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = 'Authentication connection error. Verify network connectivity.';
       });
@@ -93,21 +106,32 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   // App Branding Header
                   Center(
-                    child: Image.asset(
-                      'assets/brand/goldtech-logo.png',
-                      height: 64,
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        width: 64,
+                    child: Container(
+                      padding: theme.brightness == Brightness.dark
+                          ? const EdgeInsets.symmetric(horizontal: 14, vertical: 8)
+                          : EdgeInsets.zero,
+                      decoration: BoxDecoration(
+                        color: theme.brightness == Brightness.dark
+                            ? Colors.white
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Image.asset(
+                        'assets/brand/goldtech-logo.png',
                         height: 64,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const Icon(
-                          Icons.build_circle_outlined,
-                          size: 36,
-                          color: Colors.white,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Icon(
+                            Icons.build_circle_outlined,
+                            size: 36,
+                            color: colorScheme.onPrimary,
+                          ),
                         ),
                       ),
                     ),
@@ -131,7 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
-                      color: colorScheme.onSurface.withAlpha(160),
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 32),
@@ -222,6 +246,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             border: const OutlineInputBorder(),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                             suffixIcon: IconButton(
+                              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
                               icon: Icon(
                                 _obscurePassword ? Icons.visibility_off : Icons.visibility,
                                 size: 20,
@@ -277,7 +302,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
-                      color: colorScheme.onSurface.withAlpha(140),
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],

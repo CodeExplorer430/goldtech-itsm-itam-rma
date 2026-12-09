@@ -6,6 +6,7 @@
     {
       "platform": "windows-x64",
       "packageType": "zip",
+      "architecture": "x64",
       "version": "1.0.0-pilot",
       "minimumOs": "Windows 11 24H2 x64",
       "buildSha": "unreleased",
@@ -20,6 +21,7 @@
     {
       "platform": "android-arm64",
       "packageType": "apk",
+      "architecture": "arm64",
       "version": "1.0.0-pilot",
       "minimumOs": "Android 7.0 (API 24)+",
       "buildSha": "unreleased",

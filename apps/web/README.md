@@ -1,5 +1,5 @@
 # Goldtech Web (React/Vite)
 
-The included app demonstrates only a development health check. Set `VITE_API_BASE_URL` in untracked `.env.local`. Install packages using `npm install`, review and commit the generated lockfile, then `npm run check` and `npm run dev`.
+Enterprise service portal built with React, TypeScript, and Vite for employee service requests, manual intake, RMA portal workflows, asset administration, and reporting (`src/routes/`), backed by the ASP.NET Core API.
 
-The `components.json` config is ready for shadcn/ui; components have **not** been generated in this offline bootstrap. Run the official CLI after reviewing component choices. Never place backend secrets in `VITE_` variables.
+Set `VITE_API_BASE_URL` in untracked `.env.local` (see `.env.example`). Install packages using `npm install`, then run `npm run dev` for local development, `npm run check` (`tsc --noEmit && vite build`) or `npm run build` to verify types and production output, and `npm run test` for unit tests. Never place backend secrets or credentials in `VITE_` variables.

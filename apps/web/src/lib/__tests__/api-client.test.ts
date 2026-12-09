@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   apiClient,
-  fetchCsrfToken,
   clearCachedCsrf,
   setOnUnauthorizedCallback,
   ApiError,
+  formatApiError,
+  resolveSafeApiUrl,
+  MAX_IDEMPOTENCY_KEY_LENGTH,
 } from "../api-client";
 
 describe("apiClient", () => {
@@ -241,6 +243,73 @@ describe("apiClient", () => {
 
     await expect(apiClient("/api/v1/tickets", { skipCsrf: true })).rejects.toThrow(
       "Failed to fetch"
+    );
+  });
+
+  it("enforces max 128-character nonblank Idempotency-Key on POST requests", async () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+
+    const overlongKey = "k".repeat(MAX_IDEMPOTENCY_KEY_LENGTH + 1);
+    await expect(
+      apiClient("/api/v1/tickets", {
+        method: "POST",
+        body: JSON.stringify({ title: "Test" }),
+        idempotencyKey: overlongKey,
+        skipCsrf: true,
+      })
+    ).rejects.toMatchObject({
+      status: 400,
+      code: "invalid_idempotency_key",
+    });
+
+    await expect(
+      apiClient("/api/v1/tickets", {
+        method: "POST",
+        body: JSON.stringify({ title: "Test" }),
+        idempotencyKey: "   ",
+        skipCsrf: true,
+      })
+    ).rejects.toMatchObject({
+      status: 400,
+      code: "invalid_idempotency_key",
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("blocks non-same-origin absolute and protocol-relative URLs", async () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+
+    expect(() => resolveSafeApiUrl("https://evil.example.com/api/v1/tickets", "")).toThrow(
+      ApiError
+    );
+    expect(() => resolveSafeApiUrl("//evil.example.com/api/v1/tickets", "")).toThrow(
+      ApiError
+    );
+    expect(() => resolveSafeApiUrl("javascript:alert(1)", "")).toThrow(ApiError);
+
+    expect(
+      resolveSafeApiUrl("https://api.goldtech.local/api/v1/tickets", "https://api.goldtech.local")
+    ).toBe("https://api.goldtech.local/api/v1/tickets");
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sanitizes HTML, control characters, and Bearer tokens in error messages", () => {
+    const err = new ApiError(500, {
+      title: "<b>Server Error</b>",
+      status: 500,
+      code: "internal_error",
+      detail: "Failure with Bearer secretToken12345\n<script>alert(1)</script>",
+    });
+
+    expect(err.message).not.toContain("secretToken12345");
+    expect(err.message).not.toContain("<script>");
+    expect(err.message).toContain("Bearer [redacted]");
+    expect(formatApiError(err, "Fallback")).toBe(
+      "[internal_error] Failure with Bearer [redacted] alert(1)"
     );
   });
 });
