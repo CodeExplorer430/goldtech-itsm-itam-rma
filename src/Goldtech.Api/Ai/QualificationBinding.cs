@@ -33,11 +33,9 @@ public static partial class QualificationBinding
     [GeneratedRegex(@"\Ahttps://github\.com/CodeExplorer430/goldtech-itsm-itam-rma/(issues|pull)/[0-9]+#(issuecomment-|pullrequestreview-|discussion_r)[0-9]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex OwnerUrl();
 
-    // shortcut: keyed by path and never evicted; the path is operator/test configuration, not input, and a record is static for an image.
-    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
-    private static partial Regex Spaces();
     private static readonly DateOnly EarliestReviewDate = new(2026, 1, 1);
 
+    // shortcut: keyed by path and never evicted; the path is operator/test configuration, not input, and a record is static for an image.
     private static readonly ConcurrentDictionary<string, (QualificationRecord? Record, string Reason)> Cache = new(StringComparer.Ordinal);
 
     public static string Sha256Hex(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -177,13 +175,18 @@ public static partial class QualificationBinding
 
     private static bool IsHex(string? value) => value is not null && Hex64().IsMatch(value);
 
-    // NFKC, no format (zero-width, bidi, BOM) characters, collapsed whitespace, trimmed: so one person cannot be listed twice under look-alike spellings.
+    // Compatibility-decompose, keep only letters and digits (so spaces, format/zero-width characters, combining marks, variation selectors, symbols and
+    // emoji cannot make two spellings differ), drop the invisible fillers that are letters, and fold case both ways so İ and i do not split.
+    // Stricter than NFKC alone: accents fold too ("é" equals "e"), which can only reject a genuinely different pair, never admit a duplicate.
+    // shortcut: look-alikes from another script (Cyrillic "е" for Latin "e") stay distinct; human review of the record covers those.
+    private static readonly HashSet<int> InvisibleLetters = [0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800];
+
     public static string NormalizeName(string name)
     {
         var text = new StringBuilder();
-        foreach (var rune in name.Normalize(NormalizationForm.FormKC).EnumerateRunes())
-            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format) text.Append(rune.ToString());
-        return Spaces().Replace(text.ToString(), " ").Trim();
+        foreach (var rune in name.Normalize(NormalizationForm.FormKD).EnumerateRunes())
+            if (Rune.IsLetterOrDigit(rune) && !InvisibleLetters.Contains(rune.Value)) text.Append(rune.ToString());
+        return text.ToString().ToUpperInvariant().ToLowerInvariant();
     }
 
     private static bool ReviewDate(string? date) => DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) &&

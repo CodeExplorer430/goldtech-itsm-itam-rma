@@ -61,17 +61,36 @@ public sealed class AiQualificationBindingTests : IDisposable
         Assert.Equal(QualificationBinding.QualificationCorpusSha256, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
     }
 
-    // The record binds safety_policy_version, but the checker is code. Changing any file below changes what a "bounded-v1" or "punctuation-v1"
-    // draft is allowed to contain, so the version must move with it and the new behaviour must be re-qualified.
+    // Every Ai/*.cs file is either part of the pinned checker fingerprint or explicitly excluded with a reason, so a new file must be classified before this passes.
+    private static readonly string[] Fingerprinted = ["BoundedFidelity.cs", "BoundedFacts.cs", "BoundedLexicon.cs", "OutputScreen.cs", "DocumentDrafts.cs", "EditPolicy.cs", "DraftEndpoints.cs"];
+    private static readonly Dictionary<string, string> Excluded = new()
+    {
+        ["DraftProviderCatalog.cs"] = "provider plumbing and DraftWire; the wire shape reaches a record through options_sha256",
+        ["OllamaDraftService.cs"] = "adapter; user-message wrapping, timeouts, retries and caps are documented unbound residuals",
+        ["QualificationBinding.cs"] = "the activation logic itself, covered by its own tests",
+        ["QualificationRecord.cs"] = "the record parser, covered by its own tests",
+    };
+
+    [Fact]
+    public void EveryAiSourceFileIsFingerprintedOrExplicitlyExcluded()
+    {
+        var ai = Path.Combine(RepoRoot(), "src", "Goldtech.Api", "Ai");
+        var found = Directory.GetFiles(ai, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(ai, f).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray();
+        Assert.Empty(Fingerprinted.Intersect(Excluded.Keys));
+        Assert.Equal(found, Fingerprinted.Concat(Excluded.Keys).Order(StringComparer.Ordinal).ToArray());
+        Assert.All(Excluded.Values, reason => Assert.False(string.IsNullOrWhiteSpace(reason)));
+    }
+
+    // The record binds safety_policy_version, but the checker is code. This fails on ANY change to the fingerprinted files. That the version moves with a behaviour
+    // change is enforced by review and by the message below, not by code: re-pinning without a bump would pass.
     [Fact]
     public void CheckerSourceIsPinnedToItsSafetyPolicyVersions()
     {
         var ai = Path.Combine(RepoRoot(), "src", "Goldtech.Api", "Ai");
-        var all = new[] { "BoundedFidelity.cs", "BoundedFacts.cs", "BoundedLexicon.cs", "OutputScreen.cs", "DocumentDrafts.cs", "EditPolicy.cs" };
-        var text = string.Concat(all.Select(f => $"\n--- {f} ---\n{Lf(Path.Combine(ai, f))}"));
+        var text = string.Concat(Fingerprinted.Select(f => $"\n--- {f} ---\n{Lf(Path.Combine(ai, f))}"));
         var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
-        // DocumentDrafts.cs holds the strict guard (punctuation-v1); BoundedFidelity, BoundedFacts, BoundedLexicon and OutputScreen are bounded-v1; EditPolicy holds both versions and prompts.
-        Assert.True(("punctuation-v1", "bounded-v1", "61b5acfabd67b542069df391206736e03364ffc107e79f9f50b9bde6ff98e59a") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+        // DocumentDrafts.cs holds the strict guard (punctuation-v1); the Bounded* files and OutputScreen are bounded-v1; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
+        Assert.True(("punctuation-v1", "bounded-v1", "bf617558ae1f339c5da5873f661d979a996adc30ae32690827bf6d26c84636f4") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
             $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
             "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
             "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");
