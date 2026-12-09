@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M48.60,21.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M61.60,21.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M35.60,34.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M48.60,34.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M61.60,34.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M74.60,34.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M22.60,47.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M35.60,47.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M9.60,60.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M22.60,60.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M35.60,60.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M61.60,60.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M74.60,60.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M87.60,60.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M100.60,60.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M22.60,73.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M35.60,73.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M74.60,73.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M87.60,73.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M35.60,86.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M48.60,86.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M61.60,86.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M74.60,86.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M48.60,99.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+    <path android:fillColor="@color/goldtech_gold" android:pathData="M61.60,99.00a4.90,4.90 0 1,0 9.80,0a4.90,4.90 0 1,0 -9.80,0z" />
+</vector>

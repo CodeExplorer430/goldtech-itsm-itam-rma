@@ -1,34 +1,48 @@
+import 'asset_model.dart';
+
+/// Field task entry derived directly from a backend-scoped `AssetView` record
+/// returned by `GET /api/v1/assets?limit=25`.
 class FieldTaskModel {
   final String id;
-  final String taskNumber;
-  final String title;
-  final String location;
-  final String priority;
-  final String status;
-  final String? relatedServiceTag;
-  final DateTime scheduledDate;
+  final String serviceTag;
+  final String? description;
+  final String? location;
+  final String? condition;
+  final String? custodianId;
+  final String? technicianId;
+  final int version;
+  final DateTime? createdAt;
+  final AssetModel asset;
 
   const FieldTaskModel({
     required this.id,
-    required this.taskNumber,
-    required this.title,
-    required this.location,
-    required this.priority,
-    required this.status,
-    this.relatedServiceTag,
-    required this.scheduledDate,
+    required this.serviceTag,
+    this.description,
+    this.location,
+    this.condition,
+    this.custodianId,
+    this.technicianId,
+    required this.version,
+    this.createdAt,
+    required this.asset,
   });
 
-  factory FieldTaskModel.fromJson(Map<String, dynamic> json) {
+  factory FieldTaskModel.fromAsset(AssetModel asset) {
     return FieldTaskModel(
-      id: json['id'] as String,
-      taskNumber: json['taskNumber'] as String,
-      title: json['title'] as String,
-      location: json['location'] as String,
-      priority: json['priority'] as String,
-      status: json['status'] as String,
-      relatedServiceTag: json['relatedServiceTag'] as String?,
-      scheduledDate: DateTime.parse(json['scheduledDate'] as String),
+      id: asset.id,
+      serviceTag: asset.serviceTag,
+      description: asset.description,
+      location: asset.location,
+      condition: asset.condition,
+      custodianId: asset.custodianId,
+      technicianId: asset.technicianId,
+      version: asset.version,
+      createdAt: asset.createdAt,
+      asset: asset,
     );
+  }
+
+  factory FieldTaskModel.fromJson(Map<String, dynamic> json) {
+    return FieldTaskModel.fromAsset(AssetModel.fromJson(json));
   }
 }

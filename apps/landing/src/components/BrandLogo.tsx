@@ -12,8 +12,8 @@ const variants: Record<BrandLogoVariant, { frame: string; image: string }> = {
     image: "size-[196px]",
   },
   landing: {
-    frame: "h-[76px] w-[200px] bg-transparent",
-    image: "size-[148px]",
+    frame: "h-[82px] w-[200px] bg-transparent",
+    image: "size-[136px]",
   },
 };
 
