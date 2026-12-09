@@ -1,74 +1,123 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
-  PackageCheck,
-  Building,
   User,
-  Phone,
   Barcode,
   FileText,
   ShieldCheck,
+  ShieldAlert,
   Send,
   AlertCircle,
 } from "lucide-react";
-import { CustomerRmaCase } from "../../lib/types";
-import { apiClient, ApiError } from "../../lib/api-client";
+import { CaseDto, IntakeRequest } from "../../lib/types";
+import {
+  apiClient,
+  ApiError,
+  buildCommandFingerprint,
+  formatApiError,
+  PendingCommandKeyState,
+  resolvePendingCommandKey,
+  shouldRotateCommandKey,
+} from "../../lib/api-client";
+import { useAuth } from "../../lib/auth-context";
 import { Button } from "../../components/ui/Button";
 
 export const RmaIntake: React.FC = () => {
   const navigate = useNavigate();
+  const { isServiceStaff } = useAuth();
 
-  const [customerName, setCustomerName] = useState("");
-  const [customerContact, setCustomerContact] = useState("");
-  const [retailerName, setRetailerName] = useState("");
-  const [productModel, setProductModel] = useState("");
-  const [productSerialNumber, setProductSerialNumber] = useState("");
+  const [customerReference, setCustomerReference] = useState("");
+  const [model, setModel] = useState("");
+  const [serialNumber, setSerialNumber] = useState("");
   const [intakeCondition, setIntakeCondition] = useState("");
-  const [reportedFault, setReportedFault] = useState("");
+  const [reportedIssue, setReportedIssue] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const pendingKeyRef = useRef<PendingCommandKeyState | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    if (!customerName.trim() || !productModel.trim() || !productSerialNumber.trim() || !reportedFault.trim()) {
-      setErrorMessage("Customer name, product model, serial number, and reported fault are required.");
+    const payload: IntakeRequest = {
+      customerReference: customerReference.trim(),
+      model: model.trim(),
+      serialNumber: serialNumber.trim(),
+      reportedIssue: reportedIssue.trim(),
+      intakeCondition: intakeCondition.trim(),
+    };
+
+    if (
+      !payload.customerReference ||
+      !payload.model ||
+      !payload.serialNumber ||
+      !payload.reportedIssue ||
+      !payload.intakeCondition
+    ) {
+      setErrorMessage(
+        "Customer reference, product model, serial number, intake condition, and reported issue are all required."
+      );
       return;
     }
 
+    if (
+      payload.customerReference.length > 200 ||
+      payload.model.length > 200 ||
+      payload.serialNumber.length > 200
+    ) {
+      setErrorMessage("Customer reference, model, and serial number must each be 200 characters or fewer.");
+      return;
+    }
+
+    if (
+      payload.reportedIssue.length > 10000 ||
+      payload.intakeCondition.length > 10000
+    ) {
+      setErrorMessage("Reported issue and intake condition must each be 10000 characters or fewer.");
+      return;
+    }
+
+    const fingerprint = buildCommandFingerprint("/api/v1/product-service-cases", null, payload);
+    const keyState = resolvePendingCommandKey(pendingKeyRef.current, fingerprint);
+    pendingKeyRef.current = keyState;
+
     setIsSubmitting(true);
     try {
-      const payload = {
-        customerName: customerName.trim(),
-        customerContact: customerContact.trim(),
-        retailerName: retailerName.trim() || undefined,
-        productModel: productModel.trim(),
-        productSerialNumber: productSerialNumber.trim(),
-        intakeCondition: intakeCondition.trim(),
-        reportedFault: reportedFault.trim(),
-      };
-
-      const res = await apiClient<CustomerRmaCase>("/api/v1/product-service-cases", {
+      const res = await apiClient<CaseDto>("/api/v1/product-service-cases", {
         method: "POST",
         body: JSON.stringify(payload),
+        idempotencyKey: keyState.key,
       });
 
-      navigate(`/rma/release/${res.data.id}`);
+      pendingKeyRef.current = null;
+      navigate(`/rma/release/${res.data.case.id}`);
     } catch (err) {
+      if (shouldRotateCommandKey(err)) {
+        pendingKeyRef.current = null;
+      }
+
       if (err instanceof ApiError) {
         if (err.status === 404) {
           setErrorMessage(
-            "Target endpoint POST /api/v1/product-service-cases is not yet implemented on the server (Milestone E). Client-side simulation is disabled to preserve database authority."
+            "Product service intake endpoint (POST /api/v1/product-service-cases) is not enabled on this backend instance (HTTP 404)."
           );
+        } else if (err.status === 403) {
+          setErrorMessage(
+            formatApiError(
+              err,
+              "Permission denied (HTTP 403): ServiceStaff role is required to register RMA product intake."
+            )
+          );
+        } else if (err.status === 401) {
+          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
         } else {
-          setErrorMessage(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);
+          setErrorMessage(formatApiError(err, "Failed to register RMA intake."));
         }
       } else {
         setErrorMessage(
-          "Target endpoint POST /api/v1/product-service-cases is unavailable. In accordance with system policy, synthetic records are not committed locally."
+          "Unable to reach POST /api/v1/product-service-cases. No synthetic record was created locally."
         );
       }
     } finally {
@@ -80,92 +129,85 @@ export const RmaIntake: React.FC = () => {
     <div className="max-w-3xl mx-auto space-y-4">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Link to="/rma" className="text-text-secondary hover:text-text-primary">
+        <Link to="/rma" aria-label="Back to RMA Desk" className="text-text-secondary hover:text-text-primary">
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-bold text-text-primary">Customer Product RMA Intake</h1>
-            <span className="text-3xs text-brand-primary bg-brand-primary/10 border border-brand-primary/20 px-2 py-0.5 rounded-full font-bold">
-              Stitch W-R1
-            </span>
-          </div>
+          <h1 className="text-lg font-bold text-text-primary">Customer Product RMA Intake</h1>
           <p className="text-xs text-text-secondary">
-            Registers customer/retailer equipment for technical assessment. Authoritative RMA case ID is server-issued.
+            Registers customer or retailer equipment for technical assessment. Case number and GT-RMA reference are server-issued.
           </p>
         </div>
       </div>
 
+      {!isServiceStaff && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-status-warning/30 bg-status-warning/10 p-3.5 text-xs text-status-warning"
+        >
+          <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+          <div>
+            <strong className="font-semibold">ServiceStaff Role Required:</strong> Your current session does not hold the{" "}
+            <span className="font-mono">ServiceStaff</span> role. Submitting this form will be rejected by server policy (HTTP 403).
+          </div>
+        </div>
+      )}
+
       {errorMessage && (
-        <div className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/10 p-3.5 text-xs text-status-danger">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/10 p-3.5 text-xs text-status-danger"
+        >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <div className="leading-relaxed">{errorMessage}</div>
         </div>
       )}
 
       {/* Form */}
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6 shadow-2xs">
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6 shadow-2xs"
+      >
         {/* Domain Isolation Notice */}
         <div className="rounded-lg border border-brand-primary/20 bg-surface-secondary p-3.5 text-xs text-text-secondary space-y-1">
           <div className="flex items-center gap-1.5 font-semibold text-text-primary">
             <ShieldCheck className="h-3.5 w-3.5 text-brand-primary" />
-            <span>Third-Party Customer Product Boundary:</span>
+            <span>Third-Party Customer Product Boundary</span>
           </div>
           <p className="text-3xs leading-relaxed">
-            This intake registry applies exclusively to customer and distributor equipment under warranty servicing. Company-owned IT hardware is managed separately under ITAM.
+            This intake registry applies exclusively to customer and distributor equipment under product servicing. Company-owned IT hardware is managed separately under ITAM.
           </p>
         </div>
 
-        {/* Customer & Retailer Information */}
+        {/* Customer Reference */}
         <div className="space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-1.5">
             <User className="h-3.5 w-3.5" />
-            <span>Customer & Channel Details</span>
+            <span>Customer / Retailer Reference</span>
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label htmlFor="customer-name-input" className="block text-3xs font-semibold text-text-primary mb-1">
-                Customer / Organization Name *
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label
+                htmlFor="customer-reference-input"
+                className="block text-3xs font-semibold text-text-primary"
+              >
+                Customer / Retailer Reference <span className="text-status-danger">*</span>
               </label>
-              <input
-                id="customer-name-input"
-                type="text"
-                required
-                placeholder="e.g. Silicon Valley Tech Corp"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none"
-              />
+              <span className="text-3xs text-text-secondary font-mono tabular-nums">
+                {customerReference.length}/200
+              </span>
             </div>
-
-            <div>
-              <label htmlFor="customer-contact-input" className="block text-3xs font-semibold text-text-primary mb-1">
-                Contact Phone / Email
-              </label>
-              <input
-                id="customer-contact-input"
-                type="text"
-                placeholder="e.g. +63 917 555 1234"
-                value={customerContact}
-                onChange={(e) => setCustomerContact(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="retailer-name-input" className="block text-3xs font-semibold text-text-primary mb-1">
-                Retailer Channel (Optional)
-              </label>
-              <input
-                id="retailer-name-input"
-                type="text"
-                placeholder="e.g. Octagon Superstore"
-                value={retailerName}
-                onChange={(e) => setRetailerName(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none"
-              />
-            </div>
+            <input
+              id="customer-reference-input"
+              type="text"
+              required
+              maxLength={200}
+              placeholder="e.g. Octagon Superstore / Account Ref #4821"
+              value={customerReference}
+              onChange={(e) => setCustomerReference(e.target.value)}
+              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+            />
           </div>
         </div>
 
@@ -178,70 +220,108 @@ export const RmaIntake: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="product-model-input" className="block text-3xs font-semibold text-text-primary mb-1">
-                Product Model / Specification *
-              </label>
+              <div className="flex justify-between items-center mb-1">
+                <label
+                  htmlFor="product-model-input"
+                  className="block text-3xs font-semibold text-text-primary"
+                >
+                  Product Model <span className="text-status-danger">*</span>
+                </label>
+                <span className="text-3xs text-text-secondary font-mono tabular-nums">
+                  {model.length}/200
+                </span>
+              </div>
               <input
                 id="product-model-input"
                 type="text"
                 required
+                maxLength={200}
                 placeholder="e.g. Asus ROG Swift PG279QM 240Hz"
-                value={productModel}
-                onChange={(e) => setProductModel(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
 
             <div>
-              <label htmlFor="product-serial-input" className="block text-3xs font-semibold text-text-primary mb-1">
-                OEM Product Serial Number *
-              </label>
+              <div className="flex justify-between items-center mb-1">
+                <label
+                  htmlFor="product-serial-input"
+                  className="block text-3xs font-semibold text-text-primary"
+                >
+                  OEM Product Serial Number <span className="text-status-danger">*</span>
+                </label>
+                <span className="text-3xs text-text-secondary font-mono tabular-nums">
+                  {serialNumber.length}/200
+                </span>
+              </div>
               <input
                 id="product-serial-input"
                 type="text"
                 required
+                maxLength={200}
                 placeholder="e.g. SN-ASUS-9920141"
-                value={productSerialNumber}
-                onChange={(e) => setProductSerialNumber(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs font-mono text-text-primary focus:border-brand-primary focus:outline-none"
+                value={serialNumber}
+                onChange={(e) => setSerialNumber(e.target.value)}
+                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs font-mono text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
           </div>
         </div>
 
-        {/* Physical Condition & Reported Fault */}
+        {/* Physical Condition & Reported Issue */}
         <div className="space-y-3 pt-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-1.5">
             <FileText className="h-3.5 w-3.5" />
-            <span>Condition & Fault Assessment</span>
+            <span>Intake Condition &amp; Reported Issue</span>
           </h2>
 
           <div>
-            <label htmlFor="intake-condition-input" className="block text-3xs font-semibold text-text-primary mb-1">
-              Physical Intake Condition & Included Accessories
-            </label>
+            <div className="flex justify-between items-center mb-1">
+              <label
+                htmlFor="intake-condition-input"
+                className="block text-3xs font-semibold text-text-primary"
+              >
+                Physical Intake Condition &amp; Included Accessories{" "}
+                <span className="text-status-danger">*</span>
+              </label>
+              <span className="text-3xs text-text-secondary font-mono tabular-nums">
+                {intakeCondition.length}/10000
+              </span>
+            </div>
             <input
               id="intake-condition-input"
               type="text"
-              placeholder="e.g. Original box present, power adapter included, minor cosmetic scratches on base"
+              required
+              maxLength={10000}
+              placeholder="e.g. Original box present, power adapter included, minor scratches on base"
               value={intakeCondition}
               onChange={(e) => setIntakeCondition(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none"
+              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
           <div>
-            <label htmlFor="reported-fault-input" className="block text-3xs font-semibold text-text-primary mb-1">
-              Customer Reported Fault / Observed Symptom *
-            </label>
+            <div className="flex justify-between items-center mb-1">
+              <label
+                htmlFor="reported-issue-input"
+                className="block text-3xs font-semibold text-text-primary"
+              >
+                Customer Reported Issue <span className="text-status-danger">*</span>
+              </label>
+              <span className="text-3xs text-text-secondary font-mono tabular-nums">
+                {reportedIssue.length}/10000
+              </span>
+            </div>
             <textarea
-              id="reported-fault-input"
+              id="reported-issue-input"
               required
               rows={4}
+              maxLength={10000}
               placeholder="Provide exact customer symptom narrative verbatim..."
-              value={reportedFault}
-              onChange={(e) => setReportedFault(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary focus:border-brand-primary focus:outline-none"
+              value={reportedIssue}
+              onChange={(e) => setReportedIssue(e.target.value)}
+              className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
         </div>
@@ -253,7 +333,13 @@ export const RmaIntake: React.FC = () => {
               Cancel
             </Button>
           </Link>
-          <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting} className="gap-1.5 bg-brand-primary">
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            isLoading={isSubmitting}
+            className="gap-1.5 bg-brand-primary"
+          >
             <Send className="h-3.5 w-3.5" />
             <span>Register Customer Product Intake</span>
           </Button>

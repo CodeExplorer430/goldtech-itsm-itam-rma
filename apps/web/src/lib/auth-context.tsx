@@ -10,6 +10,8 @@ interface AuthContextValue {
   isSupervisor: boolean;
   isTechnician: boolean;
   isRequester: boolean;
+  isAssetAdmin: boolean;
+  isServiceStaff: boolean;
   isAuthenticated: boolean;
 }
 
@@ -89,6 +91,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isSupervisor = Boolean(session?.roles?.includes("Supervisor"));
   const isTechnician = Boolean(session?.roles?.includes("Technician"));
   const isRequester = Boolean(session?.roles?.includes("Requester"));
+  const isAssetAdmin = Boolean(session?.roles?.includes("AssetAdmin"));
+  const isServiceStaff = Boolean(session?.roles?.includes("ServiceStaff"));
   const isAuthenticated = session !== null;
 
   return (
@@ -101,6 +105,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isSupervisor,
         isTechnician,
         isRequester,
+        isAssetAdmin,
+        isServiceStaff,
         isAuthenticated,
       }}
     >

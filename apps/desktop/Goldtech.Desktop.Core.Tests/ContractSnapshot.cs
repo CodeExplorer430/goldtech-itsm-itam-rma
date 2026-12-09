@@ -6,15 +6,15 @@ using System.Text.RegularExpressions;
 namespace Goldtech.Desktop.Core.Tests;
 
 /// <summary>
-/// Pinned copy of the frozen backend OpenAPI document (development candidate in draft PR 26) plus a deliberately small
+/// Pinned copy of the frozen backend OpenAPI document (docs/api/openapi-v1.json) plus a deliberately small
 /// validator. Adapter tests run every request they capture, and every canned response they replay, through it so a drifting
 /// path, header, query name or body shape fails here instead of at the first real call. The file is a test fixture copy of a
 /// backend-owned contract: its hash is pinned so an accidental edit is detected, and it is replaced only by a reviewed update.
 /// </summary>
 public static partial class ContractSnapshot
 {
-    public const string Revision = "383d2df18906b0d098599dfd917aa69ab7541e66";
-    public const string Sha256 = "d81957a1a7927fc60e972cbd4b5c298265bd66e53ba5247ed5376c4bb69f3692";
+    public const string Revision = "b4392811fe89172b53ddedee7a774ccf35e2c4e1";
+    public const string Sha256 = "ec458a505e90965c785d0b8143c32b34ec767e2abec595700a9a40e1136e6473";
 
     private static readonly Lazy<JsonElement> Doc = new(Load);
 
@@ -22,7 +22,7 @@ public static partial class ContractSnapshot
 
     private static JsonElement Load()
     {
-        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Contract", "openapi-383d2df.json"));
+        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Contract", "openapi-b439281.json"));
         var actual = Convert.ToHexStringLower(SHA256.HashData(bytes));
         if (actual != Sha256)
         {

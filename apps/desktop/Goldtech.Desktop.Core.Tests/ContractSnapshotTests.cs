@@ -13,7 +13,7 @@ public class ContractSnapshotTests
     {
         var paths = ContractSnapshot.Document.GetProperty("paths");
 
-        Assert.Equal(38, paths.EnumerateObject().Count());
+        Assert.Equal(39, paths.EnumerateObject().Count());
         foreach (var route in new[]
         {
             "/api/v1/assets", "/api/v1/assets/{id}/component-changes", "/api/v1/assets/{id}/components", "/api/v1/product-service-cases/{id}/assessment",

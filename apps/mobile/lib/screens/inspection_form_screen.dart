@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../main.dart';
 import '../models/asset_model.dart';
 import '../models/inspection_model.dart';
 import '../services/api_service.dart';
@@ -18,12 +19,24 @@ class InspectionFormScreen extends StatefulWidget {
 }
 
 class _InspectionFormScreenState extends State<InspectionFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final TextEditingController _observationsController = TextEditingController();
+
   String _conditionRating = 'Good';
   bool _powerTestPassed = true;
   bool _cablingIntact = true;
   bool _cleanlinessPassed = true;
-  final TextEditingController _observationsController = TextEditingController();
   bool _isSubmitting = false;
+  String? _submissionError;
+
+  String _idempotencyKey = '';
+  String _pendingFingerprint = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _idempotencyKey = MobileApiService.generateIdempotencyKey(prefix: 'insp');
+  }
 
   @override
   void dispose() {
@@ -32,7 +45,12 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
   }
 
   Future<void> _handleSubmit() async {
-    setState(() => _isSubmitting = true);
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _submissionError = null;
+    });
 
     final submission = InspectionSubmission(
       assetId: widget.asset.id,
@@ -40,171 +58,307 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
       powerTestPassed: _powerTestPassed,
       cablingIntact: _cablingIntact,
       cleanlinessPassed: _cleanlinessPassed,
-      observations: _observationsController.text.trim().isEmpty
-          ? 'Standard routine inspection completed.'
-          : _observationsController.text.trim(),
+      observations: _observationsController.text.trim(),
       version: widget.asset.version,
     );
 
+    final apiBody = submission.toApiJson();
+    final fingerprint =
+        '${submission.assetId}::${submission.version}::${apiBody['conditionObserved']}::${apiBody['observation']}';
+    if (_pendingFingerprint.isNotEmpty && _pendingFingerprint != fingerprint) {
+      _idempotencyKey = MobileApiService.generateIdempotencyKey(prefix: 'insp');
+    }
+    _pendingFingerprint = fingerprint;
+
+    final statusColors = FieldStatusColors.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+
     try {
-      await widget.apiService.submitInspection(submission);
+      final updatedAsset = await widget.apiService.submitInspection(
+        submission,
+        idempotencyKey: _idempotencyKey,
+      );
 
       if (!mounted) return;
+      _pendingFingerprint = '';
+      _idempotencyKey = MobileApiService.generateIdempotencyKey(prefix: 'insp');
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Inspection record committed to backend authority.'),
-          backgroundColor: Color(0xFF267451),
+        SnackBar(
+          content: const Text('Inspection record committed to backend authority.'),
+          backgroundColor: statusColors.success,
         ),
       );
 
-      Navigator.pop(context);
+      Navigator.pop(context, updatedAsset);
     } catch (e) {
+      if (e is ApiException &&
+          e.statusCode >= 400 &&
+          e.statusCode < 500 &&
+          e.statusCode != 401 &&
+          e.statusCode != 408 &&
+          e.statusCode != 429) {
+        _pendingFingerprint = '';
+        _idempotencyKey = MobileApiService.generateIdempotencyKey(prefix: 'insp');
+      }
       if (!mounted) return;
+      setState(() {
+        _submissionError = e.toString();
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Submission failed: $e'),
-          backgroundColor: const Color(0xFFB63C45),
+          backgroundColor: colorScheme.error,
         ),
       );
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    final description = (widget.asset.description != null && widget.asset.description!.trim().isNotEmpty)
+        ? widget.asset.description!.trim()
+        : widget.asset.serviceTag;
+    final location = (widget.asset.location != null && widget.asset.location!.trim().isNotEmpty)
+        ? widget.asset.location!.trim()
+        : 'Location not recorded';
+
     return Scaffold(
       appBar: AppBar(
         title: Text('Inspection: ${widget.asset.serviceTag}'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Target asset header card
-            Card(
-              color: const Color(0xFFEAF1F8),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: const BorderSide(color: Color(0xFFD9E3EF)),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Target asset header card
+              Card(
+                color: colorScheme.surfaceContainerHighest,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: colorScheme.outline),
+                ),
+                child: ListTile(
+                  leading: Icon(Icons.verified_outlined, color: colorScheme.primary),
+                  title: Text(
+                    description,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Location: $location · v${widget.asset.version}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               ),
-              child: ListTile(
-                leading: const Icon(Icons.verified_outlined, color: Color(0xFF13548F)),
-                title: Text(widget.asset.makeModel, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF233449))),
-                subtitle: Text('Location: ${widget.asset.location}', style: const TextStyle(fontSize: 11, color: Color(0xFF596A7E))),
-              ),
-            ),
 
-            const SizedBox(height: 18),
-
-            const Text(
-              'Physical Condition Rating',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF233449)),
-            ),
-            const SizedBox(height: 8),
-
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'Good', label: Text('Good', style: TextStyle(fontSize: 12))),
-                ButtonSegment(value: 'Fair', label: Text('Fair', style: TextStyle(fontSize: 12))),
-                ButtonSegment(value: 'Poor', label: Text('Poor', style: TextStyle(fontSize: 12))),
-                ButtonSegment(value: 'NeedsRepair', label: Text('Repair', style: TextStyle(fontSize: 12))),
+              if (_submissionError != null) ...[
+                const SizedBox(height: 12),
+                AnimatedContainer(
+                  duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: colorScheme.error.withAlpha(120)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.error_outline, size: 18, color: colorScheme.onErrorContainer),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _submissionError!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
-              selected: {_conditionRating},
-              onSelectionChanged: (set) => setState(() => _conditionRating = set.first),
-            ),
 
-            const SizedBox(height: 20),
+              const SizedBox(height: 18),
 
-            const Text(
-              'Inspection Checklist',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF233449)),
-            ),
-            const SizedBox(height: 8),
-
-            Card(
-              elevation: 1,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0xFFD9E3EF)),
+              Text(
+                'Physical Condition Rating',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
+                ),
               ),
-              child: Column(
-                children: [
-                  SwitchListTile(
-                    activeThumbColor: const Color(0xFF13548F),
-                    title: const Text('Power & Boot Diagnostics', style: TextStyle(fontSize: 13)),
-                    subtitle: const Text('Unit powers on without thermal or PSU alerts', style: TextStyle(fontSize: 11, color: Color(0xFF596A7E))),
-                    value: _powerTestPassed,
-                    onChanged: (val) => setState(() => _powerTestPassed = val),
-                  ),
-                  const Divider(height: 1, color: Color(0xFFD9E3EF)),
-                  SwitchListTile(
-                    activeThumbColor: const Color(0xFF13548F),
-                    title: const Text('Cables, Ports & Peripherals', style: TextStyle(fontSize: 13)),
-                    subtitle: const Text('Physical connectors and cables are intact and seated', style: TextStyle(fontSize: 11, color: Color(0xFF596A7E))),
-                    value: _cablingIntact,
-                    onChanged: (val) => setState(() => _cablingIntact = val),
-                  ),
-                  const Divider(height: 1, color: Color(0xFFD9E3EF)),
-                  SwitchListTile(
-                    activeThumbColor: const Color(0xFF13548F),
-                    title: const Text('Ventilation & Cleanliness', style: TextStyle(fontSize: 13)),
-                    subtitle: const Text('No excessive dust buildup or blocked air vents', style: TextStyle(fontSize: 11, color: Color(0xFF596A7E))),
-                    value: _cleanlinessPassed,
-                    onChanged: (val) => setState(() => _cleanlinessPassed = val),
-                  ),
+              const SizedBox(height: 8),
+
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'Good', label: Text('Good', style: TextStyle(fontSize: 12))),
+                  ButtonSegment(value: 'Fair', label: Text('Fair', style: TextStyle(fontSize: 12))),
+                  ButtonSegment(value: 'Poor', label: Text('Poor', style: TextStyle(fontSize: 12))),
+                  ButtonSegment(value: 'NeedsRepair', label: Text('Repair', style: TextStyle(fontSize: 12))),
                 ],
+                selected: {_conditionRating},
+                onSelectionChanged: _isSubmitting
+                    ? null
+                    : (set) => setState(() => _conditionRating = set.first),
               ),
-            ),
 
-            const SizedBox(height: 18),
+              const SizedBox(height: 20),
 
-            const Text(
-              'Technician Field Observations',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF233449)),
-            ),
-            const SizedBox(height: 6),
-
-            TextField(
-              controller: _observationsController,
-              maxLines: 4,
-              decoration: InputDecoration(
-                hintText: 'Record physical wear, environment conditions, or recommendations...',
-                hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF596A7E)),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFFD9E3EF)),
+              Text(
+                'Inspection Checklist',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
                 ),
-                filled: true,
-                fillColor: Colors.white,
               ),
-            ),
+              const SizedBox(height: 8),
 
-            const SizedBox(height: 20),
-
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton.icon(
-                icon: _isSubmitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                      )
-                    : const Icon(Icons.send),
-                label: const Text('Submit Inspection Report', style: TextStyle(fontSize: 14)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF13548F),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: colorScheme.outline),
                 ),
-                onPressed: _isSubmitting ? null : _handleSubmit,
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      activeThumbColor: colorScheme.primary,
+                      title: Text(
+                        'Power & Boot Diagnostics',
+                        style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurface),
+                      ),
+                      subtitle: Text(
+                        'Unit powers on without thermal or PSU alerts',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      value: _powerTestPassed,
+                      onChanged: _isSubmitting ? null : (val) => setState(() => _powerTestPassed = val),
+                    ),
+                    Divider(height: 1, color: colorScheme.outline),
+                    SwitchListTile(
+                      activeThumbColor: colorScheme.primary,
+                      title: Text(
+                        'Cables, Ports & Peripherals',
+                        style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurface),
+                      ),
+                      subtitle: Text(
+                        'Physical connectors and cables are intact and seated',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      value: _cablingIntact,
+                      onChanged: _isSubmitting ? null : (val) => setState(() => _cablingIntact = val),
+                    ),
+                    Divider(height: 1, color: colorScheme.outline),
+                    SwitchListTile(
+                      activeThumbColor: colorScheme.primary,
+                      title: Text(
+                        'Ventilation & Cleanliness',
+                        style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurface),
+                      ),
+                      subtitle: Text(
+                        'No excessive dust buildup or blocked air vents',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      value: _cleanlinessPassed,
+                      onChanged: _isSubmitting ? null : (val) => setState(() => _cleanlinessPassed = val),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+
+              const SizedBox(height: 18),
+
+              Text(
+                'Technician Field Observations',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 6),
+
+              TextFormField(
+                controller: _observationsController,
+                enabled: !_isSubmitting,
+                maxLines: 4,
+                maxLength: 4000,
+                style: TextStyle(color: colorScheme.onSurface),
+                decoration: InputDecoration(
+                  hintText: 'Record physical wear, environment conditions, or recommendations...',
+                  hintStyle: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: colorScheme.outline),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: colorScheme.outline),
+                  ),
+                  filled: true,
+                  fillColor: colorScheme.surface,
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Observation is required (1–4000 characters).';
+                  }
+                  return null;
+                },
+              ),
+
+              const SizedBox(height: 20),
+
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  icon: _isSubmitting
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            color: colorScheme.onPrimary,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(Icons.send),
+                  label: Text(
+                    _submissionError != null ? 'Retry Inspection Submission' : 'Submit Inspection Report',
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onPressed: _isSubmitting ? null : _handleSubmit,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

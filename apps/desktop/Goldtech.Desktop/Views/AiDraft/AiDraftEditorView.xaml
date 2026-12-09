@@ -95,6 +95,14 @@
 
       <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding ProcessingNotice}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
+      <!-- Said before anything is sent. External or unconfirmed processing needs a fresh tick for every request. -->
+      <TextBlock Style="{StaticResource LiveStatus}" Text="{Binding DestinationNotice}" TextWrapping="Wrap" Margin="0,0,0,8" />
+      <CheckBox IsChecked="{Binding ExternalConsent}" IsEnabled="{Binding CanGiveConsent}" Margin="0,0,0,8"
+                Visibility="{Binding NeedsConsent, Converter={StaticResource BoolToVisibility}}"
+                AutomationProperties.Name="I agree to send this text to an external AI service for this one request">
+        <TextBlock TextWrapping="Wrap" Text="I agree to send this text to an external AI service for this one request." />
+      </CheckBox>
+
       <WrapPanel Margin="0,0,0,8">
         <Button Content="Suggest clearer wording" Command="{Binding RequestSuggestionCommand}" Margin="0,0,8,4"
                 AutomationProperties.Name="Suggest clearer wording, ask the assistant to reword your text" />

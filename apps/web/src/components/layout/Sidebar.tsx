@@ -23,7 +23,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpen = false,
   onClose,
 }) => {
-  const { isSupervisor } = useAuth();
+  const { isSupervisor, isTechnician } = useAuth();
+  const canAssistedIntake = isSupervisor || isTechnician;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -38,9 +39,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const navItemClass = ({ isActive }: { isActive: boolean }) =>
     clsx(
-      "flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring",
+      "group flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring",
       isActive
-        ? "bg-brand-primary text-white shadow-2xs font-semibold"
+        ? "active bg-brand-primary text-white shadow-2xs font-semibold"
         : "text-text-primary hover:bg-surface-secondary"
     );
 
@@ -64,7 +65,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <FilePlus className="h-4 w-4 shrink-0" />
             <span>New Request</span>
           </NavLink>
-          {isSupervisor && (
+          {canAssistedIntake && (
             <NavLink to="/manual-intake" className={navItemClass} onClick={handleLinkClick}>
               <PhoneCall className="h-4 w-4 shrink-0" />
               <span>Assisted Intake</span>
@@ -73,41 +74,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
-      {/* Asset Management Section (Milestone C) */}
+      {/* Asset Management Section */}
       <div>
-        <div className="flex items-center justify-between px-3 mb-1.5">
-          <span className="text-3xs font-bold uppercase tracking-wider text-text-secondary">
-            IT Assets (ITAM)
-          </span>
-          <span className="text-3xs text-brand-gold bg-brand-gold-soft px-1.5 py-0.2 rounded font-semibold">
-            M-C
-          </span>
-        </div>
+        <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
+          IT Assets (ITAM)
+        </p>
         <div className="space-y-0.5">
           <NavLink to="/assets" end className={navItemClass} onClick={handleLinkClick}>
-            <HardDrive className="h-4 w-4 shrink-0 text-text-secondary" />
+            <HardDrive className="h-4 w-4 shrink-0 text-current opacity-75 group-[.active]:opacity-100" />
             <span>Asset Registry</span>
           </NavLink>
           <NavLink to="/assets/labels" className={navItemClass} onClick={handleLinkClick}>
-            <Clock className="h-4 w-4 shrink-0 text-text-secondary" />
+            <Clock className="h-4 w-4 shrink-0 text-current opacity-75 group-[.active]:opacity-100" />
             <span>QR Labels</span>
           </NavLink>
         </div>
       </div>
 
-      {/* Customer RMA Section (Milestone E) */}
+      {/* Customer RMA Section */}
       <div>
-        <div className="flex items-center justify-between px-3 mb-1.5">
-          <span className="text-3xs font-bold uppercase tracking-wider text-text-secondary">
-            Customer RMA
-          </span>
-          <span className="text-3xs text-brand-gold bg-brand-gold-soft px-1.5 py-0.2 rounded font-semibold">
-            M-E
-          </span>
-        </div>
+        <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
+          Customer RMA
+        </p>
         <div className="space-y-0.5">
           <NavLink to="/rma" end className={navItemClass} onClick={handleLinkClick}>
-            <PackageCheck className="h-4 w-4 shrink-0 text-text-secondary" />
+            <PackageCheck className="h-4 w-4 shrink-0 text-current opacity-75 group-[.active]:opacity-100" />
             <span>RMA Case Desk</span>
           </NavLink>
         </div>

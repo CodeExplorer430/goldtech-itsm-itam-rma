@@ -22,6 +22,16 @@ public static class AiDraftMessages
 
     public const string SaveBusy = "Another save is in progress. Wait for it to finish, then accept again. Your text is kept.";
 
+    public const string DestinationLocal = "Where your text goes: the AI service run for the Goldtech server. It is not sent to an external provider.";
+
+    public const string DestinationExternal = "Where your text goes: an external AI service outside Goldtech. Use synthetic text only.";
+
+    public const string DestinationUnknown = "Where your text goes: the server has not confirmed it, so treat it as an external AI service.";
+
+    public const string DestinationDemo = "Demo: your text stays on this computer.";
+
+    public const string TurnedOff = "AI suggestions are turned off or not set up on the server. You can edit and save your text yourself.";
+
     public static string TooLong => $"The text is longer than the {AiDraftLimits.MaxSourceLength} characters the assistant accepts, so nothing was sent. {ManualStillWorks}";
 
     public static string For(ApiError error)
@@ -36,6 +46,7 @@ public static class AiDraftMessages
         {
             { Kind: ApiErrorKind.Timeout } or { Code: "ai_timeout" } => "The AI suggestion timed out.",
             { Kind: ApiErrorKind.Unauthorized } => "AI suggestions need a valid session. Sign in again to use them.",
+            { Code: "ai_consent_required" } => "The server needs your consent to send this text to an external AI service. Tick the consent box, then ask again.",
             { Kind: ApiErrorKind.Forbidden } => "You are not permitted to request AI suggestions for this record.",
             { Kind: ApiErrorKind.NotFound } => "The ticket is not accessible for AI suggestions. Only the assigned technician can request them.",
             { Code: "input_too_long" or "output_too_long" or "ai_context_too_large" } => "The text is too long for the assistant.",
@@ -64,7 +75,7 @@ public static class AiDraftMessages
     /// </summary>
     public static string Warning(string code) => code switch
     {
-        "fidelity_review_required" => "The assistant changed more than punctuation, so its wording was not offered. Review your original text and edit it yourself.",
+        "fidelity_review_required" => "The AI suggestion was not accepted because it may have changed facts or wording the checker protects. Your original text is unchanged.",
         "remove_sensitive_input" => "Your text looks like it contains a password, key or token. Remove it before asking again.",
         "instruction_like_source" => "Your text contains wording that looks like instructions to the assistant. Rephrase it as a plain note before asking again.",
         _ => code.Length <= MaxUnknownWarning ? code : code[..MaxUnknownWarning] + "…",
@@ -74,15 +85,34 @@ public static class AiDraftMessages
 
     public const string Unqualified = "The model is experimental and not qualified; check every statement.";
 
-    public static string? Processing(bool? external, bool unqualified)
+    public const string Qualified = "The model passed the documented qualification, but every statement must still be checked.";
+
+    public const string BoundedPolicy = "The AI may reword, shorten or reorder the text. Check every fact.";
+
+    /// <summary>
+    /// Notice under a suggestion. Only the exact word "qualified" says the model passed; any other word the server sends is treated
+    /// as unqualified, and no word at all (an older server) makes no claim. Only the exact "bounded-v1" states the policy.
+    /// </summary>
+    public static string? Processing(bool? external, string? qualification, string? editPolicy)
     {
-        var where = external switch
+        var parts = new[]
         {
-            true => "This answer was processed by an external AI service.",
-            false => "This answer was processed by the local AI service.",
-            _ => null,
+            external switch
+            {
+                true => "This answer was processed by an external AI service.",
+                false => "This answer was processed by the local AI service.",
+                _ => null,
+            },
+            qualification switch
+            {
+                null => null,
+                "qualified" => Qualified,
+                _ => Unqualified,
+            },
+            editPolicy == "bounded-v1" ? BoundedPolicy : null,
         };
-        return unqualified ? $"{where} {Unqualified}".TrimStart() : where;
+        var notice = string.Join(' ', parts.Where(p => p is not null));
+        return notice.Length == 0 ? null : notice;
     }
 
     private static string WithReference(string text, ApiError error) =>

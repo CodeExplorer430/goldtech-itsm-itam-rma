@@ -38,6 +38,14 @@ internal sealed class ScriptedAiDraftApi : IAiDraftApi
 
     public List<TaskCompletionSource<ApiResult<AiDraftResult>>> Pending { get; } = [];
 
+    /// <summary>What the capability call answers. Local by default so tests about other behaviour need no consent.</summary>
+    public Task<ApiResult<AiProcessing>> Processing { get; set; } = Answer(external: false);
+
+    public static Task<ApiResult<AiProcessing>> Answer(bool external, bool enabled = true, bool? consentRequired = null) =>
+        Task.FromResult(ApiResult<AiProcessing>.Ok(new AiProcessing(enabled, external, consentRequired ?? external)));
+
+    public Task<ApiResult<AiProcessing>> GetCapabilityAsync(CancellationToken ct) => Processing;
+
     public Task<ApiResult<AiDraftResult>> DraftAsync(AiDraftRequest request, CancellationToken ct)
     {
         Requests.Add(request);

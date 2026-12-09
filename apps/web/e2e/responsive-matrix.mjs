@@ -32,23 +32,21 @@ async function runMatrix() {
   });
 
   let allPassed = true;
+  let authStorageState = null;
 
   try {
     for (const vp of VIEWPORTS) {
       console.log(`\n--- Testing Viewport: ${vp.name} (${vp.width}x${vp.height}) ---`);
 
-      const context = await browser.newContext({
+      // 1. Check unauthenticated Login layout without triggering rate limits
+      const loginContext = await browser.newContext({
         viewport: { width: vp.width, height: vp.height },
         ignoreHTTPSErrors: true,
       });
+      const loginPage = await loginContext.newPage();
+      await loginPage.goto(BASE_URL, { waitUntil: "networkidle" });
 
-      const page = await context.newPage();
-
-      // Navigate to portal
-      await page.goto(BASE_URL, { waitUntil: "networkidle" });
-
-      // Verify no horizontal overflow on initial login page
-      const loginOverflow = await page.evaluate(() => {
+      const loginOverflow = await loginPage.evaluate(() => {
         return document.documentElement.scrollWidth > window.innerWidth;
       });
 
@@ -59,14 +57,28 @@ async function runMatrix() {
         console.log(`✓ Zero horizontal overflow on login (${vp.width}px)`);
       }
 
-      await page.screenshot({
+      await loginPage.screenshot({
         path: path.join(screenshotsDir, `${vp.name}-01-login.png`),
       });
 
-      // Log in as juan.requester to inspect authenticated app layout
-      await page.fill("#auth-username", "juan.requester");
-      await page.fill("#auth-password", "RequesterPass123!");
-      await page.click('button[type="submit"]');
+      if (!authStorageState) {
+        await loginPage.fill("#auth-username", "juan.requester");
+        await loginPage.fill("#auth-password", "RequesterPass123!");
+        await loginPage.click('button[type="submit"]');
+        await loginPage.waitForSelector("header", { timeout: 8000 });
+        authStorageState = await loginContext.storageState();
+      }
+      await loginContext.close();
+
+      // 2. Check authenticated shell layout using restored session state
+      const context = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        storageState: authStorageState,
+        ignoreHTTPSErrors: true,
+      });
+
+      const page = await context.newPage();
+      await page.goto(BASE_URL, { waitUntil: "networkidle" });
 
       // Wait for authenticated header
       await page.waitForSelector("header", { timeout: 8000 });

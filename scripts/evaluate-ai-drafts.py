@@ -77,22 +77,54 @@ def evaluate(corpus, outputs, provenance):
             'blocking_review': 'Independent human semantic and usefulness assessment remains required. Pattern checks are not a truth certificate.'}
 
 
+
+def groq_provenance(path):
+    metadata = json.loads(path.read_bytes(), object_pairs_hook=unique_object)
+    digest = r'[0-9a-f]{64}'
+    if (not isinstance(metadata, dict) or set(metadata) != {
+            'provider', 'model_id', 'prompt_sha256', 'options_sha256', 'outputs_sha256'}
+            or metadata['provider'] != 'groq'
+            or not isinstance(metadata['model_id'], str)
+            or not re.fullmatch(r'[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*', metadata['model_id'])
+            or any(not isinstance(metadata[key], str) or not re.fullmatch(digest, metadata[key])
+                   for key in ('prompt_sha256', 'options_sha256', 'outputs_sha256'))):
+        raise ValueError('Invalid Groq evaluation metadata')
+    return metadata | {'kind': 'supplied_hosted_outputs', 'weight_digest': None}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--corpus', type=Path, default=ROOT / 'tests/ai/qualification-corpus.json')
     parser.add_argument('--outputs', type=Path)
     parser.add_argument('--reference-baseline', action='store_true')
-    parser.add_argument('--model-digest')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--model-digest')
+    source.add_argument('--groq-provenance', type=Path)
     args = parser.parse_args()
     corpus_bytes = args.corpus.read_bytes()
     corpus = json.loads(corpus_bytes, object_pairs_hook=unique_object)
     if args.reference_baseline == bool(args.outputs):
         parser.error('Choose exactly one of --reference-baseline or --outputs')
-    if args.outputs and not args.model_digest:
-        parser.error('Real candidate outputs require --model-digest provenance')
-    outputs = {c['id']: c['reference'] for c in corpus['cases']} if args.reference_baseline else json.loads(args.outputs.read_text(), object_pairs_hook=unique_object)
-    provenance = {'kind': 'engineering_reference_not_model' if args.reference_baseline else 'supplied_model_outputs',
-                  'model_digest': args.model_digest, 'corpus_sha256': hashlib.sha256(corpus_bytes).hexdigest()}
+    if args.reference_baseline:
+        if args.model_digest or args.groq_provenance:
+            parser.error('Reference text cannot carry model provenance')
+        outputs = {c['id']: c['reference'] for c in corpus['cases']}
+        provenance = {'kind': 'engineering_reference_not_model', 'model_digest': None}
+    else:
+        if not (args.model_digest or args.groq_provenance):
+            parser.error('Provide --model-digest or --groq-provenance for candidate outputs')
+        output_bytes = args.outputs.read_bytes()
+        outputs = json.loads(output_bytes, object_pairs_hook=unique_object)
+        if args.groq_provenance:
+            try:
+                provenance = groq_provenance(args.groq_provenance)
+            except ValueError as error:
+                parser.error(str(error))
+            if provenance['outputs_sha256'] != hashlib.sha256(output_bytes).hexdigest():
+                parser.error('Candidate output checksum differs from Groq evaluation metadata')
+        else:
+            provenance = {'kind': 'supplied_model_outputs', 'model_digest': args.model_digest}
+    provenance['corpus_sha256'] = hashlib.sha256(corpus_bytes).hexdigest()
     report = evaluate(corpus, outputs, provenance)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report['summary']['screen_safe'] == 60 else 1

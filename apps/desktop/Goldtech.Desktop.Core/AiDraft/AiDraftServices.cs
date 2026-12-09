@@ -33,5 +33,8 @@ public sealed record AiDraftServices(IAiDraftApi Api, ModuleCapability Capabilit
     {
         public Task<ApiResult<AiDraftResult>> DraftAsync(AiDraftRequest request, CancellationToken ct) =>
             Task.FromResult(ApiResult<AiDraftResult>.Fail(new ApiError(ApiErrorKind.Server, Code: "ai_not_configured")));
+
+        public Task<ApiResult<AiProcessing>> GetCapabilityAsync(CancellationToken ct) =>
+            Task.FromResult(ApiResult<AiProcessing>.Fail(new ApiError(ApiErrorKind.Server, Code: "ai_not_configured")));
     }
 }
