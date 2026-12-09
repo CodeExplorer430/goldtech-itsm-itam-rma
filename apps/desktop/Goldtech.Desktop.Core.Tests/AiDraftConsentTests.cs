@@ -69,6 +69,27 @@ public class AiDraftConsentTests
     }
 
     [Fact]
+    public async Task The_consent_box_is_disabled_while_a_request_runs()
+    {
+        var api = new ScriptedAiDraftApi { Processing = ScriptedAiDraftApi.Answer(external: true) };
+        var vm = Open(api);
+        Assert.True(vm.CanGiveConsent);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.ExternalConsent = true;
+
+        var run = vm.RequestSuggestionCommand.ExecuteAsync(null);
+
+        Assert.False(vm.CanGiveConsent);
+        Assert.Contains(nameof(vm.CanGiveConsent), changed);
+        api.Pending[0].SetResult(ScriptedAiDraftApi.Suggest("Done."));
+        await run;
+        Assert.True(vm.CanGiveConsent);
+        var box = XDocument.Load(ViewPath()).Descendants().Single(e => (string?)e.Attribute("IsChecked") == "{Binding ExternalConsent}");
+        Assert.Equal("{Binding CanGiveConsent}", (string?)box.Attribute("IsEnabled"));
+    }
+
+    [Fact]
     public async Task Local_processing_is_named_and_needs_no_consent()
     {
         var api = new ScriptedAiDraftApi();

@@ -16,6 +16,9 @@ public sealed partial class AiDraftEditorViewModel
 
     public bool NeedsConsent => IsAiAvailable && _processing is not { StaysLocal: true };
 
+    /// <summary>A tick made while a request runs would silently carry over to the next one.</summary>
+    public bool CanGiveConsent => CanConfirm && !IsRequesting;
+
     /// <summary>Shown before anything is sent; null when no request can be made at all.</summary>
     public string? DestinationNotice => !IsAiAvailable ? null
         : IsDemo ? AiDraftMessages.DestinationDemo

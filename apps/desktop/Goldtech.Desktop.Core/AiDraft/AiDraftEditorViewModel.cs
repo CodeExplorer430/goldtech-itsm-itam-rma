@@ -162,7 +162,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         foreach (var name in new[]
         {
             nameof(IsRequesting), nameof(IsFinished), nameof(HasProposal), nameof(HasManualText), nameof(IsTextLocked),
-            nameof(CanConfirm), nameof(StatusText),
+            nameof(CanConfirm), nameof(CanGiveConsent), nameof(StatusText),
         })
         {
             OnPropertyChanged(name);
