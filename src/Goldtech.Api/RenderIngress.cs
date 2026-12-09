@@ -1,12 +1,18 @@
+using System.Threading.RateLimiting;
+
 namespace Goldtech.Api;
 
 // Public Render ingress: no proxy or visitor address is known or trusted.
 // Assumptions and residual risk: docs/security/render-ingress.md.
-internal sealed class RenderIngress
+public sealed class RenderIngress
 {
     // One window shared by all sources. A password check costs about 0.1 core-second, so 30 a minute
     // stays near half of a 0.1-CPU instance and far above a demo's few eight-hour sign-ins.
     public const int LoginsPerMinute = 30;
+    public const int HealthRequestsPerMinute = 60;
+    public const int PortalRequestsPerMinute = 120;
+    public const int ApiRequestsPerMinute = 240;
+
     private readonly string _host;
 
     public RenderIngress(IConfiguration configuration)
@@ -41,6 +47,31 @@ internal sealed class RenderIngress
         context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
         await next();
     });
+
+    // Global shared buckets partition public Render traffic strictly by route class without trusting
+    // unvalidated Cookie/Authorization headers. POST /api/v1/auth/login delegates to its 30/min policy.
+    public static RateLimitPartition<string> CreateGlobalPartition(HttpContext context)
+    {
+        var path = context.Request.Path;
+        if (HttpMethods.IsPost(context.Request.Method) &&
+            string.Equals(path.Value, "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase))
+            return RateLimitPartition.GetNoLimiter("render-login-delegated");
+
+        if (path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
+            return FixedWindow("render-health", HealthRequestsPerMinute);
+
+        if (path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+            return FixedWindow("render-api", ApiRequestsPerMinute);
+
+        return FixedWindow("render-portal", PortalRequestsPerMinute);
+    }
+
+    private static RateLimitPartition<string> FixedWindow(string partitionKey, int permitLimit) =>
+        RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permitLimit,
+            Window = TimeSpan.FromMinutes(1)
+        });
 
     private static bool IsUntrusted(string header) =>
         header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
