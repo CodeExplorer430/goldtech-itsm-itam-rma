@@ -24,4 +24,6 @@ findings | diagnosis | resolve` with `If-Match` + `Idempotency-Key`, `GET /ticke
 | 7 | Cookie-less logout/expiry hint (`401` + code) | Distinguish expired vs revoked sessions in the message |
 | 8 | A way to learn **before sending** whether drafting is local, external or disabled (e.g. `GET /ai/capabilities`) | Disclosure today can only follow generation, after the text has already left the server |
 
+Request 8 is answered by `GET /api/v1/ai/capabilities` and `externalProcessingConsent` (SPEC-006, proposed; human review pending).
+
 Environment: root `global.json` now pins `10.0.403` with `rollForward: disable` (PR #1); no local override is needed.

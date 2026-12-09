@@ -49,7 +49,14 @@ public sealed record AiDraftLanguage(string Code, string Label);
 /// Draft request. The client sends the task, the ticket id, the ticket version it last read, the user's text and the language;
 /// the backend loads permitted context and rejects a stale <see cref="SourceVersion"/> (412) or a missing one (428).
 /// </summary>
-public sealed record AiDraftRequest(AiDraftTask Task, Guid? RecordId, string SourceText, string? Language = null, long? SourceVersion = null);
+public sealed record AiDraftRequest(AiDraftTask Task, Guid? RecordId, string SourceText, string? Language = null, long? SourceVersion = null, bool ExternalProcessingConsent = false);
+
+/// <summary>The server's answer to "where would my text go", from <c>GET /api/v1/ai/capabilities</c>. No provider or model.</summary>
+public sealed record AiProcessing(bool Enabled, bool External, bool ConsentRequired)
+{
+    /// <summary>Only an explicit answer on both counts lets text be sent without the user's consent.</summary>
+    public bool StaysLocal => !External && !ConsentRequired;
+}
 
 public enum AiDraftStatus
 {

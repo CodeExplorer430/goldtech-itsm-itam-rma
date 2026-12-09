@@ -1,5 +1,5 @@
 // Shapes of the PUBLISHED asset contract (docs/api/asset-registry.md, asset-technical.md; pinned in
-// Goldtech.Desktop.Core.Tests/Contract/openapi-383d2df.json). Nothing here is a client invention: every field is a server field,
+// Goldtech.Desktop.Core.Tests/Contract/openapi-578e692.json). Nothing here is a client invention: every field is a server field,
 // and the only derived values are display labels. The development candidate is still unreviewed/unapproved upstream.
 namespace Goldtech.Desktop.Core.Assets;
 

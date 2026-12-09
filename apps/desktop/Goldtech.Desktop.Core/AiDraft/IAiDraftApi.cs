@@ -10,4 +10,7 @@ namespace Goldtech.Desktop.Core.AiDraft;
 public interface IAiDraftApi
 {
     Task<ApiResult<AiDraftResult>> DraftAsync(AiDraftRequest request, CancellationToken ct);
+
+    /// <summary>Where a draft request would be processed. A failure means "unknown", which callers treat as external.</summary>
+    Task<ApiResult<AiProcessing>> GetCapabilityAsync(CancellationToken ct);
 }
