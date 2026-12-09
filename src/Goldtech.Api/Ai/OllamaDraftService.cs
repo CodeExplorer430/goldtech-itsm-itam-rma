@@ -12,31 +12,8 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
     private readonly DraftProviderCircuit breaker = circuit ?? new();
     public async Task<ModelDraft> DraftAsync(DraftInput input, CancellationToken ct)
     {
-        if (string.Equals(config["Ai:Enabled"], "false", StringComparison.OrdinalIgnoreCase)) throw new AiDraftFailure("ai_disabled", 503);
-        var provider = config["Ai:Provider"] ?? "ollama";
-        var model = config["Ai:Model"];
-        var external = provider is "openrouter" or "huggingface";
-        if (string.IsNullOrWhiteSpace(model) || model.Length > 200 || provider is not ("ollama" or "local-compatible" or "openrouter" or "huggingface"))
-            throw new AiDraftFailure("ai_configuration", 503);
+        var (provider, model, external, endpoint, key) = DraftProvider.Resolve(config);
         if (input.SourceText.Length > 4000) throw new AiDraftFailure("ai_invalid_input", 400);
-        Uri endpoint;
-        string? key = null;
-        if (external)
-        {
-            if (config["Ai:AllowExternalSynthetic"] != "true" || config["Ai:SyntheticDataOnly"] != "true" || config["ASPNETCORE_ENVIRONMENT"] != "Staging")
-                throw new AiDraftFailure("ai_configuration", 503);
-            key = config[$"Ai:{provider}:ApiKey"];
-            if (string.IsNullOrWhiteSpace(key) || key.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))) throw new AiDraftFailure("ai_configuration", 503);
-            endpoint = new(provider == "openrouter" ? "https://openrouter.ai/api/v1/chat/completions" : "https://router.huggingface.co/v1/chat/completions");
-        }
-        else
-        {
-            var configured = provider == "ollama" ? config["Ai:OllamaUrl"] ?? "http://127.0.0.1:11434" : config["Ai:LocalUrl"] ?? "http://localhost:8080";
-            if (!Uri.TryCreate(configured, UriKind.Absolute, out var origin) || origin.Scheme is not ("http" or "https") || origin.UserInfo.Length != 0 || origin.PathAndQuery != "/" || origin.Fragment.Length != 0 ||
-                !(origin.IsLoopback || (provider == "ollama" && origin.AbsoluteUri == "http://ollama:11434/") || (provider == "local-compatible" && origin.AbsoluteUri == "http://inference:8080/")))
-                throw new AiDraftFailure("ai_configuration", 503);
-            endpoint = new(origin, provider == "ollama" ? "/api/chat" : "/v1/chat/completions");
-        }
         ct.ThrowIfCancellationRequested();
         if (!breaker.TryEnter()) throw new AiDraftFailure("ai_circuit_open", 503);
         var clock = Stopwatch.StartNew();
@@ -101,6 +78,42 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or IndexOutOfRangeException)
         { breaker.Failure(); throw new AiDraftFailure("ai_invalid_output", 502); }
         catch (AiDraftFailure) { breaker.Failure(); throw; }
+    }
+}
+
+// One reading of the operator settings, so the adapter, the capability answer and the consent check cannot disagree.
+public sealed record DraftProvider(string Name, string Model, bool External, Uri Endpoint, string? Key)
+{
+    // Anything that is not a known local runtime counts as external, so an unknown name is never described as local.
+    public static bool IsExternal(IConfiguration config) => (config["Ai:Provider"] ?? "ollama") is not ("ollama" or "local-compatible");
+
+    public static DraftProvider Resolve(IConfiguration config)
+    {
+        if (string.Equals(config["Ai:Enabled"], "false", StringComparison.OrdinalIgnoreCase)) throw new AiDraftFailure("ai_disabled", 503);
+        var provider = config["Ai:Provider"] ?? "ollama";
+        var model = config["Ai:Model"];
+        var external = IsExternal(config);
+        if (string.IsNullOrWhiteSpace(model) || model.Length > 200 || provider is not ("ollama" or "local-compatible" or "openrouter" or "huggingface"))
+            throw new AiDraftFailure("ai_configuration", 503);
+        Uri endpoint;
+        string? key = null;
+        if (external)
+        {
+            if (config["Ai:AllowExternalSynthetic"] != "true" || config["Ai:SyntheticDataOnly"] != "true" || config["ASPNETCORE_ENVIRONMENT"] != "Staging")
+                throw new AiDraftFailure("ai_configuration", 503);
+            key = config[$"Ai:{provider}:ApiKey"];
+            if (string.IsNullOrWhiteSpace(key) || key.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))) throw new AiDraftFailure("ai_configuration", 503);
+            endpoint = new(provider == "openrouter" ? "https://openrouter.ai/api/v1/chat/completions" : "https://router.huggingface.co/v1/chat/completions");
+        }
+        else
+        {
+            var configured = provider == "ollama" ? config["Ai:OllamaUrl"] ?? "http://127.0.0.1:11434" : config["Ai:LocalUrl"] ?? "http://localhost:8080";
+            if (!Uri.TryCreate(configured, UriKind.Absolute, out var origin) || origin.Scheme is not ("http" or "https") || origin.UserInfo.Length != 0 || origin.PathAndQuery != "/" || origin.Fragment.Length != 0 ||
+                !(origin.IsLoopback || (provider == "ollama" && origin.AbsoluteUri == "http://ollama:11434/") || (provider == "local-compatible" && origin.AbsoluteUri == "http://inference:8080/")))
+                throw new AiDraftFailure("ai_configuration", 503);
+            endpoint = new(origin, provider == "ollama" ? "/api/chat" : "/v1/chat/completions");
+        }
+        return new(provider, model, external, endpoint, key);
     }
 }
 

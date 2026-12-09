@@ -9,3 +9,14 @@ Responses contain status (`suggested`, `needs_clarification`), optional suggesti
 Model timeout/unavailability returns AI-specific503/504 Problem Details; malformed structured output returns502. Context authorization occurs before model invocation. Manual ticket/worklog operations have no model dependency. The ordinary authorized save endpoint is the only persistence path after explicit human acceptance; generated originals/source versions are supplied for review and conflict handling, not silently accepted.
 
 Acceptance: unauthorized inputs never reach adapter; unrelated records404; stale source412; protected identifiers/quantities/dates/negation/uncertainty preserved or no suggestion returned; malformed output502; timeout504; outage503; generation does not alter tickets/history; bilingual fixtures and manual save during outage pass. Source strings never logged. Ollama configured through operator-only loopback URL, no public inference ports, one bounded request at a time and no redirects.
+
+## Processing disclosure and external consent
+
+Status: proposed; human security review required before merge. External inference stays disabled by default.
+
+- `GET /api/v1/ai/capabilities` (any authenticated user) returns exactly `{enabled, external, qualified, consentRequired}`. It never returns a provider name, model, address or credential. `enabled` is false when `Ai:Enabled=false` or the operator settings would refuse the request (it does not probe the runtime or reflect the circuit breaker). `external` is false only for the `ollama` and `local-compatible` providers, so an unknown name is reported as external. `qualified` is false: no model is qualified. `consentRequired` equals `external`.
+- `POST /api/v1/ai/document-drafts` takes `externalProcessingConsent` (boolean, default false). When the configured provider is external and it is not true, the server answers 403 `ai_consent_required` before any text reaches the provider. Record authorization and version checks still run first.
+- Consent is an additional condition only. `Ai:Enabled`, `Ai:AllowExternalSynthetic`, `Ai:SyntheticDataOnly`, the Staging environment and the server-held key all still apply; the field cannot enable a refused provider. Local providers ignore it, so clients that omit it keep working.
+- Consent is not stored or audited, and it does not make confidential data acceptable: external processing remains limited to synthetic data.
+
+Acceptance: capability is correct for local, external, disabled, refused and unknown providers and needs a session; an external request without consent makes zero provider calls; with consent and every flag it makes one; consent with any flag missing returns 503 with zero calls; a local request without the field succeeds.

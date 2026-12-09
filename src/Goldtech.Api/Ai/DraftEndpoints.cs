@@ -17,7 +17,16 @@ public static class DraftEndpoints
     }
     public static void MapDrafts(this WebApplication app)
     {
-        app.MapPost("/api/v1/ai/document-drafts", async (DraftRequest input, HttpContext ctx, Database db, IAiDocumentDraftService service, DraftCapacity capacity, IRmaNarrativeContextReader rmaReader) =>
+        // Tells a client where text would go before it sends any. No provider name, model, address or credential.
+        app.MapGet("/api/v1/ai/capabilities", (IConfiguration config) =>
+        {
+            var external = DraftProvider.IsExternal(config);
+            var enabled = true;
+            try { DraftProvider.Resolve(config); }
+            catch (AiDraftFailure) { enabled = false; }
+            return new DraftCapability(enabled, external, Qualified: false, ConsentRequired: external);
+        }).RequireAuthorization().WithTags("AI documentation").Produces<DraftCapability>();
+        app.MapPost("/api/v1/ai/document-drafts", async (DraftRequest input, HttpContext ctx, Database db, IAiDocumentDraftService service, DraftCapacity capacity, IRmaNarrativeContextReader rmaReader, IConfiguration config) =>
         {
             IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
             if (input.Task is not ("refine_ticket" or "refine_worklog" or "draft_report_narrative") || input.Language is not ("en" or "fil" or "taglish") || input.RecordKind is not ("ticket" or "product_service_case") || (input.Task != "draft_report_narrative" && (string.IsNullOrWhiteSpace(input.SourceText) || input.SourceText.Length > 4000)))
@@ -58,6 +67,8 @@ public static class DraftEndpoints
                 // No identities, customer records, credentials or unrelated history sent to the model.
             }
             else if (input.Task != "refine_ticket" || !ctx.User.IsInRole("Requester")) return Error(403, "ai_context_required");
+            // Consent is an extra condition only: the adapter still applies every server flag.
+            if (DraftProvider.IsExternal(config) && !input.ExternalProcessingConsent) return Error(403, "ai_consent_required");
             if (Fidelity.HasCredentials(source)) return Results.Ok(new DraftResponse("needs_clarification", null, ["remove_sensitive_input"], true, source, input.SourceVersion));
             if (Fidelity.Suspicious(source)) return Results.Ok(new DraftResponse("needs_clarification", null, ["instruction_like_source"], true, source, input.SourceVersion));
             if (!await capacity.Gate.WaitAsync(0, ctx.RequestAborted)) return Error(429, "ai_busy");

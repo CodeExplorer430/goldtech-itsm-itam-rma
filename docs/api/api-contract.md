@@ -71,3 +71,9 @@ Errors use Problem Details with a stable machine-readable code and correlation i
 Assets/QR/inspections, component repair, customer-product RMA and `/api/v1/ai/document-drafts` remain subsequent slices. They require reviewed specifications/contracts before client implementation. AI is human-reviewed drafting only; it cannot write authoritative state. No endpoint listed as future is claimed implemented.
 
 All provisioned pilot roles may self-report tickets as employees. Technician or Supervisor permission is required for reporting on behalf of another existing enabled user or using a manual source channel; neither intake nor AssetAdmin grants additional read/assignment scope. Assignment audit text is structured JSON retaining previousTechnicianId, technicianId and optional note. HTTP requests to /api paths are rejected; trusted HTTPS proxy configuration requires separate review.
+
+## AI drafting: where text is processed, and consent
+
+Ask `GET /api/v1/ai/capabilities` before offering to send text. It returns `{"enabled":bool,"external":bool,"qualified":false,"consentRequired":bool}` and nothing about the provider. A client that cannot read it (old server, error, unexpected shape) must treat processing as external.
+
+`POST /api/v1/ai/document-drafts` accepts `externalProcessingConsent`. Send `true` only when the user has just agreed that this text may leave for an external service. With an external provider and no consent the response is 403 `ai_consent_required` and nothing was sent to the provider. The field never enables a provider the server refuses. This supersedes the "subsequent slices" note above for the drafting route.
