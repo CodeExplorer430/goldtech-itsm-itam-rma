@@ -30,6 +30,18 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.release.validate_environment(dict(name='staging', protection_rules=[rule | change]))
 
+    def test_free_render_blueprint_does_not_claim_platform_ip_restriction(self):
+        blueprint = (Path(__file__).parents[1] / 'render.yaml').read_text()
+        self.assertIn('plan: free', blueprint)
+        self.assertNotIn('ipAllowList:', blueprint)
+
+    def test_render_operator_files_do_not_require_a_proxy_address(self):
+        root = Path(__file__).resolve().parents[3]
+        for filename in ('infra/cloud/start-render.sh', 'infra/cloud/render.yaml',
+                         'docs/operations/cloud-staging.md'):
+            with self.subTest(file=filename):
+                self.assertNotIn('ProxyAddress', (root / filename).read_text())
+
     def test_gate_rejects_unprotected_environment_before_ci_lookup(self):
         with patch.dict('os.environ', GH_TOKEN='synthetic-token'), patch.object(self.release, 'request', return_value=dict(name='staging', protection_rules=[])) as network:
             with self.assertRaises(ValueError):

@@ -16,22 +16,27 @@ The seven-day GitHub artifact preserves the checksum and sanitized deployment me
 
 ## Render authenticated staging
 
-`Dockerfile.render` assembles the same verified API, Caddy and web builds used for local acceptance. It runs Caddy and ASP.NET as the API image's non-root user. Caddy binds Render's service port and keeps the API at `127.0.0.1:8080`, overwrites forwarded headers and serves the browser SPA and API from one hostname. Bind the exact TLS hostname in `StagingProxy__Host`. Confirm the provider terminates HTTPS and emits the canonical Host on requests and health checks. App login/CSRF and native bearer authentication remain at the API.
+The candidate cloud image serves the built React portal and API from ASP.NET Core on the same origin. It copies the web image's static files and runs as the non-root API image user. It binds the Render service port and serves API errors and health routes without SPA fallback. The cloud configuration disables OpenAPI publication and the Kestrel server header, applies a 1 MiB body limit, and emits `nosniff`, `no-referrer`, and `no-store`.
 
 ```sh
 docker build -f infra/cloud/Dockerfile.render \
   --build-arg API_IMAGE="$VERIFIED_API_IMAGE" \
-  --build-arg GATEWAY_IMAGE="$VERIFIED_GATEWAY_IMAGE" \
   --build-arg WEB_IMAGE="$VERIFIED_WEB_IMAGE" .
 ```
 
-Use digest-pinned inputs from the same reviewed source revision. The disabled Blueprint template uses a deliberately invalid digest and an empty ingress allowlist. Provider-side restrictions require an eligible plan. No cloud HTTP service is provisioned by CI. Revalidate the offline template before approving an external target. [Render deploy from an image](https://render.com/docs/deploying-an-image) · [Render inbound restrictions](https://render.com/docs/blueprint-spec#inbound-ip-rules)
+Supply digest-pinned API and web inputs from one reviewed source revision. The disabled Blueprint retains its placeholder digest and ingress gate. Local Compose retains its existing gateway.
+
+Set `RenderIngress__Host` to the exact public DNS name. The app checks the original Host and, outside health routes, requires one exact `X-Forwarded-Proto: https` value. It uses that value only to set the request scheme and strips forwarding headers before application code runs. Verify on Render that the edge overwrites the scheme header, preserves the expected Host, enforces public HTTPS, and prevents direct origin access. See [Public Render ingress](../security/render-ingress.md).
+
+The rate limiting gate is partial. Login has a shared limit of 30 attempts per minute and account lockout. Other routes, including the Neon-backed readiness probe, lack a per-visitor limit. Public deployment remains gated pending review and owner acceptance of the remaining exposure or reviewed additional limits.
+
+Render Free services are publicly reachable by default and cannot use service-level inbound IP restrictions; only Scale and Enterprise offer those rules for web services. This review-only Blueprint therefore does not set `ipAllowList` and must not be described as network-restricted. Keep it undeployed until a human approves the public-service authentication and provider-ingress policy. See [Render inbound IP rules](https://render.com/docs/inbound-ip-rules) and [Free services](https://render.com/docs/free).
 
 Render stays blocked until a human approves the provider, cost and ingress policy, and the release verifies all of the following:
 
 - Actual source SHA, final image digest, service ID, database target identity and prior release are bound to the protected migration and backup/restore evidence.
-- PostgreSQL 18 uses the private network with external access disabled. Grant distinct operator migration and least-privilege runtime identities. Store runtime credentials only on the application and keep migration credentials in the approved operations environment.
-- The exact Caddy/Render path passes TLS, host checks, proxy header handling, browser cookie/CSRF, bearer logout, readiness and external access restriction tests. No model service or administrative endpoint is published. AI flags are explicitly off.
+- Neon PostgreSQL 18 uses a verified TLS connection to the approved synthetic branch. Use an exact server hostname and certificate validation, require channel binding on the verified paths, and grant distinct migration and least-privilege runtime identities. Keep runtime credentials on the application and migration credentials in the approved operations environment. Measure cold and warm readiness and the impact of provider probes on Neon compute usage before release.
+- The exact Render ingress path passes TLS, host checks, proxy header handling, browser cookie/CSRF, bearer logout, readiness and external access restriction tests. Only the API and portal listener is published. No model service or administrative endpoint is published. AI flags are explicitly off.
 - Restore any scoped backup to a fresh isolated database before recovery. Use the previous verified image digest for rollback only after confirming schema compatibility. Keep deployment manual.
 
 [Render PostgreSQL access controls](https://render.com/docs/postgresql-creating-connecting#restricting-external-access) · [Render managed TLS](https://render.com/docs/tls) · [Render health checks](https://render.com/docs/health-checks)
@@ -45,4 +50,4 @@ bash -n infra/cloud/start-render.sh
 python3 scripts/verify.py --scope bootstrap
 ```
 
-Local smoke should publish only a disposable loopback port. Start a fresh PostgreSQL database on an isolated Docker network, run the existing migration operator command and start the test image with its runtime connection. Verify canonical-host web and API routes, readiness, denied access and loopback-only API binding. Cloud service, registry, plan and ingress acceptance are separate.
+Local smoke should publish only a disposable loopback port. Start a fresh PostgreSQL database on an isolated Docker network, run the existing migration operator command and start the test image with its runtime connection. Verify canonical-host web and API routes, readiness, denied access and loopback publication. Send the canonical Host and HTTPS scheme marker in the loopback smoke test. Check that wrong hosts and missing or malformed scheme markers are rejected. Verify actual forwarding separately on Render. Cloud service, registry, plan and ingress acceptance are separate.

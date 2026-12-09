@@ -14,8 +14,11 @@ using Microsoft.EntityFrameworkCore;
 if (args.Contains("--healthcheck"))
 {
     using var health = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-    health.DefaultRequestHeaders.Host = Environment.GetEnvironmentVariable("StagingProxy__Host");
-    try { using var response = await health.GetAsync("http://127.0.0.1:8080/health/ready"); Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1; }
+    // The Render image listens on PORT (see start-render.sh); the Compose image on 8080.
+    var renderHost = Environment.GetEnvironmentVariable("RenderIngress__Host");
+    var port = renderHost is null ? "8080" : Environment.GetEnvironmentVariable("PORT") is { Length: > 0 } configured ? configured : "10000";
+    health.DefaultRequestHeaders.Host = renderHost ?? Environment.GetEnvironmentVariable("StagingProxy__Host");
+    try { using var response = await health.GetAsync($"http://127.0.0.1:{port}/health/ready"); Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1; }
     catch (HttpRequestException) { Environment.ExitCode = 1; }
     catch (TaskCanceledException) { Environment.ExitCode = 1; }
     return;
@@ -31,13 +34,27 @@ builder.Services.AddIdentityCore<User>(o => { o.Password.RequiredLength = 12; o.
 builder.Services.AddAuthentication(SessionAuth.SchemeName).AddScheme<AuthenticationSchemeOptions, SessionAuth>(SessionAuth.SchemeName, _ => { });
 builder.Services.AddAuthorization();
 builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
-builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429; o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
+var renderIngress = builder.Configuration.GetSection("RenderIngress").Exists() ? new RenderIngress(builder.Configuration) : null;
+// Behind Render no source address is trustworthy, so one window covers everyone and Identity lockout covers each account.
+builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429; o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(renderIngress is null ? c.Connection.RemoteIpAddress?.ToString() ?? "unknown" : "render", _ => new FixedWindowRateLimiterOptions { PermitLimit = renderIngress is null ? 10 : RenderIngress.LoginsPerMinute, Window = TimeSpan.FromMinutes(1) })); });
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c => { c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier; c.ProblemDetails.Extensions.TryAdd("code", $"http_{c.ProblemDetails.Status}"); });
 builder.Services.AddPilotOpenApi();
 builder.Services.AddDrafting();
 var proxyOptions = builder.Configuration.GetSection("StagingProxy").Exists() ? StagingProxy.CreateOptions(builder.Configuration) : null;
 if (proxyOptions is not null)
     builder.Services.Configure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o => o.AllowedHosts = proxyOptions.AllowedHosts.ToArray());
+if (renderIngress is not null)
+{
+    if (proxyOptions is not null)
+        throw new InvalidOperationException("Configure only one ingress policy.");
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.AddServerHeader = false;
+        options.Limits.MaxRequestBodySize = 1024 * 1024;
+    });
+    builder.Services.Configure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(options =>
+        options.AllowedHosts = [builder.Configuration["RenderIngress:Host"]!]);
+}
 var app = builder.Build();
 if (args.Contains("--migrate"))
 {
@@ -91,6 +108,7 @@ app.Use(async (ctx, next) =>
     }
 });
 if (proxyOptions is not null) app.UseForwardedHeaders(proxyOptions);
+renderIngress?.Configure(app);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.Use(async (ctx, next) => { ctx.Response.Headers["X-Correlation-ID"] = ctx.TraceIdentifier; ctx.Response.Headers.CacheControl = "no-store"; await next(); });
@@ -104,6 +122,11 @@ app.Use(async (ctx, next) =>
     }
     await next();
 });
+if (renderIngress is not null)
+{
+    app.UseWhen(context => context.Request.IsHttps && RenderIngress.IsPortalPath(context.Request.Path), portal => portal.UseStaticFiles());
+    app.UseRouting();
+}
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -124,7 +147,7 @@ app.MapGet("/health/ready", async (Database db, CancellationToken ct) =>
     try { return await db.Database.CanConnectAsync(ct) && !(await db.Database.GetPendingMigrationsAsync(ct)).Any() ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503); }
     catch (Exception) { return Results.StatusCode(503); }
 });
-app.MapOpenApi();
+if (renderIngress is null) app.MapOpenApi();
 app.MapIdentityEndpoints();
 app.MapTicketEndpoints();
 app.MapProductService();
@@ -132,6 +155,25 @@ app.MapAssetEndpoints();
 app.MapAssetTechnicalEndpoints();
 app.MapAssetTechnicalReport();
 app.MapDrafts();
+if (renderIngress is not null)
+{
+    app.MapFallback("{*path:nonfile}", async context =>
+    {
+        if (!context.Request.IsHttps || !RenderIngress.IsPortalPath(context.Request.Path) ||
+            !(HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        var index = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
+        if (!index.Exists)
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return;
+        }
+        await Results.File(index.PhysicalPath!, "text/html; charset=utf-8").ExecuteAsync(context);
+    });
+}
 app.Run();
 public partial class Program { }
 
