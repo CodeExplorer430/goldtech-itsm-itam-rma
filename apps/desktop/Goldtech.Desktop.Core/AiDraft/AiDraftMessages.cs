@@ -91,7 +91,7 @@ public static class AiDraftMessages
 
     /// <summary>
     /// Notice under a suggestion. Only the exact word "qualified" says the model passed; any other word the server sends is treated
-    /// as unqualified, and no word at all (an older server) makes no claim. Only the exact "bounded-v1" states the policy.
+    /// as unqualified, and no word at all (an older server) makes no claim. Only the exact "bounded-v2" states the policy.
     /// </summary>
     public static string? Processing(bool? external, string? qualification, string? editPolicy)
     {
@@ -109,7 +109,7 @@ public static class AiDraftMessages
                 "qualified" => Qualified,
                 _ => Unqualified,
             },
-            editPolicy == "bounded-v1" ? BoundedPolicy : null,
+            editPolicy == "bounded-v2" ? BoundedPolicy : null,
         };
         var notice = string.Join(' ', parts.Where(p => p is not null));
         return notice.Length == 0 ? null : notice;
