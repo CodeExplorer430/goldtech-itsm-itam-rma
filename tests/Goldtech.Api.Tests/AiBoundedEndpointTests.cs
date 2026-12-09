@@ -60,7 +60,7 @@ public sealed class AiBoundedEndpointTests(PilotFixture f)
         Assert.Equal("suggested", body.GetProperty("status").GetString());
         Assert.Equal(Rewrite, body.GetProperty("suggestion").GetString());
         Assert.True(body.GetProperty("requiresUserReview").GetBoolean());
-        Assert.Equal("bounded-v1", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
+        Assert.Equal("bounded-v2", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
         Assert.Equal(1, provider.Calls);
     }
 
@@ -73,7 +73,7 @@ public sealed class AiBoundedEndpointTests(PilotFixture f)
         Assert.Equal("needs_clarification", body.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("suggestion").ValueKind);
         Assert.Equal(["fidelity_review_required"], body.GetProperty("warnings").EnumerateArray().Select(x => x.GetString()));
-        Assert.Equal("bounded-v1", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
+        Assert.Equal("bounded-v2", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
         foreach (var reason in new[] { "locked_tokens", "negation", "uncertainty", "novelty", "chronology", "forbidden" }) Assert.DoesNotContain(reason, body.ToString()); // internal reason codes never leak
     }
 
