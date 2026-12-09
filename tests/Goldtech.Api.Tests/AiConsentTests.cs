@@ -76,6 +76,8 @@ public sealed class AiConsentTests(PilotFixture f)
     [InlineData("local-compatible", "true", "true", true, false)]
     [InlineData("openrouter", "true", "true", true, true)]
     [InlineData("huggingface", "true", "true", true, true)]
+    [InlineData("groq", "true", "true", true, true)]
+    [InlineData("groq", "true", "false", false, true)]
     [InlineData("ollama", "false", "true", false, false)]
     [InlineData("openrouter", "false", "true", false, true)]
     [InlineData("openrouter", "true", "false", false, true)]
@@ -109,6 +111,8 @@ public sealed class AiConsentTests(PilotFixture f)
     [InlineData("openrouter", null)]
     [InlineData("openrouter", false)]
     [InlineData("huggingface", null)]
+    [InlineData("groq", null)]
+    [InlineData("groq", false)]
     public async Task ExternalProviderWithoutConsentNeverReceivesText(string provider, bool? consent)
     {
         using var transport = new Provider();
@@ -120,11 +124,13 @@ public sealed class AiConsentTests(PilotFixture f)
         Assert.Equal(0, transport.Calls);
     }
 
-    [Fact]
-    public async Task ExternalProviderWithConsentAndEveryServerFlagIsCalledOnce()
+    [Theory]
+    [InlineData("openrouter")]
+    [InlineData("groq")]
+    public async Task ExternalProviderWithConsentAndEveryServerFlagIsCalledOnce(string provider)
     {
         using var transport = new Provider();
-        using var client = Client(Settings("openrouter"), transport, out var host);
+        using var client = Client(Settings(provider), transport, out var host);
         using var owned = host;
         var response = await Draft(client, true);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -200,6 +206,8 @@ public sealed class AiConsentTests(PilotFixture f)
     [Theory]
     [InlineData("OpenRouter")]
     [InlineData("HUGGINGFACE")]
+    [InlineData("Groq")]
+    [InlineData("GROQ")]
     [InlineData("Ollama")]
     [InlineData("Local-Compatible")]
     public async Task AMiscasedProviderNameIsRefusedAndNeverDescribedAsLocal(string provider)
