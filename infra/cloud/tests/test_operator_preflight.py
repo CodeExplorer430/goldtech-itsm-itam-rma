@@ -46,3 +46,28 @@ class OperatorPreflightTests(unittest.TestCase):
                         self.assertEqual(operator.preflight('a' * 40, 'test-token')['stage'],
                                          'read_only_preflight')
                 resolve.assert_called_with(operator.TARGET, operator.TARGET)
+
+    def test_cli_requires_and_verifies_the_rehearsal_run(self):
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+        import sys
+
+        sha = 'a' * 40
+        argv = ['operator_preflight', '--sha', sha]
+        with patch.object(sys, 'argv', argv), redirect_stderr(StringIO()):
+            with self.assertRaises(SystemExit) as missing:
+                operator.main()
+            self.assertEqual(2, missing.exception.code)
+
+        with (patch.object(sys, 'argv', argv + ['--rehearsal-run', '80']),
+              patch.dict('os.environ', GH_TOKEN='test-token'),
+              patch.object(operator, 'preflight', return_value={}),
+              patch.object(operator, 'verify_disposable', return_value={'run_id': 80}) as verify,
+              redirect_stdout(StringIO()) as output):
+            self.assertEqual(0, operator.main())
+            verify.assert_called_once_with(80, sha)
+            self.assertIn('"disposable_rehearsal"', output.getvalue())
+            verify.side_effect = RuntimeError('encrypted archive')
+            with redirect_stderr(StringIO()) as error:
+                self.assertEqual(1, operator.main())
+            self.assertIn('Operator preflight failed', error.getvalue())
