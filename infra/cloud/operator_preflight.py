@@ -4,6 +4,9 @@ import json
 import os
 import subprocess
 import sys
+import zipfile
+
+from infra.cloud.migration_artifact import verify_disposable
 
 from infra.cloud.release import GITHUB_ACTIONS_APP_ID, REPO, request, verify_main
 from scripts.seed_neon_target import neon_get, resolve
@@ -50,10 +53,14 @@ def preflight(sha, token):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sha', required=True)
+    parser.add_argument('--rehearsal-run', type=int, required=True,
+                        help='Run ID from the Staging migration evidence workflow on current main. '
+                             'Use its successful first attempt within 24 hours.')
     args = parser.parse_args()
     try:
         evidence = preflight(args.sha, os.environ['GH_TOKEN'])
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
+        evidence['disposable_rehearsal'] = verify_disposable(args.rehearsal_run, args.sha)
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile, RuntimeError) as error:
         print(f'Operator preflight failed ({type(error).__name__}).', file=sys.stderr)
         return 1
     print(json.dumps(evidence, sort_keys=True))
