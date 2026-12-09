@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, ShieldAlert, Sparkles } from "lucide-react";
 import {
   AiCapabilityState,
+  formatProvenanceEditPolicy,
   isUnqualifiedProvenance,
   requiresPreSendConsent,
 } from "../../lib/ai-draft";
@@ -21,20 +22,31 @@ export const ProvenanceDisclosure: React.FC<{
 }> = ({ provenance, requiresUserReview = true }) => {
   if (!provenance && !requiresUserReview) return null;
   const isUnqualified = isUnqualifiedProvenance(provenance);
+  const editPolicyBadge = formatProvenanceEditPolicy(provenance);
 
   return (
     <div className="rounded-md border border-border-default bg-surface-secondary/70 p-2.5 text-3xs text-text-secondary space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-semibold text-text-primary">
           <Info className="h-3.5 w-3.5 text-brand-primary shrink-0" />
           <span>AI Provenance &amp; Review Disclosure</span>
         </div>
-        {isUnqualified && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-status-warning/40 bg-status-warning/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7a4b00]">
-            <AlertTriangle className="h-3 w-3 shrink-0" />
-            <span>Unqualified</span>
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {editPolicyBadge && (
+            <span
+              data-testid="provenance-edit-policy"
+              className="inline-flex items-center rounded-full border border-border-default bg-white px-2 py-0.5 text-[10px] font-medium text-text-secondary"
+            >
+              {editPolicyBadge}
+            </span>
+          )}
+          {isUnqualified && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-status-warning/40 bg-status-warning/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7a4b00]">
+              <AlertTriangle className="h-3 w-3 shrink-0" />
+              <span>Unqualified</span>
+            </span>
+          )}
+        </div>
       </div>
       {provenance ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5">

@@ -9,7 +9,6 @@ import {
   RefreshCw,
   RotateCcw,
   Check,
-  Play,
   FileText,
 } from "lucide-react";
 import {
@@ -18,7 +17,6 @@ import {
   Ticket,
   TicketEvent,
   TicketStatus,
-  UserSession,
 } from "../../lib/types";
 import {
   apiClient,
@@ -32,94 +30,31 @@ import {
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { TicketTechnicalPanel } from "./TicketTechnicalPanel";
+import {
+  canPerformTechnicianActions,
+  canReadTicketTechnical,
+  formatTicketCommandError,
+  getTicketEventDisplay,
+} from "./ticketVisibility";
 
-export function formatTicketFindings(findings: Ticket["findings"]): string {
-  if (Array.isArray(findings)) {
-    return findings
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-      .join("\n");
-  }
-  return typeof findings === "string" ? findings.trim() : "";
-}
+export {
+  formatTicketFindings,
+  canReadTicketTechnical,
+  canPerformTechnicianActions,
+  getTicketEventDisplay,
+  getVisibleTechnicalSummary,
+} from "./ticketVisibility";
 
-/**
- * Matches backend TicketEndpoints.CanReadTechnical:
- * Supervisors see technical data for all visible tickets; Technicians see technical
- * data ONLY for tickets assigned to them; Requesters and unassigned Technicians do not.
- */
-export function canReadTicketTechnical(
-  session: Pick<UserSession, "id" | "roles"> | null | undefined,
-  ticket: Pick<Ticket, "technicianId"> | null | undefined
-): boolean {
-  if (!session || !Array.isArray(session.roles)) return false;
-  if (session.roles.includes("Supervisor")) return true;
-  if (!ticket) return false;
-  return (
-    session.roles.includes("Technician") &&
-    Boolean(ticket.technicianId) &&
-    ticket.technicianId === session.id
-  );
-}
+type TicketBadgeVariant = NonNullable<React.ComponentProps<typeof Badge>["variant"]>;
 
-/**
- * Matches backend TicketEndpoints start/worklogs/resolve authorization:
- * only the assigned Technician can invoke technician workflow actions.
- */
-export function canPerformTechnicianActions(
-  session: Pick<UserSession, "id" | "roles"> | null | undefined,
-  ticket: Pick<Ticket, "technicianId"> | null | undefined
-): boolean {
-  if (!session || !ticket || !Array.isArray(session.roles)) return false;
-  return (
-    session.roles.includes("Technician") &&
-    Boolean(ticket.technicianId) &&
-    ticket.technicianId === session.id
-  );
-}
-
-export function getTicketEventDisplay(
-  event: Pick<TicketEvent, "text">,
-  canReadTechnical: boolean
-): { isPlaceholder: boolean; displayText: string } {
-  if (event.text == null) {
-    return {
-      isPlaceholder: true,
-      displayText: canReadTechnical
-        ? "No event details recorded."
-        : "Technical text withheld per requester privacy policy",
-    };
-  }
-  if (event.text.trim().length > 0) {
-    return {
-      isPlaceholder: false,
-      displayText: event.text,
-    };
-  }
-  return {
-    isPlaceholder: true,
-    displayText: "No event details recorded.",
-  };
-}
-
-export function getVisibleTechnicalSummary(
-  ticket: Pick<Ticket, "findings" | "verifiedDiagnosisId"> | null | undefined,
-  diagnosis: Diagnosis | null,
-  canReadTechnical: boolean
-): { visible: boolean; findingsText: string; diagnosis: Diagnosis | null } {
-  if (!ticket || !canReadTechnical) {
-    return {
-      visible: false,
-      findingsText: "",
-      diagnosis: null,
-    };
-  }
-  return {
-    visible: true,
-    findingsText: formatTicketFindings(ticket.findings),
-    diagnosis: ticket.verifiedDiagnosisId ? diagnosis : null,
-  };
-}
+const STATUS_BADGE_MAP: Record<TicketStatus, { variant: TicketBadgeVariant; label: string }> = {
+  Open: { variant: "info", label: "Open" },
+  Assigned: { variant: "warning", label: "Assigned" },
+  InProgress: { variant: "warning", label: "In Progress" },
+  Resolved: { variant: "success", label: "Resolved" },
+  Closed: { variant: "neutral", label: "Closed" },
+};
 
 export const TicketDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -133,10 +68,6 @@ export const TicketDetail: React.FC = () => {
   const [isLoadingMoreHistory, setIsLoadingMoreHistory] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
-
-  // Technician / Requester Command Inputs (preserved across errors)
-  const [worklogText, setWorklogText] = useState("");
-  const [resolutionText, setResolutionText] = useState("");
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
 
   // Stable pending command idempotency key across retries of the exact same command/version/payload
@@ -211,8 +142,8 @@ export const TicketDetail: React.FC = () => {
     fetchTicketData();
   }, [fetchTicketData]);
 
-  const handleCommand = async (commandUrl: string, body: unknown = {}) => {
-    if (!ticket) return;
+  const handleCommand = async (commandUrl: string, body: unknown = {}): Promise<boolean> => {
+    if (!ticket) return false;
     setIsSubmittingAction(true);
     setErrorMsg(null);
     setActionSuccessMsg(null);
@@ -231,59 +162,16 @@ export const TicketDetail: React.FC = () => {
 
       pendingCommandRef.current = null;
       setActionSuccessMsg("Operation committed successfully.");
-      setWorklogText("");
-      setResolutionText("");
       await fetchTicketData();
+      return true;
     } catch (err) {
       if (shouldRotateCommandKey(err)) {
         pendingCommandRef.current = null;
       }
-
-      if (err instanceof ApiError) {
-        if (err.status === 412) {
-          setErrorMsg(
-            "Record concurrency conflict (HTTP 412): The ticket was modified elsewhere. Your unsaved text was preserved—refresh to review the latest version."
-          );
-        } else if (err.status === 401) {
-          setErrorMsg(
-            "Session expired or unauthorized (HTTP 401). Your unsaved text was preserved."
-          );
-        } else if (err.status === 403) {
-          setErrorMsg(
-            formatApiError(
-              err,
-              "Permission denied (HTTP 403). Your unsaved text was preserved."
-            )
-          );
-        } else if (err.code === "diagnosis_required") {
-          setErrorMsg(
-            "Verified diagnosis required: Technical fault assessment and diagnosis verification must be recorded via the WPF Service Workbench before completing resolution (ADR-0007)."
-          );
-        } else {
-          setErrorMsg(formatApiError(err, "Command rejected by server."));
-        }
-      } else {
-        setErrorMsg("Request failed. Please verify connection and retry.");
-      }
+      setErrorMsg(formatTicketCommandError(err));
+      return false;
     } finally {
       setIsSubmittingAction(false);
-    }
-  };
-
-  const getStatusBadge = (status: TicketStatus) => {
-    switch (status) {
-      case "Open":
-        return <Badge variant="info">Open</Badge>;
-      case "Assigned":
-        return <Badge variant="warning">Assigned</Badge>;
-      case "InProgress":
-        return <Badge variant="warning">In Progress</Badge>;
-      case "Resolved":
-        return <Badge variant="success">Resolved</Badge>;
-      case "Closed":
-        return <Badge variant="neutral">Closed</Badge>;
-      default:
-        return <Badge variant="default">{status}</Badge>;
     }
   };
 
@@ -305,9 +193,7 @@ export const TicketDetail: React.FC = () => {
           {errorMsg || "The requested ticket ID does not exist or you lack visibility."}
         </p>
         <Link to="/">
-          <Button variant="outline" size="sm">
-            Back to Queue
-          </Button>
+          <Button variant="outline" size="sm">Back to Queue</Button>
         </Link>
       </div>
     );
@@ -316,42 +202,25 @@ export const TicketDetail: React.FC = () => {
   const canReadTechnical = canReadTicketTechnical(session, ticket);
   const canOperateTechnical = canPerformTechnicianActions(session, ticket);
   const isRequesterOwner = Boolean(session?.id && ticket.requesterId === session.id);
-  const technicalSummary = getVisibleTechnicalSummary(ticket, diagnosis, canReadTechnical);
-  const findingsText = technicalSummary.findingsText;
-  const visibleDiagnosis = technicalSummary.diagnosis;
-  const hasVerifiedDiagnosis = Boolean(visibleDiagnosis);
+  const statusBadge = STATUS_BADGE_MAP[ticket.status];
 
   return (
     <div className="max-w-3xl mx-auto space-y-4">
-      {/* Back button & Version Bar */}
       <div className="flex items-center justify-between">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary"
-        >
+        <Link to="/" className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary">
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Ticket Queue</span>
         </Link>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-3xs text-text-secondary tabular-nums">
-            ETag: &quot;{ticket.version}&quot;
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => fetchTicketData()}
-            title="Sync latest state"
-          >
+          <span className="font-mono text-3xs text-text-secondary tabular-nums">ETag: &quot;{ticket.version}&quot;</span>
+          <Button variant="ghost" size="sm" onClick={() => fetchTicketData()} title="Sync latest state">
             <RefreshCw className="h-3 w-3" />
           </Button>
         </div>
       </div>
 
       {errorMsg && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
-        >
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <div>{errorMsg}</div>
         </div>
@@ -369,7 +238,7 @@ export const TicketDetail: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default pb-3">
           <div className="flex items-center gap-2">
             <span className="font-mono text-xs font-bold text-brand-primary">{ticket.id}</span>
-            {getStatusBadge(ticket.status)}
+            {statusBadge ? <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge> : <Badge variant="default">{ticket.status}</Badge>}
             <span className="font-mono text-3xs px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
               Channel: {ticket.sourceChannel}
             </span>
@@ -384,29 +253,19 @@ export const TicketDetail: React.FC = () => {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-xs">
           <div>
-            <span className="text-3xs uppercase font-semibold text-text-secondary block">
-              Reported By
-            </span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Reported By</span>
             <div className="flex items-center gap-1 text-text-primary mt-0.5">
               <User className="h-3.5 w-3.5 text-text-secondary" />
               <span className="truncate">{ticket.reportedBy}</span>
             </div>
           </div>
           <div>
-            <span className="text-3xs uppercase font-semibold text-text-secondary block">
-              Assigned Technician
-            </span>
-            <span className="font-mono text-xs text-text-primary mt-0.5 block truncate">
-              {ticket.technicianId || "Unassigned"}
-            </span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Assigned Technician</span>
+            <span className="font-mono text-xs text-text-primary mt-0.5 block truncate">{ticket.technicianId || "Unassigned"}</span>
           </div>
           <div>
-            <span className="text-3xs uppercase font-semibold text-text-secondary block">
-              Requester UUID
-            </span>
-            <span className="font-mono text-3xs text-text-secondary mt-0.5 block truncate">
-              {ticket.requesterId}
-            </span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">Requester UUID</span>
+            <span className="font-mono text-3xs text-text-secondary mt-0.5 block truncate">{ticket.requesterId}</span>
           </div>
         </div>
       </div>
@@ -421,64 +280,14 @@ export const TicketDetail: React.FC = () => {
         </div>
       </div>
 
-      {/* Requester Privacy Notice vs. Technical Assessment Summary */}
-      {!canReadTechnical ? (
-        <div
-          role="note"
-          className="rounded-xl border border-border-default bg-surface-secondary p-4 text-xs text-text-secondary space-y-1"
-        >
-          <h2 className="text-xs font-bold uppercase tracking-wider text-text-primary">
-            Requester Privacy Policy
-          </h2>
-          <p className="text-3xs leading-relaxed">
-            Internal technical findings, verified diagnosis records, and unverified worklogs stay
-            hidden from requesters. Intake details, status lifecycle updates, and final resolution
-            summaries remain visible.
-          </p>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            Technical Findings &amp; Verified Diagnosis
-          </h2>
-          <div className="space-y-2 text-xs">
-            <div>
-              <span className="text-3xs uppercase font-semibold text-text-secondary block mb-1">
-                Internal Findings
-              </span>
-              {findingsText ? (
-                <p className="rounded-lg bg-canvas p-3 text-xs leading-relaxed text-text-primary whitespace-pre-wrap border border-border-default">
-                  {findingsText}
-                </p>
-              ) : (
-                <p className="text-3xs italic text-text-secondary">
-                  No internal technical findings recorded yet.
-                </p>
-              )}
-            </div>
-            <div className="pt-2 border-t border-border-default">
-              <span className="text-3xs uppercase font-semibold text-text-secondary block mb-1">
-                Verified Diagnosis
-              </span>
-              {hasVerifiedDiagnosis && visibleDiagnosis ? (
-                <div className="rounded-lg bg-canvas p-3 text-xs space-y-1.5 border border-border-default">
-                  <p className="text-text-primary whitespace-pre-wrap">{visibleDiagnosis.text}</p>
-                  <p className="text-3xs text-text-secondary font-mono">
-                    Evidence: {visibleDiagnosis.evidence}
-                  </p>
-                  <p className="text-3xs text-text-secondary font-mono">
-                    Work Cycle {visibleDiagnosis.workCycle} • Verified {new Date(visibleDiagnosis.at).toLocaleString()}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-3xs italic text-text-secondary">
-                  No verified diagnosis recorded for the active work cycle.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <TicketTechnicalPanel
+        ticket={ticket}
+        diagnosis={diagnosis}
+        canReadTechnical={canReadTechnical}
+        canOperateTechnical={canOperateTechnical}
+        isSubmittingAction={isSubmittingAction}
+        onCommand={handleCommand}
+      />
 
       {/* Requester Lifecycle Actions (Close / Reopen) */}
       {ticket.status === "Resolved" && (
@@ -513,106 +322,6 @@ export const TicketDetail: React.FC = () => {
                 <Check className="h-3 w-3" />
                 <span>Confirm &amp; Close</span>
               </Button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Technician Workflow Operations */}
-      {canOperateTechnical && (
-        <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            Technician Service Actions
-          </h2>
-
-          {ticket.status === "Assigned" && (
-            <div>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/start`)}
-                isLoading={isSubmittingAction}
-                className="gap-1.5 bg-brand-primary"
-              >
-                <Play className="h-3.5 w-3.5" />
-                <span>Start Technical Investigation</span>
-              </Button>
-            </div>
-          )}
-
-          {ticket.status === "InProgress" && (
-            <div className="space-y-3 pt-2">
-              <div>
-                <label
-                  htmlFor="ticket-worklog-text"
-                  className="block text-3xs font-semibold text-text-primary mb-1"
-                >
-                  Append Technical Worklog Note
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="ticket-worklog-text"
-                    type="text"
-                    placeholder="Document test performed or component inspected..."
-                    value={worklogText}
-                    onChange={(e) => setWorklogText(e.target.value)}
-                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!worklogText.trim()}
-                    onClick={() =>
-                      handleCommand(`/api/v1/tickets/${ticket.id}/worklogs`, {
-                        text: worklogText.trim(),
-                      })
-                    }
-                    isLoading={isSubmittingAction}
-                  >
-                    Log Note
-                  </Button>
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-surface-secondary border border-border-default p-3 text-3xs text-text-secondary">
-                <span className="font-semibold text-text-primary block mb-0.5">
-                  Workbench Policy Note (ADR-0007 / Platform Ownership):
-                </span>
-                Component fault diagnosis, continuity logs, and technical bench verification are performed in the WPF Technician Workbench. Ticket resolution requires a saved verified diagnosis.
-              </div>
-
-              <div className="pt-2 border-t border-border-default">
-                <label
-                  htmlFor="ticket-resolution-text"
-                  className="block text-3xs font-semibold text-text-primary mb-1"
-                >
-                  Resolution Narrative (Required to complete ticket)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="ticket-resolution-text"
-                    type="text"
-                    placeholder="Document resolution details..."
-                    value={resolutionText}
-                    onChange={(e) => setResolutionText(e.target.value)}
-                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                  />
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={!resolutionText.trim()}
-                    onClick={() =>
-                      handleCommand(`/api/v1/tickets/${ticket.id}/resolve`, {
-                        text: resolutionText.trim(),
-                      })
-                    }
-                    isLoading={isSubmittingAction}
-                    className="bg-status-success hover:bg-emerald-700"
-                  >
-                    Resolve Ticket
-                  </Button>
-                </div>
-              </div>
             </div>
           )}
         </div>

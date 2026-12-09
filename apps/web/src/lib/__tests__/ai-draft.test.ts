@@ -4,6 +4,7 @@ import {
   createAcceptedDraftOrigin,
   executeTicketAiRefinement,
   formatAiDraftError,
+  formatProvenanceEditPolicy,
   interpretDraftResponse,
   isUnqualifiedProvenance,
   MAX_AI_SOURCE_TEXT_LENGTH,
@@ -263,6 +264,7 @@ describe("AI document draft contract", () => {
         durationMs: 240,
         qualification: "unqualified",
         reviewStatus: "required",
+        editPolicy: "human_review_required",
       },
     };
 
@@ -271,6 +273,17 @@ describe("AI document draft contract", () => {
     if (interpreted.kind === "suggestion") {
       expect(interpreted.provenance?.external).toBe(true);
       expect(interpreted.provenance?.qualification).toBe("unqualified");
+      expect(interpreted.provenance?.editPolicy).toBe("human_review_required");
+      expect(formatProvenanceEditPolicy(interpreted.provenance)).toBe(
+        "Policy: human_review_required"
+      );
+      expect(
+        formatProvenanceEditPolicy({ ...response.provenance!, editPolicy: null })
+      ).toBeNull();
+      expect(
+        formatProvenanceEditPolicy({ ...response.provenance!, editPolicy: undefined })
+      ).toBeNull();
+      expect(formatProvenanceEditPolicy(null)).toBeNull();
       expect(isUnqualifiedProvenance(interpreted.provenance)).toBe(true);
       expect(
         isUnqualifiedProvenance({

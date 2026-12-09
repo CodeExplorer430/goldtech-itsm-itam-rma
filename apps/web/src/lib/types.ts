@@ -79,6 +79,7 @@ export interface DraftProvenance {
   durationMs: number | string;
   qualification?: string;
   reviewStatus?: string;
+  editPolicy?: string | null;
 }
 
 export interface DraftResponse {

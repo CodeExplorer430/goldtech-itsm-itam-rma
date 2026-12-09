@@ -167,6 +167,17 @@ export function isUnqualifiedProvenance(
   return qualification === "unqualified";
 }
 
+/**
+ * Formats server-supplied DraftProvenance.editPolicy as an informational badge label
+ * without fabricating a fallback when absent or blank.
+ */
+export function formatProvenanceEditPolicy(
+  provenance: DraftProvenance | null | undefined
+): string | null {
+  const editPolicy = provenance?.editPolicy?.trim();
+  return editPolicy ? `Policy: ${editPolicy}` : null;
+}
+
 export function formatAiDraftError(
   status: number | undefined,
   code: string | undefined,
