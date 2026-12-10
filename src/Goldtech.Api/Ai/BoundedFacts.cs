@@ -10,7 +10,7 @@ internal sealed partial class BoundedFacts
     [GeneratedRegex(@"\[redacted\]|[\p{L}\p{N}]+(?:[-./:][\p{L}\p{N}]+)*", RegexOptions.CultureInvariant)] private static partial Regex Tokens();
     [GeneratedRegex(@"(?<![\p{L}\p{N}])(naka|nag|na|ma|mag|pa|pag|i)-(\p{L}+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex TaglishHyphen();
     [GeneratedRegex(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)(?=\p{L})", RegexOptions.CultureInvariant)] private static partial Regex DigitThenLetter();
-    [GeneratedRegex(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)-(?=(?:[kKMGT]B|[kmgt]b|[kKMGT]bps|[kmgt]bps|[kKmMGT]?(?:V|A|W|Hz)|ms|mm|cm|km|kg|mg|rpm|dpi|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|volts?|amps?|watts?|ohms?|inch(?:es)?|(?:kilo|mega|giga|tera)bytes?)(?![\p{L}\p{N}]))", RegexOptions.CultureInvariant)] private static partial Regex HyphenatedQuantity();
+    [GeneratedRegex(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)-(?=(?:[kKMGT]B|[kmgt]b|[kKMGT]bps|[kmgt]bps|[kKmMGT]?(?:V|A|W|Hz)|ms|mm|cm|km|kg|mg|rpm|dpi|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|volts?|amps?|watts?|ohms?|inch(?:es)?|(?:kilo|mega|giga|tera)bytes?)(?![\p{L}\p{N}\-/:]))", RegexOptions.CultureInvariant)] private static partial Regex HyphenatedQuantity();
     [GeneratedRegex(@"(?<![\p{L}\p{N}])[-+]\d+(?:\.\d+)?", RegexOptions.CultureInvariant)] private static partial Regex Signed();
     // A comparison or sign symbol together with the number next to it, so "<5" and ">40" cannot trade places.
     [GeneratedRegex(@"[<>=≤≥≈≠±~]\s?(?:[-+]?\d+(?:[.,]\d+)?)?|\?", RegexOptions.CultureInvariant)] private static partial Regex Symbols();

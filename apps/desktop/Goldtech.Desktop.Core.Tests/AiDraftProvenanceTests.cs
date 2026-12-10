@@ -289,9 +289,10 @@ public class AiDraftProvenanceTests
     [Theory]
     [InlineData("bounded-v4", true)]
     [InlineData("punctuation-v1", false)]
+    [InlineData("bounded-v3", false)]
     [InlineData("bounded-v2", false)]
     [InlineData("bounded-v1", false)]
-    [InlineData("Bounded-v3", false)]
+    [InlineData("Bounded-v4", false)]
     [InlineData(null, false)]
     public async Task The_bounded_edit_policy_is_stated_plainly_and_only_when_exactly_bounded(string? policy, bool stated)
     {

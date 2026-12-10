@@ -83,8 +83,9 @@ public static class DraftEndpoints
                 // between the send and the check can neither loosen the check nor turn a sent request into a 503. Unknown or missing: strict.
                 var suggestion = draft.Suggestion ?? "";
                 var bounded = EditPolicy.IsBounded(draft.Provenance?.EditPolicy);
+                var normalizedSuggestion = bounded && draft.Suggestion is not null ? BoundedFacts.NormalizeTypography(draft.Suggestion) : null;
                 string? refusal = null; // A fixed token only, for the operator log: never the source or the suggestion.
-                if (OutputScreen.Introduces(source, suggestion)) refusal = "output_screen";
+                if (OutputScreen.Introduces(source, suggestion) || (normalizedSuggestion is not null && OutputScreen.Introduces(source, normalizedSuggestion))) refusal = "output_screen";
                 else if (bounded ? !BoundedFidelity.Check(source, suggestion, out refusal) : !Fidelity.Preserves(source, suggestion)) refusal ??= "punctuation_guard";
                 else if (draft.Status == "needs_clarification") refusal = "model_needs_clarification";
                 if (refusal is not null)
@@ -92,7 +93,7 @@ public static class DraftEndpoints
                     loggers.CreateLogger("Goldtech.Api.Ai").LogInformation("AI draft refused by the output check policy={Policy} reason={Reason}", draft.Provenance?.EditPolicy ?? "unknown", refusal);
                     return Results.Ok(new DraftResponse("needs_clarification", null, ["fidelity_review_required"], true, source, input.SourceVersion, draft.Provenance));
                 }
-                return Results.Ok(new DraftResponse("suggested", bounded && draft.Suggestion is not null ? BoundedFacts.NormalizeTypography(draft.Suggestion) : draft.Suggestion, [], true, source, input.SourceVersion, draft.Provenance));
+                return Results.Ok(new DraftResponse("suggested", normalizedSuggestion ?? draft.Suggestion, [], true, source, input.SourceVersion, draft.Provenance));
             }
             catch (AiDraftFailure failure) { return Error(failure.Status, failure.Code); }
             finally { capacity.Gate.Release(); }

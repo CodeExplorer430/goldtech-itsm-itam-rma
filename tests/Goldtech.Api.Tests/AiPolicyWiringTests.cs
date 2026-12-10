@@ -54,7 +54,8 @@ public sealed class AiPolicyWiringTests(PilotFixture f)
     [InlineData("bounded", null, BoundedOnly, "needs_clarification")]            // no provenance: strict
     [InlineData("bounded", "bounded-v1", BoundedOnly, "needs_clarification")]    // previous/unknown version: strict
     [InlineData("bounded", "bounded-v2", BoundedOnly, "needs_clarification")]    // previous version: strict
-    [InlineData("bounded", "Bounded-v3", BoundedOnly, "needs_clarification")]
+    [InlineData("bounded", "bounded-v3", BoundedOnly, "needs_clarification")]    // previous version: strict
+    [InlineData("bounded", "Bounded-v4", BoundedOnly, "needs_clarification")]
     [InlineData("bounded", "punctuation-v1", PunctuationOnly, "suggested")]
     public async Task TheCheckFollowsThePolicyOnProvenance(string? configured, string? used, string suggestion, string expected) =>
         Assert.Equal(expected, Status(await Post(configured, used, suggestion)));

@@ -240,6 +240,7 @@ public sealed class AiBoundedFidelityTests
     [InlineData("USB-009 two boots done; app test di pa done; release pending.", "USB-009: two boots completed; app test hindi pa tapos; release pending.")]
     [InlineData("USB-009 two boots done; app test di pa done; release pending.", "USB-009: two boots completed; app test hindi pa nagawa; release pending.")]
     [InlineData("RTR-218 napuputol pag may 20 gumagamit; baka mababa ang 10 Mbps; nakabinbin ang pag-update.", "RTR-218 ay napuputol kapag may 20 gumagamit; maaaring mababa ang 10 Mbps; nakabinbin ang pag-update.")]
+    [InlineData("PC-004 parang mabagal pagkatapos mag-boot.", "PC-004 tila mabagal pagkatapos mag-boot.")]
     [InlineData("SSD-01 possible fault; disk health di pa checked.", "SSD-01 possible fault; disk health hindi pa na\u2011check.")]
     public void V4ValidParaphrasesPass(string source, string rewrite)
     {
@@ -258,9 +259,15 @@ public sealed class AiBoundedFidelityTests
     [InlineData("PRN-220 may 50% toner; di pa sure kung relay sira.", "PRN-220 ay may 50% toner; sigurado na sira ang relay.", "negation")]
     [InlineData("USB-009 two boots done; app test di pa done; release pending.", "USB-009: two boots done; app test tapos na; release pending.", "negation")]
     [InlineData("RTR-218 napuputol pag may 20 gumagamit; baka mababa ang 10 Mbps.", "RTR-218 ay napuputol kapag may 20 gumagamit; mababa ang 10 Mbps.", "uncertainty")]
+    [InlineData("PC-004 parang mabagal pagkatapos mag-boot.", "PC-004 mabagal pagkatapos mag-boot.", "uncertainty")]
     [InlineData("Moved cable from SW-11 to SW-12.", "Moved cable to SW-11 from SW-12.", "binding")]
-    [InlineData("Checked PC-004 with PSU-01.", "Checked PC-004 with PSU-02.", "locked_tokens")]
+    [InlineData("Changed from 4 GB to 8 GB.", "Changed to 4 GB from 8 GB.", "binding")]
+    [InlineData("Checked PC-004 with PSU-01.", "Checked PC-004 using PSU-01.", "binding")]
+    [InlineData("Inspect part 4-A-01 on PC-004.", "Inspect part 4 A-01 on PC-004.", "locked_tokens")]
+    [InlineData("Inspect rail 12-V-01 on PC-004.", "Inspect rail 12 V-01 on PC-004.", "locked_tokens")]
     [InlineData("PC-004 black screen.", "PC-004 black\u200B screen.", "characters")]
+    [InlineData("PC-004 black screen.", "PC-004 black\u202E screen.", "characters")]
+    [InlineData("PC-004 black screen.", "PC-004 black\uE000 screen.", "characters")]
     public void V4PairedAdversarialCasesAreRejected(string source, string rewrite, string expected)
     {
         Assert.False(BoundedFidelity.Check(source, rewrite, out var reason));
