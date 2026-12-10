@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getChromiumLaunchOptions } from "./chrome.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const screenshotsDir = path.join(__dirname, "screenshots", "matrix");
@@ -26,10 +27,7 @@ async function runMatrix() {
   console.log("=== Starting Goldtech 7-Viewport Responsive Matrix Suite ===");
   console.log(`Target URL: ${BASE_URL}`);
 
-  const browser = await chromium.launch({
-    headless: true,
-    executablePath: "/usr/bin/google-chrome",
-  });
+  const browser = await chromium.launch(getChromiumLaunchOptions());
 
   let allPassed = true;
   let authStorageState = null;
