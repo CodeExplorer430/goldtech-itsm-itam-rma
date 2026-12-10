@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.0.0",
   "repository": "CodeExplorer430/goldtech-itsm-itam-rma",
-  "lastUpdated": "2026-12-10T08:24:56Z",
+  "lastUpdated": "2026-12-10T08:53:02Z",
   "releases": [
     {
       "platform": "windows-x64",
@@ -9,14 +9,14 @@
       "architecture": "x64",
       "version": "1.0.0",
       "minimumOs": "Windows 11 24H2 x64",
-      "buildSha": "baf8117f05b0a01bc7d82d1442e36d336877a750",
-      "fileSize": 66027885,
-      "checksumSha256": "344e537a94cfa1178f8c7106c693a6db9c5635e0878e3a53b1d681c35e6a1852",
+      "buildSha": "870231b108586918d97b7b25887f04778f3cfda9",
+      "fileSize": 66028035,
+      "checksumSha256": "caa677772b48338cef3ebcce1653f1699948eb9e0617f7ddb7519b0a34082151",
       "signatureStatus": "unsigned",
       "distributionUrl": "https://pub-a3e25b68ddfc4c75b30c079873cca8f0.r2.dev/releases/v1.0.0-staging/Goldtech.Desktop-1.0.0-win-x64.zip",
-      "publishedAt": "2026-12-10T08:24:56Z",
+      "publishedAt": "2026-12-10T08:53:02Z",
       "isAvailable": true,
-      "notes": "Unsigned portable Windows x64 ZIP built from baf8117f for https://goldtech-synthetic-preview.onrender.com (public Cloudflare R2 download). Interactive Windows 11 UI checks remain outstanding."
+      "notes": "Unsigned portable Windows x64 ZIP built from 870231b1 with goldtech.settings.json pre-configured for https://goldtech-synthetic-preview.onrender.com (public Cloudflare R2 download). Interactive Windows 11 UI checks remain outstanding."
     },
     {
       "platform": "android-arm64",
