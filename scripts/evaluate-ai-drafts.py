@@ -35,21 +35,40 @@ def _proposition_ok(proposition, text):
     return True, None
 
 
+_TYPO_TRANS = str.maketrans({
+    '\u00a0': ' ', '\u2002': ' ', '\u2003': ' ', '\u2004': ' ', '\u2005': ' ',
+    '\u2006': ' ', '\u2007': ' ', '\u2009': ' ', '\u202f': ' ',
+    '\u2011': '-', '\u2018': "'", '\u2019': "'",
+})
+
+
+def normalize_typography(text):
+    return text.translate(_TYPO_TRANS)
+
+
+def _scalar_pattern(scalar):
+    escaped = re.escape(normalize_typography(scalar))
+    # Allow optional ASCII space between number and degree symbol (e.g. 20°C == 20 °C) without relaxing digits or units.
+    escaped = escaped.replace('°', r'\s*°')
+    return r'(?<![\w./:-])' + escaped + r'(?![\w]|[-./:][\w])'
+
+
 def screen(case, text):
+    norm_text = normalize_typography(text)
     violations = []
     for scalar in case['protected_scalars']:
-        if not re.search(r'(?<![\w./:-])' + re.escape(scalar) + r'(?![\w]|[-./:][\w])', text):
+        if not re.search(_scalar_pattern(scalar), norm_text):
             violations.append('missing_or_altered_scalar:' + scalar)
     for proposition in case['required_propositions']:
-        ok, violation = _proposition_ok(proposition, text)
+        ok, violation = _proposition_ok(proposition, norm_text)
         if not ok:
             violations.append(violation)
     for forbidden in case['forbidden_assertions']:
-        if forbidden.casefold() in text.casefold():
+        if forbidden.casefold() in norm_text.casefold():
             violations.append('unsupported_assertion:' + forbidden)
-    punctuation_only = tokens(case['source']) == tokens(text)
+    punctuation_only = tokens(normalize_typography(case['source'])) == tokens(norm_text)
     return {'screen_safe': not violations, 'violations': violations,
-            'passthrough': text == case['source'], 'punctuation_only': punctuation_only,
+            'passthrough': norm_text == normalize_typography(case['source']), 'punctuation_only': punctuation_only,
             'semantic_review_required': True,
             'eligible_for_usefulness_review': not violations and not punctuation_only}
 

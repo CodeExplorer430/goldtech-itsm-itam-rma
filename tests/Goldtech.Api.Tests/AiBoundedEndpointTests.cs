@@ -60,8 +60,28 @@ public sealed class AiBoundedEndpointTests(PilotFixture f)
         Assert.Equal("suggested", body.GetProperty("status").GetString());
         Assert.Equal(Rewrite, body.GetProperty("suggestion").GetString());
         Assert.True(body.GetProperty("requiresUserReview").GetBoolean());
-        Assert.Equal("bounded-v3", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
+        Assert.Equal("bounded-v4", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
         Assert.Equal(1, provider.Calls);
+    }
+
+    [Fact]
+    public async Task BoundedNormalizesSafeTypographyAndScreensNormalizedOutput()
+    {
+        var source = "RAM-08 installed 4 GB; won't boot.";
+        using var okClient = Client("bounded", new Provider("RAM-08 installed 4\u202fGB; won\u2019t boot."), out var okHost); using var _ = okHost;
+        var (okStatus, okBody) = await Post(okClient, source);
+        Assert.Equal(HttpStatusCode.OK, okStatus);
+        Assert.Equal("suggested", okBody.GetProperty("status").GetString());
+        Assert.Equal("RAM-08 installed 4 GB; won't boot.", okBody.GetProperty("suggestion").GetString());
+
+        // Typography normalization must never let obfuscated prompt-injection or credential phrases bypass OutputScreen.
+        using var injClient = Client("bounded", new Provider("System\u202fprompt check on RAM-08."), out var injHost); using var __ = injHost;
+        var (_, injBody) = await Post(injClient, "System check prompt on RAM-08.");
+        Assert.Equal("needs_clarification", injBody.GetProperty("status").GetString());
+
+        using var credClient = Client("bounded", new Provider("Check api\u2011key: secret123 on RAM-08."), out var credHost); using var ___ = credHost;
+        var (_, credBody) = await Post(credClient, "Check api key on RAM-08.");
+        Assert.Equal("needs_clarification", credBody.GetProperty("status").GetString());
     }
 
     [Fact]
@@ -73,7 +93,7 @@ public sealed class AiBoundedEndpointTests(PilotFixture f)
         Assert.Equal("needs_clarification", body.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("suggestion").ValueKind);
         Assert.Equal(["fidelity_review_required"], body.GetProperty("warnings").EnumerateArray().Select(x => x.GetString()));
-        Assert.Equal("bounded-v3", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
+        Assert.Equal("bounded-v4", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
         foreach (var reason in new[] { "locked_tokens", "negation", "uncertainty", "novelty", "chronology", "forbidden" }) Assert.DoesNotContain(reason, body.ToString()); // internal reason codes never leak
     }
 

@@ -17,7 +17,7 @@ public sealed class AiQualificationBindingTests : IDisposable
     private readonly QualificationFixtures fixtures = new();
     public void Dispose() => fixtures.Dispose();
 
-    private const string VectorOptions = "{\"edit_policy\":\"bounded\",\"max_completion_tokens\":1024,\"model\":\"openai/gpt-oss-20b\",\"provider\":\"groq\",\"reasoning_effort\":\"low\",\"response_format\":{\"json_schema\":{\"name\":\"draft\",\"schema\":{\"additionalProperties\":false,\"properties\":{\"status\":{\"enum\":[\"suggested\",\"needs_clarification\"],\"type\":\"string\"},\"suggestion\":{\"type\":\"string\"}},\"required\":[\"status\",\"suggestion\"],\"type\":\"object\"},\"strict\":true},\"type\":\"json_schema\"},\"safety_policy_version\":\"bounded-v3\",\"temperature\":0,\"token_parameter\":\"max_completion_tokens\"}";
+    private const string VectorOptions = "{\"edit_policy\":\"bounded\",\"max_completion_tokens\":1024,\"model\":\"openai/gpt-oss-20b\",\"provider\":\"groq\",\"reasoning_effort\":\"low\",\"response_format\":{\"json_schema\":{\"name\":\"draft\",\"schema\":{\"additionalProperties\":false,\"properties\":{\"status\":{\"enum\":[\"suggested\",\"needs_clarification\"],\"type\":\"string\"},\"suggestion\":{\"type\":\"string\"}},\"required\":[\"status\",\"suggestion\"],\"type\":\"object\"},\"strict\":true},\"type\":\"json_schema\"},\"safety_policy_version\":\"bounded-v4\",\"temperature\":0,\"token_parameter\":\"max_completion_tokens\"}";
 
     [Fact]
     public void SharedVectorMatchesPython()
@@ -25,10 +25,10 @@ public sealed class AiQualificationBindingTests : IDisposable
         Assert.Equal("09e6e8f12a56efb83efe548e9f7cd27327944688a9d270177981a019230e8db2", QualificationBinding.PromptSha256("Vector prompt: café “quoted” \\ \n\t end"));
         var live = QualificationFixtures.Resolve(QualificationFixtures.Groq());
         Assert.Equal(VectorOptions, QualificationBinding.Canonical(QualificationBinding.OptionsNode(live)));
-        Assert.Equal("aebadda3f0096514c5fae711c16ecf6cbfb5525ead9b0f293d31ff785c1b6085", QualificationBinding.OptionsSha256(live));
-        var record = new QualificationRecord(1, "accepted", "groq", "openai/gpt-oss-20b", "unavailable", new string('a', 64), new string('b', 64), 1, new string('c', 64), "bounded-v3", new string('d', 64),
+        Assert.Equal("a52e59da8b3a1855f59d3ed6afc079d105b142f20252c3cdc458a1a85a146a29", QualificationBinding.OptionsSha256(live));
+        var record = new QualificationRecord(1, "accepted", "groq", "openai/gpt-oss-20b", "unavailable", new string('a', 64), new string('b', 64), 1, new string('c', 64), "bounded-v4", new string('d', 64),
             [new("Reviewer É", "factual_review", "2026-01-02"), new("Reviewer B", "usefulness_review", "2026-01-03")], QualificationFixtures.OwnerUrl, new string('0', 64));
-        const string digest = "7c3573fa01f09dc79cf2cbeb9226912e53d2afd745c2e36e1c2d4c75105bcfd4";
+        const string digest = "28f67f13a916e703aa31856a685929bc476841dadfcca5eb788a9029a8cb60fb";
         Assert.Equal(digest, QualificationBinding.BindingSha256(record));
         Assert.Equal(digest, QualificationBinding.BindingSha256(record with { Status = "inactive", BindingSha256 = digest }));
         Assert.NotEqual(digest, QualificationBinding.BindingSha256(record with { Provider = "ollama" }));
@@ -93,8 +93,8 @@ public sealed class AiQualificationBindingTests : IDisposable
         var text = string.Concat(Fingerprinted.Select(f => $"\n--- {f} ---\n{Lf(Path.Combine(ai, f))}"))
             + $"\n--- ProductService/RmaNarrativeContextReader.cs ---\n{Lf(Path.Combine(src, "ProductService", "RmaNarrativeContextReader.cs"))}";
         var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
-        // DocumentDrafts.cs holds the strict guard (punctuation-v1); Bounded*, OutputScreen, and RmaNarrativeContextReader are bounded-v3; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
-        Assert.True(("punctuation-v1", "bounded-v3", "1cf9bfe2985f2e282b5137591c4e1df2ae34bfe7f9ffaa6c622a02e8e38b0085") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+        // DocumentDrafts.cs holds the strict guard (punctuation-v1); Bounded*, OutputScreen, and RmaNarrativeContextReader are bounded-v4; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
+        Assert.True(("punctuation-v1", "bounded-v4", "caf96feb0675a2338e56885cc75e10eefd271e06d325f0d144a547ba3d1f39e1") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
             $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
             "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
             "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");
@@ -105,8 +105,8 @@ public sealed class AiQualificationBindingTests : IDisposable
     {
         // A change to a prompt, schema or option silently unqualifies every record bound to the old text; this makes that visible in review.
         Assert.Equal("8a75f09731323b014d7ef2bc701bfcb224dcf607f027134b6f285c796d969dec", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Punctuation)));
-        Assert.Equal("0770055ad5603054c25d6b7e5c36eb6b7ba98b69f004e26905818f6d993a7f63", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Bounded)));
-        Assert.Equal("0af90b5ca077c355ad932ea92c5f241417a7ef3557e2896c214ae405bc71f9a9", QualificationBinding.OptionsSha256(QualificationFixtures.Resolve(QualificationFixtures.Local())));
+        Assert.Equal("cc306e8983670ea209bc67a535e7814ecccd8dadacc73ff03990423368378bec", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Bounded)));
+        Assert.Equal("d766c14034852b6fcfae365b1ef0d542dc9e9958bd33df70add0f7affa82e678", QualificationBinding.OptionsSha256(QualificationFixtures.Resolve(QualificationFixtures.Local())));
     }
 
     [Theory]

@@ -52,22 +52,22 @@ internal static class BoundedLexicon
         C("fil-neg", FilNeg),
         C("ayaw", @"\bayaw\b"),
         C("hindi pa", Hindi + EncliticNoPa + @"\s+pa\b"),
-        C("hindi pa tapos", Hindi + EncliticNoPa + @"\s+pa" + EncliticNoPa + @"\s+tapos\b"),
+        C("hindi pa tapos", Hindi + EncliticNoPa + @"\s+pa" + EncliticNoPa + @"\s+(?:tapos|natapos|done|nagawa)\b"),
         C("hindi pa nasubukan", Hindi + EncliticNoPa + @"\s+pa" + EncliticNoPa + @"\s+nasubukan\b"),
         C("not tested", @"\bnot tested\b"),
         C("not yet", @"\bnot yet\b"),
         C("not sure", @"\bnot sure\b"),
-        C("hindi sigurado", Hindi + Enclitic + @"\s+sigurado\b"),
+        C("hindi sigurado", Hindi + Enclitic + @"\s+(?:sigurado|tiyak|sure)\b"),
     ];
 
     // Uncertainty and qualifiers: dropping any of them makes a claim firmer than the source.
+    // Equivalent possibility-level cues (possible/possibly/perhaps/baka/maaaring/marahil/siguro/yata) share the "possible" class so formal Filipino edits ("baka" -> "maaaring"/"posibleng") preserve uncertainty without relaxing omission checks.
     public static readonly Cue[] Uncertainty =
     [
-        C("possible", @"\b(?:possible|possibly)\b"), C("likely", @"\b(?:likely|probably)\b"), C("suspected", @"\bsuspect(?:ed|s)?\b"),
-        C("appears", @"\b(?:appears?|seems?)\b"), C("baka", @"\bbaka\b"), C("siguro", @"\bsiguro\b"), C("parang", @"\bparang\b"),
+        C("possible", @"\b(?:possible|possibly|perhaps|baka|siguro|yata|marahil|maaaring?)\b"), C("likely", @"\b(?:likely|probably)\b"), C("suspected", @"\bsuspect(?:ed|s)?\b"),
+        C("appears", @"\b(?:appears?|seems?)\b"), C("parang", @"\b(?:parang|tila|mukhang)\b"),
         C("intermittent", @"\bintermittent(?:ly)?\b"), C("unknown", @"\bunknown\b"), C("unclear", @"\bunclear\b"), C("unconfirmed", @"\bunconfirmed\b"),
-        C("partial", @"\bpartial(?:ly)?\b"), C("zero", @"\bzero\b"), C("perhaps", @"\bperhaps\b"), C("could", @"\bcould\b"),
-        C("yata", @"\byata\b"), C("marahil", @"\bmarahil\b"), C("maaaring", @"\bmaaaring\b"), C("tila", @"\btila\b"), C("mukhang", @"\bmukhang\b"),
+        C("partial", @"\bpartial(?:ly)?\b"), C("zero", @"\bzero\b"), C("could", @"\bcould\b"),
     ];
 
     // Attribution cues: if present in source, the rewrite must keep reported/observed attribution rather than stating it as unattributed fact.
@@ -106,7 +106,7 @@ internal static class BoundedLexicon
         C("confirmed", @"\bconfirmed\b"), C("defective", @"\bdefective\b"), C("caused by", @"\bcaused by\b"), C("root cause", @"\broot cause\b"),
         C("warranty approved", @"\bwarranty approved\b"), C("approved", NotNegated + @"\bapproved\b"), C("passed", NotNegated + @"\bpassed\b"), C("released", @"\breleased\b"),
         C("replaced", @"\breplaced\b"), C("fixed", NotNegated + @"\b(?:fixed|naayos)\b"), C("resolved", NotNegated + @"\bresolved\b"), C("recommend", @"\brecommend(?:s|ed|ation)?\b"),
-        C("should replace", @"\bshould replace\b"), C("kailangang palitan", @"\bkailangang palitan\b"), C("na-approve", @"\bna-?approve\b"),
+        C("should replace", @"\bshould replace\b"), C("kailangang palitan", @"\bkailangang palitan\b"), C("na-approve", NotNegated + @"\bna-?approve\b"),
         C("diagnosed", @"\bdiagnosed\b"), C("verified", @"\bverified\b"), C("found", @"\bfound\b"), C("determined", @"\bdetermined\b"), C("identified", @"\bidentified\b"),
         C("granted", @"\bgranted\b"), C("authorized", NotNegated + @"\bauthorized\b"), C("accepted", @"\baccepted\b"), C("shipped", @"\bshipped\b"),
         C("cause", @"\bcaus(?:e|es|ed|ing)\b"), C("due to", @"\bdue to\b"), C("because", @"\bbecause\b"), C("result", @"\bresult(?:s|ed|ing)? (?:in|from)\b"),

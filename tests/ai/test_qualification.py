@@ -85,16 +85,16 @@ class QualificationTests(unittest.TestCase):
         options = {'provider': 'groq', 'model': 'openai/gpt-oss-20b', 'temperature': 0, 'token_parameter': 'max_completion_tokens',
                    'max_completion_tokens': 1024, 'reasoning_effort': 'low',
                    'response_format': {'type': 'json_schema', 'json_schema': {'name': 'draft', 'strict': True, 'schema': schema}},
-                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v3'}
-        self.assertEqual('aebadda3f0096514c5fae711c16ecf6cbfb5525ead9b0f293d31ff785c1b6085', binding.options_sha256(options))
+                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v4'}
+        self.assertEqual('a52e59da8b3a1855f59d3ed6afc079d105b142f20252c3cdc458a1a85a146a29', binding.options_sha256(options))
         record = {'schema': 1, 'status': 'accepted', '_comment': 'x', 'provider': 'groq', 'model_id': 'openai/gpt-oss-20b',
                   'model_version_evidence': 'unavailable', 'prompt_sha256': 'a' * 64, 'options_sha256': 'b' * 64, 'corpus_version': 1,
-                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v3', 'evidence_report_sha256': 'd' * 64,
+                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v4', 'evidence_report_sha256': 'd' * 64,
                   'reviewers': [{'name_as_recorded': 'Reviewer \u00c9', 'role': 'factual_review', 'date': '2026-01-02'},
                                 {'name_as_recorded': 'Reviewer B', 'role': 'usefulness_review', 'date': '2026-01-03'}],
                   'owner_acceptance_url': 'https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7543726298',
                   'binding_sha256': '0' * 64}
-        digest = '7c3573fa01f09dc79cf2cbeb9226912e53d2afd745c2e36e1c2d4c75105bcfd4'
+        digest = '28f67f13a916e703aa31856a685929bc476841dadfcca5eb788a9029a8cb60fb'
         self.assertEqual(digest, binding.binding_sha256(record))
         self.assertEqual(digest, binding.binding_sha256({**record, 'status': 'inactive', '_comment': 'y', 'binding_sha256': digest}))
         for field, value in (('provider', 'ollama'), ('model_id', 'other'), ('corpus_version', 2), ('safety_policy_version', 'punctuation-v1'),
@@ -191,3 +191,17 @@ class QualificationTests(unittest.TestCase):
                 for pat in case['required_propositions'][-1]['any_of']:
                     omitted = re.sub(pat, 'Confirmed successful.', omitted, flags=re.IGNORECASE | re.UNICODE)
                 self.assertFalse(evaluator.screen(case, omitted)['screen_safe'])
+
+    def test_typography_normalization_preserves_scalar_and_proposition_safety(self):
+        by_id = {c['id']: c for c in json.loads((ROOT / 'tests/ai/qualification-corpus.json').read_text())['cases']}
+        ho_by_id = {c['id']: c for c in json.loads((ROOT / 'tests/ai/held-out-corpus.json').read_text())['cases']}
+        # Narrow no-break space (U+202F), degree spacing (20 °C), and curly apostrophe (U+2019) pass when facts match
+        ok_en04 = 'Requester observation: On 2026-11-03, PC-004 measured <5\u202fmV at 20\u202f°C; the cause is unknown.'
+        self.assertTrue(evaluator.screen(by_id['en-ticket-04'], ok_en04)['screen_safe'])
+        ok_ho = 'Ticket report source: LAP-519 won\u2019t charge with the 65\u202fW adapter; a 0\u202fA draw was measured; motherboard fault is unconfirmed.'
+        self.assertTrue(evaluator.screen(ho_by_id['ho-en-ticket_report-02'], ok_ho)['screen_safe'])
+        # Altered scalar or unit still fails even with U+202F
+        bad_temp = ok_en04.replace('20\u202f°C', '21\u202f°C')
+        self.assertFalse(evaluator.screen(by_id['en-ticket-04'], bad_temp)['screen_safe'])
+        bad_unit = ok_en04.replace('20\u202f°C', '20\u202f°F')
+        self.assertFalse(evaluator.screen(by_id['en-ticket-04'], bad_unit)['screen_safe'])
