@@ -71,7 +71,9 @@ export const Shell: React.FC = () => {
           tabIndex={-1}
           className="flex-1 p-3 sm:p-5 md:p-6 max-w-7xl mx-auto w-full overflow-x-hidden"
         >
-          <Outlet />
+          <div key={location.pathname} className="route-stage-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

@@ -39,6 +39,132 @@ body {
   background-color: var(--color-canvas);
 }
 
+/* Login architectural hero & crisp Operate-mode transitions (zero inline styles for strict CSP) */
+.auth-hero-bg {
+  background-image: url("./assets/hq-hero.webp");
+  background-position: 36% 42%;
+  background-size: cover;
+  animation: auth-backdrop-settle 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.auth-hero-copy {
+  animation: web-rise-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.auth-card-enter {
+  animation: web-card-in 380ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+}
+
+.route-stage-enter {
+  animation: web-route-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.drawer-backdrop-enter {
+  animation: web-fade-in 180ms ease-out both;
+}
+
+.drawer-panel-enter {
+  animation: web-slide-in-left 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.modal-backdrop-enter {
+  animation: web-fade-in 160ms ease-out both;
+}
+
+.modal-panel-enter {
+  animation: web-modal-in 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.alert-enter {
+  animation: web-alert-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes auth-backdrop-settle {
+  from {
+    opacity: 0.72;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes web-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes web-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes web-route-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes web-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes web-slide-in-left {
+  from {
+    opacity: 0.85;
+    transform: translateX(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes web-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes web-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
