@@ -55,9 +55,26 @@ describe("ReleaseManifest Service", () => {
       expect(
         manifest.releases.some((r) => r.checksumSha256 === EMPTY_FILE_SHA256)
       ).toBe(false);
-      expect(manifest.releases.every((r) => r.checksumSha256 === null)).toBe(true);
-      expect(manifest.releases.every((r) => !r.isAvailable)).toBe(true);
     }
+
+    // Offline fallback manifest remains fail-closed
+    expect(DEFAULT_UNRELEASED_MANIFEST.releases.every((r) => r.checksumSha256 === null)).toBe(true);
+    expect(DEFAULT_UNRELEASED_MANIFEST.releases.every((r) => !r.isAvailable)).toBe(true);
+
+    // Public staging manifest carries verified, truthfully labeled artifacts
+    const winZip = getArtifact(publicManifest, "windows-x64", "zip");
+    expect(winZip?.signatureStatus).toBe("unsigned");
+    expect(winZip?.checksumSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(winZip?.buildSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(winZip?.fileSize).toBeGreaterThan(0);
+    expect(isSafeDistributionUrl(winZip?.distributionUrl)).toBe(true);
+
+    const apk = getArtifact(publicManifest, "android-arm64", "apk");
+    expect(apk?.signatureStatus).toBe("test-signed");
+    expect(apk?.checksumSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(apk?.buildSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(apk?.fileSize).toBeGreaterThan(0);
+    expect(isSafeDistributionUrl(apk?.distributionUrl)).toBe(true);
   });
 
   it("finds valid zip and apk artifacts in default manifest", () => {

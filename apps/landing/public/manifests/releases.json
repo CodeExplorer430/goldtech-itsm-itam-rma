@@ -1,37 +1,37 @@
 {
   "manifestVersion": "1.0.0",
   "repository": "CodeExplorer430/goldtech-itsm-itam-rma",
-  "lastUpdated": "2026-11-06T00:00:00Z",
+  "lastUpdated": "2026-12-10T07:04:50Z",
   "releases": [
     {
       "platform": "windows-x64",
       "packageType": "zip",
       "architecture": "x64",
-      "version": "1.0.0-pilot",
+      "version": "1.0.0",
       "minimumOs": "Windows 11 24H2 x64",
-      "buildSha": "unreleased",
-      "fileSize": 0,
-      "checksumSha256": null,
+      "buildSha": "baf8117f05b0a01bc7d82d1442e36d336877a750",
+      "fileSize": 66027885,
+      "checksumSha256": "344e537a94cfa1178f8c7106c693a6db9c5635e0878e3a53b1d681c35e6a1852",
       "signatureStatus": "unsigned",
-      "distributionUrl": null,
-      "publishedAt": null,
-      "isAvailable": false,
-      "notes": "Unsigned portable Windows x64 ZIP package for internal technician evaluation."
+      "distributionUrl": "https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/releases/download/v1.0.0-staging-baf8117f/Goldtech.Desktop-1.0.0-win-x64.zip",
+      "publishedAt": "2026-12-10T07:04:50Z",
+      "isAvailable": true,
+      "notes": "Unsigned portable Windows x64 ZIP built from baf8117f for approved origin https://goldtech-synthetic-preview.onrender.com (authorized repository download). Interactive Windows 11 UI checks remain outstanding."
     },
     {
       "platform": "android-arm64",
       "packageType": "apk",
       "architecture": "arm64",
-      "version": "1.0.0-pilot",
+      "version": "0.1.0",
       "minimumOs": "Android 7.0 (API 24)+",
-      "buildSha": "unreleased",
-      "fileSize": 0,
-      "checksumSha256": null,
+      "buildSha": "baf8117f05b0a01bc7d82d1442e36d336877a750",
+      "fileSize": 35050047,
+      "checksumSha256": "b7fd5bfe1ccde3db44f6e7defa1da757a41f24b825d9faba583294d29fb0ecbb",
       "signatureStatus": "test-signed",
-      "distributionUrl": null,
-      "publishedAt": null,
-      "isAvailable": false,
-      "notes": "Test-signed Android arm64 APK evaluation companion for authorized field technicians."
+      "distributionUrl": "https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/releases/download/v1.0.0-staging-baf8117f/Goldtech.Field-0.1.0-arm64-v8a.apk",
+      "publishedAt": "2026-12-10T07:04:50Z",
+      "isAvailable": true,
+      "notes": "Test-signed Android arm64 evaluation APK built from baf8117f for approved origin https://goldtech-synthetic-preview.onrender.com (authorized repository download). Not a production-signed release."
     }
   ]
 }
