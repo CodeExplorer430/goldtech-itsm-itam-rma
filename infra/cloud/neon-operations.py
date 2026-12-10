@@ -16,7 +16,8 @@ from urllib.parse import unquote, urlsplit
 
 
 PROJECT = "proud-union-14853659"
-DURABLE = "br-billowing-bar-bi2x7s9z"
+DURABLE = "br-cold-surf-bi7vni8w"
+PRODUCTION = "br-billowing-bar-bi2x7s9z"
 PREFIX = "goldtech-migration-rehearsal-"
 DATABASE = "goldtech_synthetic"
 OWNER = "goldtech_synthetic_owner"
@@ -37,10 +38,10 @@ def require(condition, message):
         raise RehearsalError(message)
 
 
-def run(args, label, *, env=None, data=None):
+def run(args, label, *, env=None, data=None, timeout=180):
     try:
         return subprocess.run(args, check=True, capture_output=True, input=data, env=env,
-                              timeout=180).stdout
+                              timeout=timeout).stdout
     except subprocess.CalledProcessError as error:
         state = re.search(rb"(?m)^ERROR:  ([0-9A-Z]{5}):", error.stderr or b"")
         suffix = f" (SQLSTATE {state[1].decode()})" if state else ""
@@ -57,7 +58,8 @@ def verify_branch(branch, branch_id):
     expires = branch.get("expires_at")
     require(isinstance(expires, str)
             and datetime.fromisoformat(expires) > datetime.now(timezone.utc)
-            and branch["id"] == branch_id != DURABLE and branch["parent_id"] == DURABLE
+            and branch["id"] == branch_id and branch_id not in (DURABLE, PRODUCTION)
+            and branch["parent_id"] == DURABLE
             and branch["name"].startswith(PREFIX), "Expected an unexpired rehearsal child of the staging branch")
 
 
@@ -148,7 +150,7 @@ def normalized_schema(schema):
             if line and not line.startswith((b"--", b"\\restrict ", b"\\unrestrict ", b"SET "))]
 
 
-def backup_restore(config, archive, passphrase):
+def backup_restore(config, archive, passphrase, *, verify_data=False):
     require(re.match(rb"pg_dump \(PostgreSQL\) 18\.", run(["pg_dump", "--version"], "PostgreSQL client version")),
             "Put the PostgreSQL 18 client tools first on PATH")
     # Plaintext is held in memory and sent to the restore container over stdin.
@@ -184,6 +186,12 @@ def backup_restore(config, archive, passphrase):
              "-U", "postgres", "-d", "postgres"], "Restore encrypted backup", data=recovered)
         restored_schema = run([*local, "pg_dump", "--schema-only", "--no-acl", "--no-owner",
                                *dump_scopes(config), "-U", "postgres"], "Restored schema verification")
+        if verify_data:
+            data_args = ["--data-only", "--inserts", "--no-acl", "--no-owner", *dump_scopes(config)]
+            source_data = run(["pg_dump", *data_args], "Source data verification", env=pg_env(config))
+            restored_data = run([*local, "pg_dump", *data_args, "-U", "postgres"], "Restored data verification")
+            require(sorted(normalized_schema(source_data)) == sorted(normalized_schema(restored_data)),
+                    "Restored data differs from the source")
         source_schema, source_history = snapshot(config)
         restored_history = ""
         if source_history:
@@ -255,8 +263,8 @@ def eligible_backup_directory(path):
 
 
 def rehearse(args):
-    require(re.fullmatch(r"br-[a-z0-9-]+", args.branch) and args.branch != DURABLE,
-            "Durable staging is forbidden by the rehearsal command")
+    require(re.fullmatch(r"br-[a-z0-9-]+", args.branch) and args.branch not in (DURABLE, PRODUCTION),
+            "Durable staging and production are forbidden rehearsal targets")
     project = neon("projects", "get", PROJECT)
     require(project["id"] == PROJECT and project["pg_version"] == 18
             and project["region_id"] == "aws-ap-southeast-1", "Unexpected staging Neon project")
