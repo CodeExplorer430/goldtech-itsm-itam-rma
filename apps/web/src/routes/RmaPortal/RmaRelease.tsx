@@ -29,7 +29,7 @@ import {
 } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
+import { Button, buttonVariants } from "../../components/ui/Button";
 import {
   RmaHistoryPanel,
   RmaPrintableReportCard,
@@ -234,10 +234,8 @@ export const RmaRelease: React.FC = () => {
         <p className="text-xs text-text-secondary">
           {errorMessage || `No case found with identifier ${id}.`}
         </p>
-        <Link to="/rma">
-          <Button variant="outline" size="sm">
-            Return to RMA Desk
-          </Button>
+        <Link to="/rma" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          Return to RMA Desk
         </Link>
       </div>
     );
@@ -262,9 +260,9 @@ export const RmaRelease: React.FC = () => {
           </Link>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-lg font-bold text-brand-primary tabular-nums">
+              <h1 className="font-mono text-lg font-bold text-brand-primary tabular-nums">
                 {rma.reference}
-              </span>
+              </h1>
               <RmaStatusBadge status={svcCase.status} />
               <span className="font-mono text-3xs text-text-secondary tabular-nums">
                 Case #{svcCase.number} &middot; ETag: &quot;{svcCase.version}&quot;
@@ -278,8 +276,14 @@ export const RmaRelease: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 print:hidden">
-          <Button variant="ghost" size="sm" onClick={fetchCaseBundle} title="Sync latest state">
-            <RefreshCw className="h-3.5 w-3.5" />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={fetchCaseBundle}
+            title="Sync latest state"
+            aria-label="Sync latest state"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
           <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5">
             <Printer className="h-3.5 w-3.5" />

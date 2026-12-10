@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getChromiumLaunchOptions } from "./chrome.mjs";
 import { ensureScreenshotsDir } from "./flows/helpers.mjs";
 import { runAuthAndTicketsFlows } from "./flows/authAndTickets.mjs";
 import { runAiCapabilityFlow, runRequesterPrivacyFlow } from "./flows/aiAndPrivacy.mjs";
@@ -15,10 +16,7 @@ const BASE_URL = process.env.BASE_URL || "https://localhost:5173";
 
 async function run() {
   console.log("=== Starting Goldtech Browser E2E Automation Suite ===");
-  const browser = await chromium.launch({
-    headless: true,
-    executablePath: "/usr/bin/google-chrome",
-  });
+  const browser = await chromium.launch(getChromiumLaunchOptions());
 
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },

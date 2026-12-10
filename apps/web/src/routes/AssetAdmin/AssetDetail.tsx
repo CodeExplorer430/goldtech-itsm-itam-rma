@@ -38,7 +38,7 @@ import {
 } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
+import { Button, buttonVariants } from "../../components/ui/Button";
 import {
   AssetCustodyForms,
   AssetSidebarCards,
@@ -273,10 +273,8 @@ export const AssetDetail: React.FC = () => {
         <p className="text-xs text-text-secondary">
           {errorMessage || `No asset found with identifier ${id}.`}
         </p>
-        <Link to="/assets">
-          <Button variant="outline" size="sm">
-            Return to Asset Registry
-          </Button>
+        <Link to="/assets" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          Return to Asset Registry
         </Link>
       </div>
     );
@@ -298,9 +296,9 @@ export const AssetDetail: React.FC = () => {
           </Link>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-lg font-bold text-brand-primary tabular-nums">
+              <h1 className="font-mono text-lg font-bold text-brand-primary tabular-nums">
                 {asset.serviceTag}
-              </span>
+              </h1>
               <Badge variant="info">{asset.condition}</Badge>
               <span className="font-mono text-3xs text-text-secondary tabular-nums">
                 ETag: &quot;{asset.version}&quot;
@@ -311,8 +309,14 @@ export const AssetDetail: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 print:hidden">
-          <Button variant="ghost" size="sm" onClick={fetchAssetBundle} title="Sync latest state">
-            <RefreshCw className="h-3.5 w-3.5" />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={fetchAssetBundle}
+            title="Sync latest state"
+            aria-label="Sync latest state"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
           <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5">
             <Printer className="h-3.5 w-3.5" />
