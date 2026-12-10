@@ -29,7 +29,7 @@ import {
 } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
+import { Button, buttonVariants } from "../../components/ui/Button";
 import { TicketTechnicalPanel } from "./TicketTechnicalPanel";
 import {
   canPerformTechnicianActions,
@@ -192,8 +192,8 @@ export const TicketDetail: React.FC = () => {
         <p className="text-xs text-text-secondary">
           {errorMsg || "The requested ticket ID does not exist or you lack visibility."}
         </p>
-        <Link to="/">
-          <Button variant="outline" size="sm">Back to Queue</Button>
+        <Link to="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          Back to Queue
         </Link>
       </div>
     );
@@ -213,8 +213,14 @@ export const TicketDetail: React.FC = () => {
         </Link>
         <div className="flex items-center gap-2">
           <span className="font-mono text-3xs text-text-secondary tabular-nums">ETag: &quot;{ticket.version}&quot;</span>
-          <Button variant="ghost" size="sm" onClick={() => fetchTicketData()} title="Sync latest state">
-            <RefreshCw className="h-3 w-3" />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => fetchTicketData()}
+            title="Sync latest state"
+            aria-label="Sync latest state"
+          >
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
           </Button>
         </div>
       </div>

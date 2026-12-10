@@ -26,9 +26,13 @@ async function runMatrix() {
   console.log("=== Starting Goldtech 7-Viewport Responsive Matrix Suite ===");
   console.log(`Target URL: ${BASE_URL}`);
 
+  const executablePath =
+    process.env.PLAYWRIGHT_CHROME_PATH ||
+    (fs.existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined);
+
   const browser = await chromium.launch({
     headless: true,
-    executablePath: "/usr/bin/google-chrome",
+    ...(executablePath ? { executablePath } : {}),
   });
 
   let allPassed = true;

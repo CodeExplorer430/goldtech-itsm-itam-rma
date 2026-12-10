@@ -12,7 +12,7 @@ import { CaseDto, CasePage, ProductServiceStatus } from "../../lib/types";
 import { apiClient, ApiError, formatApiError } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
+import { Button, buttonVariants } from "../../components/ui/Button";
 
 export const RmaList: React.FC = () => {
   const { isServiceStaff } = useAuth();
@@ -134,11 +134,16 @@ export const RmaList: React.FC = () => {
             <span>Sync</span>
           </Button>
           {isServiceStaff && (
-            <Link to="/rma/new">
-              <Button variant="primary" size="sm" className="gap-1.5 bg-brand-primary">
-                <PlusCircle className="h-3.5 w-3.5" />
-                <span>Intake Customer Product</span>
-              </Button>
+            <Link
+              to="/rma/new"
+              className={buttonVariants({
+                variant: "primary",
+                size: "sm",
+                className: "gap-1.5 bg-brand-primary",
+              })}
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              <span>Intake Customer Product</span>
             </Link>
           )}
         </div>
@@ -273,11 +278,16 @@ export const RmaList: React.FC = () => {
                         {new Date(item.case.receivedAt).toLocaleDateString()}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <Link to={`/rma/release/${item.case.id}`}>
-                          <Button variant="outline" size="sm" className="h-7 px-2 text-3xs gap-1">
-                            <span>View Case</span>
-                            <ArrowRight className="h-3 w-3" />
-                          </Button>
+                        <Link
+                          to={`/rma/release/${item.case.id}`}
+                          className={buttonVariants({
+                            variant: "outline",
+                            size: "sm",
+                            className: "h-7 px-2 text-3xs gap-1",
+                          })}
+                        >
+                          <span>View Case</span>
+                          <ArrowRight className="h-3 w-3" />
                         </Link>
                       </td>
                     </tr>

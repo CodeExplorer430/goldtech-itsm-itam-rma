@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { NavLink } from "react-router-dom";
 import {
   LifeBuoy,
@@ -14,6 +14,9 @@ import { useAuth } from "../../lib/auth-context";
 import { BrandLogo } from "../brand/BrandLogo";
 import clsx from "clsx";
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
@@ -25,17 +28,73 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { isSupervisor, isTechnician } = useAuth();
   const canAssistedIntake = isSupervisor || isTechnician;
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
+
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const focusTimer = window.setTimeout(() => {
+      const container = drawerRef.current;
+      if (!container) return;
+      const focusables = container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      if (focusables.length > 0) {
+        focusables[0].focus();
+      } else {
+        container.focus();
+      }
+    }, 0);
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose?.();
+        onCloseRef.current?.();
+        return;
+      }
+      if (e.key !== "Tab") return;
+
+      const container = drawerRef.current;
+      if (!container) return;
+      const focusables = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const active = document.activeElement as HTMLElement | null;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (!active || !container.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+        return;
+      }
+      if (e.shiftKey && (active === first || active === container)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || active === container)) {
+        e.preventDefault();
+        first.focus();
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (
+        previouslyFocused &&
+        typeof previouslyFocused.focus === "function" &&
+        document.contains(previouslyFocused)
+      ) {
+        previouslyFocused.focus();
+      }
+    };
+  }, [isOpen]);
 
   const navItemClass = ({ isActive }: { isActive: boolean }) =>
     clsx(
@@ -132,7 +191,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Mobile Slide-Over Drawer */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
           {/* Backdrop */}
           <div
             className="fixed inset-0 bg-text-primary/40 backdrop-blur-2xs transition-opacity"
@@ -141,7 +205,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
 
           {/* Drawer container */}
-          <div className="fixed inset-y-0 left-0 w-64 max-w-[80vw] bg-surface-pure border-r border-border-default p-4 shadow-xl flex flex-col justify-between z-10 animate-in slide-in-from-left duration-200">
+          <div
+            ref={drawerRef}
+            tabIndex={-1}
+            className="fixed inset-y-0 left-0 w-64 max-w-[80vw] bg-surface-pure border-r border-border-default p-4 shadow-xl flex flex-col justify-between z-10 animate-in slide-in-from-left duration-200 focus:outline-none"
+          >
             <div>
               <div className="flex items-center justify-between pb-3 mb-3 border-b border-border-default">
                 <BrandLogo variant="sidebar" />

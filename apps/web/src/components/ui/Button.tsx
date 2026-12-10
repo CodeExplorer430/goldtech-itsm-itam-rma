@@ -1,9 +1,42 @@
 import React from "react";
 import clsx from "clsx";
 
+export type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "ghost" | "gold";
+export type ButtonSize = "sm" | "md" | "lg";
+
+const baseStyles =
+  "inline-flex items-center justify-center font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring focus:ring-offset-1 disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+
+const sizeStyles: Record<ButtonSize, string> = {
+  sm: "px-2.5 py-1 text-xs h-7",
+  md: "px-3.5 py-1.5 text-xs h-9",
+  lg: "px-4 py-2 text-sm h-10",
+};
+
+const variantStyles: Record<ButtonVariant, string> = {
+  primary: "bg-brand-primary text-white hover:bg-brand-primary-hover shadow-2xs",
+  secondary: "bg-surface-secondary text-text-primary hover:bg-border-default/60 border border-border-default",
+  outline: "border border-border-default bg-surface-pure text-text-primary hover:bg-surface-secondary",
+  danger: "bg-status-danger text-white hover:bg-red-700",
+  ghost: "text-text-primary hover:bg-surface-secondary",
+  gold: "bg-[#765a09] text-white hover:bg-[#5a4300]",
+};
+
+export function buttonVariants({
+  variant = "primary",
+  size = "md",
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  className?: string;
+} = {}): string {
+  return clsx(baseStyles, sizeStyles[size], variantStyles[variant], className);
+}
+
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "outline" | "danger" | "ghost" | "gold";
-  size?: "sm" | "md" | "lg";
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   isLoading?: boolean;
 }
 
@@ -16,27 +49,9 @@ export const Button: React.FC<ButtonProps> = ({
   disabled,
   ...props
 }) => {
-  const baseStyles =
-    "inline-flex items-center justify-center font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring focus:ring-offset-1 disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
-
-  const sizeStyles = {
-    sm: "px-2.5 py-1 text-xs h-7",
-    md: "px-3.5 py-1.5 text-xs h-9",
-    lg: "px-4 py-2 text-sm h-10",
-  };
-
-  const variantStyles = {
-    primary: "bg-brand-primary text-white hover:bg-brand-primary-hover shadow-2xs",
-    secondary: "bg-surface-secondary text-text-primary hover:bg-border-default/60 border border-border-default",
-    outline: "border border-border-default bg-surface-pure text-text-primary hover:bg-surface-secondary",
-    danger: "bg-status-danger text-white hover:bg-red-700",
-    ghost: "text-text-primary hover:bg-surface-secondary",
-    gold: "bg-[#765a09] text-white hover:bg-[#5a4300]",
-  };
-
   return (
     <button
-      className={clsx(baseStyles, sizeStyles[size], variantStyles[variant], className)}
+      className={buttonVariants({ variant, size, className })}
       disabled={disabled || isLoading}
       {...props}
     >

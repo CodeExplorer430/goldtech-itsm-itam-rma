@@ -15,7 +15,7 @@ import { AssetPage, AssetView } from "../../lib/types";
 import { apiClient, ApiError, formatApiError } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
+import { Button, buttonVariants } from "../../components/ui/Button";
 
 export const AssetList: React.FC = () => {
   const { isAssetAdmin } = useAuth();
@@ -131,18 +131,24 @@ export const AssetList: React.FC = () => {
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
             <span>Sync</span>
           </Button>
-          <Link to="/assets/labels">
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <QrCode className="h-3.5 w-3.5" />
-              <span>Label Sheets</span>
-            </Button>
+          <Link
+            to="/assets/labels"
+            className={buttonVariants({ variant: "outline", size: "sm", className: "gap-1.5" })}
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            <span>Label Sheets</span>
           </Link>
           {isAssetAdmin && (
-            <Link to="/assets/new">
-              <Button variant="primary" size="sm" className="gap-1.5 bg-brand-primary">
-                <PlusCircle className="h-3.5 w-3.5" />
-                <span>Register Equipment</span>
-              </Button>
+            <Link
+              to="/assets/new"
+              className={buttonVariants({
+                variant: "primary",
+                size: "sm",
+                className: "gap-1.5 bg-brand-primary",
+              })}
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              <span>Register Equipment</span>
             </Link>
           )}
         </div>
@@ -288,11 +294,16 @@ export const AssetList: React.FC = () => {
                         </div>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <Link to={`/assets/${asset.id}`}>
-                          <Button variant="ghost" size="sm" className="h-7 px-2 text-3xs gap-1">
-                            <Eye className="h-3 w-3" />
-                            <span>Details</span>
-                          </Button>
+                        <Link
+                          to={`/assets/${asset.id}`}
+                          className={buttonVariants({
+                            variant: "ghost",
+                            size: "sm",
+                            className: "h-7 px-2 text-3xs gap-1",
+                          })}
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>Details</span>
                         </Link>
                       </td>
                     </tr>
