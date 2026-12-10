@@ -84,7 +84,8 @@ def initialize(owner, runtime, marker):
     password = runtime['PGPASSWORD']
     ops.require(len(password) == 64 and set(password) <= set('0123456789abcdef'),
                 'Invalid generated runtime credential')
-    ops.require(marker.startswith('goldtech-neon-synthetic-v1/'), 'Invalid marker')
+    ops.require(re.fullmatch(r'goldtech-neon-synthetic-v1/[a-z0-9-]+/br-[a-z0-9-]+/goldtech_synthetic', marker),
+                'Invalid marker')
     ops.sql(owner, f"""
         BEGIN;
         CREATE ROLE {ops.RUNTIME} LOGIN PASSWORD '{password}' NOINHERIT

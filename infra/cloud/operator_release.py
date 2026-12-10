@@ -16,7 +16,7 @@ from infra.cloud.durable_evidence import Ledger, private_directory, private_file
 from infra.cloud.migration_artifact import fresh, verify_disposable
 from infra.cloud.operator_preflight import BASE, TARGET, preflight
 from infra.cloud.registry_release import verify_image
-from infra.cloud.release import request
+from infra.cloud.release import request, verify_main
 from infra.cloud.render_release import NAME, Render, Smoke
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,7 +40,7 @@ def report_digest(path):
 
 
 def approved_review(args, ledger, binding, qa):
-    if not args.approval_comment:
+    if not args.approval_comment or args.approval_comment < 1:
         raise ValueError('Provide the project-owner security review comment from coordination issue #43')
     file_hashes = {name: report_digest(ledger.directory / name) for name in
                    ('image-scan.json', 'dependency-scan.json')}
@@ -139,7 +139,7 @@ def prepare_qa(args, ledger, binding, render):
         smoke.call('/health/ready', {403, 404, 410, 503})
         render.set_suspended(service_id, False)
         render.assert_live(service_id, deploy_id, args.image, settings)
-        smoke.ready()
+        smoke.wait_ready()
     except Exception:
         render.set_suspended(service_id, True)
         raise
@@ -189,6 +189,7 @@ def run_durable(args, ledger, binding, qa, owner, runtime, marker):
         db.assert_empty(owner)
         pre = backup(owner, ledger, recovery_key, 'pre')
         ledger.write('durable-start', expected | {'pre': pre})
+    verify_main(args.sha, os.environ['GH_TOKEN'])
     if db.ops.sql(owner, "SELECT to_regnamespace('goldtech_operations') IS NOT NULL") == 'f':
         db.assert_empty(owner)
         db.initialize(owner, runtime, marker)
@@ -239,6 +240,8 @@ def execute(args, ledger):
             (ROOT / 'src/Goldtech.Api/Data/Migrations').glob('20*.cs') if '.Designer.' not in path.name):
         raise ValueError('Rehearsal migration inventory differs from this checkout')
     config_digest = verify_image(args.image, args.sha)
+    if config_digest != args.built_config:
+        raise ValueError('Registry config differs from the locally built candidate')
     binding = dict(target=TARGET, workspace=workspace, source_sha=args.sha, image=args.image,
                    config_digest=config_digest, rehearsal_run=args.rehearsal_run,
                    rehearsal_backup=rehearsal['backup_sha256'])
@@ -307,6 +310,7 @@ def main():
     parser.add_argument('--key', required=True, type=Path)
     parser.add_argument('--sha')
     parser.add_argument('--image')
+    parser.add_argument('--built-config', help='Docker image config ID recorded before publishing')
     parser.add_argument('--rehearsal-run', type=int)
     parser.add_argument('--qa-branch')
     parser.add_argument('--registry-credential', default='')
@@ -314,8 +318,8 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,80}', args.release):
         parser.error('Invalid local release directory name')
-    if args.command != 'rollback' and not (args.sha and args.image and args.rehearsal_run):
-        parser.error('Supply --sha, --image, and --rehearsal-run')
+    if args.command != 'rollback' and not (args.sha and args.image and args.built_config and args.rehearsal_run):
+        parser.error('Supply --sha, --image, --built-config, and --rehearsal-run')
     try:
         root = private_directory(args.state_root)
         ledger = Ledger(root / args.release, args.key)

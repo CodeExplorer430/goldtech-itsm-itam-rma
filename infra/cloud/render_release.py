@@ -74,6 +74,8 @@ class Render:
         if len(matches) > 1:
             raise ValueError('Expected a unique staging service')
         if matches:
+            if matches[0].get('imagePath', '').split('@')[0] != image.split('@')[0]:
+                raise ValueError('The existing Render service does not use the reviewed registry package')
             return self.service(matches[0]['id'])
         if not re.fullmatch(r'rgc-[a-z0-9]+', registry_credential):
             raise ValueError('Supply the approved private registry credential ID')
@@ -195,8 +197,19 @@ class Smoke:
         self.call('/health/live', {200})
         self.call('/health/ready', {200})
 
+    def wait_ready(self):
+        deadline = time.monotonic() + 180
+        while True:
+            try:
+                self.ready()
+                return
+            except (ValueError, OSError):
+                if time.monotonic() >= deadline:
+                    raise ValueError('Render edge readiness timed out') from None
+                time.sleep(4)
+
     def edge(self):
-        self.ready()
+        self.wait_ready()
         headers, _ = self.call('/', {200})
         if not headers.get('Strict-Transport-Security'):
             raise ValueError('Render HTTPS response lacks HSTS')
