@@ -147,9 +147,8 @@ export const QrLabelPrint: React.FC = () => {
         >
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
           <div>
-            <strong className="font-semibold">AssetAdmin Role Required:</strong> Server-issued 64-hex{" "}
-            <span className="font-mono">qrToken</span> values are returned only to{" "}
-            <span className="font-mono">AssetAdmin</span> users can view printable QR asset labels.
+            <strong className="font-semibold">AssetAdmin Role Required:</strong> Printable QR asset labels are available only to{" "}
+            <span className="font-mono">AssetAdmin</span> users.
           </div>
         </div>
       )}
