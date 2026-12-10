@@ -664,7 +664,7 @@
     "Goldtech.Desktop.Core.Tests.XamlAccessibilityLintTests.Visible_button_text_is_contained_in_the_accessible_name(folder: \"Rma\")"
   ],
   "desktop-integration-count": 9,
-  "web-count": 27,
+  "web-count": 31,
   "mobile-count": 38,
   "web": [
     "AI document draft contract never exposes suggestion text when status is needs_clarification",
@@ -682,6 +682,10 @@
     "Stable command idempotency keys persists the same key across retries of identical commandUrl + version + body",
     "Stable command idempotency keys preserves key on transient/network errors and rotates only on definitive non-retryable 4xx",
     "Stable command idempotency keys rotates the key when body, version, or commandUrl changes",
+    "Web accessibility and rendering invariants exposes buttonVariants with focus ring and variant styles for Link navigation",
+    "Web accessibility and rendering invariants never nests <button> inside <a> or <a> inside <button> across list and intake views",
+    "Web accessibility and rendering invariants renders ManualIntakeForm with associated labels, aria-pressed channel buttons, and consistent focus rings",
+    "Web accessibility and rendering invariants renders Sidebar mobile drawer with dialog role, aria-label, and close button",
     "apiClient attaches If-Match header when version is supplied",
     "apiClient blocks non-same-origin absolute and protocol-relative URLs",
     "apiClient enforces max 128-character nonblank Idempotency-Key on POST requests",

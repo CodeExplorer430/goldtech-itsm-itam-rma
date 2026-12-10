@@ -111,7 +111,10 @@ export const ManualIntakeForm: React.FC = () => {
       </div>
 
       {errorMsg && (
-        <div className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+        >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <div>{errorMsg}</div>
         </div>
@@ -135,16 +138,24 @@ export const ManualIntakeForm: React.FC = () => {
         <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6 shadow-2xs">
           {/* Channel Selector */}
           <div>
-            <label className="block text-xs font-semibold text-text-primary mb-1.5">
+            <span
+              id="manual-intake-channel-label"
+              className="block text-xs font-semibold text-text-primary mb-1.5"
+            >
               Intake Channel <span className="text-status-danger">*</span>
-            </label>
-            <div className="grid grid-cols-4 gap-2">
+            </span>
+            <div
+              role="group"
+              aria-labelledby="manual-intake-channel-label"
+              className="grid grid-cols-4 gap-2"
+            >
               {(["Phone", "Viber", "WalkIn", "VoIP"] as IntakeChannel[]).map((c) => (
                 <button
                   type="button"
                   key={c}
+                  aria-pressed={channel === c}
                   onClick={() => setChannel(c)}
-                  className={`flex items-center justify-center py-2 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`flex items-center justify-center py-2 rounded-md border text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring ${
                     channel === c
                       ? "border-brand-primary bg-brand-primary text-white"
                       : "border-border-default bg-canvas text-text-primary hover:bg-surface-secondary"
@@ -167,7 +178,7 @@ export const ManualIntakeForm: React.FC = () => {
               placeholder="Leave blank to record under supervisor account..."
               value={requesterId}
               onChange={(e) => setRequesterId(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary font-mono focus:outline-none focus:ring-1 focus:ring-brand-primary"
+              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary font-mono focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
@@ -184,7 +195,7 @@ export const ManualIntakeForm: React.FC = () => {
               placeholder="e.g. Workstation 4 continuous stationery jamming"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
@@ -201,7 +212,7 @@ export const ManualIntakeForm: React.FC = () => {
               placeholder="Record the caller's verbatim statement and observed symptoms..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-primary font-sans"
+              className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring font-sans"
             />
           </div>
 

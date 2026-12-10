@@ -19,7 +19,7 @@ import {
   shouldRotateCommandKey,
 } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
-import { Button } from "../../components/ui/Button";
+import { Button, buttonVariants } from "../../components/ui/Button";
 
 export const AssetCreate: React.FC = () => {
   const navigate = useNavigate();
@@ -284,10 +284,8 @@ export const AssetCreate: React.FC = () => {
 
         {/* Action Buttons */}
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-default">
-          <Link to="/assets">
-            <Button type="button" variant="outline" size="sm">
-              Cancel
-            </Button>
+          <Link to="/assets" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Cancel
           </Link>
           <Button
             type="submit"
