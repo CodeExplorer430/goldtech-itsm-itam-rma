@@ -85,7 +85,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Inspection record committed to backend authority.'),
+          content: const Text('Inspection record saved.'),
           backgroundColor: statusColors.success,
         ),
       );

@@ -113,7 +113,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                         Icon(Icons.cloud_off, size: 40, color: statusColors.warning),
                         const SizedBox(height: 12),
                         Text(
-                          isNetwork ? 'Backend Asset Service Unreachable' : 'Task Queue Notice',
+                          isNetwork ? 'Asset Service Unreachable' : 'Task Queue Notice',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onSurface,

@@ -77,7 +77,7 @@ export const TicketList: React.FC = () => {
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-text-primary">Service Request Queue</h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Resource-scoped operational tickets retrieved directly from ASP.NET Core API.
+            Support tickets scoped to your account and role.
           </p>
         </div>
         <div className="flex items-center gap-2">

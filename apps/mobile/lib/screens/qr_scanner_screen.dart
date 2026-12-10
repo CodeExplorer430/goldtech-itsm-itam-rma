@@ -269,7 +269,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                     Expanded(
                       child: Text(
                         _isProcessing
-                            ? 'Validating token with server authority...'
+                            ? 'Looking up asset...'
                             : 'Align 240×240 frame with asset QR code',
                         style: const TextStyle(color: Colors.white, fontSize: 12),
                       ),

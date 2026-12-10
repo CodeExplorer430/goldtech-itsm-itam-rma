@@ -97,7 +97,7 @@ export function LandingPage() {
               </div>
               <p className="landing-hero-note mt-5 flex items-center gap-2 text-sm text-ink-muted">
                 <LockKeyhole className="size-4 text-brand" aria-hidden="true" />
-                The ASP.NET Core API remains the sole authority for identity, permissions, and workflow state.
+                Identity, permissions, and service workflow records are managed centrally by Goldtech.
               </p>
             </div>
 
@@ -107,8 +107,8 @@ export function LandingPage() {
               <div className="relative overflow-hidden rounded-2xl border border-brand/20 bg-brand-strong p-6 text-on-brand shadow-xl">
                 <div className="flex items-center justify-between gap-4 border-b border-on-brand/15 pb-4">
                   <div>
-                    <p className="text-sm font-semibold">Authoritative Shared Record</p>
-                    <p className="mt-0.5 font-mono text-xs text-on-brand-muted">TCK-2026-0042 · Pilot Verification</p>
+                    <p className="text-sm font-semibold">Shared Service Record</p>
+                    <p className="mt-0.5 font-mono text-xs text-on-brand-muted">TCK-2026-0042 · Hardware Support</p>
                   </div>
                   <span className="rounded-full bg-on-brand/15 px-3 py-1 text-xs font-semibold">Assigned</span>
                 </div>
@@ -116,7 +116,7 @@ export function LandingPage() {
                   <div>
                     <h2 className="text-2xl font-semibold tracking-[-0.02em]">Workstation powers on but no display</h2>
                     <p className="mt-2 text-sm leading-6 text-on-brand-muted">
-                      Original employee request remains immutable in Web, while diagnostic assessment and component replacements are executed in the WPF Workbench.
+                      Original employee request remains immutable in Web, while diagnostic assessment and component replacements are executed in the Desktop Workbench.
                     </p>
                   </div>
                   <div className="rounded-xl border border-line bg-surface p-4 text-ink shadow-sm">
@@ -128,8 +128,8 @@ export function LandingPage() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-on-brand/15 pt-4 text-xs text-on-brand-muted">
                   <span>Intake: Web Portal</span>
-                  <span>ETag: "1-verified"</span>
-                  <span>Discipline: ADR-0007 Diagnosis Gate</span>
+                  <span>Status: Verified Diagnosis</span>
+                  <span>Workflow: Technician Review</span>
                 </div>
               </div>
             </div>
@@ -142,7 +142,7 @@ export function LandingPage() {
             <div className="mb-10 max-w-2xl">
               <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">Client software ecosystem</h2>
               <p className="mt-3 text-base text-ink-muted">
-                Each client operates within its strict platform domain. Installers and application packages require verifiable CI release provenance.
+                Each client is tailored to its operational role, with downloadable packages and SHA-256 checksums for verification.
               </p>
             </div>
 
@@ -156,7 +156,7 @@ export function LandingPage() {
                     </span>
                     <div>
                       <h3 className="text-lg font-semibold">Web Service Portal</h3>
-                      <p className="text-xs text-ink-muted">Browser • React 19 + TypeScript</p>
+                      <p className="text-xs text-ink-muted">Browser · Web Application</p>
                     </div>
                   </div>
                   <p className="mt-4 text-sm leading-6 text-ink-muted">
@@ -275,7 +275,6 @@ export function LandingPage() {
       <footer className="landing-footer-surface border-t border-line py-8 text-sm text-ink-muted">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-5 sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12">
           <p>Goldtech International Distributors, Inc. · Enterprise Service Portal</p>
-          <p>ASP.NET Core Authority · Release Manifest Verified</p>
         </div>
       </footer>
     </div>
