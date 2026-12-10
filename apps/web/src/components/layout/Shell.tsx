@@ -31,7 +31,7 @@ export const Shell: React.FC = () => {
         <div className="flex flex-col items-center gap-3 text-center max-w-sm">
           <div className="h-8 w-8 animate-spin rounded-full border-3 border-brand-primary border-t-transparent" />
           <span className="text-xs text-text-secondary font-medium">
-            Connecting to session authority...
+            Verifying session...
           </span>
           {slowWarmup && (
             <span className="text-3xs text-text-secondary/80">

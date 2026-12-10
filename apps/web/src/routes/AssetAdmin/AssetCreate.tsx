@@ -170,7 +170,7 @@ export const AssetCreate: React.FC = () => {
             <span>Authoritative Asset Identifiers</span>
           </div>
           <p className="text-3xs leading-relaxed">
-            Service tags and 64-character hexadecimal QR tokens are allocated exclusively by the backend database upon transaction commit.
+            Service tags and QR tokens are generated automatically when the asset is registered.
           </p>
         </div>
 

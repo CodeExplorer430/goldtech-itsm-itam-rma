@@ -34,7 +34,7 @@ export const ManualIntakeForm: React.FC = () => {
           <ShieldAlert className="mx-auto h-8 w-8 text-status-warning" />
           <h2 className="text-sm font-bold text-text-primary">Operator Intake Permission Required</h2>
           <p className="text-xs text-text-secondary leading-relaxed">
-            Per backend contract policy, recording manual requests on behalf of other employees or via non-Web channels (Phone, Viber, Walk-In, VoIP) is restricted to authenticated Technicians and Supervisors.
+            Recording manual requests on behalf of other employees or via non-Web channels (Phone, Viber, Walk-In, VoIP) is restricted to authenticated Technicians and Supervisors.
           </p>
           <div className="pt-2">
             <Button variant="outline" size="sm" onClick={() => navigate("/")}>

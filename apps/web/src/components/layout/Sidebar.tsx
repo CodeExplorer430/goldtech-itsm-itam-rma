@@ -130,7 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Helpdesk Section */}
       <div>
         <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-          Service Desk (Active Pilot)
+          Service Desk
         </p>
         <div className="space-y-0.5">
           <NavLink to="/" end className={navItemClass} onClick={handleLinkClick}>
@@ -201,8 +201,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <aside className="hidden md:flex w-56 border-r border-border-default bg-surface-pure p-3 shrink-0 flex-col justify-between min-h-[calc(100vh-3.5rem)]">
         {navContent}
         <div className="pt-3 border-t border-border-default px-2 text-3xs text-text-secondary">
-          <p className="font-semibold text-text-primary">Academic Pilot Slice A–B</p>
-          <p className="mt-0.5">Authority: ASP.NET Core API</p>
+          <p className="font-semibold text-text-primary">Goldtech Service Portal</p>
         </div>
       </aside>
 
@@ -243,8 +242,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             <div className="pt-3 border-t border-border-default text-3xs text-text-secondary">
-              <p className="font-semibold text-text-primary">Academic Pilot Slice A–B</p>
-              <p className="mt-0.5">Authority: ASP.NET Core API</p>
+              <p className="font-semibold text-text-primary">Goldtech Service Portal</p>
             </div>
           </div>
         </div>

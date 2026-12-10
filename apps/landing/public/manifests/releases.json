@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.0.0",
   "repository": "CodeExplorer430/goldtech-itsm-itam-rma",
-  "lastUpdated": "2026-12-10T07:33:24Z",
+  "lastUpdated": "2026-12-10T08:24:56Z",
   "releases": [
     {
       "platform": "windows-x64",
@@ -13,10 +13,10 @@
       "fileSize": 66027885,
       "checksumSha256": "344e537a94cfa1178f8c7106c693a6db9c5635e0878e3a53b1d681c35e6a1852",
       "signatureStatus": "unsigned",
-      "distributionUrl": "https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/releases/download/v1.0.0-staging-3417fc41/Goldtech.Desktop-1.0.0-win-x64.zip",
-      "publishedAt": "2026-12-10T07:33:24Z",
+      "distributionUrl": "https://pub-a3e25b68ddfc4c75b30c079873cca8f0.r2.dev/releases/v1.0.0-staging/Goldtech.Desktop-1.0.0-win-x64.zip",
+      "publishedAt": "2026-12-10T08:24:56Z",
       "isAvailable": true,
-      "notes": "Unsigned portable Windows x64 ZIP built from baf8117f for approved origin https://goldtech-synthetic-preview.onrender.com (authorized repository download). Interactive Windows 11 UI checks remain outstanding."
+      "notes": "Unsigned portable Windows x64 ZIP built from baf8117f for https://goldtech-synthetic-preview.onrender.com (public Cloudflare R2 download). Interactive Windows 11 UI checks remain outstanding."
     },
     {
       "platform": "android-arm64",
@@ -24,14 +24,14 @@
       "architecture": "arm64",
       "version": "0.1.0",
       "minimumOs": "Android 7.0 (API 24)+",
-      "buildSha": "3417fc4151755f79b3c7d4e87a2fddd9e0e45398",
+      "buildSha": "a346583205db96885a327cb800055c4da69f0db2",
       "fileSize": 35050047,
-      "checksumSha256": "531e488dda82bac2d199556d4e0bdd12c9d14b514eedefe53dab39eb4f5d7759",
+      "checksumSha256": "827e5c35784d68a8bff64d587e4a92f10d3a2a07fe2f23d638053e677be3a8e2",
       "signatureStatus": "test-signed",
-      "distributionUrl": "https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/releases/download/v1.0.0-staging-3417fc41/Goldtech.Field-0.1.0-arm64-v8a.apk",
-      "publishedAt": "2026-12-10T07:33:24Z",
+      "distributionUrl": "https://pub-a3e25b68ddfc4c75b30c079873cca8f0.r2.dev/releases/v1.0.0-staging/Goldtech.Field-0.1.0-arm64-v8a.apk",
+      "publishedAt": "2026-12-10T08:24:56Z",
       "isAvailable": true,
-      "notes": "Test-signed Android arm64 evaluation APK built from 3417fc41 (30s cloud timeouts) for approved origin https://goldtech-synthetic-preview.onrender.com (authorized repository download). Not a production-signed release."
+      "notes": "Test-signed Android arm64 evaluation APK built from a3465832 for https://goldtech-synthetic-preview.onrender.com (public Cloudflare R2 download). Not a production-signed release."
     }
   ]
 }
