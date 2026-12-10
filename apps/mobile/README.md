@@ -1,3 +1,3 @@
 # Flutter Android field starter
 
-Flutter SDK unavailable during generation, so this directory has a minimal `pubspec.yaml`, Dart UI and widget test but **no generated native Android host**. Run `flutter create --platforms=android .` here, inspect overwrites, `flutter pub get`, `flutter analyze`, `flutter test`; commit generated Android runner and `pubspec.lock`. QR scanner dependency and permissions are intentionally deferred to the accepted field spec.
+Includes the generated native Android host (`android/`), `pubspec.lock`, and QR scanner integration (`mobile_scanner` with `android.permission.CAMERA`). Run `flutter pub get`, `flutter analyze`, `flutter test`, and `flutter build apk --release --target-platform android-arm64` here.
