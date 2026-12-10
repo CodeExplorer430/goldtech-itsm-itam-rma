@@ -22,7 +22,7 @@ extension MobileApiServiceField on MobileApiService {
     final uri = Uri.parse('$baseUrl/api/v1/assets/qr/${Uri.encodeComponent(cleanToken)}');
     final response = await _send(
       () => _client.get(uri, headers: _buildHeaders()),
-      timeout: const Duration(seconds: 8),
+      timeout: const Duration(seconds: 30),
       networkErrorMessage: 'Cannot connect to backend service',
     );
 
@@ -50,7 +50,7 @@ extension MobileApiServiceField on MobileApiService {
     final uri = Uri.parse('$baseUrl/api/v1/assets?limit=25');
     final response = await _send(
       () => _client.get(uri, headers: _buildHeaders()),
-      timeout: const Duration(seconds: 8),
+      timeout: const Duration(seconds: 30),
       networkErrorMessage: 'Cannot reach asset service',
     );
 
@@ -83,7 +83,7 @@ extension MobileApiServiceField on MobileApiService {
     final uri = Uri.parse('$baseUrl/api/v1/assets/${Uri.encodeComponent(assetId)}/inspections?limit=25');
     final response = await _send(
       () => _client.get(uri, headers: _buildHeaders()),
-      timeout: const Duration(seconds: 8),
+      timeout: const Duration(seconds: 30),
       networkErrorMessage: 'Cannot load inspection history',
     );
 
@@ -114,7 +114,7 @@ extension MobileApiServiceField on MobileApiService {
     final uri = Uri.parse('$baseUrl/api/v1/assets/${Uri.encodeComponent(assetId)}/history?limit=25');
     final response = await _send(
       () => _client.get(uri, headers: _buildHeaders()),
-      timeout: const Duration(seconds: 8),
+      timeout: const Duration(seconds: 30),
       networkErrorMessage: 'Cannot load asset history',
     );
 
@@ -162,7 +162,7 @@ extension MobileApiServiceField on MobileApiService {
         headers: headers,
         body: jsonEncode(submission.toApiJson()),
       ),
-      timeout: const Duration(seconds: 8),
+      timeout: const Duration(seconds: 30),
       networkErrorMessage: 'Cannot submit inspection',
     );
 
