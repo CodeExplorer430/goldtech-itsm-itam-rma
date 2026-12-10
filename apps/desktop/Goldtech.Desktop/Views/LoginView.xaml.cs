@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Goldtech.Desktop.Core.ViewModels;
 
@@ -10,13 +12,52 @@ public partial class LoginView : UserControl
     public LoginView()
     {
         InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            UpdateBackdropForContrast();
+            AnimateCardEntrance();
+        };
+        SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
+        Unloaded += (_, _) => SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         IsVisibleChanged += (_, e) =>
         {
             if (e.NewValue is true)
             {
+                UpdateBackdropForContrast();
+                AnimateCardEntrance();
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, () => UsernameBox.Focus());
             }
         };
+    }
+
+    private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.HighContrast))
+        {
+            Dispatcher.BeginInvoke(UpdateBackdropForContrast);
+        }
+    }
+
+    private void UpdateBackdropForContrast()
+    {
+        HeroBackdrop.Visibility = SystemParameters.HighContrast ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void AnimateCardEntrance()
+    {
+        if (!SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)
+        {
+            LoginCard.BeginAnimation(OpacityProperty, null);
+            LoginCardTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
+            LoginCard.Opacity = 1;
+            LoginCardTransform.Y = 0;
+            return;
+        }
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(320);
+        LoginCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        LoginCardTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation(14, 0, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
     }
 
     private void OnAboutClick(object sender, RoutedEventArgs e) => (Window.GetWindow(this) as MainWindow)?.ShowAbout();

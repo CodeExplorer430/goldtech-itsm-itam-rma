@@ -3,6 +3,7 @@ import '../main.dart';
 import '../models/asset_model.dart';
 import '../models/inspection_model.dart';
 import '../services/api_service.dart';
+import '../widgets/field_transitions.dart';
 import 'inspection_form_screen.dart';
 
 class AssetDetailScreen extends StatefulWidget {
@@ -39,7 +40,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
   Future<void> _openInspectionForm() async {
     final updatedAsset = await Navigator.push<AssetModel>(
       context,
-      MaterialPageRoute(
+      FieldPageRoute(
         builder: (context) => InspectionFormScreen(
           asset: _asset,
           apiService: widget.apiService,

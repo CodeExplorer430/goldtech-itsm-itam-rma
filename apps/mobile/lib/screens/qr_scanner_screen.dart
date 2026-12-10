@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../main.dart';
 import '../services/api_service.dart';
+import '../widgets/field_transitions.dart';
 import 'asset_detail_screen.dart';
 
 class QrScannerScreen extends StatefulWidget {
@@ -69,7 +70,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       if (!mounted) return;
       await Navigator.push(
         context,
-        MaterialPageRoute(
+        FieldPageRoute(
           builder: (context) => AssetDetailScreen(
             asset: asset,
             apiService: widget.apiService,

@@ -25,6 +25,7 @@
     <!-- Built by ../tools/make-brand-assets.sh from the supplied raster logo; every frame is a downscale. -->
     <Resource Include="Assets\goldtech.ico" />
     <Resource Include="Assets\goldtech-mark.png" />
+    <Resource Include="Assets\hq-hero.jpg" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import '../models/field_task_model.dart';
 import '../services/api_service.dart';
+import '../widgets/field_transitions.dart';
 import 'asset_detail_screen.dart';
 
 class TaskListScreen extends StatefulWidget {
@@ -42,7 +43,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
   Future<void> _openAssetDetail(FieldTaskModel task) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
+      FieldPageRoute(
         builder: (context) => AssetDetailScreen(
           asset: task.asset,
           apiService: widget.apiService,

@@ -87,7 +87,7 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    // The only motion in the app: a short fade so a page switch reads as one. Off when Windows animations are off.
+    // Crisp page switch transition (opacity + subtle vertical settle). Disabled automatically when Windows animations are off or High Contrast is active.
     private void FadeInPage(string? property)
     {
         FrameworkElement? page = property switch
@@ -97,9 +97,18 @@ public partial class MainWindow : FluentWindow
             nameof(ShellViewModel.ShowModule) or nameof(ShellViewModel.ActiveModule) when Shell.ShowModule => ModuleHost,
             _ => null,
         };
-        if (page is not null && SystemParameters.ClientAreaAnimation)
+        if (page is not null && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
         {
-            page.BeginAnimation(OpacityProperty, new DoubleAnimation(0.4, 1, TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop });
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var duration = TimeSpan.FromMilliseconds(180);
+            if (page.RenderTransform is not TranslateTransform translate)
+            {
+                translate = new TranslateTransform();
+                page.RenderTransform = translate;
+            }
+
+            page.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+            translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
         }
     }
 

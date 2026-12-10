@@ -79,7 +79,7 @@
           <Border x:Name="Back" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="6">
             <Grid>
               <Border x:Name="Bar" Width="3" Height="18" CornerRadius="1.5" HorizontalAlignment="Left"
-                      Background="{DynamicResource Brush.Gold}" Visibility="Hidden" />
+                      Background="{DynamicResource Brush.Gold}" Opacity="0" Visibility="Hidden" />
               <ContentPresenter Margin="10,6,6,6" VerticalAlignment="Center" />
             </Grid>
           </Border>
@@ -90,6 +90,20 @@
             <Trigger Property="app:Nav.IsCurrent" Value="True">
               <Setter TargetName="Back" Property="Background" Value="{DynamicResource Brush.Surface}" />
               <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16" />
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1" />
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
               <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
