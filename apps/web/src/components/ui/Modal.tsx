@@ -106,7 +106,7 @@ export const Modal: React.FC<ModalProps> = ({
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
+        className="modal-backdrop-enter fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -116,7 +116,7 @@ export const Modal: React.FC<ModalProps> = ({
         ref={dialogRef}
         tabIndex={-1}
         className={clsx(
-          "relative w-full rounded-2xl bg-white p-6 shadow-2xl transition-all border border-slate-200 z-10 max-h-[90vh] overflow-y-auto focus:outline-none",
+          "modal-panel-enter relative w-full rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 z-10 max-h-[90vh] overflow-y-auto focus:outline-none",
           maxWidthStyles[maxWidth]
         )}
       >

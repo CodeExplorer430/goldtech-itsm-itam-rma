@@ -115,7 +115,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const navItemClass = ({ isActive }: { isActive: boolean }) =>
     clsx(
-      "group flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring",
+      "group flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-focus-ring",
       isActive
         ? "active bg-brand-primary text-white shadow-2xs font-semibold"
         : "text-text-primary hover:bg-surface-secondary"
@@ -215,7 +215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           {/* Backdrop */}
           <div
-            className="fixed inset-0 bg-text-primary/40 backdrop-blur-2xs transition-opacity"
+            className="drawer-backdrop-enter fixed inset-0 bg-text-primary/40 backdrop-blur-2xs"
             onClick={onClose}
             aria-hidden="true"
           />
@@ -224,7 +224,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div
             ref={drawerRef}
             tabIndex={-1}
-            className="fixed inset-y-0 left-0 w-64 max-w-[80vw] bg-surface-pure border-r border-border-default p-4 shadow-xl flex flex-col justify-between z-10 animate-in slide-in-from-left duration-200 focus:outline-none"
+            className="drawer-panel-enter fixed inset-y-0 left-0 w-64 max-w-[80vw] bg-surface-pure border-r border-border-default p-4 shadow-xl flex flex-col justify-between z-10 focus:outline-none"
           >
             <div>
               <div className="flex items-center justify-between pb-3 mb-3 border-b border-border-default">

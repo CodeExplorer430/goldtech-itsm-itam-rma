@@ -5,7 +5,7 @@ export type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "gh
 export type ButtonSize = "sm" | "md" | "lg";
 
 const baseStyles =
-  "inline-flex items-center justify-center font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring focus:ring-offset-1 disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+  "inline-flex items-center justify-center font-medium rounded-md transition-[background-color,border-color,color,transform,box-shadow] duration-150 active:scale-[0.985] focus:outline-none focus:ring-2 focus:ring-focus-ring focus:ring-offset-1 disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
 
 const sizeStyles: Record<ButtonSize, string> = {
   sm: "px-2.5 py-1 text-xs h-7",

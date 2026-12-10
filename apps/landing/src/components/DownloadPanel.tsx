@@ -1,4 +1,5 @@
-import { Download, LucideIcon, ShieldCheck, ShieldAlert, Cpu } from "lucide-react";
+import { useState } from "react";
+import { Check, Copy, Download, LucideIcon, ShieldCheck, ShieldAlert, Cpu } from "lucide-react";
 import { isSafeDistributionUrl } from "../services/releaseManifest";
 import { PackageType, ReleaseArtifact, SignatureStatus } from "../types/release";
 
@@ -53,7 +54,19 @@ export function DownloadPanel({
   packages,
   wide = false,
 }: DownloadPanelProps) {
+  const [copied, setCopied] = useState(false);
   const primaryArtifact = packages[0]?.artifact;
+
+  const copyChecksum = async () => {
+    if (!primaryArtifact?.checksumSha256 || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(primaryArtifact.checksumSha256);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard access denied; checksum remains selectable text.
+    }
+  };
   const hasAvailableDownload = packages.some((pkg) =>
     Boolean(pkg.artifact?.isAvailable && isSafeDistributionUrl(pkg.artifact?.distributionUrl))
   );
@@ -67,7 +80,7 @@ export function DownloadPanel({
 
   return (
     <article
-      className={`landing-download-panel rounded-2xl p-5 sm:p-6 ${
+      className={`landing-download-panel landing-interactive-card rounded-2xl p-5 sm:p-6 ${
         wide
           ? "bg-brand-strong text-on-brand shadow-[0_14px_38px_rgba(35,52,73,0.12)]"
           : "landing-light-card border border-line bg-surface text-ink"
@@ -168,10 +181,34 @@ export function DownloadPanel({
                     : primaryArtifact.buildSha.slice(0, 8)}
                 </dd>
               </div>
-              <div className="flex items-center gap-1.5 sm:col-span-2">
-                <dt className="shrink-0 font-medium">SHA-256:</dt>
-                <dd className="font-mono break-all">
-                  {primaryArtifact.checksumSha256 ?? "Pending CI verification"}
+              <div className="flex items-start gap-1.5 sm:col-span-2">
+                <dt className="shrink-0 font-medium pt-0.5">SHA-256:</dt>
+                <dd className="flex flex-wrap items-center gap-2 font-mono break-all">
+                  <span>{primaryArtifact.checksumSha256 ?? "Pending CI verification"}</span>
+                  {primaryArtifact.checksumSha256 && (
+                    <button
+                      type="button"
+                      onClick={copyChecksum}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-sans text-[11px] font-semibold transition cursor-pointer ${
+                        wide
+                          ? "bg-on-brand/12 text-on-brand hover:bg-on-brand/20"
+                          : "bg-surface-secondary text-brand hover:bg-brand/10"
+                      }`}
+                      aria-label={`Copy SHA-256 checksum for ${title}`}
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="size-3" aria-hidden="true" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="size-3" aria-hidden="true" />
+                          Copy
+                        </>
+                      )}
+                    </button>
+                  )}
                 </dd>
               </div>
               {primaryArtifact.notes && (
@@ -200,7 +237,7 @@ export function DownloadPanel({
                 href={safeUrl}
                 rel="noopener noreferrer"
                 download
-                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition ${
+                className={`landing-primary-action inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold ${
                   wide ? "bg-on-brand text-brand shadow hover:bg-on-brand/90" : "bg-brand text-on-brand hover:bg-brand-hover"
                 }`}
                 title={titleMsg}
