@@ -125,7 +125,7 @@ extension MobileApiServiceAuth on MobileApiService {
       final uri = Uri.parse('$baseUrl/api/v1/auth/logout');
       await _send(
         () => _client.post(uri, headers: _buildHeaders(tokenOverride: token)),
-        timeout: const Duration(seconds: 4),
+        timeout: const Duration(seconds: 10),
         networkErrorMessage: 'Cannot reach authentication server to revoke session',
       );
     } catch (_) {
@@ -138,7 +138,7 @@ extension MobileApiServiceAuth on MobileApiService {
     final uri = Uri.parse('$baseUrl/api/v1/auth/me');
     final response = await _send(
       () => _client.get(uri, headers: _buildHeaders(tokenOverride: token)),
-      timeout: const Duration(seconds: 8),
+      timeout: const Duration(seconds: 30),
       networkErrorMessage: 'Cannot verify session',
     );
 
@@ -181,7 +181,7 @@ extension MobileApiServiceAuth on MobileApiService {
         headers: _buildHeaders(includeAuth: false),
         body: jsonEncode({'username': trimmedUsername, 'password': password, 'useCookies': false}),
       ),
-      timeout: const Duration(seconds: 8),
+      timeout: const Duration(seconds: 30),
       networkErrorMessage: 'Cannot connect to authentication service',
     );
 
@@ -235,7 +235,7 @@ extension MobileApiServiceAuth on MobileApiService {
     final uri = Uri.parse('$baseUrl/api/v1/auth/me');
     final response = await _send(
       () => _client.get(uri, headers: _buildHeaders()),
-      timeout: const Duration(seconds: 8),
+      timeout: const Duration(seconds: 30),
       networkErrorMessage: 'Cannot verify session',
     );
 
@@ -265,7 +265,7 @@ extension MobileApiServiceAuth on MobileApiService {
     final uri = Uri.parse('$baseUrl/api/v1/auth/logout');
     final response = await _send(
       () => _client.post(uri, headers: _buildHeaders(tokenOverride: token)),
-      timeout: const Duration(seconds: 6),
+      timeout: const Duration(seconds: 15),
       networkErrorMessage: 'Cannot reach authentication server to revoke session',
     );
 
