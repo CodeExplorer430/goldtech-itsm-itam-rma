@@ -41,9 +41,9 @@ export const LoginForm: React.FC = () => {
             <div className="inline-flex items-center gap-2.5 rounded-xl bg-white/95 px-3.5 py-2 shadow-sm">
               <BrandLogo variant="auth" />
             </div>
-            <h1 className="mt-8 text-4xl font-semibold tracking-[-0.03em] leading-[1.08] text-balance text-white">
+            <p className="mt-8 text-4xl font-semibold tracking-[-0.03em] leading-[1.08] text-balance text-white">
               One accountable service record across every Goldtech operation.
-            </h1>
+            </p>
             <p className="mt-4 max-w-[48ch] text-sm leading-6 text-[#d5e7f8]">
               Sign in to manage employee support tickets, Goldtech-owned hardware custody and QR labels, and isolated customer product RMA cases.
             </p>
@@ -67,9 +67,9 @@ export const LoginForm: React.FC = () => {
             <div className="lg:hidden">
               <BrandLogo variant="auth" />
             </div>
-            <h2 className="text-lg sm:text-xl font-bold text-text-primary leading-tight mt-3 lg:mt-0">
+            <h1 className="text-lg sm:text-xl font-bold text-text-primary leading-tight mt-3 lg:mt-0">
               Service Portal Sign In
-            </h2>
+            </h1>
             <p className="text-xs text-text-secondary mt-1">
               Role-Scoped Identity &amp; Session Gateway
             </p>
