@@ -128,13 +128,28 @@ class Render:
             self.api(path + '/env-vars', [dict(key=k, value=v) for k, v in settings.items()], method='PUT')
             if self.environment(service) != settings:
                 raise ValueError('Render runtime environment does not match')
-        if 'deploy_id' not in pending:
+        def new_deploys():
             new = [d for d in self.current(service) if d['id'] not in pending['previous_ids']]
             if len(new) > 1:
                 raise ValueError('Concurrent Render deployments require reconciliation')
+            return new
+
+        if 'deploy_id' in pending:
+            if not re.fullmatch(DEPLOY_ID, pending['deploy_id']):
+                raise ValueError('Invalid recorded Render deployment ID')
+        else:
+            new = new_deploys()
+            if not new and pending.get('requested'):
+                raise ValueError('Prior Render deploy request has an unknown outcome')
+        service_state, _ = self.service(service)
+        if service_state['suspended'] == 'suspended':
+            if service_state.get('imagePath') != image:
+                raise ValueError('Suspended Render service points to another image')
+            self.set_suspended(service, False)
+            if 'deploy_id' not in pending:
+                new = new_deploys()
+        if 'deploy_id' not in pending:
             if not new:
-                if pending.get('requested'):
-                    raise ValueError('Prior Render deploy request has an unknown outcome')
                 pending['requested'] = True
                 ledger.write(phase_name, pending)
                 new = [self.api(path + '/deploys', {'imageUrl': image})]
@@ -215,6 +230,26 @@ class Smoke:
         headers, _ = self.call('/', {200})
         if not headers.get('Strict-Transport-Security'):
             raise ValueError('Render HTTPS response lacks HSTS')
+        expected = {
+            'X-Content-Type-Options': 'nosniff',
+            'Referrer-Policy': 'no-referrer',
+            'Cache-Control': 'no-store',
+            'Content-Security-Policy': "frame-ancestors 'none'",
+        }
+        if any(headers.get(name) != value for name, value in expected.items()):
+            raise ValueError('Render security headers differ from the reviewed ingress policy')
+        self.call('/openapi/v1.json', {404})
+        problem_headers, problem = self.call('/api/v1/auth/login', {400}, payload={'username': '', 'password': ''})
+        if (problem_headers.get('Content-Type', '').split(';', 1)[0] != 'application/problem+json'
+                or not isinstance(problem, dict) or problem.get('status') != 400
+                or problem.get('title') != 'Invalid login input'
+                or set(problem) - {'type', 'title', 'status', 'code', 'correlationId'}
+                or problem.get('code', 'http_400') != 'http_400'
+                or not isinstance(problem.get('correlationId', ''), str)
+                or not re.fullmatch(r'[0-9A-Za-z:._-]{1,128}', problem.get('correlationId', 'unavailable'))
+                or problem.get('type') not in (None, 'about:blank', 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+                                              'https://www.rfc-editor.org/rfc/rfc9110#section-15.5.1')):
+            raise ValueError('Render returned unexpected or unsanitized ProblemDetails')
         redirect, _ = self.call('/', {301, 302, 307, 308}, origin=self.origin.replace('https:', 'http:', 1))
         if redirect.get('Location', '').rstrip('/') != self.origin:
             raise ValueError('Render HTTP edge did not redirect to its HTTPS origin')
@@ -256,7 +291,7 @@ class Smoke:
         self.call('/api/v1/auth/me', {401})
 
     def rate_limit(self):
-        for i in range(31):
+        for i in range(61):
             status = self.call('/api/v1/auth/login', {400, 429}, payload={}, headers={
                 'X-Forwarded-For': f'192.0.2.{i + 1}'}, return_status=True)
             if status == 429:

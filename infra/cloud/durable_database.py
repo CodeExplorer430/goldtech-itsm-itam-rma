@@ -158,7 +158,7 @@ def seed_twice(image, target, owner, runtime, credentials):
         runs = []
         for _ in range(2):
             result = subprocess.run(
-                ['python3', 'scripts/seed-synthetic-staging.py', '--neon', '--confirm-target', target,
+                ['python3', str(ops.ROOT / 'scripts/seed-synthetic-staging.py'), '--neon', '--confirm-target', target,
                  '--credentials', str(credentials), '--api-dll', str(Path(temp) / 'Goldtech.Api.dll')],
                 check=True, capture_output=True, env=env, timeout=1200)
             ops.require(json.loads(result.stdout) == TOTALS, 'Seed reports unexpected counts')

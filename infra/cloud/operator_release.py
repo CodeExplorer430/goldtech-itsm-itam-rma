@@ -52,30 +52,48 @@ def approved_review(args, ledger, binding, qa):
     ]
     if (comment.get('issue_url') != BASE + '/issues/43' or comment['user']['login'] != OWNER
             or comment.get('author_association') != 'OWNER'
+            or not isinstance(comment.get('body'), str)
             or not set(expected) <= set(comment['body'].splitlines())):
         raise ValueError('Security approval is not bound to this release, QA deployment and reports')
     return file_hashes
+
+
+def validate_scan(data, name, image=None):
+    report = json.loads(data)
+    if (not isinstance(report, dict) or report.get('SchemaVersion') != 2
+            or not isinstance(report.get('Results'), list) or not report['Results']):
+        raise ValueError(f'{name} has no valid Trivy results')
+    if image is not None:
+        metadata = report.get('Metadata')
+        digests = metadata.get('RepoDigests') if isinstance(metadata, dict) else None
+        if not isinstance(digests, list) or image not in digests:
+            raise ValueError('Final image scan does not identify the approved registry image')
+    for group in report['Results']:
+        if (not isinstance(group, dict) or not isinstance(group.get('Target'), str)
+                or not group['Target'] or not isinstance(group.get('Secrets', []), list)
+                or not isinstance(group.get('Vulnerabilities', []), list)):
+            raise ValueError(f'{name} has malformed Trivy findings')
+        if group.get('Secrets'):
+            raise ValueError(f'{name} has a release-blocking secret finding')
+        for item in group.get('Vulnerabilities', []):
+            if not isinstance(item, dict) or item.get('Severity') not in ('UNKNOWN', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'):
+                raise ValueError(f'{name} has a malformed vulnerability finding')
+            if item['Severity'] in ('CRITICAL', 'HIGH'):
+                raise ValueError(f'{name} has a release-blocking vulnerability')
 
 
 def make_reports(args, ledger):
     db.ops.run(['trivy', 'image', '--download-db-only'], 'Refresh Trivy vulnerability database')
     commands = {
         'image-scan.json': ['image', '--scanners', 'vuln,secret', args.image],
-        'dependency-scan.json': ['fs', '--scanners', 'vuln', '--include-dev-deps', str(ROOT)],
+        'dependency-scan.json': ['fs', '--scanners', 'vuln,secret', '--include-dev-deps', str(ROOT)],
     }
     for name, command in commands.items():
         mode, *options = command
         data = db.ops.run(['trivy', mode, '--format', 'json', *options], f'Produce {name}', timeout=900)
         with (ledger.directory / name).open('wb') as file:
             file.write(data)
-    data = (ledger.directory / 'image-scan.json').read_bytes()
-    image_report = json.loads(data)
-    if args.image not in image_report['Metadata'].get('RepoDigests', []) or not image_report.get('Results'):
-        raise ValueError('Final image scan does not identify the approved registry image')
-    for group in image_report['Results']:
-        if group.get('Secrets') or any(v['Severity'] in ('CRITICAL', 'HIGH')
-                                      for v in group.get('Vulnerabilities', [])):
-            raise ValueError('Final image has a release-blocking security finding')
+        validate_scan(data, name, image=args.image if mode == 'image' else None)
     ledger.write('scans', dict(image=args.image, created_at=now(),
                                version=db.ops.run(['trivy', '--version'], 'Scanner version').decode(),
                                reports={name: report_digest(ledger.directory / name) for name in commands}))
@@ -294,7 +312,7 @@ def operate_durable(args, ledger, binding, qa, render, owner, marker):
         smoke.authenticate(smoke_accounts)
         smoke.ready()
     except Exception:
-        rollback(ledger, workspace, render)
+        rollback(ledger, render.workspace, render)
         raise
     result = binding | dict(service_id=service_id, deployment_id=deploy_id, origin=origin, deployed_at=now())
     ledger.write('deployed', result)

@@ -16,7 +16,8 @@ from urllib.parse import unquote, urlsplit
 
 
 PROJECT = "proud-union-14853659"
-DURABLE = "br-billowing-bar-bi2x7s9z"
+DURABLE = "br-cold-surf-bi7vni8w"
+PRODUCTION = "br-billowing-bar-bi2x7s9z"
 PREFIX = "goldtech-migration-rehearsal-"
 DATABASE = "goldtech_synthetic"
 OWNER = "goldtech_synthetic_owner"
@@ -57,7 +58,8 @@ def verify_branch(branch, branch_id):
     expires = branch.get("expires_at")
     require(isinstance(expires, str)
             and datetime.fromisoformat(expires) > datetime.now(timezone.utc)
-            and branch["id"] == branch_id != DURABLE and branch["parent_id"] == DURABLE
+            and branch["id"] == branch_id and branch_id not in (DURABLE, PRODUCTION)
+            and branch["parent_id"] == DURABLE
             and branch["name"].startswith(PREFIX), "Expected an unexpired rehearsal child of the staging branch")
 
 
@@ -261,8 +263,8 @@ def eligible_backup_directory(path):
 
 
 def rehearse(args):
-    require(re.fullmatch(r"br-[a-z0-9-]+", args.branch) and args.branch != DURABLE,
-            "Durable staging is forbidden by the rehearsal command")
+    require(re.fullmatch(r"br-[a-z0-9-]+", args.branch) and args.branch not in (DURABLE, PRODUCTION),
+            "Durable staging and production are forbidden rehearsal targets")
     project = neon("projects", "get", PROJECT)
     require(project["id"] == PROJECT and project["pg_version"] == 18
             and project["region_id"] == "aws-ap-southeast-1", "Unexpected staging Neon project")

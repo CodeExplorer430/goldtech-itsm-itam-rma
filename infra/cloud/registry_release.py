@@ -50,7 +50,7 @@ def verify_image(image, sha):
     ops.run(['docker', 'pull', '--platform', 'linux/amd64', image], 'Pull verified registry release')
     installed, = json.loads(ops.run(['docker', 'image', 'inspect', image], 'Inspect verified executable'))
     if (installed['Id'] != config or installed['Os'] != 'linux' or installed['Architecture'] != 'amd64'
-            or installed['Config']['Labels'].get('org.opencontainers.image.revision') != sha
+            or (installed.get('Config', {}).get('Labels') or {}).get('org.opencontainers.image.revision') != sha
             or image not in installed['RepoDigests']):
         raise ValueError('Pulled executable does not match the registry manifest and source')
     return config

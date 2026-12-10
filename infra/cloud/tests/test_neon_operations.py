@@ -16,7 +16,9 @@ class NeonTargets(unittest.TestCase):
         branch = dict(id="br-example", parent_id=ops.DURABLE, name=ops.PREFIX + "example",
                       expires_at="2099-01-01T00:00:00Z")
         ops.verify_branch(branch, branch["id"])
-        for bad in ({"id": ops.DURABLE}, {"parent_id": None}, {"name": "production"},
+        self.assertEqual(ops.DURABLE, "br-cold-surf-bi7vni8w")
+        for bad in ({"id": ops.DURABLE}, {"id": "br-billowing-bar-bi2x7s9z"},
+                    {"parent_id": "br-billowing-bar-bi2x7s9z"}, {"parent_id": None}, {"name": "production"},
                     {"expires_at": None}, {"expires_at": "2020-01-01T00:00:00Z"}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 ops.verify_branch(branch | bad, (branch | bad)["id"])
@@ -70,7 +72,7 @@ class NeonTargets(unittest.TestCase):
                     ops.rehearse(args)
             backup.assert_not_called()
 
-    def check_restore_cleanup(self, failed_at=None):
+    def check_restore_cleanup(self, failed_at=None, *, verify_data=False):
         container_id = "a" * 64
         commands = []
 
@@ -78,6 +80,8 @@ class NeonTargets(unittest.TestCase):
             commands.append(command)
             if command[:2] == ["pg_dump", "--version"]:
                 return b"pg_dump (PostgreSQL) 18.4\n"
+            if command[:2] == ["pg_dump", "--data-only"]:
+                return b"INSERT INTO example VALUES (1);"
             if command and command[0] == "pg_dump":
                 return b"dump"
             if command and command[0] == "gpg":
@@ -93,6 +97,8 @@ class NeonTargets(unittest.TestCase):
                 raise ops.RehearsalError("start failed")
             if command[:3] == ["docker", "exec", "-i"] and "pg_isready" in command:
                 return b""
+            if command[:3] == ["docker", "exec", "-i"] and "--data-only" in command:
+                return b"INSERT INTO example VALUES (2);" if failed_at == "data" else b"INSERT INTO example VALUES (1);"
             if command[:3] == ["docker", "exec", "-i"] and "pg_dump" in command:
                 return b"schema"
             return b""
@@ -106,13 +112,20 @@ class NeonTargets(unittest.TestCase):
             passphrase.write_text("secret")
             if failed_at:
                 with self.assertRaises(ops.RehearsalError):
-                    ops.backup_restore({}, archive, passphrase)
+                    ops.backup_restore({}, archive, passphrase, verify_data=verify_data)
             else:
-                ops.backup_restore({}, archive, passphrase)
+                ops.backup_restore({}, archive, passphrase, verify_data=verify_data)
 
         cleanup = next(command for command in commands if command[:3] == ["docker", "rm", "-fv"])
         self.assertEqual(["docker", "rm", "-fv", container_id], cleanup)
         self.assertNotIn("goldtech-neon-restore-", cleanup)
+        if verify_data:
+            self.assertEqual(sum("--data-only" in command for command in commands), 2)
+
+    def test_restore_validates_data_match_and_rejects_mismatch(self):
+        self.check_restore_cleanup(verify_data=True)
+        self.check_restore_cleanup("data", verify_data=True)
+
 
 
     def test_restore_cleanup_removes_anonymous_volumes_by_immutable_id(self):

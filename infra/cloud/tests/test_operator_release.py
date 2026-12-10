@@ -129,3 +129,123 @@ class RenderRetries(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'environment drift'):
             client.deploy('srv-staging', 'image', {'setting': 'value'}, ledger, 'durable')
         client.api.assert_not_called()
+
+
+class ReviewRegressions(unittest.TestCase):
+    def test_durable_failure_rolls_back_bound_workspace(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from infra.cloud import operator_release as operator
+
+        qa = dict(service_id='srv-staging', origin='https://example.onrender.com',
+                  qa_target='qa', deploy_id='dep-qa')
+        for failing_step in ('deploy', 'smoke'):
+            with self.subTest(failing_step=failing_step), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / 'durable-operation.json').touch()
+                (root / 'durable-runtime').write_text('a' * 64)
+                (root / 'seed-accounts.json').write_text(json.dumps(dict(target=operator.TARGET, accounts={
+                    'sales-01@goldtech.example': 'example', 'sales-02@goldtech.example': 'example',
+                })))
+                for name in ('durable-runtime', 'seed-accounts.json'):
+                    (root / name).chmod(0o600)
+                ledger = Mock(directory=root)
+                render = Mock(workspace='tea-tested')
+                smoke = Mock()
+                failure = ValueError(failing_step)
+                if failing_step == 'deploy':
+                    render.deploy.side_effect = failure
+                else:
+                    smoke.edge.side_effect = failure
+                args = SimpleNamespace(command='deploy', image='image', sha='sha')
+                with (patch.object(operator, 'verify_durable'), patch.object(operator, 'preflight'),
+                      patch.object(operator, 'rollback') as rollback, patch.object(operator, 'Smoke', return_value=smoke),
+                      patch.object(operator.db, 'connection_string'), patch.dict(os.environ, GH_TOKEN='testing')):
+                    with self.assertRaises(ValueError) as error:
+                        operator.operate_durable(args, ledger, {}, qa, render, {}, 'marker')
+                self.assertIs(error.exception, failure)
+                rollback.assert_called_once_with(ledger, 'tea-tested', render)
+
+    def test_dependency_failures_prevent_signing_scan_evidence(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from infra.cloud import operator_release as operator
+
+        image = 'image'
+        good = dict(SchemaVersion=2, Metadata={'RepoDigests': [image]}, Results=[{'Target': 'image'}])
+        invalid = (b'not-json', b'{}', b'{"Results":[]}', b'{"Results":[null]}',
+                   json.dumps(good | {'Results': [{'Target': 'deps', 'Secrets': [{}]}]}).encode(),
+                   json.dumps(good | {'Results': [{'Target': 'deps', 'Vulnerabilities': [{'Severity': 'HIGH'}]}]}).encode())
+        for dependency in invalid:
+            with self.subTest(dependency=dependency), tempfile.TemporaryDirectory() as directory:
+                ledger = Mock(directory=Path(directory))
+                with patch.object(operator.db.ops, 'run', side_effect=[b'', json.dumps(good).encode(), dependency, b'version']):
+                    with self.assertRaises(ValueError):
+                        operator.make_reports(SimpleNamespace(image=image), ledger)
+                ledger.write.assert_not_called()
+
+    def test_edge_rejects_missing_headers_openapi_and_unsanitized_problem(self):
+        from unittest.mock import Mock
+        from infra.cloud.render_release import Smoke
+
+        response_headers = {'Strict-Transport-Security': 'max-age=31536000',
+                            'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+                            'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'"}
+        problem = dict(status=400, title='Invalid login input', code='http_400', correlationId='test-id')
+        for failure in (None, 'header', 'openapi', 'problem'):
+            with self.subTest(failure=failure):
+                smoke = Smoke('https://example.onrender.com')
+                smoke.wait_ready = Mock()
+                calls = []
+                def call(path, expected, **kwargs):
+                    calls.append(path)
+                    if path == '/api/v1/auth/login':
+                        return {'Content-Type': 'application/problem+json'}, problem | (
+                            {'detail': 'at Application.Throw()'} if failure == 'problem' else {})
+                    if path == '/openapi/v1.json':
+                        self.assertEqual(expected, {404})
+                        if failure == 'openapi':
+                            raise ValueError('OpenAPI is exposed')
+                    if 'origin' in kwargs:
+                        return {'Location': smoke.origin}, None
+                    headers = response_headers.copy()
+                    if failure == 'header':
+                        headers.pop('X-Content-Type-Options')
+                    return headers, None
+                smoke.call = call
+                if failure:
+                    with self.assertRaises(ValueError):
+                        smoke.edge()
+                else:
+                    smoke.edge()
+                    self.assertIn('/openapi/v1.json', calls)
+                    self.assertIn('/api/v1/auth/login', calls)
+
+    def test_signed_retry_resumes_both_phases_before_polling(self):
+        from unittest.mock import Mock, call
+        from infra.cloud.render_release import Render
+
+        for phase in ('qa', 'durable'):
+            with self.subTest(phase=phase):
+                service_id = 'srv-staging'
+                digest = 'sha256:' + 'a' * 64
+                image = 'ghcr.io/codeexplorer430/goldtech-staging@' + digest
+                settings = {'setting': 'value'}
+                deploy = dict(id='dep-staging', status='live', image=dict(ref=image, sha=digest))
+                render = object.__new__(Render)
+                render.environment = Mock(return_value=settings)
+                suspended = ({'suspended': 'suspended', 'imagePath': image}, None)
+                render.service = Mock(side_effect=[suspended, suspended, ({'suspended': 'not_suspended'}, None)])
+                render.api = Mock(side_effect=[None, deploy, [{'deploy': deploy}]])
+                ledger = Mock()
+                ledger.read.return_value = dict(service_id=service_id, image=image, requested=True,
+                                                previous_ids=[], deploy_id=deploy['id'])
+                self.assertEqual(render.deploy(service_id, image, settings, ledger, phase), deploy['id'])
+                ledger.read.assert_called_once_with(phase + '-operation')
+                self.assertEqual(render.api.call_args_list, [
+                    call('/services/srv-staging/resume', method='POST'),
+                    call('/services/srv-staging/deploys/dep-staging'),
+                    call('/services/srv-staging/deploys?limit=20'),
+                ])
