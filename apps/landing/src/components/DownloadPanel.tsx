@@ -54,8 +54,15 @@ export function DownloadPanel({
   wide = false,
 }: DownloadPanelProps) {
   const primaryArtifact = packages[0]?.artifact;
-  const hasVerifiedDownload = packages.some((pkg) =>
+  const hasAvailableDownload = packages.some((pkg) =>
     Boolean(pkg.artifact?.isAvailable && isSafeDistributionUrl(pkg.artifact?.distributionUrl))
+  );
+  const hasSignedDownload = packages.some((pkg) =>
+    Boolean(
+      pkg.artifact?.isAvailable &&
+        isSafeDistributionUrl(pkg.artifact?.distributionUrl) &&
+        pkg.artifact.signatureStatus === "verified"
+    )
   );
 
   return (
@@ -101,13 +108,21 @@ export function DownloadPanel({
           </div>
         </div>
         <div className="flex items-center gap-2 self-end sm:self-auto">
-          {hasVerifiedDownload ? (
+          {hasSignedDownload ? (
             <span
               className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
                 wide ? "bg-on-brand/15 text-on-brand" : "bg-success/10 text-success"
               }`}
             >
               <ShieldCheck className="size-3" aria-hidden="true" /> Verified Build
+            </span>
+          ) : hasAvailableDownload ? (
+            <span
+              className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
+                wide ? "bg-on-brand/15 text-[#ffd87f]" : "bg-warning/10 text-warning"
+              }`}
+            >
+              <ShieldAlert className="size-3" aria-hidden="true" /> Evaluation Build
             </span>
           ) : (
             <span
@@ -159,6 +174,12 @@ export function DownloadPanel({
                   {primaryArtifact.checksumSha256 ?? "Pending CI verification"}
                 </dd>
               </div>
+              {primaryArtifact.notes && (
+                <div className="sm:col-span-2">
+                  <dt className="sr-only">Release notes</dt>
+                  <dd className="leading-5">{primaryArtifact.notes}</dd>
+                </div>
+              )}
             </dl>
           )}
         </div>
