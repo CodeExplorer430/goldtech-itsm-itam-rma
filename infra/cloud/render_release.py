@@ -243,10 +243,10 @@ class Smoke:
         if (problem_headers.get('Content-Type', '').split(';', 1)[0] != 'application/problem+json'
                 or not isinstance(problem, dict) or problem.get('status') != 400
                 or problem.get('title') != 'Invalid login input'
-                or set(problem) - {'type', 'title', 'status', 'code', 'correlationId'}
+                or set(problem) - {'type', 'title', 'status', 'code', 'correlationId', 'traceId'}
                 or problem.get('code', 'http_400') != 'http_400'
-                or not isinstance(problem.get('correlationId', ''), str)
-                or not re.fullmatch(r'[0-9A-Za-z:._-]{1,128}', problem.get('correlationId', 'unavailable'))
+                or any(not isinstance(problem[key], str) or not re.fullmatch(r'[0-9A-Za-z:._-]{1,128}', problem[key])
+                       for key in ('correlationId', 'traceId') if key in problem)
                 or problem.get('type') not in (None, 'about:blank', 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
                                               'https://www.rfc-editor.org/rfc/rfc9110#section-15.5.1')):
             raise ValueError('Render returned unexpected or unsanitized ProblemDetails')

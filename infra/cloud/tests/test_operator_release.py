@@ -193,8 +193,9 @@ class ReviewRegressions(unittest.TestCase):
         response_headers = {'Strict-Transport-Security': 'max-age=31536000',
                             'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
                             'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'"}
-        problem = dict(status=400, title='Invalid login input', code='http_400', correlationId='test-id')
-        for failure in (None, 'header', 'openapi', 'problem'):
+        problem = dict(status=400, title='Invalid login input', code='http_400', correlationId='test-id',
+                       traceId='00-12345678901234567890123456789012-1234567890123456-00')
+        for failure in (None, 'header', 'openapi', 'problem', 'unsafe-id'):
             with self.subTest(failure=failure):
                 smoke = Smoke('https://example.onrender.com')
                 smoke.wait_ready = Mock()
@@ -202,8 +203,9 @@ class ReviewRegressions(unittest.TestCase):
                 def call(path, expected, **kwargs):
                     calls.append(path)
                     if path == '/api/v1/auth/login':
-                        return {'Content-Type': 'application/problem+json'}, problem | (
-                            {'detail': 'at Application.Throw()'} if failure == 'problem' else {})
+                        extra = {'problem': {'detail': 'at Application.Throw()'},
+                                 'unsafe-id': {'traceId': 'at Application.Throw()'}}
+                        return {'Content-Type': 'application/problem+json'}, problem | extra.get(failure, {})
                     if path == '/openapi/v1.json':
                         self.assertEqual(expected, {404})
                         if failure == 'openapi':
