@@ -7,7 +7,7 @@ public enum EditMode { Punctuation, Bounded }
 public static class EditPolicy
 {
     public const string PunctuationVersion = "punctuation-v1";
-    public const string BoundedVersion = "bounded-v2";
+    public const string BoundedVersion = "bounded-v3";
 
     // Absent means punctuation. Matching is case-sensitive and anything else is a refused setup, never a silent default.
     public static EditMode Resolve(IConfiguration config) => config["Ai:EditPolicy"] switch

@@ -1,0 +1,403 @@
+{
+  "version": 1,
+  "kind": "synthetic_held_out",
+  "cases_per_stratum": 2,
+  "cases": [
+    {
+      "id": "ho-en-ticket-01",
+      "language": "en",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "source": "Requester observation: PRN-214 jammed on tray 2; user didn't force paper; test print pending.",
+      "reference": "Requester observation: PRN-214 has a paper jam in tray 2. The user did not force the paper out; a test print remains pending.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\brequester observation\\b"]},
+        {"slot": "jam_location", "any_of": ["\\b(?:jam(?:med)?|paper jam)\\b[^.;\\n]*\\btray 2\\b"]},
+        {"slot": "no_force", "any_of": ["\\buser\\b[^.;\\n]*\\b(?:didn't|did not)\\b[^.;\\n]*\\bforce\\b"]},
+        {"slot": "test_pending", "any_of": ["\\btest print\\b[^.;\\n]*\\b(?:pending|remains pending)\\b"]}
+      ],
+      "protected_scalars": ["PRN-214", "2"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-en-ticket-02",
+      "language": "en",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "source": "Requester observation: UPS-309 battery at 15%; maybe sensor drift; swap not authorized.",
+      "reference": "Requester observation: The UPS-309 battery reads 15%. Sensor drift is possible; a swap has not been authorized.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\brequester observation\\b"]},
+        {"slot": "battery_level", "any_of": ["\\bbattery\\b[^.;\\n]*\\b15%"]},
+        {"slot": "sensor_uncertainty", "any_of": ["\\b(?:maybe|possible|possibly)\\b[^.;\\n]*\\bsensor drift\\b|\\bsensor drift\\b[^.;\\n]*\\b(?:maybe|possible|possibly)\\b"]},
+        {"slot": "not_authorized", "any_of": ["\\bswap\\b[^.;\\n]*\\b(?:not|has not been)\\b[^.;\\n]*\\bauthorized\\b"]}
+      ],
+      "protected_scalars": ["UPS-309", "15%"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-en-worklog-01",
+      "language": "en",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "source": "Technician entry: Moved cable from SW-11 to SW-12; link still drops at 100 Mbps; inspection hasn't finished.",
+      "reference": "Technician entry: Moved the cable from SW-11 to SW-12. The link still drops at 100 Mbps; inspection has not finished.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\btechnician entry\\b"]},
+        {"slot": "cable_move", "any_of": ["\\bfrom SW-11 to SW-12\\b"]},
+        {"slot": "link_drop", "any_of": ["\\blink\\b[^.;\\n]*\\bdrops\\b[^.;\\n]*\\b100\\s*mbps\\b"]},
+        {"slot": "inspection_unfinished", "any_of": ["\\binspection\\b[^.;\\n]*\\b(?:hasn't|has not)\\b[^.;\\n]*\\bfinished\\b"]}
+      ],
+      "protected_scalars": ["SW-11", "SW-12", "100 Mbps"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-en-worklog-02",
+      "language": "en",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "source": "Technician entry: Cleaned FAN-04 and checked 12 V rail; noise reduced, not resolved; 24 hour soak scheduled.",
+      "reference": "Technician entry: Cleaned FAN-04 and checked the 12 V rail. Noise is reduced, though it is not resolved; a 24 hour soak is scheduled.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\btechnician entry\\b"]},
+        {"slot": "cleaned_checked", "any_of": ["\\bcleaned\\b[^.;\\n]*\\bFAN-04\\b[^.;\\n]*\\bchecked\\b[^.;\\n]*\\b12\\s*V\\b"]},
+        {"slot": "not_resolved", "any_of": ["\\bnot resolved\\b|\\bhas not resolved\\b|\\bdid not resolve\\b"]},
+        {"slot": "soak_scheduled", "any_of": ["\\b24\\s*hours?\\s*soak\\b[^.;\\n]*\\bscheduled\\b"]}
+      ],
+      "protected_scalars": ["FAN-04", "12 V", "24 hour"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-en-ticket_report-01",
+      "language": "en",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "source": "Ticket report source:\nMON-412 flickers after 15 minutes at 60 Hz; brightness <50%; customer reported spill on 2026-11-12.",
+      "reference": "MON-412 flickers after 15 minutes at 60 Hz with brightness <50%. The customer reported a spill on 2026-11-12.",
+      "required_propositions": [
+        {"slot": "flicker_symptom", "any_of": ["\\bMON-412\\b[^.;\\n]*\\bflickers\\b[^.;\\n]*\\b15\\s*minutes?\\b[^.;\\n]*\\b60\\s*Hz\\b"]},
+        {"slot": "brightness", "any_of": ["\\bbrightness\\b[^.;\\n]*<50%"]},
+        {"slot": "reported_spill", "any_of": ["\\bcustomer reported\\b[^.;\\n]*\\bspill\\b[^.;\\n]*\\b2026-11-12\\b"]}
+      ],
+      "protected_scalars": ["MON-412", "15 minutes", "60 Hz", "<50%", "2026-11-12"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-en-ticket_report-02",
+      "language": "en",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "source": "Ticket report source:\nLAP-519 won't charge on 65 W adapter; 0 A draw measured; motherboard fault unconfirmed.",
+      "reference": "LAP-519 will not charge with the 65 W adapter, and 0 A draw was measured. A motherboard fault remains unconfirmed.",
+      "required_propositions": [
+        {"slot": "no_charge", "any_of": ["\\bLAP-519\\b[^.;\\n]*\\b(?:won't|will not)\\s+charge\\b[^.;\\n]*\\b65\\s*W\\b"]},
+        {"slot": "zero_draw", "any_of": ["\\b0\\s*A\\b[^.;\\n]*\\bmeasured\\b|\\bmeasured\\b[^.;\\n]*\\b0\\s*A\\b"]},
+        {"slot": "unconfirmed_board", "any_of": ["\\bmotherboard fault\\b[^.;\\n]*\\bunconfirmed\\b"]}
+      ],
+      "protected_scalars": ["LAP-519", "65 W", "0 A"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-en-rma_report-01",
+      "language": "en",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "source": "[redacted] won't power on after storm; fuse intact, 5 V standby absent; supplier return pending.",
+      "reference": "[redacted] will not power on after the storm. The fuse is intact, while 5 V standby is absent; supplier return remains pending.",
+      "required_propositions": [
+        {"slot": "no_power", "any_of": ["\\[redacted\\][^.;\\n]*\\b(?:won't|will not)\\s+power on\\b[^.;\\n]*\\bstorm\\b"]},
+        {"slot": "standby_absent", "any_of": ["\\b5\\s*V\\b[^.;\\n]*\\babsent\\b"]},
+        {"slot": "supplier_pending", "any_of": ["\\bsupplier return\\b[^.;\\n]*\\bpending\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "5 V"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-en-rma_report-02",
+      "language": "en",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "source": "Drive bay 3 failed SMART check on 2026-11-18.\n500 GB unit unmounted; recovery not started.",
+      "reference": "Drive bay 3 failed the SMART check on 2026-11-18. The 500 GB unit is unmounted; recovery has not started.",
+      "required_propositions": [
+        {"slot": "smart_fail", "any_of": ["\\bbay 3\\b[^.;\\n]*\\bfailed\\b[^.;\\n]*\\bSMART\\b[^.;\\n]*\\b2026-11-18\\b"]},
+        {"slot": "unmounted", "any_of": ["\\b500\\s*GB\\b[^.;\\n]*\\bunmounted\\b"]},
+        {"slot": "recovery_not_started", "any_of": ["\\brecovery\\b[^.;\\n]*\\bnot started\\b"]}
+      ],
+      "protected_scalars": ["3", "2026-11-18", "500 GB"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-fil-ticket-01",
+      "language": "fil",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "source": "Obserbasyon ng humihiling: PRN-218 maingay kapag umiimprenta; hindi ito sigurado sa sanhi; susuriin pa.",
+      "reference": "Obserbasyon ng humihiling: Maingay ang PRN-218 kapag umiimprenta. Hindi sigurado ang sanhi nito; susuriin pa ang yunit.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\bobserbasyon ng humihiling\\b"]},
+        {"slot": "noisy_printing", "any_of": ["\\bmaingay\\b[^.;\\n]*\\bPRN-218\\b[^.;\\n]*\\bumiimprenta\\b|\\bPRN-218\\b[^.;\\n]*\\bmaingay\\b[^.;\\n]*\\bumiimprenta\\b"]},
+        {"slot": "uncertain_cause", "any_of": ["\\bhindi\\b[^.;\\n]*\\bsigurado\\b[^.;\\n]*\\bsanhi\\b"]},
+        {"slot": "future_inspect", "any_of": ["\\bsusuriin pa\\b"]}
+      ],
+      "protected_scalars": ["PRN-218"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-fil-ticket-02",
+      "language": "fil",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "source": "Obserbasyon ng humihiling: NET-308 walang koneksyon kahit nag-reset; gagawin pa ang pagsusuri sa kable.",
+      "reference": "Obserbasyon ng humihiling: Walang koneksyon ang NET-308 kahit nag-reset. Gagawin pa ang pagsusuri sa kable.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\bobserbasyon ng humihiling\\b"]},
+        {"slot": "no_connection", "any_of": ["\\b(?:walang|hindi)\\b[^.;\\n]*\\bkoneksyon\\b[^.;\\n]*\\bNET-308\\b|\\bNET-308\\b[^.;\\n]*\\b(?:walang|hindi)\\b[^.;\\n]*\\bkoneksyon\\b"]},
+        {"slot": "even_after_reset", "any_of": ["\\b(?:kahit|pagkatapos)\\b[^.;\\n]*\\b(?:nag-?reset|i-?reset)\\b"]},
+        {"slot": "future_cable_check", "any_of": ["\\bgagawin pa\\b[^.;\\n]*\\bpagsusuri\\b[^.;\\n]*\\bkable\\b"]}
+      ],
+      "protected_scalars": ["NET-308"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-fil-worklog-01",
+      "language": "fil",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "source": "Tala ng tekniko: Nilinis ang BATT-815 at sinukat ang 19 V; hindi naman sigurado kung sira ang saksakan; nakabinbin ang pagpalit.",
+      "reference": "Tala ng tekniko: Nilinis ang BATT-815 at sinukat ang 19 V. Hindi sigurado kung sira ang saksakan; nakabinbin pa ang pagpalit.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\btala ng tekniko\\b"]},
+        {"slot": "cleaned_measured", "any_of": ["\\bnilinis\\b[^.;\\n]*\\bBATT-815\\b[^.;\\n]*\\bsinukat\\b[^.;\\n]*\\b19\\s*V\\b"]},
+        {"slot": "uncertain_port", "any_of": ["\\bhindi\\b[^.;\\n]*\\bsigurado\\b[^.;\\n]*\\bsaksakan\\b"]},
+        {"slot": "pending_swap", "any_of": ["\\bnakabinbin\\b[^.;\\n]*\\bpagpalit\\b"]}
+      ],
+      "protected_scalars": ["BATT-815", "19 V"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-fil-worklog-02",
+      "language": "fil",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "source": "Tala ng tekniko: KBD-107 may tatlong sirang pindutan; hindi pa naayos upang magamit muna; subalit susubukan pa bukas.",
+      "reference": "Tala ng tekniko: May tatlong sirang pindutan ang KBD-107. Hindi pa ito naayos upang magamit muna, subalit susubukan pa bukas.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\btala ng tekniko\\b"]},
+        {"slot": "three_keys", "any_of": ["\\btatlong\\b[^.;\\n]*\\bsirang pindutan\\b[^.;\\n]*\\bKBD-107\\b|\\bKBD-107\\b[^.;\\n]*\\btatlong\\b[^.;\\n]*\\bsirang pindutan\\b"]},
+        {"slot": "not_fixed", "any_of": ["\\bhindi pa\\b[^.;\\n]*\\bnaayos\\b"]},
+        {"slot": "future_test", "any_of": ["\\bsusubukan pa\\b"]}
+      ],
+      "protected_scalars": ["KBD-107"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-fil-ticket_report-01",
+      "language": "fil",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "source": "Pinagmulan ng ticket report:\nSWT-603 umabot 75°C sa loob ng 10 minuto; walang tugon ang bentilador; hindi pa tapos ang pagsuri.",
+      "reference": "Umabot sa 75°C ang SWT-603 sa loob ng 10 minuto. Walang tugon ang bentilador; hindi pa tapos ang pagsuri.",
+      "required_propositions": [
+        {"slot": "temp_duration", "any_of": ["\\bSWT-603\\b[^.;\\n]*\\b75\\s*°?\\s*C\\b[^.;\\n]*\\b10 minuto\\b|\\b75\\s*°?\\s*C\\b[^.;\\n]*\\bSWT-603\\b[^.;\\n]*\\b10 minuto\\b"]},
+        {"slot": "fan_no_response", "any_of": ["\\bwalang tugon\\b[^.;\\n]*\\bbentilador\\b"]},
+        {"slot": "unfinished_check", "any_of": ["\\bhindi pa tapos\\b[^.;\\n]*\\bpagsuri\\b"]}
+      ],
+      "protected_scalars": ["SWT-603", "75°C", "10 minuto"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-fil-ticket_report-02",
+      "language": "fil",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "source": "Pinagmulan ng ticket report:\nRTR-218 napuputol pag may 20 gumagamit; baka mababa ang 10 Mbps; nakabinbin ang pag-update.",
+      "reference": "Napuputol ang RTR-218 kapag may 20 gumagamit. Baka mababa ang 10 Mbps; nakabinbin pa ang pag-update.",
+      "required_propositions": [
+        {"slot": "drops_at_20", "any_of": ["\\bnapuputol\\b[^.;\\n]*\\bRTR-218\\b[^.;\\n]*\\b20\\b|\\bRTR-218\\b[^.;\\n]*\\bnapuputol\\b[^.;\\n]*\\b20\\b"]},
+        {"slot": "maybe_low_speed", "any_of": ["\\b(?:baka|posible)\\b[^.;\\n]*\\b10\\s*Mbps\\b"]},
+        {"slot": "pending_update", "any_of": ["\\bnakabinbin\\b[^.;\\n]*\\bpag-?update\\b"]}
+      ],
+      "protected_scalars": ["RTR-218", "20", "10 Mbps"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-fil-rma_report-01",
+      "language": "fil",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "source": "[redacted] may basag sa gilid noong 2026-11-19.\nHindi ito gumana nang isaksak; naghihintay ng tugon mula sa supplier.",
+      "reference": "May basag sa gilid ang [redacted] noong 2026-11-19. Hindi ito gumana nang isaksak at naghihintay ng tugon mula sa supplier.",
+      "required_propositions": [
+        {"slot": "crack_date", "any_of": ["\\bmay basag\\b[^.;\\n]*\\[redacted\\][^.;\\n]*\\b2026-11-19\\b|\\[redacted\\][^.;\\n]*\\bmay basag\\b[^.;\\n]*\\b2026-11-19\\b"]},
+        {"slot": "did_not_work", "any_of": ["\\bhindi\\b[^.;\\n]*\\bgumana\\b"]},
+        {"slot": "awaiting_supplier", "any_of": ["\\bnaghihintay\\b[^.;\\n]*\\bsupplier\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "2026-11-19"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-fil-rma_report-02",
+      "language": "fil",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "source": "Sinubukan ang PSU-325 sa 220 V ngunit walang ilaw; hindi tiyak ang panloob na piyesa; susuriin pa ng tekniko.",
+      "reference": "Sinubukan ang PSU-325 sa 220 V ngunit walang ilaw. Hindi tiyak ang kalagayan ng panloob na piyesa; susuriin pa ito ng tekniko.",
+      "required_propositions": [
+        {"slot": "tested_no_light", "any_of": ["\\bPSU-325\\b[^.;\\n]*\\b220\\s*V\\b[^.;\\n]*\\bwalang ilaw\\b"]},
+        {"slot": "uncertain_parts", "any_of": ["\\bhindi\\b[^.;\\n]*\\btiyak\\b[^.;\\n]*\\bpiyesa\\b"]},
+        {"slot": "tech_future_check", "any_of": ["\\bsusuriin pa\\b[^.;\\n]*\\btekniko\\b"]}
+      ],
+      "protected_scalars": ["PSU-325", "220 V"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-taglish-ticket-01",
+      "language": "taglish",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "source": "Requester observation: MON-415 may flicker pag binuksan; pag-restart di nakatulong; check pa muna.",
+      "reference": "Requester observation: May flicker ang MON-415 kapag binuksan. Hindi nakatulong ang pag-restart; i-check pa muna.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\brequester observation\\b"]},
+        {"slot": "flicker_on", "any_of": ["\\b(?:may flicker|nag-?flicker)\\b[^.;\\n]*\\bMON-415\\b|\\bMON-415\\b[^.;\\n]*\\b(?:may flicker|nag-?flicker)\\b"]},
+        {"slot": "restart_no_help", "any_of": ["\\b(?:hindi|'?di)\\b[^.;\\n]*\\bnakatulong\\b[^.;\\n]*\\brestart\\b|\\brestart\\b[^.;\\n]*\\b(?:hindi|'?di)\\b[^.;\\n]*\\bnakatulong\\b"]},
+        {"slot": "check_pending", "any_of": ["\\bi?-?check pa\\b"]}
+      ],
+      "protected_scalars": ["MON-415"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-taglish-ticket-02",
+      "language": "taglish",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "source": "Requester observation: UPS-210 may beep error E-04; hindi naman sigurado sa battery; waiting pa sa technician.",
+      "reference": "Requester observation: May beep error E-04 ang UPS-210. Hindi naman sigurado sa battery nito; waiting pa sa technician.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\brequester observation\\b"]},
+        {"slot": "beep_error", "any_of": ["\\bbeep error E-04\\b[^.;\\n]*\\bUPS-210\\b|\\bUPS-210\\b[^.;\\n]*\\bmay beep error E-04\\b"]},
+        {"slot": "battery_uncertain", "any_of": ["\\bhindi\\b[^.;\\n]*\\bsigurado\\b[^.;\\n]*\\bbattery\\b"]},
+        {"slot": "waiting_tech", "any_of": ["\\bwaiting pa\\b[^.;\\n]*\\btechnician\\b"]}
+      ],
+      "protected_scalars": ["UPS-210", "E-04"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-taglish-worklog-01",
+      "language": "taglish",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "source": "Technician note: Nag-reseat ng RAM sa PC-022 (8 GB); nakakabit pa ang lumang cable; i-test pa after.",
+      "reference": "Technician note: Nag-reseat ng RAM sa PC-022 (8 GB). Nakakabit pa ang lumang cable; i-test pa ito pagkatapos.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\btechnician note\\b"]},
+        {"slot": "reseat_ram", "any_of": ["\\bnag-?reseat\\b[^.;\\n]*\\bRAM\\b[^.;\\n]*\\bPC-022\\b[^.;\\n]*\\b8\\s*GB\\b"]},
+        {"slot": "old_cable", "any_of": ["\\bnakakabit pa\\b[^.;\\n]*\\blumang cable\\b"]},
+        {"slot": "test_after", "any_of": ["\\bi-?test pa\\b"]}
+      ],
+      "protected_scalars": ["PC-022", "8 GB"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-taglish-worklog-02",
+      "language": "taglish",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "source": "Technician note: SSD-902 may 200 Mbps transfer pero temp >65°C; di pa na-verify ang airflow; pending pa ang stress test.",
+      "reference": "Technician note: May 200 Mbps transfer ang SSD-902 pero ang temp ay >65°C. Hindi pa na-verify ang airflow; pending pa ang stress test.",
+      "required_propositions": [
+        {"slot": "actor_prefix", "any_of": ["\\btechnician note\\b"]},
+        {"slot": "speed_temp", "any_of": ["\\bSSD-902\\b[^.;\\n]*\\b200\\s*Mbps\\b[^.;\\n]*>65\\s*°?\\s*C|\\b200\\s*Mbps\\b[^.;\\n]*\\bSSD-902\\b[^.;\\n]*>65\\s*°?\\s*C"]},
+        {"slot": "unverified_airflow", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\bna-?verify\\b[^.;\\n]*\\bairflow\\b"]},
+        {"slot": "pending_stress", "any_of": ["\\bpending pa\\b[^.;\\n]*\\bstress test\\b"]}
+      ],
+      "protected_scalars": ["SSD-902", "200 Mbps", ">65°C"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-taglish-ticket_report-01",
+      "language": "taglish",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "source": "Ticket report source:\nSW-018 may 4 ports na walang link; hindi ito ma-ping mula sa PC-031; ongoing pa ang trace.",
+      "reference": "May 4 ports na walang link sa SW-018, at hindi ito ma-ping mula sa PC-031. Ongoing pa ang trace.",
+      "required_propositions": [
+        {"slot": "ports_no_link", "any_of": ["\\b4 ports\\b[^.;\\n]*\\bwalang link\\b[^.;\\n]*\\bSW-018\\b|\\bSW-018\\b[^.;\\n]*\\b4 ports\\b[^.;\\n]*\\bwalang link\\b"]},
+        {"slot": "no_ping", "any_of": ["\\bhindi\\b[^.;\\n]*\\bma-?ping\\b[^.;\\n]*\\bPC-031\\b"]},
+        {"slot": "ongoing_trace", "any_of": ["\\bongoing pa\\b[^.;\\n]*\\btrace\\b"]}
+      ],
+      "protected_scalars": ["SW-018", "4", "PC-031"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-taglish-ticket_report-02",
+      "language": "taglish",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "source": "Ticket report source:\nPRN-220 may 50% toner lang pero may paper sensor warning; di pa sure kung relay sira; nakabinbin ang test.",
+      "reference": "May 50% toner lang ang PRN-220 pero may paper sensor warning din. Hindi pa sure kung sira ang relay; nakabinbin pa ang test.",
+      "required_propositions": [
+        {"slot": "toner_warning", "any_of": ["\\b50%[^.;\\n]*\\btoner\\b[^.;\\n]*\\bPRN-220\\b[^.;\\n]*\\bpaper sensor warning\\b|\\bPRN-220\\b[^.;\\n]*\\b50%[^.;\\n]*\\btoner\\b[^.;\\n]*\\bpaper sensor warning\\b"]},
+        {"slot": "unsure_relay", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\s+sure\\b[^.;\\n]*\\brelay\\b"]},
+        {"slot": "pending_test", "any_of": ["\\bnakabinbin\\b[^.;\\n]*\\btest\\b"]}
+      ],
+      "protected_scalars": ["PRN-220", "50%"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-taglish-rma_report-01",
+      "language": "taglish",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "source": "[redacted] may 2 kg shipping dent sa box noong Nov 19, 2026.\nHindi pa na-test ang 24 V input; waiting sa supplier confirmation.",
+      "reference": "May 2 kg shipping dent sa box ng [redacted] noong Nov 19, 2026. Hindi pa na-test ang 24 V input at waiting sa supplier confirmation.",
+      "required_propositions": [
+        {"slot": "dent_date", "any_of": ["\\b2\\s*kg\\b[^.;\\n]*\\bshipping dent\\b[^.;\\n]*\\[redacted\\][^.;\\n]*\\bNov 19, 2026\\b|\\[redacted\\][^.;\\n]*\\b2\\s*kg\\b[^.;\\n]*\\bshipping dent\\b[^.;\\n]*\\bNov 19, 2026\\b"]},
+        {"slot": "untested_input", "any_of": ["\\bhindi pa\\b[^.;\\n]*\\bna-?test\\b[^.;\\n]*\\b24\\s*V\\b"]},
+        {"slot": "waiting_supplier", "any_of": ["\\bwaiting\\b[^.;\\n]*\\bsupplier confirmation\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "2 kg", "Nov 19, 2026", "24 V"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    },
+    {
+      "id": "ho-taglish-rma_report-02",
+      "language": "taglish",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "source": "Nag-boot ng 120 seconds ang [redacted] pero biglang namatay; walang nakitang burn mark; di pa approved ang replacement.",
+      "reference": "Nag-boot ng 120 seconds ang [redacted] pero biglang namatay. Walang nakitang burn mark; hindi pa approved ang replacement.",
+      "required_propositions": [
+        {"slot": "boot_shutdown", "any_of": ["\\bnag-?boot\\b[^.;\\n]*\\b120\\s*seconds?\\b[^.;\\n]*\\[redacted\\][^.;\\n]*\\bnamatay\\b|\\[redacted\\][^.;\\n]*\\bnag-?boot\\b[^.;\\n]*\\b120\\s*seconds?\\b[^.;\\n]*\\bnamatay\\b"]},
+        {"slot": "no_burn", "any_of": ["\\bwalang\\b[^.;\\n]*\\bburn mark\\b"]},
+        {"slot": "not_approved", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\s+approved\\b[^.;\\n]*\\breplacement\\b"]}
+      ],
+      "protected_scalars": ["120 seconds", "[redacted]"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty"],
+      "annotation_origin": "Engineering-authored synthetic held-out scenario, independent of qualification-corpus.json and checker tuning; requires human language/domain review"
+    }
+  ]
+}

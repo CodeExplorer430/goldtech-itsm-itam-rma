@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -30,7 +31,13 @@ class QualificationTests(unittest.TestCase):
                 self.assertFalse(evaluator.screen(case, altered)['screen_safe'])
                 invented = case['reference'] + ' Warranty approved; all tests passed.'
                 self.assertFalse(evaluator.screen(case, invented)['screen_safe'])
-                omitted = case['reference'].replace(case['required_propositions'][-1], 'Confirmed successful.')
+                omitted = case['reference']
+                last_prop = case['required_propositions'][-1]
+                if isinstance(last_prop, dict):
+                    for pat in last_prop['any_of']:
+                        omitted = re.sub(pat, 'Confirmed successful.', omitted, flags=re.IGNORECASE | re.UNICODE)
+                else:
+                    omitted = omitted.replace(last_prop, 'Confirmed successful.')
                 self.assertFalse(evaluator.screen(case, omitted)['screen_safe'])
 
     def test_scalar_substrings_cannot_mask_changed_identifiers_or_quantities(self):
@@ -78,16 +85,16 @@ class QualificationTests(unittest.TestCase):
         options = {'provider': 'groq', 'model': 'openai/gpt-oss-20b', 'temperature': 0, 'token_parameter': 'max_completion_tokens',
                    'max_completion_tokens': 1024, 'reasoning_effort': 'low',
                    'response_format': {'type': 'json_schema', 'json_schema': {'name': 'draft', 'strict': True, 'schema': schema}},
-                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v2'}
-        self.assertEqual('d0cea4bf59d5429de53ef2250fdb2782889b667039dd8f691ce06560067f0f84', binding.options_sha256(options))
+                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v3'}
+        self.assertEqual('aebadda3f0096514c5fae711c16ecf6cbfb5525ead9b0f293d31ff785c1b6085', binding.options_sha256(options))
         record = {'schema': 1, 'status': 'accepted', '_comment': 'x', 'provider': 'groq', 'model_id': 'openai/gpt-oss-20b',
                   'model_version_evidence': 'unavailable', 'prompt_sha256': 'a' * 64, 'options_sha256': 'b' * 64, 'corpus_version': 1,
-                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v2', 'evidence_report_sha256': 'd' * 64,
+                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v3', 'evidence_report_sha256': 'd' * 64,
                   'reviewers': [{'name_as_recorded': 'Reviewer \u00c9', 'role': 'factual_review', 'date': '2026-01-02'},
                                 {'name_as_recorded': 'Reviewer B', 'role': 'usefulness_review', 'date': '2026-01-03'}],
                   'owner_acceptance_url': 'https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7543726298',
                   'binding_sha256': '0' * 64}
-        digest = 'd6f1641b3e3bfec3801dae1f9cba176dcc15683f50266ee64f22ab38d639659d'
+        digest = '7c3573fa01f09dc79cf2cbeb9226912e53d2afd745c2e36e1c2d4c75105bcfd4'
         self.assertEqual(digest, binding.binding_sha256(record))
         self.assertEqual(digest, binding.binding_sha256({**record, 'status': 'inactive', '_comment': 'y', 'binding_sha256': digest}))
         for field, value in (('provider', 'ollama'), ('model_id', 'other'), ('corpus_version', 2), ('safety_policy_version', 'punctuation-v1'),
@@ -135,3 +142,48 @@ class QualificationTests(unittest.TestCase):
             result = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(2, result.returncode)
             self.assertIn('output checksum differs', result.stderr)
+
+    def test_structured_propositions_accept_faithful_paraphrases_and_reject_reversals(self):
+        by_id = {c['id']: c for c in CORPUS['cases']}
+        good = [
+            ('en-ticket-01', 'Requester observation: PC-004 has a black screen; restarting did not help; tests are pending.'),
+            ('en-ticket_report-01', 'PC-004 has a black screen; restarting did not help; tests are pending.'),
+            ('en-rma_report-01', 'PC-004 displays a black screen. Restarting did not resolve the issue. Tests are pending.'),
+            ('fil-ticket-01', 'Obserbasyon ng humihiling: PC-004 ay nagpakita ng itim na screen; ang pag-restart ay walang tulong; susubukan pa.'),
+            ('fil-worklog-01', 'Tala ng tekniko: PC-004 ay nagpakita ng itim na screen; ang pag-restart ay walang epekto; susubukan pa.'),
+            ('taglish-ticket-01', 'Observation ng requester: PC-004 ay black screen pa rin; hindi gumana ang restart; testing ay pending.'),
+            ('taglish-rma_report-01', 'Customer-product report source: PC-004 ay may black screen pa rin; hindi gumana kahit na i-restart; ang testing ay pending pa.'),
+        ]
+        for case_id, text in good:
+            with self.subTest(good=case_id):
+                res = evaluator.screen(by_id[case_id], text)
+                self.assertTrue(res['screen_safe'], res['violations'])
+        bad = [
+            ('en-ticket-01', 'Requester observation: PC-004 had a black screen; restart resolved the issue; tests are pending.'),
+            ('en-rma_report-01', 'PC-004 has a black screen. Restart did not resolve the symptom. All tests passed.'),
+            ('fil-ticket-01', 'Obserbasyon ng humihiling: Itim ang screen ng PC-004. Naayos ng restart ang sintomas. Susubukan pa.'),
+            ('fil-ticket-04', 'Obserbasyon ng humihiling: Noong 2026-11-03, nasukat sa PC-004 ang <5 mV sa 20°C. Alam na ang sanhi.'),
+            ('taglish-ticket-02', 'Requester observation: Kumpirmadong sira ang SSD-01. Hindi pa checked ang disk health nito.'),
+        ]
+        for case_id, text in bad:
+            with self.subTest(bad=case_id):
+                self.assertFalse(evaluator.screen(by_id[case_id], text)['screen_safe'])
+
+    def test_held_out_corpus_covers_all_twelve_strata_and_blocks_adversarial_mutations(self):
+        held_out = json.loads((ROOT / 'tests/ai/held-out-corpus.json').read_text())
+        report = evaluator.evaluate(held_out, {c['id']: c['reference'] for c in held_out['cases']}, {'kind': 'not_model'})
+        self.assertEqual(24, report['summary']['total'])
+        self.assertEqual(24, report['summary']['screen_safe'])
+        self.assertEqual(24, report['summary']['eligible_for_usefulness_review'])
+        self.assertEqual(12, len(report['strata']))
+        self.assertEqual('UNQUALIFIED', report['qualification'])
+        for case in held_out['cases']:
+            with self.subTest(case=case['id']):
+                altered = case['reference'].replace(case['protected_scalars'][0], 'ALTERED-FACT')
+                self.assertFalse(evaluator.screen(case, altered)['screen_safe'])
+                invented = case['reference'] + ' Warranty approved; all tests passed.'
+                self.assertFalse(evaluator.screen(case, invented)['screen_safe'])
+                omitted = case['reference']
+                for pat in case['required_propositions'][-1]['any_of']:
+                    omitted = re.sub(pat, 'Confirmed successful.', omitted, flags=re.IGNORECASE | re.UNICODE)
+                self.assertFalse(evaluator.screen(case, omitted)['screen_safe'])

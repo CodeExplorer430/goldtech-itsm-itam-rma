@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Goldtech.Api.Ai;
 
 // Deterministic, fail-closed check for the `bounded` edit policy. It does NOT prove the rewrite means the same thing: it compares
@@ -6,7 +8,7 @@ namespace Goldtech.Api.Ai;
 // cue next to it; "did not reseat; cleaned" and "reseated; did not clean" look the same, as do swapped who-did-what clauses, causality
 // without a cue word, and nouns swapped without a cue. The failure reason is for tests and operators only: it must never reach the
 // model or an API response.
-public static class BoundedFidelity
+public static partial class BoundedFidelity
 {
     public const int MaxChars = 6000;
     // New content words / output content words. Started at 0.25; the synthetic corpus references that are otherwise faithful reach 0.33
@@ -24,6 +26,9 @@ public static class BoundedFidelity
     // Largest allowed move of the share of Filipino function words (0 = English, 1 = Filipino). Heuristic: a source without function words is not checked.
     public const double MaxLanguageShift = 0.5;
 
+    [GeneratedRegex(@"\A(?:Ticket report source|Customer-product report source|Pinagmulan ng ticket report|Pinagmulan ng customer-product report):\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FramingHeader();
+
     public static bool Check(string source, string draft) => Check(source, draft, out _);
 
     public static bool Check(string source, string draft, out string? reason) => (reason = Failure(source, draft)) is null;
@@ -32,6 +37,12 @@ public static class BoundedFidelity
     {
         if (string.IsNullOrWhiteSpace(draft) || draft.Length > MaxChars) return "size";
         if (!BoundedFacts.Hidden(draft).IsSubsetOf(BoundedFacts.Hidden(source))) return "characters";
+        var sourceHeader = FramingHeader().Match(source);
+        if (sourceHeader.Success && !FramingHeader().IsMatch(draft))
+        {
+            var strippedSource = source[sourceHeader.Length..];
+            if (!string.IsNullOrWhiteSpace(strippedSource)) source = strippedSource;
+        }
         if (draft.Length < source.Length * MinLength || draft.Length > source.Length * MaxLength + LengthSlack) return "length";
         var s = BoundedFacts.Of(source);
         var d = BoundedFacts.Of(draft);
