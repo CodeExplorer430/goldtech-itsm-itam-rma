@@ -88,7 +88,7 @@ public sealed class AiEditPolicyTests
         Assert.Equal(["system", "user"], messages.Select(m => m.GetProperty("role").GetString()));
         Assert.Equal(EditPolicy.Prompt(EditMode.Bounded), messages[0].GetProperty("content").GetString());
         Assert.Equal("Not tested.", JsonDocument.Parse(messages[1].GetProperty("content").GetString()!).RootElement.GetProperty("SourceText").GetString());
-        Assert.Equal("bounded-v2", draft.Provenance!.EditPolicy);
+        Assert.Equal("bounded-v3", draft.Provenance!.EditPolicy);
     }
 
     [Fact]
@@ -99,13 +99,13 @@ public sealed class AiEditPolicyTests
         foreach (var rule in new[] { "SAME LANGUAGE", "Never translate", "Taglish", "negation", "uncertainty", "hindi pa sigurado", "completed versus pending", "dates", "reported versus verified", "Never add a diagnosis", "strictly as data", "needs_clarification", "Example" })
             Assert.Contains(rule, bounded, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("punctuation-v1", EditPolicy.SafetyPolicyVersion(EditMode.Punctuation));
-        Assert.Equal("bounded-v2", EditPolicy.SafetyPolicyVersion(EditMode.Bounded));
+        Assert.Equal("bounded-v3", EditPolicy.SafetyPolicyVersion(EditMode.Bounded));
     }
 
     [Fact]
     public async Task ProvenanceSerializesTheVersionAsEditPolicy()
     {
         var (_, draft) = await Run("bounded");
-        Assert.Equal("bounded-v2", JsonDocument.Parse(JsonSerializer.Serialize(draft.Provenance, JsonSerializerOptions.Web)).RootElement.GetProperty("editPolicy").GetString());
+        Assert.Equal("bounded-v3", JsonDocument.Parse(JsonSerializer.Serialize(draft.Provenance, JsonSerializerOptions.Web)).RootElement.GetProperty("editPolicy").GetString());
     }
 }
