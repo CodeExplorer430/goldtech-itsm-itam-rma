@@ -115,6 +115,8 @@ class Render:
         if pending['service_id'] != service or pending['image'] != image:
             raise ValueError('Render operation is bound to another release')
         if self.environment(service) != settings:
+            if pending.get('requested') or pending.get('deploy_id'):
+                raise ValueError('Render environment drift after a deployment request')
             # An initial image-backed service can attempt startup before configuration. It has no DB secret.
             until = time.monotonic() + 300
             while any(d['status'] in ACTIVE for d in self.current(service)):

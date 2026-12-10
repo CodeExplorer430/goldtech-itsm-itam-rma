@@ -115,3 +115,17 @@ class RenderRetries(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unknown outcome'):
             client.deploy('srv-staging', 'image', {'setting': 'value'}, ledger, 'durable')
         client.api.assert_not_called()
+
+    def test_inflight_deploy_rejects_changed_provider_environment(self):
+        from unittest.mock import Mock
+        from infra.cloud.render_release import Render
+
+        client = object.__new__(Render)
+        client.environment = Mock(return_value={'setting': 'changed'})
+        client.api = Mock()
+        ledger = Mock()
+        ledger.read.return_value = dict(service_id='srv-staging', image='image',
+                                        previous_ids=[], deploy_id='dep-staging')
+        with self.assertRaisesRegex(ValueError, 'environment drift'):
+            client.deploy('srv-staging', 'image', {'setting': 'value'}, ledger, 'durable')
+        client.api.assert_not_called()
