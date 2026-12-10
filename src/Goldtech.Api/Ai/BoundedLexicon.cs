@@ -70,6 +70,9 @@ internal static class BoundedLexicon
         C("yata", @"\byata\b"), C("marahil", @"\bmarahil\b"), C("maaaring", @"\bmaaaring\b"), C("tila", @"\btila\b"), C("mukhang", @"\bmukhang\b"),
     ];
 
+    // Attribution cues: if present in source, the rewrite must keep reported/observed attribution rather than stating it as unattributed fact.
+    public static readonly Regex Attribution = R(@"\b(?:reported|stated|noted|claimed|alleged|observed|according to|iniulat|nabanggit)\b");
+
     // "may" is also the Filipino word for "there is". When Filipino words are present, require explicit English uncertainty phrasing.
     public static readonly Regex MayEnglish = R(@"\b(?:might|may(?!\s+\d))\b");
     public static readonly Regex MayTaglish = R(@"\b(?:might|may\s+(?:not\s+)?(?:still\s+)?(?:be|have|indicate|need|fail|cause))\b");
@@ -178,14 +181,14 @@ internal static class BoundedLexicon
     public static bool IsNumberWord(string word) => Numbers.ContainsKey(word);
 
     // Case-sensitive symbols (mV is not MV); the word units and byte/bps casing variants are normalized when building Quantities/Units.
-    public static readonly Regex SymbolUnit = new(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)\s*(°\s?[CF]|%|[kKmMGT]?(?:V|A|W|Hz)|[kKMGT]B|[kmg]b|[kKMG]bps|[kmg]bps|ms|mm|cm|km|kg|mg|rpm|dpi|s|m|g)(?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
+    public static readonly Regex SymbolUnit = new(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)\s*(°\s?[CF]|%|[kKmMGT]?(?:V|A|W|Hz)|[kKMGT]B|[kmgt]b|[kKMGT]bps|[kmgt]bps|ms|mm|cm|km|kg|mg|rpm|dpi|s|m|g)(?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
     private const string UnitWords = "volts?|amps?|watts?|ohms?|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|units?|pcs|pieces?|percent|inch(?:es)?|(?:kilo|mega|giga|tera)bytes?|minuto|oras|araw|linggo|buwan|taon|piraso";
     public static readonly Regex WordUnit = R(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)\s*(" + UnitWords + @")(?![\p{L}\p{N}])");
     private static readonly string BareUnitWords = UnitWords.Replace("|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|units?|pcs|pieces?", "");
     // A unit written without its number still counts, so Mbps cannot become Gbps and megabytes cannot become gigabytes.
     public static readonly Regex UnitToken = new(
         @"(?<![\p{L}])(?:°\s?[CF]|%)(?![\p{L}\p{N}])" +
-        @"|(?<![\p{L}\p{N}-])(?:[kKMGT]B|[kmg]b|[kKMG]bps|[kmg]bps|mV|kV|MV|mA|kA|mW|kW|MW|[kMG]Hz|Hz|ms|mm|cm|km|kg|mg|rpm|dpi|V|W)(?![\p{L}\p{N}-])" +
+        @"|(?<![\p{L}\p{N}-])(?:[kKMGT]B|[kmgt]b|[kKMGT]bps|[kmgt]bps|mV|kV|MV|mA|kA|mW|kW|MW|[kMG]Hz|Hz|ms|mm|cm|km|kg|mg|rpm|dpi|V|W)(?![\p{L}\p{N}-])" +
         @"|(?<=(?:\d|\bin|\bper)\s*)A(?![\p{L}\p{N}-])" +
         @"|(?<![\p{L}\p{N}])(?i:" + BareUnitWords + @")(?![\p{L}\p{N}])",
         RegexOptions.CultureInvariant);

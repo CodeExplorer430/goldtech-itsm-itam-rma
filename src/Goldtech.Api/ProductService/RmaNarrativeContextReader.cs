@@ -19,7 +19,8 @@ public sealed class RmaNarrativeContextReader(Database db) : IRmaNarrativeContex
     {
         if (string.IsNullOrWhiteSpace(value)) return false;
         var trimmed = value.Trim();
-        if (trimmed.Length < 4 || string.Equals(trimmed, "redacted", StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.Equals(trimmed, "redacted", StringComparison.OrdinalIgnoreCase)) return false;
+        if (trimmed.Length < 4 && !trimmed.Any(char.IsDigit)) return false;
         return trimmed.Any(char.IsDigit) || !CommonWords.Contains(trimmed);
     }
 
@@ -40,7 +41,7 @@ public sealed class RmaNarrativeContextReader(Database db) : IRmaNarrativeContex
         if (source.Length > 4000) return Denied(RmaContextStatus.ContextTooLarge);
         foreach (var locked in new[] { product.CustomerReference, product.Model, product.SerialNumber, rma.Reference, rma.RecipientReference, rma.ExternalApprovalReference, record.Id.ToString() }.Where(ShouldRedact).Select(s => s!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(s => s.Length))
         {
-            source = Regex.Replace(source, @"(?<![\p{L}\p{N}\[])" + Regex.Escape(locked) + @"(?![\p{L}\p{N}\]])", "[redacted]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            source = Regex.Replace(source, @"(?<![\p{L}\p{N}])" + Regex.Escape(locked) + @"(?![\p{L}\p{N}])", "[redacted]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
             if (source.Length > 4000) return Denied(RmaContextStatus.ContextTooLarge);
         }
         return new RmaContextRead(RmaContextStatus.Ready, new AuthorizedRmaNarrative(record.Version, source,

@@ -128,8 +128,9 @@ public sealed class AiBoundedFidelityTests
     [InlineData("Hindi naman sigurado ang tekniko; hindi pa rin tapos ang test.", "Hindi sigurado ang tekniko; hindi pa tapos ang test.")]
     // 3. Plain "kaya" allowed without forbidden_assertion
     [InlineData("Hindi kaya i-boot ng PC-004; test pending.", "Kaya hindi nag-boot ang PC-004; test pending.")]
-    // 4. "reported" removed from Uncertainty; "maybe" mapped to "possible"
+    // 4. "reported" attribution preserved when present, allowed in report framing, and "maybe" mapped to "possible"
     [InlineData("Customer reported black screen on PC-004.", "A black screen on PC-004 was observed by the Customer.")]
+    [InlineData("Customer-product report source: PC-004 black screen; restart no help; tests pending.", "Customer reported PC-004 has a black screen; restarting did not help; tests are pending.")]
     [InlineData("SSD-01 maybe faulty; health not checked.", "SSD-01 may be faulty; its health has not been checked.")]
     [InlineData("SSD-01 maybe faulty; health not checked.", "Possible SSD-01 fault; health not checked.")]
     // 5. Taglish "may" ("there is") near FilipinoShare ~ 0.5
@@ -146,13 +147,15 @@ public sealed class AiBoundedFidelityTests
     // 8. Negated completion verbs + Filipino contemplated future
     [InlineData("PC-004 restart no help; issue has not resolved; susubukan pa.", "PC-004 restart did not resolve; issue has not resolved; susubukan pa.")]
     [InlineData("Gagawin pa ang cable check; susuriin pa ang PSU-01.", "Gagawin muna pa ang cable check; susuriin ito pa ang PSU-01.")]
-    // 9. Singular() + unit casing + UnitToken (A article not confused with Amperes)
+    // 9. Singular() + unit casing + UnitToken (A article not confused with Amperes; ms stays distinct from m; tb/tbps normalized)
     [InlineData("MON-01 flickers after 15 minutes; 8 megabytes buffer.", "MON-01 flickers after 15 minute; 8 megabyte buffer.")]
     [InlineData("Link at 100 Mbps; installed 8 GB RAM in PC-004.", "Link at 100 mbps; installed 8 gb RAM in PC-004.")]
+    [InlineData("Storage 10 tb at 100 tbps on NAS-01.", "Storage 10 TB at 100 Tbps on NAS-01.")]
+    [InlineData("Measured 5 ms delay and 10 m cable on PC-004.", "PC-004 measured 5 ms delay and 10 m cable.")]
     [InlineData("Reading for UPS-01: 15% and 20°C; 5 V, 2 A, 65 W, 120 mm, 2 kg.", "A reading for UPS-01 is 15%, 20 °C, 5 V, 2 A, 65 W, 120 mm, and 2 kg.")]
     [InlineData("Sensor reading at 98°F: 10 cm, 5 km, 250 mg.", "A sensor reading at 98 °F is 10 cm, 5 km, and 250 mg.")]
-    // 10. ProperWords after (, -, –, ,
-    [InlineData("PC-004 black screen (Restarting did not help), Black screen remains.", "PC-004 – Black screen (Restarting did not help), Black screen remains.")]
+    // 10. ProperWords after (, -, – (while comma-separated names remain checked)
+    [InlineData("PC-004 black screen (Restarting did not help) - Black screen remains.", "PC-004 – Black screen (Restarting did not help) - Black screen remains.")]
     // 11. Server framing headers stripped + [redacted] locked
     [InlineData("Ticket report source:\nPC-004 black screen; restart no help; tests pending.", "PC-004 has a black screen; restarting did not help; tests are pending.")]
     [InlineData("Customer-product report source: PC-004 black screen; restart no help; tests pending.", "PC-004 has a black screen; restarting did not help; tests are pending.")]
@@ -172,8 +175,10 @@ public sealed class AiBoundedFidelityTests
     // 3. Causal/diagnostic assertions still rejected
     [InlineData("Hindi kaya i-boot ng PC-004.", "Hindi kaya i-boot ng PC-004 dahil sira ang power.", "forbidden_assertion")]
     [InlineData("PC-004 black screen.", "PC-004 black screen; sanhi ay sirang motherboard.", "forbidden_assertion")]
-    // 4. Dropping uncertainty ("maybe"/"possible") still rejected
+    // 4. Dropping uncertainty ("maybe"/"possible") or omitting/inventing "reported" attribution still rejected
     [InlineData("SSD-01 maybe faulty; health not checked.", "SSD-01 is faulty; health not checked.", "uncertainty")]
+    [InlineData("Customer reported PC-004 black screen; restart no help.", "Customer: PC-004 has a black screen; restart did not help.", "uncertainty")]
+    [InlineData("PC-004 black screen.", "Reported PC-004 black screen.", "uncertainty")]
     // 5. Dropping English uncertainty "may be" still rejected (even with Filipino words)
     [InlineData("SSD-01 may be faulty pa.", "SSD-01 faulty pa.", "uncertainty")]
     // 6. Contraction negation drop or modality flip still rejected
@@ -186,14 +191,17 @@ public sealed class AiBoundedFidelityTests
     // 8. Non-negated completion/status invention still rejected
     [InlineData("PC-004 restart no help.", "PC-004 restart resolved the issue.", "negation")]
     [InlineData("PC-004 restart checked.", "PC-004 restart resolved the issue.", "status")]
-    // 9. Unit / casing / bare UnitToken swaps still rejected
+    // 9. Unit / casing / bare UnitToken / ms-vs-m swaps still rejected
     [InlineData("Link at 100 Mbps.", "Link at 100 Gbps.", "quantities")]
+    [InlineData("Storage 10 tb at 100 tbps.", "Storage 10 GB at 100 tbps.", "locked_tokens")]
+    [InlineData("Measured 5 ms and 10 m.", "Measured 5 m and 10 ms.", "quantities")]
     [InlineData("Installed 8 gb RAM.", "Installed 8 MB RAM.", "locked_tokens")]
     [InlineData("Temp at 20°C.", "Temp at 20°F.", "quantities")]
     [InlineData("Battery at 15%.", "Battery at 15 V.", "quantities")]
     [InlineData("Weight 2 kg.", "Weight 2 mg.", "quantities")]
-    // 10. Proper name swap still rejected
+    // 10. Proper name swap (including after comma) still rejected
     [InlineData("Checked with Dell charger on PC-004.", "Checked with Lenovo charger on PC-004.", "actors")]
+    [InlineData("PC-004 failed, Dell charger used.", "PC-004 failed, Lenovo charger used.", "actors")]
     // 11. Invented framing header with Customer role / altered or dropped [redacted] still rejected
     [InlineData("PC-004 black screen.", "Customer-product report source: PC-004 black screen.", "actors")]
     [InlineData("[redacted] won't power on.", "redacted will not power on.", "locked_tokens")]

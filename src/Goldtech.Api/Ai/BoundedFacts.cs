@@ -22,6 +22,7 @@ internal sealed partial class BoundedFacts
     public Dictionary<string, int> Forbidden = [];
     public HashSet<string> WordSet = [];
     public double? FilipinoShare;
+    public int Attribution;
 
     // Minus and dash variants and fullwidth signs are folded to their ASCII forms first, so "−5" is the signed number -5.
     private static string Fold(string text)
@@ -61,10 +62,10 @@ internal sealed partial class BoundedFacts
         var symbolMatches = BoundedLexicon.SymbolUnit.Matches(split);
         foreach (Match m in symbolMatches)
             if (m.Groups[2].Value is "kb" or "mb" or "gb" or "tb") f.Locked.Add(m.Groups[2].Value.ToUpperInvariant());
-        f.Quantities = symbolMatches.Select(m => (m.Index, Key: m.Groups[1].Value.Replace(',', '.') + " " + NormalizeUnit(m.Groups[2].Value)))
+        f.Quantities = symbolMatches.Select(m => (m.Index, Key: m.Groups[1].Value.Replace(',', '.') + " " + NormalizeSymbolUnit(m.Groups[2].Value)))
             .Concat(BoundedLexicon.WordUnit.Matches(split).Select(m => (m.Index, Key: m.Groups[1].Value.Replace(',', '.') + " " + Singular(m.Groups[2].Value))))
             .OrderBy(x => x.Index).Select(x => x.Key).ToList();
-        f.Units = BoundedLexicon.UnitToken.Matches(split).Select(m => NormalizeUnit(m.Value)).ToList();
+        f.Units = BoundedLexicon.UnitToken.Matches(split).Select(m => NormalizeUnitToken(m.Value)).ToList();
         f.Dates = FindDates(text);
         var norm = text.ToLowerInvariant();
         foreach (var (pattern, to) in BoundedLexicon.Canonical) norm = pattern.Replace(norm, to);
@@ -75,6 +76,7 @@ internal sealed partial class BoundedFacts
         f.FilipinoShare = filipino + english == 0 ? null : (double)filipino / (filipino + english);
         f.Negation = Repeated(norm, BoundedLexicon.Negation);
         f.Uncertainty = Repeated(norm, BoundedLexicon.Uncertainty);
+        f.Attribution = BoundedLexicon.Attribution.Matches(norm).Count;
         var mayRegex = filipino > 0 ? BoundedLexicon.MayTaglish : BoundedLexicon.MayEnglish;
         f.Uncertainty.AddRange(Enumerable.Repeat("possible", mayRegex.Matches(norm).Count));
         f.Modality = Repeated(norm, BoundedLexicon.Modality);
@@ -90,13 +92,25 @@ internal sealed partial class BoundedFacts
         return f;
     }
 
-    private static string NormalizeUnit(string unit)
+    private static string NormalizeSymbolUnit(string unit)
     {
         var compact = Space().Replace(unit, "");
         return compact.ToLowerInvariant() switch
         {
-            "kbps" or "mbps" or "gbps" => compact.ToLowerInvariant(),
+            "kbps" or "mbps" or "gbps" or "tbps" => compact.ToLowerInvariant(),
             "kb" or "mb" or "gb" or "tb" => compact.ToUpperInvariant(),
+            _ => compact
+        };
+    }
+
+    private static string NormalizeUnitToken(string unit)
+    {
+        var compact = Space().Replace(unit, "");
+        return compact.ToLowerInvariant() switch
+        {
+            "kbps" or "mbps" or "gbps" or "tbps" => compact.ToLowerInvariant(),
+            "kb" or "mb" or "gb" or "tb" => compact.ToUpperInvariant(),
+            "ms" or "mm" or "cm" or "km" or "kg" or "mg" or "rpm" or "dpi" or "s" or "m" or "g" => compact,
             _ => compact.All(char.IsLower) ? Singular(compact) : compact
         };
     }
@@ -140,7 +154,7 @@ internal sealed partial class BoundedFacts
         return found.OrderBy(x => x.At).Select(x => x.Key).ToList();
     }
 
-    // Capitalised words that do not start a sentence or clause (after . ! ? : ; ( - , or a line break), lower-cased; role words are tracked separately.
+    // Capitalised words that do not start a sentence or clause (after . ! ? : ; ( - or a line break), lower-cased; role words are tracked separately.
     private static List<string> ProperWords(string split)
     {
         var result = new List<string>();
@@ -149,7 +163,7 @@ internal sealed partial class BoundedFacts
             if (m.Value.Length < 2 || !char.IsUpper(m.Value[0]) || m.Value.Skip(1).Any(char.IsUpper) || BoundedLexicon.Role.IsMatch(m.Value)) continue;
             var i = m.Index - 1;
             while (i >= 0 && (split[i] == ' ' || split[i] == '\t')) i--;
-            if (i < 0 || ".!?:;\r\n(-–,".Contains(split[i])) continue;
+            if (i < 0 || ".!?:;\r\n(-–".Contains(split[i])) continue;
             result.Add(m.Value.ToLowerInvariant().Replace("'", ""));
         }
         return result;

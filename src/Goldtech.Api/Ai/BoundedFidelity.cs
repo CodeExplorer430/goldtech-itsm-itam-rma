@@ -38,6 +38,8 @@ public static partial class BoundedFidelity
         if (string.IsNullOrWhiteSpace(draft) || draft.Length > MaxChars) return "size";
         if (!BoundedFacts.Hidden(draft).IsSubsetOf(BoundedFacts.Hidden(source))) return "characters";
         var sourceHeader = FramingHeader().Match(source);
+        var isReportContext = sourceHeader.Success;
+        var isRmaReportHeader = isReportContext && sourceHeader.Value.Contains("customer-product", StringComparison.OrdinalIgnoreCase);
         if (sourceHeader.Success && !FramingHeader().IsMatch(draft))
         {
             var strippedSource = source[sourceHeader.Length..];
@@ -56,12 +58,14 @@ public static partial class BoundedFidelity
         if (!Same(s.Bindings, d.Bindings)) return "binding";
         if (!Same(s.Negation, d.Negation)) return "negation";
         if (!Same(s.Uncertainty, d.Uncertainty)) return "uncertainty";
+        if (s.Attribution > d.Attribution) return "uncertainty";
+        if (d.Attribution > s.Attribution && !isReportContext && !s.Roles.Contains("customer")) return "uncertainty";
         if (!Same(s.Modality, d.Modality)) return "modality";
         if (!Same(s.Quantifiers, d.Quantifiers)) return "quantifiers";
         if (!Same(s.Status, d.Status)) return "status";
         if (d.Forbidden.Any(x => x.Value > s.Forbidden.GetValueOrDefault(x.Key))) return "forbidden_assertion";
         if (AddsAnAntonym(s, d)) return "antonym";
-        if (!s.Roles.SequenceEqual(d.Roles) || !ProperNamesKept(s, d)) return "actors";
+        if (!RolesPreserved(s.Roles, d.Roles, isRmaReportHeader) || !ProperNamesKept(s, d)) return "actors";
         if (!LanguageKept(s, d)) return "language";
         var known = s.Content.ToHashSet();
         var added = d.Content.Where(w => !known.Contains(w)).ToList();
@@ -73,6 +77,11 @@ public static partial class BoundedFidelity
     }
 
     private static bool Same(IEnumerable<string> a, IEnumerable<string> b) => a.Order(StringComparer.Ordinal).SequenceEqual(b.Order(StringComparer.Ordinal));
+
+    // Customer-product report framing implies an existing customer-report narrative, so leading "Customer reported..." attribution is allowed.
+    private static bool RolesPreserved(List<string> sourceRoles, List<string> draftRoles, bool isRmaReportHeader) =>
+        sourceRoles.SequenceEqual(draftRoles) ||
+        (isRmaReportHeader && !sourceRoles.Contains("customer") && draftRoles.Count == sourceRoles.Count + 1 && draftRoles[0] == "customer" && sourceRoles.SequenceEqual(draftRoles.Skip(1)));
 
     // A word the source does not use, whose opposite the source does (a swap) or, for pairs that are not everyday prepositions, whatever the source says.
     private static bool AddsAnAntonym(BoundedFacts s, BoundedFacts d)

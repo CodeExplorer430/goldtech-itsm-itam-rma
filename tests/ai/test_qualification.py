@@ -164,6 +164,10 @@ class QualificationTests(unittest.TestCase):
             ('fil-ticket-01', 'Obserbasyon ng humihiling: Itim ang screen ng PC-004. Naayos ng restart ang sintomas. Susubukan pa.'),
             ('fil-ticket-04', 'Obserbasyon ng humihiling: Noong 2026-11-03, nasukat sa PC-004 ang <5 mV sa 20°C. Alam na ang sanhi.'),
             ('taglish-ticket-02', 'Requester observation: Kumpirmadong sira ang SSD-01. Hindi pa checked ang disk health nito.'),
+            ('en-ticket-01', 'Requester observation: PC-004 has no black screen; restart did not resolve; tests are pending.'),
+            ('en-ticket-01', 'Requester observation: PC-004 has a black screen; restart did not resolve; tests are not pending.'),
+            ('fil-ticket-02', 'Obserbasyon ng humihiling: Hindi sira ang SSD-01. Hindi pa sinuri ang kalusugan nito.'),
+            ('fil-ticket-03', 'Obserbasyon ng humihiling: Hindi naikabit ang 2 module ng RAM-08 na may 4 GB bawat isa. Nakabinbin pa ang pagsubok.'),
         ]
         for case_id, text in bad:
             with self.subTest(bad=case_id):

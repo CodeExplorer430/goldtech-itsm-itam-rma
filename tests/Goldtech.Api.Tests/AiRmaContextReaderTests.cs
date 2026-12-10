@@ -72,6 +72,23 @@ public sealed class AiRmaContextReaderTests(PilotFixture f)
     }
 
     [Fact]
+    public async Task RedactsShortAlphanumericIdsAndBracketedTokensWhilePreservingCommonWords()
+    {
+        var id = await SeedCustom("CUST-123", "M10", "S24", "Unit S24 (model M10) for [CUST-123] and [S24] not tested.");
+        using var scope = f.Services.CreateScope();
+        var reader = scope.ServiceProvider.GetRequiredService<IRmaNarrativeContextReader>();
+        var result = await reader.ReadAsync(TechnicianPrincipal(), id, 1, default);
+
+        Assert.Equal(RmaContextStatus.Ready, result.Status);
+        var source = result.Context!.SourceText;
+        Assert.DoesNotContain("S24", source);
+        Assert.DoesNotContain("M10", source);
+        Assert.DoesNotContain("CUST-123", source);
+        Assert.Contains("not tested", source);
+        Assert.Contains("[redacted]", source);
+    }
+
+    [Fact]
     public async Task RejectsWhenRedactionExpansionExceedsFourThousandCharacters()
     {
         var repeated = string.Join(" ", Enumerable.Repeat("ABCD", 600)); // 2999 chars before redaction, > 4000 after expanding "ABCD" -> "[redacted]"

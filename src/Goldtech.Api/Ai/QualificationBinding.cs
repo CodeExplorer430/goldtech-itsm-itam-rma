@@ -24,7 +24,7 @@ public static partial class QualificationBinding
     // Equals "version" in tests/ai/qualification-corpus.json; a test keeps the two in step.
     public const int QualificationCorpusVersion = 1;
     // SHA-256 of tests/ai/qualification-corpus.json; a test keeps it in step with the file. A record must name exactly this corpus.
-    public const string QualificationCorpusSha256 = "094339c7d19f97c586ebc322b3f1bb0df87250b8377ef315d61dc25c7d8a4e72";
+    public const string QualificationCorpusSha256 = "a2e5ccccd6e2e97cc188a72c8d9571e623ddc03864004959d996b4cfac05e32c";
     public const string RecordFileName = "qualification-record.json";
     public const int MaxRecordBytes = 64 * 1024;
 
