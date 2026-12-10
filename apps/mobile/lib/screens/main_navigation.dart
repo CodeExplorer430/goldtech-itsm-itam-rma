@@ -67,6 +67,26 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
 
     final username = widget.apiService.currentUsername ?? 'Technician';
     final isWide = MediaQuery.of(context).size.width >= 600;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final tabFadeDuration = disableAnimations ? Duration.zero : const Duration(milliseconds: 180);
+
+    final animatedStack = IndexedStack(
+      index: _currentIndex,
+      children: [
+        AnimatedOpacity(
+          opacity: _currentIndex == 0 ? 1.0 : 0.0,
+          duration: tabFadeDuration,
+          curve: Curves.easeOut,
+          child: screens[0],
+        ),
+        AnimatedOpacity(
+          opacity: _currentIndex == 1 ? 1.0 : 0.0,
+          duration: tabFadeDuration,
+          curve: Curves.easeOut,
+          child: screens[1],
+        ),
+      ],
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -116,18 +136,10 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
                   ],
                 ),
                 const VerticalDivider(thickness: 1, width: 1),
-                Expanded(
-                  child: IndexedStack(
-                    index: _currentIndex,
-                    children: screens,
-                  ),
-                ),
+                Expanded(child: animatedStack),
               ],
             )
-          : IndexedStack(
-              index: _currentIndex,
-              children: screens,
-            ),
+          : animatedStack,
       bottomNavigationBar: isWide
           ? null
           : NavigationBar(
