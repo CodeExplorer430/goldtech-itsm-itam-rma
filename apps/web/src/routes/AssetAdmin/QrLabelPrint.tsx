@@ -149,7 +149,7 @@ export const QrLabelPrint: React.FC = () => {
           <div>
             <strong className="font-semibold">AssetAdmin Role Required:</strong> Server-issued 64-hex{" "}
             <span className="font-mono">qrToken</span> values are returned only to{" "}
-            <span className="font-mono">AssetAdmin</span> users. No synthetic QR codes are generated.
+            <span className="font-mono">AssetAdmin</span> users can view printable QR asset labels.
           </div>
         </div>
       )}
