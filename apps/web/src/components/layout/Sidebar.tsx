@@ -35,9 +35,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
+    const mediaQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(min-width: 768px)")
+        : null;
+    if (mediaQuery?.matches) {
+      onCloseRef.current?.();
+      return;
+    }
+
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+
+    const handleMediaChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        onCloseRef.current?.();
+      }
+    };
+    mediaQuery?.addEventListener("change", handleMediaChange);
 
     const focusTimer = window.setTimeout(() => {
       const container = drawerRef.current;
@@ -84,6 +100,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       window.clearTimeout(focusTimer);
+      mediaQuery?.removeEventListener("change", handleMediaChange);
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
       if (

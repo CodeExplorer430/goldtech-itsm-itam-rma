@@ -111,7 +111,10 @@ export const ManualIntakeForm: React.FC = () => {
       </div>
 
       {errorMsg && (
-        <div className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+        >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <div>{errorMsg}</div>
         </div>
