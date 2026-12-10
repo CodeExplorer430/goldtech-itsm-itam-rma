@@ -4,7 +4,7 @@ import { PlusCircle, Search, Filter, RefreshCw, AlertCircle, Inbox, ChevronRight
 import { Ticket, TicketStatus, TicketListResponse } from "../../lib/types";
 import { apiClient, ApiError } from "../../lib/api-client";
 import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
+import { Button, buttonVariants } from "../../components/ui/Button";
 
 export const TicketList: React.FC = () => {
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -92,15 +92,16 @@ export const TicketList: React.FC = () => {
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
             <span>Sync</span>
           </Button>
-          <Link to="/tickets/new">
-            <Button
-              variant="primary"
-              size="sm"
-              className="gap-1.5 bg-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
-            >
-              <PlusCircle className="h-3.5 w-3.5" />
-              <span>Create Request</span>
-            </Button>
+          <Link
+            to="/tickets/new"
+            className={buttonVariants({
+              variant: "primary",
+              size: "sm",
+              className: "gap-1.5 bg-brand-primary",
+            })}
+          >
+            <PlusCircle className="h-3.5 w-3.5" />
+            <span>Create Request</span>
           </Link>
         </div>
       </div>

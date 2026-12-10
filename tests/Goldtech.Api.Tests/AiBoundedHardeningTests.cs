@@ -65,9 +65,9 @@ public sealed class AiBoundedHardeningTests
     [InlineData("PC-004 black screen.", "PC-004 black​ screen.", "characters")]
     [InlineData("PC-004 black screen.", "PC-004 black ‮screen.", "characters")]
     [InlineData("PC-004 black screen.", "PC-004 black screen.", "characters")]
-    // Filipino negation classes are not interchangeable
-    [InlineData("Hindi gumagana ang PC-004.", "Walang gumagana ang PC-004.", "negation")]
-    [InlineData("Wala pang sira ang PC-004.", "Hindi pang sira ang PC-004.", "negation")]
+    // Filipino negative-outcome class (fil-neg) stays distinct from ayaw, English neg, and affirmative outcomes
+    [InlineData("Hindi gumagana ang PC-004.", "Gumagana ang PC-004.", "negation")]
+    [InlineData("Wala pang sira ang PC-004.", "May sira ang PC-004.", "negation")]
     [InlineData("Ayaw mag-boot ng PC-004.", "Hindi mag-boot ng PC-004.", "negation")]
     // novelty beyond the ratio
     [InlineData("Black screen after restart. Fan cable loose. Monitor flickers. Power supply warm. Keyboard sticky on PC-004.", "Black screen after restart on PC-004. Keyboard sticky. Black screen after restart again and again.", "dropped_content")]

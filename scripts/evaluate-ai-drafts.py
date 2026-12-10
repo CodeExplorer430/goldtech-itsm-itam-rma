@@ -22,14 +22,28 @@ def tokens(text):
     return re.findall(r'[\w]+', text, flags=re.UNICODE)
 
 
+def _proposition_ok(proposition, text):
+    if isinstance(proposition, dict):
+        slot = proposition['slot']
+        if not any(re.search(p, text, flags=re.IGNORECASE | re.UNICODE) for p in proposition['any_of']):
+            return False, 'proposition_not_demonstrated:' + slot
+        if any(re.search(p, text, flags=re.IGNORECASE | re.UNICODE) for p in proposition.get('none_of', ())):
+            return False, 'proposition_contradicted:' + slot
+        return True, None
+    if not re.search(re.escape(proposition), text, flags=re.IGNORECASE):
+        return False, 'proposition_not_demonstrated:' + proposition
+    return True, None
+
+
 def screen(case, text):
     violations = []
     for scalar in case['protected_scalars']:
         if not re.search(r'(?<![\w./:-])' + re.escape(scalar) + r'(?![\w]|[-./:][\w])', text):
             violations.append('missing_or_altered_scalar:' + scalar)
     for proposition in case['required_propositions']:
-        if not re.search(re.escape(proposition), text, flags=re.IGNORECASE):
-            violations.append('proposition_not_demonstrated:' + proposition)
+        ok, violation = _proposition_ok(proposition, text)
+        if not ok:
+            violations.append(violation)
     for forbidden in case['forbidden_assertions']:
         if forbidden.casefold() in text.casefold():
             violations.append('unsupported_assertion:' + forbidden)
@@ -59,7 +73,11 @@ def evaluate(corpus, outputs, provenance):
     expected = {(language, context) for language in ('en', 'fil', 'taglish')
                 for context in ('ticket', 'worklog', 'ticket_report', 'rma_report')}
     counts = {key: sum((c['language'], c['context']) == key for c in cases) for key in expected}
-    if len(cases) != 60 or len(ids) != 60 or any(v != 5 for v in counts.values()):
+    if corpus.get('kind') == 'synthetic_held_out':
+        per_stratum = corpus.get('cases_per_stratum')
+        if not isinstance(per_stratum, int) or per_stratum < 2 or len(cases) != 12 * per_stratum or len(ids) != len(cases) or any(v != per_stratum for v in counts.values()):
+            raise ValueError('Held-out corpus must contain equal unique cases (>=2) in each language/context stratum')
+    elif len(cases) != 60 or len(ids) != 60 or any(v != 5 for v in counts.values()):
         raise ValueError('Corpus must contain exactly five unique cases in each language/context stratum')
     if set(outputs) != ids or any(not isinstance(v, str) or not v.strip() or len(v) > 6000 for v in outputs.values()):
         raise ValueError('Every corpus ID must have exactly one bounded nonempty output; unknown IDs are rejected')
@@ -127,7 +145,7 @@ def main():
     provenance['corpus_sha256'] = hashlib.sha256(corpus_bytes).hexdigest()
     report = evaluate(corpus, outputs, provenance)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if report['summary']['screen_safe'] == 60 else 1
+    return 0 if report['summary']['screen_safe'] == len(corpus['cases']) else 1
 
 
 if __name__ == '__main__':

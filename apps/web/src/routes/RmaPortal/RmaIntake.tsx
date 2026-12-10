@@ -21,7 +21,7 @@ import {
   shouldRotateCommandKey,
 } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
-import { Button } from "../../components/ui/Button";
+import { Button, buttonVariants } from "../../components/ui/Button";
 
 export const RmaIntake: React.FC = () => {
   const navigate = useNavigate();
@@ -328,10 +328,8 @@ export const RmaIntake: React.FC = () => {
 
         {/* Action Controls */}
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-default">
-          <Link to="/rma">
-            <Button type="button" variant="outline" size="sm">
-              Cancel
-            </Button>
+          <Link to="/rma" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Cancel
           </Link>
           <Button
             type="submit"

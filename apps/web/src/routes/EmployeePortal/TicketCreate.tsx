@@ -28,7 +28,7 @@ import {
   Ticket,
   TicketSource,
 } from "../../lib/types";
-import { Button } from "../../components/ui/Button";
+import { Button, buttonVariants } from "../../components/ui/Button";
 import { AiDraftReviewModal, PreSendAiBoundaryNotice, ProvenanceDisclosure } from "./AiDraftReviewModal";
 import { TicketIntakeFields } from "./TicketIntakeFields";
 
@@ -333,8 +333,8 @@ export const TicketCreate: React.FC = () => {
 
         {/* Action Controls */}
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-default">
-          <Link to="/">
-            <Button type="button" variant="outline" size="sm">Cancel</Button>
+          <Link to="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Cancel
           </Link>
           <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting} className="gap-1.5 bg-brand-primary">
             <Send className="h-3.5 w-3.5" />

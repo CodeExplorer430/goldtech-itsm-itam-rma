@@ -33,6 +33,10 @@ updates:
 
   - package-ecosystem: "npm"
     directories: ["/apps/web", "/apps/landing"]
+    ignore:
+      # Deferred to post-release upgrade track.
+      - dependency-name: "typescript"
+        versions: [">= 7.0.0"]
     schedule:
       interval: "weekly"
       day: "friday"
@@ -59,6 +63,12 @@ updates:
 
   - package-ecosystem: "docker"
     directories: ["/infra", "/infra/staging"]
+    ignore:
+      # Remain on .NET 10 LTS.
+      - dependency-name: "mcr.microsoft.com/dotnet/sdk"
+        versions: [">= 11.0.0"]
+      - dependency-name: "mcr.microsoft.com/dotnet/aspnet"
+        versions: [">= 11.0.0"]
     schedule:
       interval: "weekly"
       day: "friday"
@@ -68,6 +78,10 @@ updates:
 
   - package-ecosystem: "docker-compose"
     directories: ["/", "/infra/staging"]
+    ignore:
+      # Deferred to post-release upgrade track (Neon staging runs PostgreSQL 18).
+      - dependency-name: "postgres"
+        versions: [">= 19.0.0"]
     schedule:
       interval: "weekly"
       day: "friday"
@@ -77,6 +91,10 @@ updates:
 
   - package-ecosystem: "dotnet-sdk"
     directory: "/"
+    ignore:
+      # Remain on .NET 10 LTS.
+      - dependency-name: "dotnet-sdk"
+        versions: [">= 11.0.0"]
     schedule:
       interval: "weekly"
       day: "friday"

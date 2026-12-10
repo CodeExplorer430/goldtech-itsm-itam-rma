@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Goldtech.Api.Ai;
 
 // Deterministic, fail-closed check for the `bounded` edit policy. It does NOT prove the rewrite means the same thing: it compares
@@ -6,7 +8,7 @@ namespace Goldtech.Api.Ai;
 // cue next to it; "did not reseat; cleaned" and "reseated; did not clean" look the same, as do swapped who-did-what clauses, causality
 // without a cue word, and nouns swapped without a cue. The failure reason is for tests and operators only: it must never reach the
 // model or an API response.
-public static class BoundedFidelity
+public static partial class BoundedFidelity
 {
     public const int MaxChars = 6000;
     // New content words / output content words. Started at 0.25; the synthetic corpus references that are otherwise faithful reach 0.33
@@ -24,6 +26,9 @@ public static class BoundedFidelity
     // Largest allowed move of the share of Filipino function words (0 = English, 1 = Filipino). Heuristic: a source without function words is not checked.
     public const double MaxLanguageShift = 0.5;
 
+    [GeneratedRegex(@"\A(?:Ticket report source|Customer-product report source|Pinagmulan ng ticket report|Pinagmulan ng customer-product report):\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FramingHeader();
+
     public static bool Check(string source, string draft) => Check(source, draft, out _);
 
     public static bool Check(string source, string draft, out string? reason) => (reason = Failure(source, draft)) is null;
@@ -32,6 +37,14 @@ public static class BoundedFidelity
     {
         if (string.IsNullOrWhiteSpace(draft) || draft.Length > MaxChars) return "size";
         if (!BoundedFacts.Hidden(draft).IsSubsetOf(BoundedFacts.Hidden(source))) return "characters";
+        var sourceHeader = FramingHeader().Match(source);
+        var isReportContext = sourceHeader.Success;
+        var isRmaReportHeader = isReportContext && sourceHeader.Value.Contains("customer-product", StringComparison.OrdinalIgnoreCase);
+        if (sourceHeader.Success && !FramingHeader().IsMatch(draft))
+        {
+            var strippedSource = source[sourceHeader.Length..];
+            if (!string.IsNullOrWhiteSpace(strippedSource)) source = strippedSource;
+        }
         if (draft.Length < source.Length * MinLength || draft.Length > source.Length * MaxLength + LengthSlack) return "length";
         var s = BoundedFacts.Of(source);
         var d = BoundedFacts.Of(draft);
@@ -45,12 +58,14 @@ public static class BoundedFidelity
         if (!Same(s.Bindings, d.Bindings)) return "binding";
         if (!Same(s.Negation, d.Negation)) return "negation";
         if (!Same(s.Uncertainty, d.Uncertainty)) return "uncertainty";
+        if (s.Attribution > d.Attribution) return "uncertainty";
+        if (d.Attribution > s.Attribution && !isReportContext && !s.Roles.Contains("customer")) return "uncertainty";
         if (!Same(s.Modality, d.Modality)) return "modality";
         if (!Same(s.Quantifiers, d.Quantifiers)) return "quantifiers";
         if (!Same(s.Status, d.Status)) return "status";
         if (d.Forbidden.Any(x => x.Value > s.Forbidden.GetValueOrDefault(x.Key))) return "forbidden_assertion";
         if (AddsAnAntonym(s, d)) return "antonym";
-        if (!s.Roles.SequenceEqual(d.Roles) || !ProperNamesKept(s, d)) return "actors";
+        if (!RolesPreserved(s.Roles, d.Roles, isRmaReportHeader) || !ProperNamesKept(s, d)) return "actors";
         if (!LanguageKept(s, d)) return "language";
         var known = s.Content.ToHashSet();
         var added = d.Content.Where(w => !known.Contains(w)).ToList();
@@ -62,6 +77,11 @@ public static class BoundedFidelity
     }
 
     private static bool Same(IEnumerable<string> a, IEnumerable<string> b) => a.Order(StringComparer.Ordinal).SequenceEqual(b.Order(StringComparer.Ordinal));
+
+    // Customer-product report framing implies an existing customer-report narrative, so leading "Customer reported..." attribution is allowed.
+    private static bool RolesPreserved(List<string> sourceRoles, List<string> draftRoles, bool isRmaReportHeader) =>
+        sourceRoles.SequenceEqual(draftRoles) ||
+        (isRmaReportHeader && !sourceRoles.Contains("customer") && draftRoles.Count == sourceRoles.Count + 1 && draftRoles[0] == "customer" && sourceRoles.SequenceEqual(draftRoles.Skip(1)));
 
     // A word the source does not use, whose opposite the source does (a swap) or, for pairs that are not everyday prepositions, whatever the source says.
     private static bool AddsAnAntonym(BoundedFacts s, BoundedFacts d)
