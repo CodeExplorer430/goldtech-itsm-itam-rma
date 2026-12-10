@@ -22,3 +22,9 @@ Owner decision: the academic cloud staging origin may be public once security ga
 - Sign-ins from all sources share one window of 30 per minute; five failed password checks lock that account's new sign-ins.
 
 Assumptions and residual risk: [docs/security/render-ingress.md](../../docs/security/render-ingress.md).
+
+## Durable local operator release
+
+Miguel authorized the reviewed local operator lane for the Singapore synthetic Neon child and a Free Render service in issue #43. Antigravity coordinates protected-main integration. A release must bind authenticated current-main CI, fresh disposable evidence, a verified registry digest and current security review to the exact Neon and Render resources.
+
+Exercise the Render edge first with isolated synthetic QA accounts. Only after security review may the operator take and restore-check a durable backup, apply the six reviewed migrations under the migration identity, verify runtime grants, and confirm the same 36 accounts, 85 assets, 120 tickets and 24 RMA cases on two seed runs. The workstation authenticates durable evidence and rechecks live state before switching Render to the durable runtime secret. Roll back an unsuccessful cutover by restoring the verified QA configuration or suspending the service. Restore database backups separately and validate them before a recovery cutover.

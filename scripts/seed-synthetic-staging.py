@@ -145,12 +145,12 @@ def credentials(file, target):
     return accounts
 
 
-def provision(target, app_env, passwords):
+def provision(target, app_env, passwords, dll=DLL):
     before = read_sql(target, """SELECT lower("UserName") FROM "AspNetUsers"
                                   WHERE lower("UserName") LIKE '%@goldtech.example'""").splitlines()
     for name, role in PEOPLE:
         if name not in before:
-            subprocess.run(['dotnet', str(DLL), '--provision'], check=True, timeout=30,
+            subprocess.run(['dotnet', str(dll), '--provision'], check=True, timeout=30,
                            env=app_env | dict(GOLDTECH_PILOT_USERNAME=name, GOLDTECH_PILOT_PASSWORD=passwords[name],
                                               GOLDTECH_PILOT_ROLE=role), stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
@@ -416,7 +416,9 @@ def main():
     mode.add_argument('--expected-system-identifier')
     mode.add_argument('--neon', action='store_true')
     parser.add_argument('--credentials', required=True, type=Path)
+    parser.add_argument('--api-dll', type=Path, default=DLL)
     args = parser.parse_args()
+    dll = args.api_dll.resolve()
     migration = os.environ.get('ConnectionStrings__Database', '')
     runtime = os.environ.get('STAGING_RUNTIME_CONNECTION', '')
     if args.neon:
@@ -433,7 +435,7 @@ def main():
         runtime_target = validate_target(runtime, args.confirm_target)
     if target['username'] == 'goldtech_runtime' or runtime_target['username'] != 'goldtech_runtime':
         raise ValueError('Separate migration and goldtech_runtime identities are required')
-    if not DLL.is_file():
+    if not dll.is_file():
         raise ValueError('Build the Release API before starting the seed')
     if args.neon:
         migrations = sorted(path.name.removesuffix('.Designer.cs') for path in
@@ -455,7 +457,7 @@ def main():
                         '-out', str(cert), '-days', '1', '-subj', '/CN=localhost',
                         '-addext', 'subjectAltName=DNS:localhost'], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True, timeout=15)
-        provision(target, env | {'ConnectionStrings__Database': migration}, passwords)
+        provision(target, env | {'ConnectionStrings__Database': migration}, passwords, dll)
         users = account_ids(target)
         with socket.socket() as address:
             address.bind(('127.0.0.1', 0))
@@ -464,7 +466,7 @@ def main():
                          'ASPNETCORE_Kestrel__Certificates__Default__Path': str(cert),
                          'ASPNETCORE_Kestrel__Certificates__Default__KeyPath': str(key),
                          'AllowedHosts': 'localhost', 'Ai__Enabled': 'false'}
-        with subprocess.Popen(['dotnet', str(DLL), '--urls', f'https://127.0.0.1:{port}'], cwd=scratch,
+        with subprocess.Popen(['dotnet', str(dll), '--urls', f'https://127.0.0.1:{port}'], cwd=scratch,
                               env=api_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as server:
             try:
                 api = Api(port, cert)

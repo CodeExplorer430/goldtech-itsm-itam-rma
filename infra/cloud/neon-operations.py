@@ -37,10 +37,10 @@ def require(condition, message):
         raise RehearsalError(message)
 
 
-def run(args, label, *, env=None, data=None):
+def run(args, label, *, env=None, data=None, timeout=180):
     try:
         return subprocess.run(args, check=True, capture_output=True, input=data, env=env,
-                              timeout=180).stdout
+                              timeout=timeout).stdout
     except subprocess.CalledProcessError as error:
         state = re.search(rb"(?m)^ERROR:  ([0-9A-Z]{5}):", error.stderr or b"")
         suffix = f" (SQLSTATE {state[1].decode()})" if state else ""
@@ -148,7 +148,7 @@ def normalized_schema(schema):
             if line and not line.startswith((b"--", b"\\restrict ", b"\\unrestrict ", b"SET "))]
 
 
-def backup_restore(config, archive, passphrase):
+def backup_restore(config, archive, passphrase, *, verify_data=False):
     require(re.match(rb"pg_dump \(PostgreSQL\) 18\.", run(["pg_dump", "--version"], "PostgreSQL client version")),
             "Put the PostgreSQL 18 client tools first on PATH")
     # Plaintext is held in memory and sent to the restore container over stdin.
@@ -184,6 +184,12 @@ def backup_restore(config, archive, passphrase):
              "-U", "postgres", "-d", "postgres"], "Restore encrypted backup", data=recovered)
         restored_schema = run([*local, "pg_dump", "--schema-only", "--no-acl", "--no-owner",
                                *dump_scopes(config), "-U", "postgres"], "Restored schema verification")
+        if verify_data:
+            data_args = ["--data-only", "--inserts", "--no-acl", "--no-owner", *dump_scopes(config)]
+            source_data = run(["pg_dump", *data_args], "Source data verification", env=pg_env(config))
+            restored_data = run([*local, "pg_dump", *data_args, "-U", "postgres"], "Restored data verification")
+            require(sorted(normalized_schema(source_data)) == sorted(normalized_schema(restored_data)),
+                    "Restored data differs from the source")
         source_schema, source_history = snapshot(config)
         restored_history = ""
         if source_history:
