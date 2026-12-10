@@ -74,7 +74,7 @@ try {
   }
 
   # Security floor for the runtime bundled into the self-contained build; raise it with each .NET security release.
-  $floor = [version]'10.0.15'
+  $floor = [version]'10.0.16'
   $bundled = foreach ($config in (Join-Path $app 'Goldtech.Desktop.runtimeconfig.json'), (Join-Path $smoke 'Goldtech.Desktop.SmokeTests.runtimeconfig.json')) {
     $frameworks = (Get-Content -Raw $config | ConvertFrom-Json).runtimeOptions.includedFrameworks
     if (-not $frameworks) { throw "$config bundles no framework" }
