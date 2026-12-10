@@ -92,7 +92,7 @@ public static class DraftEndpoints
                     loggers.CreateLogger("Goldtech.Api.Ai").LogInformation("AI draft refused by the output check policy={Policy} reason={Reason}", draft.Provenance?.EditPolicy ?? "unknown", refusal);
                     return Results.Ok(new DraftResponse("needs_clarification", null, ["fidelity_review_required"], true, source, input.SourceVersion, draft.Provenance));
                 }
-                return Results.Ok(new DraftResponse("suggested", draft.Suggestion, [], true, source, input.SourceVersion, draft.Provenance));
+                return Results.Ok(new DraftResponse("suggested", bounded && draft.Suggestion is not null ? BoundedFacts.NormalizeTypography(draft.Suggestion) : draft.Suggestion, [], true, source, input.SourceVersion, draft.Provenance));
             }
             catch (AiDraftFailure failure) { return Error(failure.Status, failure.Code); }
             finally { capacity.Gate.Release(); }

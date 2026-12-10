@@ -10,6 +10,7 @@ internal sealed partial class BoundedFacts
     [GeneratedRegex(@"\[redacted\]|[\p{L}\p{N}]+(?:[-./:][\p{L}\p{N}]+)*", RegexOptions.CultureInvariant)] private static partial Regex Tokens();
     [GeneratedRegex(@"(?<![\p{L}\p{N}])(naka|nag|na|ma|mag|pa|pag|i)-(\p{L}+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex TaglishHyphen();
     [GeneratedRegex(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)(?=\p{L})", RegexOptions.CultureInvariant)] private static partial Regex DigitThenLetter();
+    [GeneratedRegex(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)-(?=(?:[kKMGT]B|[kmgt]b|[kKMGT]bps|[kmgt]bps|[kKmMGT]?(?:V|A|W|Hz)|ms|mm|cm|km|kg|mg|rpm|dpi|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|volts?|amps?|watts?|ohms?|inch(?:es)?|(?:kilo|mega|giga|tera)bytes?)(?![\p{L}\p{N}]))", RegexOptions.CultureInvariant)] private static partial Regex HyphenatedQuantity();
     [GeneratedRegex(@"(?<![\p{L}\p{N}])[-+]\d+(?:\.\d+)?", RegexOptions.CultureInvariant)] private static partial Regex Signed();
     // A comparison or sign symbol together with the number next to it, so "<5" and ">40" cannot trade places.
     [GeneratedRegex(@"[<>=≤≥≈≠±~]\s?(?:[-+]?\d+(?:[.,]\d+)?)?|\?", RegexOptions.CultureInvariant)] private static partial Regex Symbols();
@@ -24,11 +25,27 @@ internal sealed partial class BoundedFacts
     public double? FilipinoShare;
     public int Attribution;
 
-    // Minus and dash variants and fullwidth signs are folded to their ASCII forms first, so "−5" is the signed number -5.
-    private static string Fold(string text)
+    // Normalizes safe typographic spaces, non-breaking hyphens and curly apostrophes to plain ASCII so ISO-80000 spacing (4 GB) and smart quotes (won’t) match source scalars and contractions.
+    public static string NormalizeTypography(string text)
     {
         var sb = new StringBuilder(text.Length);
         foreach (var c in text)
+            sb.Append(c switch
+            {
+                '\u00A0' or '\u2002' or '\u2003' or '\u2004' or '\u2005' or '\u2006' or '\u2007' or '\u2009' or '\u202F' => ' ',
+                '\u2011' => '-',
+                '\u2018' or '\u2019' => '\'',
+                _ => c
+            });
+        return sb.ToString();
+    }
+
+    // Minus and dash variants, typographic spaces/apostrophes and fullwidth signs are folded to their ASCII forms first, so "−5" is the signed number -5.
+    private static string Fold(string text)
+    {
+        var normalized = NormalizeTypography(text);
+        var sb = new StringBuilder(normalized.Length);
+        foreach (var c in normalized)
             sb.Append(c switch
             {
                 '−' or '‐' or '‑' or '‒' or '–' or '—' or '―' or '﹣' or '－' => '-',
@@ -53,7 +70,7 @@ internal sealed partial class BoundedFacts
     {
         var text = Fold(raw);
         var f = new BoundedFacts();
-        var split = TaglishHyphen().Replace(DigitThenLetter().Replace(text, "$1 "), "$1 $2");
+        var split = TaglishHyphen().Replace(HyphenatedQuantity().Replace(DigitThenLetter().Replace(text, "$1 "), "$1 "), "$1 $2");
         var tokens = Tokens().Matches(split);
         f.Locked = tokens.Select(m => m.Value).Where(IsLocked).ToList();
         f.Bindings = Bindings_(split, tokens);
@@ -129,8 +146,10 @@ internal sealed partial class BoundedFacts
         for (var i = 1; i < tokens.Count; i++)
         {
             var (prev, cur) = (tokens[i - 1], tokens[i]);
-            if (IsLocked(cur.Value) && BoundedLexicon.Directional.Contains(prev.Value.ToLowerInvariant()) && text[(prev.Index + prev.Length)..cur.Index].All(char.IsWhiteSpace))
-                result.Add(prev.Value.ToLowerInvariant() + "|" + cur.Value);
+            var prevWord = prev.Value.ToLowerInvariant();
+            var isStrictDirection = prevWord is "from" or "to" or "into" or "onto";
+            if ((isStrictDirection ? IsLocked(cur.Value) : IsIdentifier(cur.Value)) && BoundedLexicon.Directional.Contains(prevWord) && text[(prev.Index + prev.Length)..cur.Index].All(char.IsWhiteSpace))
+                result.Add(prevWord + "|" + cur.Value);
         }
         return result;
     }

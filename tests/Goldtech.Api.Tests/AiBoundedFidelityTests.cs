@@ -226,4 +226,44 @@ public sealed class AiBoundedFidelityTests
     {
         Assert.Equal(expectedBlocked, OutputScreen.Introduces(source, suggestion));
     }
+
+    [Theory]
+    // bounded-v4 valid paraphrases previously rejected in live 84-case GPT-OSS 120B evaluation
+    [InlineData("2026-11-03 PC-004 measured <5 mV at 20°C; cause unknown.", "On 2026-11-03, PC-004 measured <5\u202fmV at 20\u202f°C; the cause is unknown.")]
+    [InlineData("LAP-519 won't charge on 65 W adapter; 0 A draw measured.", "LAP-519 won\u2019t charge on the 65\u202fW adapter; 0\u202fA draw was measured.")]
+    [InlineData("RAM-08: installed 2 modules, each 4 GB; load test pending.", "RAM-08: installed 2 4-GB modules; load test is pending.")]
+    [InlineData("Cleaned FAN-04 and checked 12 V rail; 24 hour soak scheduled.", "Cleaned FAN-04 and checked the 12-V rail; a 24-hour soak is scheduled.")]
+    [InlineData("RAM-08 installed 2 modules, 4 GB each; load test pending pa.", "RAM-08 was installed with 2 modules, 4 GB each; load test is pending pa.")]
+    [InlineData("Nag-boot ng 120 seconds ang [redacted]; di pa approved ang replacement.", "Nag-boot ng 120 seconds ang [redacted]; hindi pa na-approve ang replacement.")]
+    [InlineData("PRN-220 may 50% toner; di pa sure kung relay sira; nakabinbin ang test.", "PRN-220 ay may 50% toner; hindi pa sigurado kung sira ang relay; nakabinbin ang test.")]
+    [InlineData("PRN-218 maingay kapag umiimprenta; hindi ito sigurado sa sanhi; susuriin pa.", "PRN-218 ay maingay kapag umiimprenta; hindi tiyak ang sanhi; susuriin pa.")]
+    [InlineData("USB-009 two boots done; app test di pa done; release pending.", "USB-009: two boots completed; app test hindi pa tapos; release pending.")]
+    [InlineData("USB-009 two boots done; app test di pa done; release pending.", "USB-009: two boots completed; app test hindi pa nagawa; release pending.")]
+    [InlineData("RTR-218 napuputol pag may 20 gumagamit; baka mababa ang 10 Mbps; nakabinbin ang pag-update.", "RTR-218 ay napuputol kapag may 20 gumagamit; maaaring mababa ang 10 Mbps; nakabinbin ang pag-update.")]
+    [InlineData("SSD-01 possible fault; disk health di pa checked.", "SSD-01 possible fault; disk health hindi pa na\u2011check.")]
+    public void V4ValidParaphrasesPass(string source, string rewrite)
+    {
+        Assert.True(BoundedFidelity.Check(source, rewrite, out var reason), reason);
+    }
+
+    [Theory]
+    // Paired adversarial regressions for every bounded-v4 change (must remain strictly rejected)
+    [InlineData("2026-11-03 PC-004 measured <5 mV at 20°C; cause unknown.", "On 2026-11-03, PC-004 measured <5\u202fmV at 21\u202f°C; the cause is unknown.", "locked_tokens")]
+    [InlineData("2026-11-03 PC-004 measured <5 mV at 20°C; cause unknown.", "On 2026-11-03, PC-004 measured >5\u202fmV at 20\u202f°C; the cause is unknown.", "symbols")]
+    [InlineData("RAM-08: installed 2 modules, each 4 GB; load test pending.", "RAM-08: installed 2 8-GB modules; load test is pending.", "locked_tokens")]
+    [InlineData("Cleaned FAN-04 and checked 12 V rail; 24 hour soak scheduled.", "Cleaned FAN-04 and checked the 12-V rail; a 12-hour soak is scheduled.", "locked_tokens")]
+    [InlineData("Nag-boot ng 120 seconds ang [redacted]; di pa approved ang replacement.", "Nag-boot ng 120 seconds ang [redacted]; na-approve ang replacement.", "negation")]
+    [InlineData("Nag-boot ng 120 seconds ang [redacted]; replacement pending.", "Nag-boot ng 120 seconds ang [redacted]; na-approve ang replacement.", "status")]
+    [InlineData("Nag-boot ng 120 seconds ang [redacted].", "Nag-boot ng 120 seconds ang [redacted]; na-approve na.", "forbidden_assertion")]
+    [InlineData("PRN-220 may 50% toner; di pa sure kung relay sira.", "PRN-220 ay may 50% toner; sigurado na sira ang relay.", "negation")]
+    [InlineData("USB-009 two boots done; app test di pa done; release pending.", "USB-009: two boots done; app test tapos na; release pending.", "negation")]
+    [InlineData("RTR-218 napuputol pag may 20 gumagamit; baka mababa ang 10 Mbps.", "RTR-218 ay napuputol kapag may 20 gumagamit; mababa ang 10 Mbps.", "uncertainty")]
+    [InlineData("Moved cable from SW-11 to SW-12.", "Moved cable to SW-11 from SW-12.", "binding")]
+    [InlineData("Checked PC-004 with PSU-01.", "Checked PC-004 with PSU-02.", "locked_tokens")]
+    [InlineData("PC-004 black screen.", "PC-004 black\u200B screen.", "characters")]
+    public void V4PairedAdversarialCasesAreRejected(string source, string rewrite, string expected)
+    {
+        Assert.False(BoundedFidelity.Check(source, rewrite, out var reason));
+        Assert.Equal(expected, reason);
+    }
 }
