@@ -62,7 +62,9 @@ describe("ReleaseManifest Service", () => {
     expect(DEFAULT_UNRELEASED_MANIFEST.releases.every((r) => !r.isAvailable)).toBe(true);
 
     // Public staging manifest carries verified, truthfully labeled artifacts
+    expect(publicManifest.releases).toHaveLength(2);
     const winZip = getArtifact(publicManifest, "windows-x64", "zip");
+    expect(winZip?.isAvailable).toBe(true);
     expect(winZip?.signatureStatus).toBe("unsigned");
     expect(winZip?.checksumSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(winZip?.buildSha).toMatch(/^[0-9a-f]{40}$/);
@@ -70,6 +72,7 @@ describe("ReleaseManifest Service", () => {
     expect(isSafeDistributionUrl(winZip?.distributionUrl)).toBe(true);
 
     const apk = getArtifact(publicManifest, "android-arm64", "apk");
+    expect(apk?.isAvailable).toBe(true);
     expect(apk?.signatureStatus).toBe("test-signed");
     expect(apk?.checksumSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(apk?.buildSha).toMatch(/^[0-9a-f]{40}$/);
