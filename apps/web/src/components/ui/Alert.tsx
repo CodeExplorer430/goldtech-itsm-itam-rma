@@ -40,7 +40,7 @@ export const Alert: React.FC<AlertProps> = ({
     <div
       role="alert"
       className={clsx(
-        "flex gap-3 rounded-xl border p-4 text-sm leading-relaxed",
+        "alert-enter flex gap-3 rounded-xl border p-4 text-sm leading-relaxed",
         current.container,
         className
       )}
