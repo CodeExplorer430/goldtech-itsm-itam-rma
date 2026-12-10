@@ -14,10 +14,11 @@ public partial class LoginView : UserControl
         InitializeComponent();
         Loaded += (_, _) =>
         {
+            SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
+            SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
             UpdateBackdropForContrast();
             AnimateCardEntrance();
         };
-        SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Unloaded += (_, _) => SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         IsVisibleChanged += (_, e) =>
         {

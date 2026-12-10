@@ -30,6 +30,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   bool _obscurePassword = true;
   String? _errorMessage;
 
+  bool _entranceStarted = false;
+
   @override
   void initState() {
     super.initState();
@@ -47,7 +49,19 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       begin: const Offset(0, 0.04),
       end: Offset.zero,
     ).animate(curved);
-    _entranceController.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_entranceStarted) {
+      _entranceStarted = true;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _entranceController.value = 1.0;
+      } else {
+        _entranceController.forward();
+      }
+    }
   }
 
   @override
