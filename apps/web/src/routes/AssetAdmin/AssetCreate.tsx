@@ -113,7 +113,7 @@ export const AssetCreate: React.FC = () => {
         }
       } else {
         setErrorMessage(
-          "Unable to reach POST /api/v1/assets. No synthetic record was created locally."
+          "Unable to reach the asset registry API. Please retry shortly."
         );
       }
     } finally {

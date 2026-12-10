@@ -117,7 +117,7 @@ export const RmaIntake: React.FC = () => {
         }
       } else {
         setErrorMessage(
-          "Unable to reach POST /api/v1/product-service-cases. No synthetic record was created locally."
+          "Unable to reach the service desk API. Please retry shortly."
         );
       }
     } finally {
