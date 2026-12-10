@@ -26,14 +26,34 @@ REQUIRED = [
     'tests/seed/test_staging_seed.py',
 ]
 FORBIDDEN_NAMES = {'id_rsa', 'id_ed25519', 'service-account.json', '.env', 'key.properties'}
+IGNORED_BUILD_DIRS = {'TestResults', 'dist', 'node_modules', 'bin', 'obj', '.dart_tool', 'build'}
+
+
+def _tracked_files() -> set[Path]:
+    if not (ROOT / '.git').exists() or shutil.which('git') is None:
+        return set()
+    output = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '-z'])
+    return {ROOT / p.decode('utf-8', errors='surrogateescape') for p in output.split(b'\x00') if p}
+
+
+def _is_ignored_build_path(path: Path) -> bool:
+    return any(d in path.relative_to(ROOT).parts[:-1] for d in IGNORED_BUILD_DIRS)
+
+
+def _check_hygiene(path: Path) -> None:
+    if path.name in FORBIDDEN_NAMES or path.suffix.lower() in {'.pfx', '.p12', '.jks'}:
+        raise RuntimeError(f'Forbidden secret-bearing file name: {path.relative_to(ROOT)}')
+    if path.suffix.lower() in {'.zip', '.7z', '.rar'}:
+        raise RuntimeError(f'No source/reference archives should be committed: {path.relative_to(ROOT)}')
 
 
 def bootstrap() -> None:
     missing = [p for p in REQUIRED if not (ROOT / p).is_file()]
     if missing:
         raise RuntimeError('Required files missing: ' + ', '.join(missing))
+    tracked = _tracked_files()
     for f in ROOT.rglob('*.json'):
-        if any(d in f.parts for d in ('node_modules', 'bin', 'obj')):
+        if f not in tracked and _is_ignored_build_path(f):
             continue
         try:
             json.loads(f.read_text(encoding='utf-8'))
@@ -41,13 +61,13 @@ def bootstrap() -> None:
             raise RuntimeError(f'Invalid JSON in {f.relative_to(ROOT)}: {exc}') from exc
     for f in [*ROOT.rglob('*.csproj'), *ROOT.rglob('*.xaml'), ROOT / 'Directory.Build.props']:
         ET.parse(f)
+    for f in sorted(tracked):
+        if f.is_file():
+            _check_hygiene(f)
     for f in ROOT.rglob('*'):
-        if not f.is_file():
+        if not f.is_file() or f in tracked or _is_ignored_build_path(f):
             continue
-        if f.name in FORBIDDEN_NAMES or f.suffix.lower() in {'.pfx', '.p12', '.jks'}:
-            raise RuntimeError(f'Forbidden secret-bearing file name: {f.relative_to(ROOT)}')
-        if f.suffix.lower() in {'.zip', '.7z', '.rar'}:
-            raise RuntimeError(f'No source/reference archives should be committed: {f.relative_to(ROOT)}')
+        _check_hygiene(f)
     spec = (ROOT / 'specs/000-foundation/spec.md').read_text(encoding='utf-8')
     for keyword in ('FR-001', 'FR-010', 'asset', 'RMA'):
         if keyword not in spec:
