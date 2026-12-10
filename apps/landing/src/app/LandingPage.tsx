@@ -85,10 +85,10 @@ export function LandingPage() {
           <div className="mx-auto grid min-h-[540px] max-w-[1440px] items-start gap-14 px-5 pt-8 pb-12 sm:px-8 sm:pt-10 sm:pb-14 lg:grid-cols-[minmax(0,0.9fr)_minmax(520px,1.1fr)] lg:px-12">
             <div className="landing-hero-copy max-w-2xl">
               <h1 className="landing-enter-1 text-5xl leading-[0.98] font-semibold tracking-[-0.035em] text-balance text-ink sm:text-6xl xl:text-[5.25rem]">
-                Service work, one accountable record.
+                IT support made easier to track.
               </h1>
               <p className="landing-enter-2 mt-7 max-w-[62ch] text-lg leading-8 text-ink-muted">
-                Employee support, Goldtech-owned assets, and external product service stay connected without mixing ownership or technical responsibilities.
+                Report a computer problem online, or ask IT in person, by phone, VoIP or Viber. IT staff can record requests, track repairs and maintenance, and keep equipment and customer product service records in one place.
               </p>
               <div className="landing-enter-3 mt-9 flex flex-col gap-3 sm:flex-row">
                 <a
@@ -107,7 +107,7 @@ export function LandingPage() {
               </div>
               <p className="landing-enter-3 mt-5 flex items-center gap-2 text-sm text-ink-muted">
                 <LockKeyhole className="size-4 shrink-0 text-brand" aria-hidden="true" />
-                Identity, permissions, and service workflow records are managed centrally by Goldtech.
+                Student project demonstration for Goldtech International Distributors, Inc. All demonstration records are fictional.
               </p>
             </div>
 
@@ -117,7 +117,7 @@ export function LandingPage() {
               <div className="relative overflow-hidden rounded-2xl border border-brand/20 bg-brand-strong p-6 text-on-brand shadow-xl">
                 <div className="flex items-center justify-between gap-4 border-b border-on-brand/15 pb-4">
                   <div>
-                    <p className="text-sm font-semibold">Shared Service Record</p>
+                    <p className="text-sm font-semibold">Example support record</p>
                     <p className="mt-0.5 font-mono text-xs text-on-brand-muted">TCK-2026-0042 · Hardware Support</p>
                   </div>
                   <span className="rounded-full bg-on-brand/15 px-3 py-1 text-xs font-semibold">Assigned</span>
@@ -126,20 +126,20 @@ export function LandingPage() {
                   <div>
                     <h2 className="text-2xl font-semibold tracking-[-0.02em]">Workstation powers on but no display</h2>
                     <p className="mt-2 text-sm leading-6 text-on-brand-muted">
-                      Original employee request remains immutable in Web, while diagnostic assessment and component replacements are executed in the Desktop Workbench.
+                      An employee reports a display problem by phone. IT records the request and adds findings and repair notes as work progresses.
                     </p>
                   </div>
                   <div className="rounded-xl bg-surface p-4 text-ink">
-                    <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Linked Asset</p>
+                    <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Example equipment</p>
                     <p className="mt-1 font-mono text-xs font-semibold text-brand">GT-AST-00042</p>
                     <p className="mt-1 text-xs text-ink-muted">Dell OptiPlex 7010 SFF</p>
-                    <span className="mt-2 inline-block rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-semibold text-warning">InRepair</span>
+                    <span className="mt-2 inline-block rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-semibold text-warning">In repair</span>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-on-brand/15 pt-4 text-xs text-on-brand-muted">
-                  <span>Intake: Web Portal</span>
-                  <span>Status: Verified Diagnosis</span>
-                  <span>Workflow: Technician Review</span>
+                  <span>Received by: Phone</span>
+                  <span>Status: Assigned</span>
+                  <span>Next: Technician checks</span>
                 </div>
               </div>
             </div>
@@ -154,9 +154,9 @@ export function LandingPage() {
         >
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
             <div className="mb-10 max-w-2xl">
-              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">Client software ecosystem</h2>
+              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">Three applications, one set of records</h2>
               <p className="mt-3 text-base text-ink-muted">
-                Each client is tailored to its operational role, with downloadable packages and SHA-256 checksums for verification.
+                Use the web portal for requests and equipment records, Windows for repair work, and Android for on-site equipment checks. Downloads include SHA-256 checksums.
               </p>
             </div>
 
@@ -174,7 +174,7 @@ export function LandingPage() {
                     </div>
                   </div>
                   <p className="mt-4 text-sm leading-6 text-ink-muted">
-                    Employee helpdesk intake, IT hardware asset administration, printable QR labels, and customer RMA registration with HttpOnly cookie security and CSRF protection.
+                    Submit or record support requests, check their progress, register company equipment, print QR labels, and record customer product service and returns.
                   </p>
                 </div>
                 <div className="mt-6 pt-4 border-t border-line">
@@ -193,7 +193,7 @@ export function LandingPage() {
                   icon={MonitorCog}
                   title="Technician Service Workbench"
                   platform="Windows"
-                  description="Assigned technical bench work, verified diagnostic findings, component replacement history, and printable service reports."
+                  description="See assigned repair jobs, record checks and actual work done, update component history, assess customer products, and print service reports."
                   wide={true}
                   packages={[
                     { type: "zip", label: "Portable ZIP", artifact: windowsZip },
@@ -204,7 +204,7 @@ export function LandingPage() {
                   icon={Smartphone}
                   title="Field Companion"
                   platform="Android"
-                  description="On-site physical QR scanning, assigned inspection queues, asset specification lookup, and persisted condition reporting."
+                  description="Scan equipment QR labels, view assigned equipment and its details, and record on-site checks or maintenance observations."
                   packages={[
                     { type: "apk", label: "Evaluation APK", artifact: androidApk },
                   ]}
@@ -223,10 +223,10 @@ export function LandingPage() {
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
             <div className="mb-10 max-w-2xl">
               <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
-                End-to-end service lifecycle
+                How everyday IT work is recorded
               </h2>
               <p className="mt-3 text-base text-ink-muted">
-                Every stage hands off structured state through one central API so intake, diagnostics, field inspections, and returns stay synchronized.
+                Employees can still ask for help the usual way. IT records requests and work in the system so the next person can see what has been done and what is pending.
               </p>
             </div>
 
@@ -259,10 +259,10 @@ export function LandingPage() {
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
             <div className="max-w-2xl mb-12">
               <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
-                Disciplined domain separation
+                Separate records for different kinds of work
               </h2>
               <p className="mt-3 text-base text-on-brand-muted">
-                Goldtech enforces strict boundaries across platforms and domains. Each transaction is bounded to prevent unauthorized data mixture.
+                Employee support, company equipment and customer-owned products have distinct records and access permissions.
               </p>
             </div>
 
@@ -275,7 +275,7 @@ export function LandingPage() {
                   <h3 className="font-semibold text-lg">Employee Support</h3>
                 </div>
                 <p className="mt-4 text-sm leading-6 text-on-brand-muted">
-                  Employees submit requests and monitor progress. Technical diagnostics and component verification remain exclusively inside the technician client.
+                  Employees report problems online or through existing communication channels. IT records the request and technical work; employees can check the status and resolution they are allowed to see.
                 </p>
               </article>
 
@@ -287,7 +287,7 @@ export function LandingPage() {
                   <h3 className="font-semibold text-lg">Internal IT Assets</h3>
                 </div>
                 <p className="mt-4 text-sm leading-6 text-on-brand-muted">
-                  Goldtech-owned equipment carries server-issued service tags, opaque QR records, custody logs, component audit history, and technician inspection notes.
+                  Authorized IT staff register Goldtech-owned equipment, issue service tags and QR labels, and keep custody, component changes and inspection history.
                 </p>
               </article>
 
@@ -299,7 +299,7 @@ export function LandingPage() {
                   <h3 className="font-semibold text-lg">Customer RMA Service</h3>
                 </div>
                 <p className="mt-4 text-sm leading-6 text-on-brand-muted">
-                  External customer and retailer equipment uses isolated service case numbers, fault descriptions, read-only diagnostic assessments, and signed returns.
+                  Customer and retailer products have separate service case numbers, reported faults, technician assessments and return records. Required paper signatures remain outside the system.
                 </p>
               </article>
             </div>
@@ -315,10 +315,10 @@ export function LandingPage() {
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
             <div className="mb-10 max-w-2xl">
               <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
-                Platform ownership by role
+                Who uses the system
               </h2>
               <p className="mt-3 text-base text-ink-muted">
-                Every operational role works inside the client built for its task, while paper signatures and purchase approvals stay cleanly outside the software boundary.
+                These are application permissions, not new job positions. Authorized staff may perform more than one role. Paper signatures and purchase approvals remain part of the existing process.
               </p>
             </div>
 
@@ -327,8 +327,8 @@ export function LandingPage() {
                 <thead>
                   <tr className="border-b border-line bg-surface-secondary/70 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                     <th className="px-6 py-4">Operational Role</th>
-                    <th className="px-6 py-4">Primary Client Surface</th>
-                    <th className="px-6 py-4">Scoped Responsibilities</th>
+                    <th className="px-6 py-4">Application</th>
+                    <th className="px-6 py-4">What they can do</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -357,7 +357,7 @@ export function LandingPage() {
                 Security and accountability controls
               </h2>
               <p className="mt-3 text-base text-ink-muted">
-                Built around centralized policy enforcement, verifiable state transitions, and strict separation between digital records and external paper approvals.
+                Access is limited to authorized staff and records. Changes are traceable, while required paper approvals and signatures remain outside the software.
               </p>
             </div>
 
@@ -394,11 +394,11 @@ export function LandingPage() {
                 Enter the service portal
               </h2>
               <p className="mt-3 text-base leading-7 text-on-brand-muted">
-                Connect to the authenticated Goldtech International Distributors, Inc. headquarters workspace for employee support, internal hardware administration, and customer product RMA intake.
+                Open the Goldtech student project demonstration for employee IT support, company equipment records and customer product servicing.
               </p>
               <p className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-on-brand-muted/90">
                 <Building2 className="size-4 text-gold" aria-hidden="true" />
-                Headquarters Operations · Centralized RBAC &amp; Audit Control
+                IT support · Equipment maintenance · Product servicing
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -423,8 +423,8 @@ export function LandingPage() {
       {/* Footer */}
       <footer className="landing-footer-surface border-t border-line py-8 text-sm text-ink-muted">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-5 sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12">
-          <p>Goldtech International Distributors, Inc. · Enterprise Service Portal</p>
-          <p className="text-xs text-ink-muted">ITSM · ITAM · Customer Product RMA</p>
+          <p>Goldtech IT Support &amp; Service Portal · Student project demonstration</p>
+          <p className="text-xs text-ink-muted">Employee support · Equipment records · Customer product service</p>
         </div>
       </footer>
     </div>
