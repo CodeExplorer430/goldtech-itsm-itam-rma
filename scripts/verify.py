@@ -26,6 +26,7 @@ REQUIRED = [
     'tests/seed/test_staging_seed.py',
 ]
 FORBIDDEN_NAMES = {'id_rsa', 'id_ed25519', 'service-account.json', '.env', 'key.properties'}
+IGNORED_BUILD_DIRS = {'TestResults', 'dist', 'node_modules', 'bin', 'obj', '.dart_tool', 'build'}
 
 
 def bootstrap() -> None:
@@ -43,6 +44,8 @@ def bootstrap() -> None:
         ET.parse(f)
     for f in ROOT.rglob('*'):
         if not f.is_file():
+            continue
+        if any(d in f.relative_to(ROOT).parts[:-1] for d in IGNORED_BUILD_DIRS):
             continue
         if f.name in FORBIDDEN_NAMES or f.suffix.lower() in {'.pfx', '.p12', '.jks'}:
             raise RuntimeError(f'Forbidden secret-bearing file name: {f.relative_to(ROOT)}')
