@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Goldtech.Desktop.Core.Api;
 
 namespace Goldtech.Desktop.Core.AiDraft;
 
@@ -76,4 +77,43 @@ public sealed partial class AiDraftEditorViewModel
     /// </summary>
     private DraftOrigin? BuildOrigin() =>
         _suggestionInUse && _echoedSource is not null ? new DraftOrigin(_echoedSource, FactsConfirmed) : null;
+
+    /// <summary>The user signed in again: drop the messages that only asked for that. The text and any proposal stay.</summary>
+    public void ForgetExpiredSession()
+    {
+        if (SessionExpired)
+        {
+            SessionExpiredGeneration = null;
+            SessionExpired = false;
+            AiMessage = null;
+        }
+
+        if (ApiError.SaysSessionExpired(SaveErrorMessage))
+        {
+            SaveErrorMessage = null;
+        }
+    }
+
+    /// <summary>Cancels any in-flight AI request or save on session end so same-user relogin never resumes stuck.</summary>
+    public void CancelTransientWork()
+    {
+        StopRequest();
+        _saveScope.Cancel();
+        _saveScope = new CancellationTokenSource();
+        IsSaving = false;
+        if (State == AiDraftEditorState.Requesting)
+        {
+            State = HasProposal || WorkingText != OriginalText ? AiDraftEditorState.Editing : AiDraftEditorState.Idle;
+        }
+    }
+
+    /// <summary>The host closed the editor without a user decision (another ticket, sign-out): stop any request and drop its result.</summary>
+    public void Abandon() => CancelTransientWork();
+
+    private void StopRequest()
+    {
+        _requestSeq++;
+        _requestCts?.Cancel();
+        _requestCts = null;
+    }
 }

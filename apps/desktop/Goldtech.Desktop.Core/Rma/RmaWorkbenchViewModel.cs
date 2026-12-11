@@ -105,6 +105,11 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
     private async Task RefreshAsync(CancellationToken ct)
     {
         var sessionGen = _session?.Generation ?? 0;
+        if (_session is not null && !_session.IsCurrentSession(sessionGen))
+        {
+            return;
+        }
+
         _refreshCts?.Cancel();
         var cts = _refreshCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         IsLoadingList = true;
@@ -112,7 +117,7 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
         {
             var result = await _api.ListCasesAsync(cts.Token).ConfigureAwait(true);
             if (cts.IsCancellationRequested || result.Error?.Kind == ApiErrorKind.StaleSession
-                || (_session is not null && (_session.Generation != sessionGen || _session.IsSigningOut)))
+                || (_session is not null && !_session.IsCurrentSession(sessionGen)))
             {
                 return; // superseded; after a stale 401 an unloaded list stays unloaded, so the view asks again
             }

@@ -41,6 +41,7 @@ public sealed partial class AssetRepairViewModel
             _loadCts?.Cancel(); // nothing more is read behind the sign-in screen
             IsLoading = false;
             IsListLoading = false;
+            Change?.ResetTransientActivity();
         }
 
         Change?.SubmitCommand.NotifyCanExecuteChanged();

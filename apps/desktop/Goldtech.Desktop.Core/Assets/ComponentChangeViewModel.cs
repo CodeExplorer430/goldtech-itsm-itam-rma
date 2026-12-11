@@ -32,6 +32,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     private readonly Func<Task> _refreshAsset;
     private readonly SessionState? _session;
     private readonly IdempotencyKeys _keys = new();
+    private CancellationTokenSource _sessionScope = new();
     private string? _autoSlot;
     private bool _switchBlocked;
 
@@ -303,6 +304,14 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         }
     }
 
+    /// <summary>Cancels any in-flight write or reload and clears busy state when the session ends while keeping unsaved input.</summary>
+    internal void ResetTransientActivity()
+    {
+        _sessionScope.Cancel();
+        _sessionScope = new CancellationTokenSource();
+        IsBusy = false;
+    }
+
     private bool IsSessionActive => _session?.IsSignedIn ?? true;
 
     private bool IsCurrentSession(long sessionGen) => _session is null || _session.IsCurrentSession(sessionGen);
@@ -318,6 +327,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
             return; // a second click while busy sends nothing
         }
 
+        var ct = _sessionScope.Token;
         var change = BuildChange();
         var target = Asset;
         var etag = RetryETag(change) ?? target.ETag;
@@ -326,8 +336,8 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         StatusMessage = null;
         try
         {
-            var result = await _api.RecordComponentChangeAsync(target.Id, change, etag, key, default).ConfigureAwait(true);
-            if (!IsCurrentSession(sessionGen))
+            var result = await _api.RecordComponentChangeAsync(target.Id, change, etag, key, ct).ConfigureAwait(true);
+            if (ct.IsCancellationRequested || !IsCurrentSession(sessionGen))
             {
                 return;
             }
@@ -352,20 +362,20 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            if (IsCurrentSession(sessionGen))
+            if (!ct.IsCancellationRequested && IsCurrentSession(sessionGen))
             {
                 ErrorMessage = "Cancelled.";
             }
         }
         finally
         {
-            if (_session is null || _session.Generation == sessionGen || !_session.IsSignedIn)
+            if (_session is null || _session.Generation == sessionGen)
             {
                 IsBusy = false;
             }
         }
 
-        if (IsCurrentSession(sessionGen))
+        if (!ct.IsCancellationRequested && IsCurrentSession(sessionGen))
         {
             await _refreshAsset().ConfigureAwait(true);
         }

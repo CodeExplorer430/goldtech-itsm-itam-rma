@@ -86,11 +86,12 @@ public sealed partial class ComponentChangeViewModel
             return;
         }
 
+        var ct = _sessionScope.Token;
         IsBusy = true;
         try
         {
-            var result = await _api.GetAssetAsync(Asset.Id, default).ConfigureAwait(true);
-            if (!IsCurrentSession(sessionGen))
+            var result = await _api.GetAssetAsync(Asset.Id, ct).ConfigureAwait(true);
+            if (ct.IsCancellationRequested || !IsCurrentSession(sessionGen))
             {
                 return; // the session ended while reading: publish nothing
             }
@@ -109,15 +110,19 @@ public sealed partial class ComponentChangeViewModel
             HasConflict = false;
             ErrorMessage = null;
         }
+        catch (OperationCanceledException)
+        {
+            // cancelled when the session ended or the form was replaced
+        }
         finally
         {
-            if (_session is null || _session.Generation == sessionGen || !_session.IsSignedIn)
+            if (_session is null || _session.Generation == sessionGen)
             {
                 IsBusy = false;
             }
         }
 
-        if (IsCurrentSession(sessionGen))
+        if (!ct.IsCancellationRequested && IsCurrentSession(sessionGen))
         {
             await _refreshAsset().ConfigureAwait(true);
         }

@@ -421,6 +421,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         if (Change is { } old)
         {
             old.PropertyChanged -= OnChangePropertyChanged;
+            old.ResetTransientActivity();
         }
 
         Change = form;

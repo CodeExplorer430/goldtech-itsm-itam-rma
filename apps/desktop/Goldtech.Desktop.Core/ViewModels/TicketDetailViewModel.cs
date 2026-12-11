@@ -51,6 +51,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
                     IsLoading = false;
                     IsBusy = false;
                     IsWriting = false;
+                    AiEditor?.CancelTransientWork();
                 }
 
                 OnPropertyChanged(nameof(IsReadOnly)); // write access follows the session: re-evaluate every command
