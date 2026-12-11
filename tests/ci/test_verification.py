@@ -25,8 +25,8 @@ class EvidenceTests(unittest.TestCase):
             checker.enforce_count(kind, len(names), names)
             for wrong in (names[:-1], ['unexpected scenario'] + names[1:]):
                 with self.assertRaises(RuntimeError): checker.enforce_count(kind, len(wrong), wrong)
-        self.assertEqual(len(baseline['desktop-unit-sha256']), 999)
-        self.assertEqual(len(set(baseline['desktop-unit-sha256'])), 999)
+        self.assertEqual(len(baseline['desktop-unit-sha256']), 1027)
+        self.assertEqual(len(set(baseline['desktop-unit-sha256'])), 1027)
 
     def test_hashed_scenarios_reject_collisions_and_same_count_substitution(self):
         import hashlib
