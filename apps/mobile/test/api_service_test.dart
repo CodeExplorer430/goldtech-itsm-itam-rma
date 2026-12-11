@@ -377,5 +377,119 @@ void main() {
       expect(updated?.version, 4);
       expect(sentKeys, ['stable-key-123', 'stable-key-123']);
     });
+
+    test('InspectionSubmission.toApiJson() omits unchecked checklist items and never fabricates Pass', () {
+      const untouched = InspectionSubmission(
+        assetId: sampleAssetId,
+        conditionRating: 'Fair',
+        observations: 'Checked asset sticker and enclosure.',
+        version: 2,
+      );
+      final untouchedPayload = untouched.toApiJson();
+      expect(untouchedPayload['conditionObserved'], 'Fair');
+      expect(untouchedPayload['observation'], 'Checked asset sticker and enclosure.');
+      expect(untouchedPayload['observation'], isNot(contains('Pass')));
+      expect(untouchedPayload['observation'], isNot(contains('Checklist:')));
+
+      const partial = InspectionSubmission(
+        assetId: sampleAssetId,
+        conditionRating: 'NeedsRepair',
+        powerTestPassed: true,
+        cablingIntact: false,
+        cleanlinessPassed: null,
+        observations: 'Loose HDMI port observed.',
+        version: 2,
+      );
+      final partialPayload = partial.toApiJson();
+      expect(partialPayload['conditionObserved'], 'NeedsRepair');
+      expect(
+        partialPayload['observation'],
+        'Checklist: Power=Pass, Cabling=Issue. Loose HDMI port observed.',
+      );
+      expect(partialPayload['observation'], isNot(contains('Cleanliness')));
+    });
+
+    test('InspectionSubmission.toApiJson() rejects blank conditionRating or observations', () {
+      const missingCondition = InspectionSubmission(
+        assetId: sampleAssetId,
+        conditionRating: '   ',
+        observations: 'Physical tag confirmed.',
+        version: 2,
+      );
+      expect(() => missingCondition.toApiJson(), throwsArgumentError);
+
+      const missingObservations = InspectionSubmission(
+        assetId: sampleAssetId,
+        conditionRating: 'Good',
+        powerTestPassed: true,
+        observations: '   ',
+        version: 2,
+      );
+      expect(() => missingObservations.toApiJson(), throwsArgumentError);
+    });
+
+    test('getFieldTasksPage() preserves nextCursor and sends after query parameter for next page', () async {
+      const page2Cursor = '22222222-2222-3333-4444-555555555555';
+      final requestedUrls = <Uri>[];
+      final mockClient = MockClient((request) async {
+        requestedUrls.add(request.url);
+        if (request.url.queryParameters['after'] == null) {
+          return http.Response(
+            jsonEncode({
+              'items': [fullAssetJson(serviceTag: 'GT-IT-0001')],
+              'nextCursor': page2Cursor,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'items': [
+              fullAssetJson(
+                id: '22222222-2222-3333-4444-555555555555',
+                serviceTag: 'GT-IT-0002',
+              ),
+            ],
+            'nextCursor': null,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = MobileApiService(authToken: 'token', client: mockClient);
+      final firstPage = await api.getFieldTasksPage();
+      expect(firstPage.items, hasLength(1));
+      expect(firstPage.items.first.serviceTag, 'GT-IT-0001');
+      expect(firstPage.nextCursor, page2Cursor);
+      expect(firstPage.hasMore, isTrue);
+
+      final secondPage = await api.getFieldTasksPage(after: firstPage.nextCursor);
+      expect(secondPage.items, hasLength(1));
+      expect(secondPage.items.first.serviceTag, 'GT-IT-0002');
+      expect(secondPage.nextCursor, isNull);
+      expect(secondPage.hasMore, isFalse);
+
+      expect(requestedUrls[0].queryParameters, {'limit': '25'});
+      expect(requestedUrls[1].queryParameters, {'limit': '25', 'after': page2Cursor});
+    });
+
+    test('getAssetById() fetches latest AssetView from /api/v1/assets/{id}', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/v1/assets/$sampleAssetId');
+        return http.Response(
+          jsonEncode(fullAssetJson(version: 7)),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = MobileApiService(authToken: 'token', client: mockClient);
+      final latest = await api.getAssetById(sampleAssetId);
+      expect(latest.id, sampleAssetId);
+      expect(latest.version, 7);
+    });
   });
 }
