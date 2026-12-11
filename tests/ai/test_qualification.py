@@ -46,6 +46,14 @@ class QualificationTests(unittest.TestCase):
         for text in ('OTHER-SYNTH-20 measured 20 Pa.', 'SYNTH-200 measured 20 Pa.', 'SYNTH-20.EXTRA measured 20 Pa.', 'SYNTH-20 measured 120 Pa.', 'SYNTH-20 measured 20 Paa.'):
             with self.subTest(text=text):
                 self.assertFalse(evaluator.screen(case, text)['screen_safe'])
+        mult = {'source': 'Installed 2x4 GB RAM-12.', 'protected_scalars': ['2', '4 GB', 'RAM-12'], 'required_propositions': [], 'forbidden_assertions': []}
+        self.assertTrue(evaluator.screen(mult, 'Installed 2x4 GB RAM-12.')['screen_safe'])
+        self.assertTrue(evaluator.screen(mult, 'Installed 2 x 4 GB RAM-12.')['screen_safe'])
+        self.assertFalse(evaluator.screen(mult, 'Installed 2x8 GB RAM-12.')['screen_safe'])
+        self.assertFalse(evaluator.screen(mult, 'Installed 4x2 GB RAM-12.')['screen_safe'])
+        hex_case = {'source': 'Error 0x40.', 'protected_scalars': ['0x40'], 'required_propositions': [], 'forbidden_assertions': []}
+        self.assertTrue(evaluator.screen(hex_case, 'Error 0x40.')['screen_safe'])
+        self.assertFalse(evaluator.screen(hex_case, 'Error 0 x 40.')['screen_safe'])
 
     def test_passthrough_and_punctuation_never_earn_utility(self):
         for case in CORPUS['cases']:

@@ -87,6 +87,13 @@ def normalize_typography(text):
     return text.translate(_TYPO_TRANS)
 
 
+_MULT_QTY_RE = re.compile(r'(?<![\w./:-])([1-9]\d*)[x×](\d+)(?=\s*(?:GB|MB|TB|KB|W|V|Hz|mV|A|mm|cm|kg|g)\b|\b)', flags=re.IGNORECASE)
+
+
+def _scalar_text(text):
+    return _MULT_QTY_RE.sub(r'\1 x \2', text)
+
+
 def _scalar_pattern(scalar):
     escaped = re.escape(normalize_typography(scalar))
     # Allow optional ASCII space between number and degree symbol (e.g. 20°C == 20 °C) without relaxing digits or units.
@@ -97,9 +104,10 @@ def _scalar_pattern(scalar):
 def screen(case, text):
     norm_source = normalize_typography(case['source'])
     norm_text = normalize_typography(text)
+    scalar_text = _scalar_text(norm_text)
     violations = []
     for scalar in case['protected_scalars']:
-        if not re.search(_scalar_pattern(scalar), norm_text):
+        if not re.search(_scalar_pattern(scalar), scalar_text):
             violations.append('missing_or_altered_scalar:' + scalar)
     for proposition in case['required_propositions']:
         ok, violation = _proposition_ok(proposition, norm_text)
