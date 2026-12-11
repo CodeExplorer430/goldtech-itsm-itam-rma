@@ -10,7 +10,7 @@
     </StackPanel>
 
     <Grid>
-    <TextBlock Text="No ticket open. Select a ticket in the work queue." FontSize="14">
+    <TextBlock Text="No ticket open. Select a job in Assigned jobs." FontSize="14">
       <TextBlock.Style>
         <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
           <Setter Property="Visibility" Value="Collapsed" />
@@ -41,6 +41,14 @@
               </TextBlock>
             </WrapPanel>
             <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextPrimary}" />
+            <TextBlock Text="{Binding TicketContextSummary}" Style="{StaticResource Hint}" Margin="0,4,0,0"
+                       Visibility="{Binding HasTicketContext, Converter={StaticResource BoolToVisibility}}" />
+            <Border Background="{DynamicResource Brush.WarningSoft}" CornerRadius="6" Padding="10,6" Margin="0,8,0,0"
+                    Visibility="{Binding HasPendingStatus, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap">
+                <Run Text="Pending next action: " /><Run Text="{Binding PendingSummary, Mode=OneWay}" />
+              </TextBlock>
+            </Border>
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
                         Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}">
               <Button Content="Reload latest (keeps your input)" Command="{Binding ReloadLatestCommand}" AutomationProperties.Name="Reload latest ticket version" />
@@ -70,8 +78,8 @@
             <!-- 2. Preliminary findings -->
             <Border Style="{StaticResource Card}">
               <StackPanel>
-                <TextBlock Text="Technician findings (preliminary)" Style="{StaticResource CardTitle}" />
-                <TextBlock Text="Working observations, not yet verified. Saving new findings clears the verified diagnosis for this work cycle." Style="{StaticResource Hint}" />
+                <TextBlock Text="Preliminary findings" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="Working observations, not yet verified. Saving new findings clears the saved verification for this work cycle." Style="{StaticResource Hint}" />
                 <TextBox x:Name="FindingsBox" Text="{Binding Findings, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
                          IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Preliminary findings" />
                 <StackPanel Orientation="Horizontal">
@@ -83,20 +91,41 @@
               </StackPanel>
             </Border>
 
-            <!-- 3. Verified diagnosis -->
+            <!-- 3. Findings & verification (honest cause vs. outcome) -->
             <Border Style="{StaticResource Card}">
               <StackPanel>
-                <TextBlock Text="Verified technical diagnosis" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="Findings &amp; verification" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="Record what was checked and whether the root cause was confirmed or the problem was fixed without confirming root cause." Style="{StaticResource Hint}" />
                 <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,8">
                   <TextBlock Text="{Binding DiagnosisSummary}" TextWrapping="Wrap" />
                 </Border>
-                <Label Content="Diagnosis" Target="{Binding ElementName=DiagnosisBox}" />
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <Label Content="Cause" Target="{Binding ElementName=CauseStatusBox}" />
+                    <ComboBox x:Name="CauseStatusBox" ItemsSource="{Binding CauseStatusOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                              SelectedValue="{Binding CauseStatus}" ItemContainerStyle="{StaticResource LabelledItem}"
+                              IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Cause status" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <Label Content="Result" Target="{Binding ElementName=OutcomeStatusBox}" />
+                    <ComboBox x:Name="OutcomeStatusBox" ItemsSource="{Binding OutcomeStatusOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                              SelectedValue="{Binding OutcomeStatus}" ItemContainerStyle="{StaticResource LabelledItem}"
+                              IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Verification result" />
+                  </StackPanel>
+                </Grid>
+                <Label Content="Verification summary / technical finding" Target="{Binding ElementName=DiagnosisBox}" />
                 <TextBox x:Name="DiagnosisBox" Text="{Binding DiagnosisText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="New verified diagnosis" />
-                <Label Content="Evidence (tests run and results)" Target="{Binding ElementName=EvidenceBox}" />
+                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Verification summary" />
+                <Label Content="Evidence (checks done and observed result)" Target="{Binding ElementName=EvidenceBox}" />
                 <TextBox x:Name="EvidenceBox" Text="{Binding EvidenceText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
-                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Diagnosis evidence" />
-                <Button Content="Verify and save diagnosis" Command="{Binding SaveDiagnosisCommand}" HorizontalAlignment="Left" />
+                         IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Evidence (checks done and observed result)" />
+                <Button Content="Save verification" Command="{Binding SaveDiagnosisCommand}" HorizontalAlignment="Left"
+                        AutomationProperties.Name="Save verification" />
               </StackPanel>
             </Border>
 
@@ -148,7 +177,7 @@
             </Border>
           </StackPanel>
 
-          <!-- Side: workflow actions and completed work -->
+          <!-- Side: workflow actions, pending next action and completed work -->
           <StackPanel Grid.Column="1">
             <Border Style="{StaticResource Card}">
               <StackPanel>
@@ -160,10 +189,27 @@
               </StackPanel>
             </Border>
 
+            <Border Style="{StaticResource Card}" Visibility="{Binding CanDocument, Converter={StaticResource BoolToVisibility}}">
+              <StackPanel>
+                <TextBlock Text="Pending next action" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="Optional handover marker while work is In progress. Cleared automatically when resolved." Style="{StaticResource Hint}" />
+                <Label Content="Pending / follow-up" Target="{Binding ElementName=PendingReasonBox}" />
+                <ComboBox x:Name="PendingReasonBox" ItemsSource="{Binding PendingReasonOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                          SelectedValue="{Binding PendingReason}" ItemContainerStyle="{StaticResource LabelledItem}"
+                          IsEnabled="{Binding CanEditInput}" Margin="0,0,0,8" AutomationProperties.Name="Pending next action reason" />
+                <Label Content="Follow-up note (optional)" Target="{Binding ElementName=PendingNoteBox}" />
+                <TextBox x:Name="PendingNoteBox" Text="{Binding PendingNote, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"
+                         MaxLength="1000" MinHeight="56" IsEnabled="{Binding CanEditPendingNote}"
+                         AutomationProperties.Name="Pending follow-up note" />
+                <Button Content="Save pending status" Command="{Binding SavePendingCommand}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Save pending status" />
+              </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource Card}">
               <StackPanel>
                 <TextBlock Text="Completed work (resolution)" Style="{StaticResource CardTitle}" />
-                <TextBlock Text="Resolve only after a saved verified diagnosis and a completed repair summary. A note alone never resolves a ticket." Style="{StaticResource Hint}" />
+                <TextBlock Text="Resolve only after a saved verification (not Still unresolved) and a completed repair summary. A note alone never resolves a ticket." Style="{StaticResource Hint}" />
                 <Label Content="Completed repair / resolution summary" Target="{Binding ElementName=ResolutionBox}" />
                 <TextBlock Text="The requester will see this text." Style="{StaticResource Hint}" />
                 <TextBox x:Name="ResolutionBox" Text="{Binding ResolutionText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}"

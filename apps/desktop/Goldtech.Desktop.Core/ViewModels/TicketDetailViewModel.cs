@@ -9,16 +9,16 @@ using Goldtech.Desktop.Core.Models;
 namespace Goldtech.Desktop.Core.ViewModels;
 
 /// <summary>
-/// Ticket workspace. Keeps the original report, preliminary findings, verified diagnosis, work logs and resolution as
-/// separate concepts. Availability flags only shape the UI; the API enforces role, state and diagnosis rules on every write.
-/// The optional AI editor (SPEC-005) rewords the work-log note on request; accepting it is this class's ordinary work-log write
-/// with the draft origin attached, so ETag, idempotency, conflict and busy handling are exactly those of a manual save.
+/// Ticket workspace. Keeps the original report, preliminary findings, verified diagnosis/outcome, pending handover,
+/// work logs and resolution as separate concepts. Availability flags only shape the UI; the API enforces role, state and
+/// verification rules on every write.
 /// </summary>
 public sealed partial class TicketDetailViewModel : ObservableObject
 {
     private static readonly HashSet<string> Inputs =
     [
         nameof(Current), nameof(VerifiedDiagnosis), nameof(Findings), nameof(DiagnosisText), nameof(EvidenceText),
+        nameof(CauseStatus), nameof(OutcomeStatus), nameof(PendingReason), nameof(PendingNote),
         nameof(ResolutionText), nameof(NewWorkLog), nameof(IsBusy), nameof(IsReadOnly), nameof(AiEditor),
     ];
 
@@ -49,6 +49,31 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         };
     }
 
+    public static IReadOnlyList<ChoiceOption> CauseStatusOptions { get; } =
+    [
+        new("Confirmed cause", TicketPresentation.ConfirmedCause),
+        new("Cause not confirmed", TicketPresentation.CauseUnconfirmed),
+        new("Not applicable — setup or maintenance", TicketPresentation.NotApplicable),
+    ];
+
+    public static IReadOnlyList<ChoiceOption> OutcomeStatusOptions { get; } =
+    [
+        new("Problem fixed", TicketPresentation.VerifiedResolved),
+        new("Temporary workaround", TicketPresentation.WorkaroundApplied),
+        new("Could not reproduce", TicketPresentation.NotReproduced),
+        new("Still unresolved", TicketPresentation.Unresolved),
+    ];
+
+    public static IReadOnlyList<ChoiceOption> PendingReasonOptions { get; } =
+    [
+        new("None (clear pending)", null),
+        new("Waiting for parts", TicketPresentation.WaitingForParts),
+        new("Waiting for employee", TicketPresentation.WaitingForEmployee),
+        new("Waiting for external approval", TicketPresentation.WaitingForExternalApproval),
+        new("Waiting for vendor / MSP", TicketPresentation.WaitingForVendor),
+        new("Further checking needed", TicketPresentation.FurtherCheckingNeeded),
+    ];
+
     public ObservableCollection<HistoryEntry> History { get; } = [];
 
     public ObservableCollection<HistoryEntry> WorkLogs { get; } = [];
@@ -67,6 +92,18 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     [ObservableProperty]
     private string evidenceText = string.Empty;
+
+    [ObservableProperty]
+    private string causeStatus = TicketPresentation.ConfirmedCause;
+
+    [ObservableProperty]
+    private string outcomeStatus = TicketPresentation.VerifiedResolved;
+
+    [ObservableProperty]
+    private string? pendingReason;
+
+    [ObservableProperty]
+    private string pendingNote = string.Empty;
 
     [ObservableProperty]
     private string resolutionText = string.Empty;
@@ -131,6 +168,16 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public string StatusText => Current?.StatusText ?? string.Empty;
 
+    public bool HasTicketContext => Current?.HasContextMetadata == true;
+
+    public string TicketContextSummary => Current?.ContextSummary ?? string.Empty;
+
+    public bool HasPendingStatus => Current?.HasPending == true;
+
+    public string PendingSummary => Current is { HasPending: true } t
+        ? string.IsNullOrWhiteSpace(t.PendingNote) ? t.PendingReasonText : $"{t.PendingReasonText} — {t.PendingNote}"
+        : "No pending next action.";
+
     public bool IsAssignedTechnician => _session.User is { IsTechnician: true } user && Current?.TechnicianId == user.Id;
 
     private bool CanWorkIgnoringEditor => _session.IsSignedIn && HasTicket && IsAssignedTechnician && !IsReadOnly && !IsBusy;
@@ -141,9 +188,17 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public bool CanDocument => CanWork && Current!.Status == TicketStatus.InProgress;
 
+    private string NormalizedPendingNote => PendingReason is null ? string.Empty : PendingNote.Trim();
+
+    public bool IsPendingDirty => Current is not null
+        && (PendingReason != Current.PendingReason || NormalizedPendingNote != (Current.PendingNote ?? string.Empty));
+
+    public bool CanEditPendingNote => CanEditInput && PendingReason is not null;
+
     /// <summary>Anything the technician typed (or an open AI review) that is not saved yet. Opening another ticket would discard it.</summary>
     public bool HasUnsavedInput => Current is not null
-        && (IsFindingsDirty || AiEditor is not null || new[] { DiagnosisText, EvidenceText, ResolutionText, NewWorkLog }.Any(t => !string.IsNullOrWhiteSpace(t)));
+        && (IsFindingsDirty || IsPendingDirty || AiEditor is not null
+            || new[] { DiagnosisText, EvidenceText, ResolutionText, NewWorkLog }.Any(t => !string.IsNullOrWhiteSpace(t)));
 
     public bool IsFindingsDirty => Current is not null && Findings != Current.Findings;
 
@@ -156,6 +211,10 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     private void DiscardInput()
     {
         Findings = Current!.Findings;
+        PendingReason = Current.PendingReason;
+        PendingNote = Current.PendingNote ?? string.Empty;
+        CauseStatus = TicketPresentation.ConfirmedCause;
+        OutcomeStatus = TicketPresentation.VerifiedResolved;
         DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = string.Empty;
         Detach(_ => true); // also what has no box, or whose box now shows the saved text
     }
@@ -163,7 +222,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     public bool CanOpenAiEditor => CanDocument && IsAiUsable && !string.IsNullOrWhiteSpace(NewWorkLog);
 
     public string DiagnosisSummary => VerifiedDiagnosis is { } d
-        ? $"Verified {d.At:g} (cycle {d.WorkCycle}): {d.Text}"
+        ? $"Verified {d.At:g} (cycle {d.WorkCycle}) · {d.CauseStatusLabel} · {d.OutcomeStatusLabel}: {d.Text}"
         : _diagnosisWithheld ? "Diagnosis details are not shown to you for this ticket." : "No verified diagnosis saved for this work cycle.";
 
     private bool _diagnosisWithheld;
@@ -173,7 +232,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public string WorkLogEmptyText => _diagnosisWithheld ? "Work log entries are not shown to you for this ticket." : "No work log entries yet.";
 
-    /// <summary>Why Resolve is unavailable, or null when it can be attempted. Resolution needs a saved verified diagnosis.</summary>
+    /// <summary>Why Resolve is unavailable, or null when it can be attempted. Mirrors the server verification gate.</summary>
     public string? ResolveBlockedReason
     {
         get
@@ -198,6 +257,11 @@ public sealed partial class TicketDetailViewModel : ObservableObject
                 return "Save a verified diagnosis with evidence before resolving. Findings or work logs alone do not resolve a ticket.";
             }
 
+            if (VerifiedDiagnosis.OutcomeStatus == TicketPresentation.Unresolved)
+            {
+                return "Current verification result is Still unresolved. Save a fixed, workaround, or could-not-reproduce verification before resolving.";
+            }
+
             if (IsFindingsDirty || !string.IsNullOrWhiteSpace(DiagnosisText) || !string.IsNullOrWhiteSpace(EvidenceText))
             {
                 return "Save or clear your unsaved findings/diagnosis edits first.";
@@ -217,9 +281,10 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
         foreach (var name in new[]
         {
-            nameof(HasTicket), nameof(Title), nameof(ReportedProblem), nameof(StatusText), nameof(IsAssignedTechnician), nameof(CanStart),
-            nameof(CanDocument), nameof(CanEditInput), nameof(IsFindingsDirty), nameof(DiagnosisSummary), nameof(ResolveBlockedReason),
-            nameof(FindingsState), nameof(WorkLogEmptyText),
+            nameof(HasTicket), nameof(Title), nameof(ReportedProblem), nameof(StatusText), nameof(HasTicketContext), nameof(TicketContextSummary),
+            nameof(HasPendingStatus), nameof(PendingSummary), nameof(IsPendingDirty), nameof(CanEditPendingNote),
+            nameof(IsAssignedTechnician), nameof(CanStart), nameof(CanDocument), nameof(CanEditInput), nameof(IsFindingsDirty),
+            nameof(DiagnosisSummary), nameof(ResolveBlockedReason), nameof(FindingsState), nameof(WorkLogEmptyText),
             nameof(IsAiEditorOpen), nameof(CanOpenAiEditor),
         })
         {
@@ -229,6 +294,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         OpenAiEditorCommand.NotifyCanExecuteChanged();
         StartCommand.NotifyCanExecuteChanged();
         SaveFindingsCommand.NotifyCanExecuteChanged();
+        SavePendingCommand.NotifyCanExecuteChanged();
         SaveDiagnosisCommand.NotifyCanExecuteChanged();
         AddWorkLogCommand.NotifyCanExecuteChanged();
         ResolveCommand.NotifyCanExecuteChanged();
@@ -248,7 +314,10 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         VerifiedDiagnosis = null;
         History.Clear();
         WorkLogs.Clear();
-        Findings = DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = string.Empty;
+        Findings = DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = PendingNote = string.Empty;
+        PendingReason = null;
+        CauseStatus = TicketPresentation.ConfirmedCause;
+        OutcomeStatus = TicketPresentation.VerifiedResolved;
         ErrorMessage = null;
         StatusMessage = null;
         HasConflict = false;
@@ -272,7 +341,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
             var result = await _api.GetDetailAsync(id, cts.Token).ConfigureAwait(true);
             if (!cts.IsCancellationRequested)
             {
-                HandleResult(result, detail => Apply(detail, keepEdits: false));
+                HandleResult(result, detail => Apply(detail, keepFindings: false, keepPending: false));
             }
         }
         catch (OperationCanceledException)
@@ -309,7 +378,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     {
         var before = Current!;
         var findingsWereDirty = IsFindingsDirty;
-        Apply(detail, keepEdits: true);
+        Apply(detail, keepFindings: true, keepPending: true);
         if (detail.Ticket.Version == before.Version || !HasUnsavedInput)
         {
             return;
@@ -320,17 +389,24 @@ public sealed partial class TicketDetailViewModel : ObservableObject
             : "The ticket changed since you last read it. Your input is kept: check the history before saving, because it may already be there.";
     }
 
-    private void Apply(TicketDetail detail, bool keepEdits)
+    private void Apply(TicketDetail detail, bool keepFindings, bool keepPending)
     {
         _stale = false;
         var findingsWereDirty = IsFindingsDirty;
+        var pendingWasDirty = IsPendingDirty;
         _diagnosisWithheld = detail.DiagnosisWithheld; // before Current, whose change refreshes the summary
         Current = detail.Ticket;
         AiEditor?.UpdateSourceVersion(detail.Ticket.Version);
         VerifiedDiagnosis = detail.VerifiedDiagnosis;
-        if (!keepEdits || !findingsWereDirty)
+        if (!keepFindings || !findingsWereDirty)
         {
             Findings = detail.Ticket.Findings;
+        }
+
+        if (!keepPending || !pendingWasDirty)
+        {
+            PendingReason = detail.Ticket.PendingReason;
+            PendingNote = detail.Ticket.PendingNote ?? string.Empty;
         }
 
         Replace(History, detail.History);

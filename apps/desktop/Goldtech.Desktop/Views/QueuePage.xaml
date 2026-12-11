@@ -60,134 +60,289 @@
 
     <DockPanel Grid.Column="0" DataContext="{Binding Queue}">
       <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <!-- Queue mode switcher: Assigned jobs vs Unassigned open jobs -->
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+          <Button Content="Assigned jobs" Command="{Binding ShowAssignedCommand}" Margin="0,0,8,0"
+                  AutomationProperties.Name="Assigned jobs">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsAssignedMode}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.OnPrimary}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <Button Content="Unassigned" Command="{Binding ShowUnassignedCommand}"
+                  Visibility="{Binding CanViewUnassigned, Converter={StaticResource BoolToVisibility}}"
+                  AutomationProperties.Name="Unassigned jobs">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsUnassignedMode}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.OnPrimary}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+        </StackPanel>
+
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <ui:TextBox x:Name="SearchBox" Grid.Column="0" Margin="0,0,8,0" PlaceholderText="Filter loaded tickets (Ctrl+F)"
-                      Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filter loaded tickets" />
-          <ComboBox Grid.Column="1" ItemsSource="{Binding StatusOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                    SelectedValue="{Binding StatusFilter}" SelectedIndex="0" ItemContainerStyle="{StaticResource LabelledItem}" AutomationProperties.Name="Status filter" />
+          <ui:TextBox x:Name="SearchBox" Grid.Column="0" Margin="0,0,8,0" PlaceholderText="Filter loaded jobs (Ctrl+F)"
+                      Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filter loaded jobs" />
+          <ComboBox Grid.Column="1" Width="200" ItemsSource="{Binding StatusOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                    SelectedValue="{Binding StatusFilter}" SelectedIndex="0" ItemContainerStyle="{StaticResource LabelledItem}"
+                    Visibility="{Binding IsAssignedMode, Converter={StaticResource BoolToVisibility}}"
+                    AutomationProperties.Name="Status filter" />
         </Grid>
         <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
-                   Text="The API has no search or status filter yet, so these filters apply to the tickets loaded so far." />
+                   Text="Filters apply to the jobs loaded so far. Press F5 to refresh." />
         <ProgressBar IsIndeterminate="True" Height="3" Margin="0,4,0,0"
                      Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+        <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource LiveStatus}" Foreground="{DynamicResource Brush.Success}" />
         <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource ErrorText}" />
       </StackPanel>
 
-      <Button DockPanel.Dock="Bottom" Content="Load more tickets" Command="{Binding LoadMoreCommand}" Margin="0,8,0,0"
-              Visibility="{Binding HasMore, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Load more tickets" />
+      <Button DockPanel.Dock="Bottom" Content="Load more jobs" Command="{Binding LoadMoreCommand}" Margin="0,8,0,0"
+              Visibility="{Binding HasMore, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Load more jobs" />
 
       <Grid>
-      <DataGrid ItemsSource="{Binding Tickets}" SelectedItem="{Binding SelectedTicket, Mode=TwoWay}"
-                AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
-                GridLinesVisibility="Horizontal" CanUserAddRows="False" HorizontalScrollBarVisibility="Auto"
-                x:Name="TicketGrid" PreviewKeyDown="OnGridKeyDown" RowStyle="{StaticResource QueueRow}" ColumnHeaderStyle="{StaticResource QueueHeader}" AutomationProperties.Name="Ticket queue">
-        <DataGrid.Columns>
-          <!-- Auto: the id must never be cut, whatever the font or scaling. -->
-          <DataGridTextColumn Header="Ticket" Binding="{Binding ShortId}" Width="Auto" MinWidth="76" />
-          <DataGridTextColumn Header="Subject" Binding="{Binding Title}" Width="*" MinWidth="130">
-            <DataGridTextColumn.ElementStyle>
-              <Style TargetType="TextBlock">
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                <Setter Property="ToolTip" Value="{Binding Title}" />
-              </Style>
-            </DataGridTextColumn.ElementStyle>
-          </DataGridTextColumn>
-          <DataGridTemplateColumn Header="State" Width="124" SortMemberPath="Status" ClipboardContentBinding="{Binding StatusText}"
-                                  CellTemplate="{StaticResource StatusBadge}" />
-          <DataGridTextColumn Header="Source" Binding="{Binding SourceChannel}" Width="64" />
-          <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=g}" Width="136" />
-        </DataGrid.Columns>
-      </DataGrid>
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-          <StackPanel.Style>
-            <Style TargetType="StackPanel">
-              <Setter Property="Visibility" Value="Collapsed" />
-              <Style.Triggers>
-                <MultiDataTrigger>
-                  <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding Tickets.Count}" Value="0" />
-                    <Condition Binding="{Binding IsLoading}" Value="False" />
-                    <Condition Binding="{Binding ErrorMessage}" Value="{x:Null}" />
-                  </MultiDataTrigger.Conditions>
-                  <Setter Property="Visibility" Value="Visible" />
-                </MultiDataTrigger>
-              </Style.Triggers>
-            </Style>
-          </StackPanel.Style>
-          <ui:SymbolIcon Symbol="MailInbox24" FontSize="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
-          <TextBlock Text="No tickets to show" Style="{StaticResource CardTitle}" HorizontalAlignment="Center" Margin="0,8,0,4" />
-          <TextBlock HorizontalAlignment="Center">
-            <TextBlock.Style>
-              <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
-                <Setter Property="Text" Value="Clear the filters, or press F5 to refresh." />
+        <!-- Assigned jobs grid -->
+        <Grid Visibility="{Binding IsAssignedMode, Converter={StaticResource BoolToVisibility}}">
+          <DataGrid ItemsSource="{Binding Tickets}" SelectedItem="{Binding SelectedTicket, Mode=TwoWay}"
+                    AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
+                    GridLinesVisibility="Horizontal" CanUserAddRows="False" HorizontalScrollBarVisibility="Auto"
+                    x:Name="TicketGrid" PreviewKeyDown="OnGridKeyDown" RowStyle="{StaticResource QueueRow}" ColumnHeaderStyle="{StaticResource QueueHeader}" AutomationProperties.Name="Assigned jobs queue">
+            <DataGrid.Columns>
+              <!-- Auto: the id must never be cut, whatever the font or scaling. -->
+              <DataGridTextColumn Header="Ticket" Binding="{Binding ShortId}" Width="Auto" MinWidth="76" />
+              <DataGridTextColumn Header="Subject" Binding="{Binding Title}" Width="*" MinWidth="130">
+                <DataGridTextColumn.ElementStyle>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                    <Setter Property="ToolTip" Value="{Binding Title}" />
+                  </Style>
+                </DataGridTextColumn.ElementStyle>
+              </DataGridTextColumn>
+              <DataGridTemplateColumn Header="State" Width="124" SortMemberPath="Status" ClipboardContentBinding="{Binding StatusText}"
+                                      CellTemplate="{StaticResource StatusBadge}" />
+              <DataGridTextColumn Header="Source" Binding="{Binding SourceChannel}" Width="64" />
+              <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=g}" Width="136" />
+            </DataGrid.Columns>
+          </DataGrid>
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Setter Property="Visibility" Value="Collapsed" />
                 <Style.Triggers>
                   <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
-                      <Condition Binding="{Binding SearchText}" Value="" />
-                      <Condition Binding="{Binding StatusFilter}" Value="{x:Null}" />
+                      <Condition Binding="{Binding Tickets.Count}" Value="0" />
+                      <Condition Binding="{Binding IsLoading}" Value="False" />
+                      <Condition Binding="{Binding ErrorMessage}" Value="{x:Null}" />
                     </MultiDataTrigger.Conditions>
-                    <Setter Property="Text" Value="Press F5 to refresh." />
+                    <Setter Property="Visibility" Value="Visible" />
                   </MultiDataTrigger>
                 </Style.Triggers>
               </Style>
-            </TextBlock.Style>
-          </TextBlock>
-        </StackPanel>
+            </StackPanel.Style>
+            <ui:SymbolIcon Symbol="MailInbox24" FontSize="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+            <TextBlock Text="No assigned jobs to show" Style="{StaticResource CardTitle}" HorizontalAlignment="Center" Margin="0,8,0,4" />
+            <TextBlock HorizontalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                  <Setter Property="Text" Value="Clear the filters, or press F5 to refresh." />
+                  <Style.Triggers>
+                    <MultiDataTrigger>
+                      <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding SearchText}" Value="" />
+                        <Condition Binding="{Binding StatusFilter}" Value="{x:Null}" />
+                      </MultiDataTrigger.Conditions>
+                      <Setter Property="Text" Value="Press F5 to refresh." />
+                    </MultiDataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+        </Grid>
+
+        <!-- Unassigned jobs grid -->
+        <Grid Visibility="{Binding IsUnassignedMode, Converter={StaticResource BoolToVisibility}}">
+          <DataGrid ItemsSource="{Binding UnassignedTickets}" SelectedItem="{Binding SelectedUnassigned, Mode=TwoWay}"
+                    AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
+                    GridLinesVisibility="Horizontal" CanUserAddRows="False" HorizontalScrollBarVisibility="Auto"
+                    x:Name="UnassignedGrid" RowStyle="{StaticResource QueueRow}" ColumnHeaderStyle="{StaticResource QueueHeader}" AutomationProperties.Name="Unassigned jobs queue">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Ticket" Binding="{Binding ShortId}" Width="Auto" MinWidth="76" />
+              <DataGridTextColumn Header="Subject" Binding="{Binding Title}" Width="*" MinWidth="130">
+                <DataGridTextColumn.ElementStyle>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                    <Setter Property="ToolTip" Value="{Binding Title}" />
+                  </Style>
+                </DataGridTextColumn.ElementStyle>
+              </DataGridTextColumn>
+              <DataGridTextColumn Header="Equipment" Binding="{Binding EquipmentDisplay}" Width="100" />
+              <DataGridTextColumn Header="Location" Binding="{Binding LocationDisplay}" Width="100" />
+              <DataGridTextColumn Header="Source" Binding="{Binding SourceChannel}" Width="64" />
+              <DataGridTextColumn Header="Created" Binding="{Binding CreatedAt, StringFormat=g}" Width="136" />
+            </DataGrid.Columns>
+          </DataGrid>
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Binding="{Binding UnassignedTickets.Count}" Value="0" />
+                      <Condition Binding="{Binding IsLoading}" Value="False" />
+                      <Condition Binding="{Binding ErrorMessage}" Value="{x:Null}" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <ui:SymbolIcon Symbol="MailInbox24" FontSize="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+            <TextBlock Text="No unassigned jobs waiting" Style="{StaticResource CardTitle}" HorizontalAlignment="Center" Margin="0,8,0,4" />
+            <TextBlock Text="Press F5 to check for new open requests." Style="{StaticResource Hint}" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Grid>
       </Grid>
     </DockPanel>
 
     <GridSplitter Grid.Column="1" Width="6" Background="{DynamicResource Brush.Border}" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
 
-    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" DataContext="{Binding Queue.SelectedTicket}">
+    <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0">
       <Grid>
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-          <StackPanel.Style>
-            <Style TargetType="StackPanel">
-              <Setter Property="Visibility" Value="Collapsed" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding}" Value="{x:Null}">
-                  <Setter Property="Visibility" Value="Visible" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </StackPanel.Style>
-          <ui:SymbolIcon Symbol="CursorClick24" FontSize="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
-          <TextBlock Text="Select a ticket to see its summary." Style="{StaticResource Hint}" TextAlignment="Center" Margin="0,8,0,0" />
-        </StackPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-          <StackPanel>
+        <!-- Assigned ticket preview -->
+        <Grid DataContext="{Binding Queue.SelectedTicket}"
+              Visibility="{Binding DataContext.Queue.IsAssignedMode, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel.Style>
               <Style TargetType="StackPanel">
+                <Setter Property="Visibility" Value="Collapsed" />
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding}" Value="{x:Null}">
-                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Setter Property="Visibility" Value="Visible" />
                   </DataTrigger>
                 </Style.Triggers>
               </Style>
             </StackPanel.Style>
-            <WrapPanel>
-              <TextBlock Text="{Binding ShortId, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontWeight="SemiBold"
-                         Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0" />
-              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusBadge}" IsTabStop="False" />
-            </WrapPanel>
-            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,12"
-                       Foreground="{DynamicResource Brush.TextPrimary}" />
-            <TextBlock Text="Reported problem (read-only)" Style="{StaticResource Hint}" FontWeight="SemiBold" />
-            <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,12">
-              <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" />
-            </Border>
-            <TextBlock Style="{StaticResource Hint}">
-              <Run Text="Source: " /><Run Text="{Binding SourceChannel, Mode=OneWay}" /><Run Text="  ·  Created " /><Run Text="{Binding CreatedAt, Mode=OneWay, StringFormat=g}" />
-            </TextBlock>
-            <Button Content="Open ticket workspace (F2)" Margin="0,12,0,0" HorizontalAlignment="Stretch" Background="{DynamicResource Brush.Primary}"
-                    Foreground="{DynamicResource Brush.OnPrimary}" Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                    AutomationProperties.Name="Open ticket workspace" />
+            <ui:SymbolIcon Symbol="CursorClick24" FontSize="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+            <TextBlock Text="Select a job to see its summary." Style="{StaticResource Hint}" TextAlignment="Center" Margin="0,8,0,0" />
           </StackPanel>
-        </ScrollViewer>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+              <WrapPanel>
+                <TextBlock Text="{Binding ShortId, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusBadge}" IsTabStop="False" />
+              </WrapPanel>
+              <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,8"
+                         Foreground="{DynamicResource Brush.TextPrimary}" />
+              <TextBlock Text="{Binding ContextSummary}" Style="{StaticResource Hint}" Margin="0,0,0,8"
+                         Visibility="{Binding HasContextMetadata, Converter={StaticResource BoolToVisibility}}" />
+              <Border Background="{DynamicResource Brush.WarningSoft}" CornerRadius="6" Padding="8,6" Margin="0,0,0,10"
+                      Visibility="{Binding HasPending, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap">
+                  <Run Text="Pending next action: " /><Run Text="{Binding PendingReasonText, Mode=OneWay}" />
+                </TextBlock>
+              </Border>
+              <TextBlock Text="Reported problem (read-only)" Style="{StaticResource Hint}" FontWeight="SemiBold" />
+              <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontFamily="{StaticResource Font.Mono}" />
+              </Border>
+              <TextBlock Style="{StaticResource Hint}">
+                <Run Text="Source: " /><Run Text="{Binding SourceChannel, Mode=OneWay}" /><Run Text="  ·  Created " /><Run Text="{Binding CreatedAt, Mode=OneWay, StringFormat=g}" />
+              </TextBlock>
+              <Button Content="Open ticket workspace (F2)" Margin="0,12,0,0" HorizontalAlignment="Stretch" Background="{DynamicResource Brush.Primary}"
+                      Foreground="{DynamicResource Brush.OnPrimary}" Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                      AutomationProperties.Name="Open ticket workspace" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+
+        <!-- Unassigned ticket preview & claim action -->
+        <Grid DataContext="{Binding Queue.SelectedUnassigned}"
+              Visibility="{Binding DataContext.Queue.IsUnassignedMode, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <ui:SymbolIcon Symbol="CursorClick24" FontSize="32" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+            <TextBlock Text="Select an unassigned job to review and claim it." Style="{StaticResource Hint}" TextAlignment="Center" Margin="0,8,0,0" />
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+              <WrapPanel>
+                <TextBlock Text="{Binding ShortId, Mode=OneWay}" FontFamily="{StaticResource Font.Mono}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource StatusBadge}" IsTabStop="False" />
+              </WrapPanel>
+              <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,12"
+                         Foreground="{DynamicResource Brush.TextPrimary}" />
+              <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+                <StackPanel>
+                  <TextBlock TextWrapping="Wrap" Margin="0,0,0,4">
+                    <Run Text="Equipment: " FontWeight="SemiBold" /><Run Text="{Binding EquipmentDisplay, Mode=OneWay}" />
+                  </TextBlock>
+                  <TextBlock TextWrapping="Wrap" Margin="0,0,0,4">
+                    <Run Text="Location: " FontWeight="SemiBold" /><Run Text="{Binding LocationDisplay, Mode=OneWay}" />
+                  </TextBlock>
+                  <TextBlock TextWrapping="Wrap">
+                    <Run Text="Department: " FontWeight="SemiBold" /><Run Text="{Binding DepartmentDisplay, Mode=OneWay}" />
+                  </TextBlock>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Full problem description and requester details are withheld until you claim this job." Style="{StaticResource Hint}" />
+              <TextBlock Style="{StaticResource Hint}">
+                <Run Text="Source: " /><Run Text="{Binding SourceChannel, Mode=OneWay}" /><Run Text="  ·  Created " /><Run Text="{Binding CreatedAt, Mode=OneWay, StringFormat=g}" />
+              </TextBlock>
+              <Button Content="Claim job" Margin="0,12,0,0" HorizontalAlignment="Stretch" Background="{DynamicResource Brush.Primary}"
+                      Foreground="{DynamicResource Brush.OnPrimary}"
+                      Command="{Binding DataContext.Queue.ClaimSelectedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                      AutomationProperties.Name="Claim job" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
       </Grid>
     </Border>
   </Grid>

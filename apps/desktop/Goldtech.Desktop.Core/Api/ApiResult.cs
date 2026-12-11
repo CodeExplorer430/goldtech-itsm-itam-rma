@@ -67,7 +67,8 @@ public sealed record ApiError(ApiErrorKind Kind, string? CorrelationId = null, s
 
     private string RejectedMessage() => Code switch
     {
-        "diagnosis_required" => "Save a verified diagnosis for this work cycle before resolving.",
+        "already_assigned" => "This job was already claimed or assigned to another technician.",
+        "diagnosis_required" => "Save a verified diagnosis with a resolved, workaround, or could-not-reproduce outcome for this work cycle before resolving.",
         "invalid_transition" => "That action is not allowed in the ticket's current state.",
         _ => "The server rejected this action because of the ticket's current state or a repeated request.",
     };

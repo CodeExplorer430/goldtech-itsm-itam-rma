@@ -27,7 +27,11 @@ internal sealed class RecordingApi(DemoTicketApi inner) : ITicketApi
 
     public Task<ApiResult<TicketPage>> ListAsync(string? cursor, int limit, CancellationToken ct) => inner.ListAsync(cursor, limit, ct);
 
+    public Task<ApiResult<UnassignedTicketPage>> GetUnassignedAsync(string? cursor, int limit, CancellationToken ct) => inner.GetUnassignedAsync(cursor, limit, ct);
+
     public Task<ApiResult<TicketDetail>> GetDetailAsync(Guid id, CancellationToken ct) => inner.GetDetailAsync(id, ct);
+
+    public Task<ApiResult<Ticket>> ClaimAsync(Guid id, string etag, string key, string? note, CancellationToken ct) => Record(key, inner.ClaimAsync(id, etag, key, note, ct));
 
     public Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string key, CancellationToken ct) => Record(key, inner.StartAsync(id, etag, key, ct));
 
@@ -39,7 +43,13 @@ internal sealed class RecordingApi(DemoTicketApi inner) : ITicketApi
 
     public Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string key, CancellationToken ct) => Record(key, inner.SaveFindingsAsync(id, text, etag, key, ct));
 
-    public Task<ApiResult<Ticket>> SaveDiagnosisAsync(Guid id, string diagnosis, string evidence, string etag, string key, CancellationToken ct) => Record(key, inner.SaveDiagnosisAsync(id, diagnosis, evidence, etag, key, ct));
+    public Task<ApiResult<Ticket>> SetPendingAsync(Guid id, string etag, string key, string? pendingReason, string? pendingNote, CancellationToken ct) =>
+        Record(key, inner.SetPendingAsync(id, etag, key, pendingReason, pendingNote, ct));
+
+    public Task<ApiResult<Ticket>> SaveDiagnosisAsync(
+        Guid id, string diagnosis, string evidence, string etag, string key, CancellationToken ct,
+        string causeStatus = TicketPresentation.ConfirmedCause, string outcomeStatus = TicketPresentation.VerifiedResolved) =>
+        Record(key, inner.SaveDiagnosisAsync(id, diagnosis, evidence, etag, key, ct, causeStatus, outcomeStatus));
 
     public Task<ApiResult<Ticket>> ResolveAsync(Guid id, string text, string etag, string key, CancellationToken ct) => Record(key, inner.ResolveAsync(id, text, etag, key, ct));
 

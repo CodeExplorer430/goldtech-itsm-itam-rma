@@ -26,13 +26,23 @@ public sealed partial class TicketDetailViewModel
     /// <param name="Shown">Clears the input that is still waiting for it.</param>
     private sealed record Sent(string ETag, string Key, long After, Func<string?, bool> Shows, Action Shown);
 
-    private sealed record DiagnosisAudit(string? Text, string? Evidence);
+    private sealed record DiagnosisAudit(string? Text, string? Evidence, string? CauseStatus = null, string? OutcomeStatus = null);
+
+    private sealed record PendingAudit(string? pendingReason, string? pendingNote);
 
     partial void OnFindingsChanged(string value) => DetachIfEmptied(value, "findings");
 
     partial void OnDiagnosisTextChanged(string value) => DetachIfEmptied(value, "diagnosis");
 
     partial void OnEvidenceTextChanged(string value) => DetachIfEmptied(value, "diagnosis");
+
+    partial void OnPendingReasonChanged(string? value)
+    {
+        if (value is null)
+        {
+            PendingNote = string.Empty;
+        }
+    }
 
     partial void OnNewWorkLogChanged(string value) => DetachIfEmptied(value, HistoryEntry.WorkLogAction);
 
@@ -82,6 +92,49 @@ public sealed partial class TicketDetailViewModel
             shown: () => Findings = Findings == text ? Current!.Findings : Findings);
     }
 
+    private bool CanSavePending() => CanDocument && IsPendingDirty && PendingNote.Length <= 1000;
+
+    [RelayCommand(CanExecute = nameof(CanSavePending), AllowConcurrentExecutions = true)]
+    private Task SavePendingAsync()
+    {
+        if (!CanSavePending())
+        {
+            return Task.CompletedTask;
+        }
+
+        var reason = PendingReason;
+        var note = reason is null || string.IsNullOrWhiteSpace(PendingNote) ? null : PendingNote.Trim();
+        var payload = $"{reason ?? string.Empty}\u001f{note ?? string.Empty}";
+        return WriteAsync(
+            "pending",
+            payload,
+            t => IsPending(t, reason, note),
+            (etag, key) => _api.SetPendingAsync(Current!.Id, etag, key, reason, note, default),
+            () => { },
+            shown: () =>
+            {
+                if (PendingReason == reason && (PendingReason is null ? string.Empty : PendingNote.Trim()) == (note ?? string.Empty))
+                {
+                    PendingReason = Current!.PendingReason;
+                    PendingNote = Current.PendingNote ?? string.Empty;
+                }
+            });
+    }
+
+    private static bool IsPending(string? json, string? reason, string? note)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<PendingAudit>(json ?? "null") is { } record
+                && record.pendingReason == reason
+                && record.pendingNote == note;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private bool CanSaveDiagnosis() => CanDocument && !string.IsNullOrWhiteSpace(DiagnosisText) && !string.IsNullOrWhiteSpace(EvidenceText);
 
     [RelayCommand(CanExecute = nameof(CanSaveDiagnosis), AllowConcurrentExecutions = true)]
@@ -92,24 +145,34 @@ public sealed partial class TicketDetailViewModel
             return Task.CompletedTask;
         }
 
-        var (diagnosis, evidence) = (DiagnosisText, EvidenceText);
-        return WriteAsync("diagnosis", diagnosis + "\u001f" + evidence, t => IsDiagnosis(t, diagnosis, evidence),
-            (etag, key) => _api.SaveDiagnosisAsync(Current!.Id, diagnosis, evidence, etag, key, default),
+        var (diagnosis, evidence, cause, outcome) = (DiagnosisText, EvidenceText, CauseStatus, OutcomeStatus);
+        var payload = $"{diagnosis}\u001f{evidence}\u001f{cause}\u001f{outcome}";
+        return WriteAsync(
+            "diagnosis",
+            payload,
+            t => IsDiagnosis(t, diagnosis, evidence, cause, outcome),
+            (etag, key) => _api.SaveDiagnosisAsync(Current!.Id, diagnosis, evidence, etag, key, default, cause, outcome),
             () =>
             {
-                if (DiagnosisText == diagnosis && EvidenceText == evidence)
+                if (DiagnosisText == diagnosis && EvidenceText == evidence && CauseStatus == cause && OutcomeStatus == outcome)
                 {
                     DiagnosisText = EvidenceText = string.Empty;
+                    CauseStatus = TicketPresentation.ConfirmedCause;
+                    OutcomeStatus = TicketPresentation.VerifiedResolved;
                 }
             });
     }
 
-    /// <summary>The server's history keeps a diagnosis as its serialized record, so text and evidence can be compared.</summary>
-    private static bool IsDiagnosis(string? json, string diagnosis, string evidence)
+    /// <summary>The server's history keeps a diagnosis as its serialized record, so text, evidence, cause and outcome can be compared.</summary>
+    private static bool IsDiagnosis(string? json, string diagnosis, string evidence, string causeStatus, string outcomeStatus)
     {
         try
         {
-            return JsonSerializer.Deserialize<DiagnosisAudit>(json ?? "null") is { } record && record.Text == diagnosis && record.Evidence == evidence;
+            return JsonSerializer.Deserialize<DiagnosisAudit>(json ?? "null") is { } record
+                && record.Text == diagnosis
+                && record.Evidence == evidence
+                && (record.CauseStatus ?? TicketPresentation.ConfirmedCause) == causeStatus
+                && (record.OutcomeStatus ?? TicketPresentation.VerifiedResolved) == outcomeStatus;
         }
         catch (JsonException)
         {
@@ -246,7 +309,6 @@ public sealed partial class TicketDetailViewModel
     /// One guarded write: busy flag blocks duplicate submits; the idempotency key is reused only for an identical retry;
     /// on success the ticket is re-read (history, diagnosis, new ETag); on any failure the user's input is kept.
     /// Returns null only when the write itself succeeded (a failed follow-up refresh is reported separately).
-    /// <paramref name="shown"/> replaces <paramref name="clearInput"/> when a later read, not the answer, shows the write.
     /// </summary>
     private async Task<ApiError?> WriteAsync(
         string operation, string payload, Func<string?, bool> shows, Func<string, string, Task<ApiResult<Ticket>>> call, Action clearInput, Action? shown = null)
@@ -287,10 +349,9 @@ public sealed partial class TicketDetailViewModel
             {
                 if (Current?.Id == detail.Ticket.Id)
                 {
-                    Apply(detail, keepEdits: operation != "findings"); // other saves must not discard typed findings
+                    Apply(detail, keepFindings: operation != "findings", keepPending: operation != "pending");
                     if (repeat && succeeded)
                     {
-                        // The answer may be the first request's replayed: never let it pass for a second record.
                         StatusMessage = "Saved. This repeated your earlier unanswered attempt, so it is recorded only once: check the history.";
                     }
                 }
@@ -318,7 +379,6 @@ public sealed partial class TicketDetailViewModel
     {
         if (error.Code == ApiError.OutcomeUnknownCode)
         {
-            // Sent on an out-of-date version it can never be applied, and an earlier identical entry would pass for it.
             if (!_stale)
             {
                 _unanswered[request] = sent;
@@ -326,7 +386,7 @@ public sealed partial class TicketDetailViewModel
         }
         else if (error.Kind is ApiErrorKind.StaleVersion or ApiErrorKind.Rejected or ApiErrorKind.Validation)
         {
-            _unanswered.Remove(request); // answered: this request was never recorded; one with other content still may be
+            _unanswered.Remove(request);
         }
     }
 
@@ -345,7 +405,6 @@ public sealed partial class TicketDetailViewModel
             _unanswered.Remove(request);
         }
 
-        // Once the version has moved on, an attempt the history does not show can never be applied.
         _detached.RemoveAll(d => d.Sent.ETag != Current!.ETag || landed.Contains(d));
         if (landed.Count == 0)
         {
@@ -362,6 +421,7 @@ public sealed partial class TicketDetailViewModel
         {
             "start" => "start of work",
             HistoryEntry.WorkLogAction => "work log note",
+            "pending" => "pending status",
             "resolve" => "resolution",
             var other => other,
         }).Distinct();
