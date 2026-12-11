@@ -32,7 +32,7 @@ public sealed partial class TicketTests
         var findings = await Post(tech, $"/api/v1/tickets/{id}/findings", new { text = "Cable continuity not yet checked." }, etag);
         Assert.Equal(HttpStatusCode.OK, findings.StatusCode);
         etag = findings.Headers.ETag!.ToString();
-        var diagnosis = await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Cable discontinuity", evidence = "Synthetic continuity check showed open circuit" }, etag);
+        var diagnosis = await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Cable discontinuity", evidence = "Synthetic continuity check showed open circuit", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, etag);
         Assert.Equal(HttpStatusCode.OK, diagnosis.StatusCode);
         etag = diagnosis.Headers.ETag!.ToString();
         var first = await Body(diagnosis);
@@ -66,7 +66,7 @@ public sealed partial class TicketTests
         var staleDiagnosis = await Post(tech, $"/api/v1/tickets/{id}/resolve", new { text = "Old diagnosis is insufficient" }, etag);
         Assert.Equal(HttpStatusCode.Conflict, staleDiagnosis.StatusCode);
         Assert.Equal("diagnosis_required", (await Body(staleDiagnosis)).GetProperty("code").GetString());
-        var second = await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Connector damage", evidence = "Synthetic inspection after reopen" }, etag);
+        var second = await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Connector damage", evidence = "Synthetic inspection after reopen", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, etag);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.NotEqual(firstDiagnosisId, (await Body(second)).GetProperty("verifiedDiagnosisId").GetGuid());
         Assert.Equal(HttpStatusCode.OK, (await Post(tech, $"/api/v1/tickets/{id}/resolve", new { text = "Synthetic connector repair recorded" }, second.Headers.ETag!.ToString())).StatusCode);
@@ -87,13 +87,13 @@ public sealed partial class TicketTests
         var (id, etag) = await Create(requester);
         var assigned = await Post(supervisor, $"/api/v1/tickets/{id}/assign", new { technicianId = f.TechnicianId }, etag);
         etag = assigned.Headers.ETag!.ToString();
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Synthetic", evidence = "Synthetic" }, etag)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Synthetic", evidence = "Synthetic", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, etag)).StatusCode);
         var started = await Post(tech, $"/api/v1/tickets/{id}/start", new { }, etag);
         etag = started.Headers.ETag!.ToString();
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(requester, $"/api/v1/tickets/{id}/findings", new { text = "Unauthorized" }, etag)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Post(other, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Unauthorized", evidence = "None" }, etag)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Post(supervisor, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Unassigned supervisor", evidence = "None" }, etag)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "", evidence = "" }, etag)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(other, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Unauthorized", evidence = "None", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, etag)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(supervisor, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Unassigned supervisor", evidence = "None", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, etag)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "", evidence = "", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, etag)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(tech, $"/api/v1/tickets/{id}/findings", new { text = new string('x', 10001) }, etag)).StatusCode);
         var current = await requester.GetAsync($"/api/v1/tickets/{id}");
         Assert.Equal(etag, current.Headers.ETag!.ToString());
@@ -122,7 +122,7 @@ public sealed partial class TicketTests
         using var supervisor = f.Client(f.SupervisorId);
         using var tech = f.Client(f.TechnicianId);
         var (id, etag) = await StartTicket(requester, supervisor, tech);
-        var verified = await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Initial assessment", evidence = "Synthetic initial inspection" }, etag);
+        var verified = await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Initial assessment", evidence = "Synthetic initial inspection", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, etag);
         Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
         var diagnosisId = (await Body(verified)).GetProperty("verifiedDiagnosisId").GetGuid();
         var findings = await Post(tech, $"/api/v1/tickets/{id}/findings", new { text = "New contradictory finding" }, verified.Headers.ETag!.ToString());
