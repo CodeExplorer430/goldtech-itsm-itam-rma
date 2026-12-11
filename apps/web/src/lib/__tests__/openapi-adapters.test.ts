@@ -1,23 +1,49 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { apiClient, isValidQrToken } from "../api-client";
+import { ApiError, apiClient, isValidQrToken } from "../api-client";
 import {
   canPerformTechnicianActions,
   canReadTicketTechnical,
+  formatClaimCommandError,
+  formatTicketCommandError,
   formatTicketFindings,
+  formatTicketLoadError,
   getTicketEventDisplay,
   getVisibleTechnicalSummary,
+  isValidDiagnosisPayload,
 } from "../../routes/EmployeePortal/TicketDetail";
+import {
+  formatUnassignedQueueError,
+  isClaimStaleItemError,
+} from "../../routes/EmployeePortal/ticketVisibility";
+import {
+  buildDirectorySearchUrl,
+  CAUSE_STATUS_LABELS,
+  fetchDirectoryEntries,
+  formatCauseStatusLabel,
+  formatDirectoryEntryLabel,
+  formatDirectoryError,
+  formatOutcomeStatusLabel,
+  isExplicitDiagnosisVerification,
+  LEGACY_UNKNOWN_STATUS,
+  LEGACY_UNRECORDED_LABEL,
+  OUTCOME_STATUS_LABELS,
+  PENDING_REASON_LABELS,
+} from "../directory";
 import {
   AssetPage,
   AssetTechnicalReport,
   AssetView,
   CaseDto,
   CasePage,
+  CreateTicketRequest,
   Diagnosis,
+  DirectoryEntry,
   IntakeRequest,
   RegisterAsset,
   ServiceCommand,
   ServiceReport,
+  Ticket,
+  UnassignedTicketPage,
 } from "../types";
 
 describe("OpenAPI Asset & RMA adapter contracts", () => {
@@ -219,6 +245,195 @@ describe("OpenAPI Asset & RMA adapter contracts", () => {
       isPlaceholder: false,
       displayText: "Printer offline",
     });
+  });
+
+  it("matches practical workflow directory, unassigned queue, pending, and diagnosis outcome contracts", async () => {
+    const entryWithDisplay: DirectoryEntry = {
+      id: "10101010-1010-1010-1010-101010101010",
+      username: "juan.requester",
+      displayName: "Juan Dela Cruz",
+    };
+    const entryUsernameOnly: DirectoryEntry = {
+      id: "20202020-2020-2020-2020-202020202020",
+      username: "mark.technician",
+      displayName: null,
+    };
+
+    expect(formatDirectoryEntryLabel(entryWithDisplay)).toBe("Juan Dela Cruz (juan.requester)");
+    expect(formatDirectoryEntryLabel(entryUsernameOnly)).toBe("mark.technician");
+    expect(buildDirectorySearchUrl("requesters", "  juan  ", 25)).toBe(
+      "/api/v1/directory/requesters?limit=25&q=juan"
+    );
+    expect(buildDirectorySearchUrl("technicians", "", 50)).toBe(
+      "/api/v1/directory/technicians?limit=25"
+    );
+
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => ({ items: [entryWithDisplay, entryUsernameOnly] }),
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const results = await fetchDirectoryEntries("requesters", "juan");
+    expect(results).toEqual([entryWithDisplay, entryUsernameOnly]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/directory/requesters?limit=20&q=juan",
+      expect.objectContaining({ method: "GET", credentials: "include" })
+    );
+
+    const createReq: CreateTicketRequest = {
+      title: "Label printer offline",
+      description: "No response on USB port",
+      sourceChannel: "Phone",
+      requesterId: entryWithDisplay.id,
+      equipmentReference: "GT-IT-0014",
+      location: "Warehouse Bay 3",
+      department: "Logistics",
+    };
+    expect(createReq.equipmentReference).toBe("GT-IT-0014");
+
+    const ticketWithPending: Ticket = {
+      id: "30303030-3030-3030-3030-303030303030",
+      requesterId: entryWithDisplay.id,
+      reportedBy: "mark.technician",
+      technicianId: entryUsernameOnly.id,
+      title: createReq.title,
+      description: createReq.description,
+      sourceChannel: "Phone",
+      status: "InProgress",
+      version: 2,
+      createdAt: "2026-12-10T00:00:00Z",
+      equipmentReference: createReq.equipmentReference,
+      location: createReq.location,
+      department: createReq.department,
+      pendingReason: "WaitingForParts",
+      pendingNote: "Replacement power brick on order",
+    };
+    expect(PENDING_REASON_LABELS[ticketWithPending.pendingReason!]).toBe("Waiting for parts");
+
+    const unassignedPage: UnassignedTicketPage = {
+      items: [
+        {
+          id: ticketWithPending.id,
+          title: ticketWithPending.title,
+          sourceChannel: "WalkIn",
+          status: "Open",
+          createdAt: ticketWithPending.createdAt,
+          version: 1,
+          equipmentReference: "GT-IT-0014",
+          location: "Warehouse Bay 3",
+          department: "Logistics",
+        },
+      ],
+      nextCursor: null,
+    };
+    expect(unassignedPage.items[0].department).toBe("Logistics");
+
+    const diag: Diagnosis = {
+      id: "40404040-4040-4040-4040-404040404040",
+      ticketId: ticketWithPending.id,
+      workCycle: 1,
+      verifiedBy: entryUsernameOnly.id,
+      text: "Loose USB cable reseated",
+      evidence: "Test receipt printed",
+      causeStatus: "ConfirmedCause",
+      outcomeStatus: "VerifiedResolved",
+      at: "2026-12-10T01:00:00Z",
+    };
+    expect(CAUSE_STATUS_LABELS[diag.causeStatus as keyof typeof CAUSE_STATUS_LABELS]).toBe(
+      "Confirmed cause"
+    );
+    expect(OUTCOME_STATUS_LABELS[diag.outcomeStatus as keyof typeof OUTCOME_STATUS_LABELS]).toBe(
+      "Problem fixed"
+    );
+  });
+
+  it("formats causeStatus and outcomeStatus with specific verified labels only for explicit API values and neutral legacy fallback otherwise", () => {
+    expect(formatCauseStatusLabel("ConfirmedCause")).toBe("Confirmed cause");
+    expect(formatCauseStatusLabel("CauseUnconfirmed")).toBe("Cause not confirmed");
+    expect(formatCauseStatusLabel("NotApplicable")).toBe("Not applicable (setup / maintenance)");
+    expect(formatOutcomeStatusLabel("VerifiedResolved")).toBe("Problem fixed");
+    expect(formatOutcomeStatusLabel("WorkaroundApplied")).toBe("Temporary workaround");
+    expect(formatOutcomeStatusLabel("NotReproduced")).toBe("Could not reproduce");
+    expect(formatOutcomeStatusLabel("Unresolved")).toBe("Still unresolved");
+
+    const unknownValues = ["LegacyUnknown", "Unspecified", "", null, undefined, "FutureValue", "toString", "constructor"];
+    for (const value of unknownValues) {
+      expect(formatCauseStatusLabel(value)).toBe(LEGACY_UNRECORDED_LABEL);
+      expect(formatCauseStatusLabel(value)).not.toBe("Confirmed cause");
+      expect(formatOutcomeStatusLabel(value)).toBe(LEGACY_UNRECORDED_LABEL);
+      expect(formatOutcomeStatusLabel(value)).not.toBe("Problem fixed");
+    }
+
+    expect(isValidDiagnosisPayload(null)).toBe(false);
+    expect(isValidDiagnosisPayload({})).toBe(false);
+    expect(isValidDiagnosisPayload({ id: "", text: "check" })).toBe(false);
+    expect(isValidDiagnosisPayload({ id: "diag-1", text: "" })).toBe(false);
+    expect(getVisibleTechnicalSummary({ findings: "bench", verifiedDiagnosisId: "diag-1" }, {} as Diagnosis, true).diagnosis).toBeNull();
+  });
+
+  it("checks isExplicitDiagnosisVerification strictly for explicit pairs and rejects legacy, mixed, null, unknown, and prototype keys", () => {
+    expect(LEGACY_UNKNOWN_STATUS).toBe("LegacyUnknown");
+    for (const causeStatus of Object.keys(CAUSE_STATUS_LABELS)) {
+      for (const outcomeStatus of Object.keys(OUTCOME_STATUS_LABELS)) {
+        expect(isExplicitDiagnosisVerification({ causeStatus, outcomeStatus })).toBe(true);
+      }
+    }
+    expect(isExplicitDiagnosisVerification(null)).toBe(false);
+    expect(isExplicitDiagnosisVerification(undefined)).toBe(false);
+    const nonExplicitPairs: Array<[string | null | undefined, string | null | undefined]> = [
+      [LEGACY_UNKNOWN_STATUS, LEGACY_UNKNOWN_STATUS], ["ConfirmedCause", LEGACY_UNKNOWN_STATUS],
+      [LEGACY_UNKNOWN_STATUS, "VerifiedResolved"], [null, null], [undefined, undefined],
+      ["ConfirmedCause", null], [null, "VerifiedResolved"], ["", ""],
+      ["FutureCause", "VerifiedResolved"], ["ConfirmedCause", "FutureOutcome"],
+      ["toString", "VerifiedResolved"], ["ConfirmedCause", "constructor"], ["hasOwnProperty", "__proto__"],
+    ];
+    for (const [causeStatus, outcomeStatus] of nonExplicitPairs) {
+      expect(isExplicitDiagnosisVerification({ causeStatus, outcomeStatus })).toBe(false);
+    }
+  });
+
+  it("handles 401, 403, 404, 409, 412, and validation errors across claim, assign/handover, pending, diagnosis verification, and directory flows without leaking raw internals", () => {
+    const rawLeak = "Npgsql.PostgresException: relation public.tickets stack trace secret";
+    const mkErr = (status: number, code?: string) =>
+      new ApiError(status, { title: `HTTP ${status}`, status, code, detail: rawLeak });
+
+    const claimCases: Array<[ApiError, string, boolean]> = [
+      [mkErr(401, "unauthorized"), "session expired", false],
+      [mkErr(403, "claim_forbidden"), "permission to claim", false],
+      [mkErr(404, "not_found"), "no longer available to claim", true],
+      [mkErr(409, "already_assigned"), "already claimed or assigned", true],
+      [mkErr(409, "invalid_transition"), "no longer open for claiming", true],
+      [mkErr(409, "idempotency_mismatch"), "previous submission", false],
+      [mkErr(412, "stale_version"), "updated before your claim", false],
+    ];
+    for (const [err, expected, staleItem] of claimCases) {
+      const msg = formatClaimCommandError(err);
+      expect(msg).toContain(expected);
+      expect(msg).not.toMatch(/Npgsql|stack trace/);
+      expect(isClaimStaleItemError(err)).toBe(staleItem);
+    }
+    const claim404Msg = formatClaimCommandError(mkErr(404, "not_found"));
+    expect(claim404Msg).not.toMatch(/already claimed|assigned to another|exists/i);
+
+    const commandCases: Array<[string, string]> = [
+      [formatTicketCommandError(mkErr(403, "assignment_forbidden")), "Only supervisors can assign"],
+      [formatTicketCommandError(mkErr(404, "not_found")), "no longer accessible"],
+      [formatTicketCommandError(mkErr(409, "invalid_transition")), "no longer valid for the current status"],
+      [formatTicketCommandError(mkErr(412, "stale_version")), "updated elsewhere"],
+      [formatTicketCommandError(mkErr(400, "invalid_pending_reason")), "pending reason is not valid"],
+      [formatTicketCommandError(mkErr(400, "verification_status_required")), "Select a cause status and verification outcome, then submit again."],
+      [formatTicketCommandError(mkErr(409, "diagnosis_required")), "before resolving this request"],
+      [formatTicketLoadError(mkErr(404, "not_found")), "does not exist or is not accessible"],
+      [formatDirectoryError(mkErr(403)), "permission to search"],
+      [formatUnassignedQueueError(mkErr(403, "unassigned_queue_forbidden")), "permission to view the unassigned queue"],
+    ];
+    for (const [msg, expected] of commandCases) {
+      expect(msg).toContain(expected);
+      expect(msg).not.toMatch(/Npgsql|stack trace|marked as fixed/);
+    }
   });
 
   describe("apiClient combined timeoutMs and caller AbortSignal", () => {

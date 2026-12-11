@@ -26,7 +26,6 @@ import {
   DraftProvenance,
   DraftResponse,
   Ticket,
-  TicketSource,
 } from "../../lib/types";
 import { Button, buttonVariants } from "../../components/ui/Button";
 import { AiDraftReviewModal, PreSendAiBoundaryNotice, ProvenanceDisclosure } from "./AiDraftReviewModal";
@@ -34,12 +33,11 @@ import { TicketIntakeFields } from "./TicketIntakeFields";
 
 export const TicketCreate: React.FC = () => {
   const navigate = useNavigate();
-  const { session, isSupervisor } = useAuth();
+  const { session, isSupervisor, isTechnician } = useAuth();
+  const canManualIntake = isSupervisor || isTechnician;
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [sourceChannel, setSourceChannel] = useState<TicketSource>("Web");
-  const [requesterId, setRequesterId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const pendingSubmitKeyRef = useRef<PendingCommandKeyState | null>(null);
@@ -204,8 +202,7 @@ export const TicketCreate: React.FC = () => {
     const payload: CreateTicketRequest = {
       title: title.trim(),
       description: description.trim(),
-      sourceChannel,
-      ...(isSupervisor && requesterId.trim() ? { requesterId: requesterId.trim() } : {}),
+      sourceChannel: "Web",
       ...(acceptedDraftOrigin ? { draftOrigin: acceptedDraftOrigin } : {}),
     };
 
@@ -225,7 +222,7 @@ export const TicketCreate: React.FC = () => {
       navigate(`/tickets/${res.data.id}`);
     } catch (err) {
       if (shouldRotateCommandKey(err)) pendingSubmitKeyRef.current = null;
-      setErrorMsg(formatApiError(err, "Failed to communicate with the ticket creation endpoint."));
+      setErrorMsg(formatApiError(err, "Could not submit your support request. Please check your connection and try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -234,13 +231,13 @@ export const TicketCreate: React.FC = () => {
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       <div className="flex items-center gap-3">
-        <Link to="/" aria-label="Back to Ticket Queue" className="text-text-secondary hover:text-text-primary">
+        <Link to="/" aria-label="Back to Support Requests" className="text-text-secondary hover:text-text-primary">
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
-          <h1 className="text-lg font-bold text-text-primary">Submit Support Ticket</h1>
+          <h1 className="text-lg font-bold text-text-primary">New Support Request</h1>
           <p className="text-xs text-text-secondary">
-            Creates an authoritative, immutable audit-tracked record in the service database.
+            Tell IT support what went wrong so a technician can help.
           </p>
         </div>
       </div>
@@ -255,13 +252,9 @@ export const TicketCreate: React.FC = () => {
       <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6 shadow-2xs">
         <TicketIntakeFields
           session={session}
-          isSupervisor={isSupervisor}
+          canManualIntake={canManualIntake}
           title={title}
           onTitleChange={setTitle}
-          sourceChannel={sourceChannel}
-          onSourceChannelChange={setSourceChannel}
-          requesterId={requesterId}
-          onRequesterIdChange={setRequesterId}
           description={description}
           onDescriptionChange={handleDescriptionChange}
           aiLanguage={aiLanguage}

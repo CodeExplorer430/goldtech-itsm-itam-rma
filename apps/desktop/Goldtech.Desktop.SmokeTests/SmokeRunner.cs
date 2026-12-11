@@ -112,7 +112,7 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
     {
         var shell = _window.Shell;
         var loaded = await WaitUntilAsync(() => shell.Queue.Tickets.Count > 0);
-        var grid = Descendants<DataGrid>(_window).FirstOrDefault(g => AutomationProperties.GetName(g) == "Ticket queue");
+        var grid = Descendants<DataGrid>(_window).FirstOrDefault(g => AutomationProperties.GetName(g) == "Assigned jobs queue");
         await FlushAsync();
         Check("P5.queue", "Work queue loads rows into the data grid", loaded && grid is { Items.Count: > 0 },
             $"viewModelRows={shell.Queue.Tickets.Count} gridRows={grid?.Items.Count}");
@@ -158,7 +158,7 @@ internal sealed partial class SmokeRunner(System.Windows.Application app, SmokeR
 
         Execute(ctrlF);
         await FlushAsync();
-        var search = Descendants<Wpf.Ui.Controls.TextBox>(_window).FirstOrDefault(t => AutomationProperties.GetName(t) == "Filter loaded tickets");
+        var search = Descendants<Wpf.Ui.Controls.TextBox>(_window).FirstOrDefault(t => AutomationProperties.GetName(t) == "Filter loaded jobs");
         Check("P7.ctrl-f", "Ctrl+F command moves logical focus to the queue filter", search is not null && ReferenceEquals(FocusManager.GetFocusedElement(_window), search),
             $"searchFound={search is not null}");
 

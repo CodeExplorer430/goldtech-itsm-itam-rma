@@ -6,4 +6,8 @@ public sealed record LoginResult(string AccessToken, DateTimeOffset ExpiresAt);
 public sealed record CurrentUser(Guid Id, IReadOnlyList<string> Roles)
 {
     public bool IsTechnician => Roles.Contains("Technician");
+
+    public bool IsSupervisor => Roles.Contains("Supervisor");
+
+    public bool CanViewUnassigned => IsTechnician || IsSupervisor;
 }

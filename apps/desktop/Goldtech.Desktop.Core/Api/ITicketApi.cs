@@ -11,7 +11,11 @@ public interface ITicketApi
 {
     Task<ApiResult<TicketPage>> ListAsync(string? cursor, int limit, CancellationToken ct);
 
+    Task<ApiResult<UnassignedTicketPage>> GetUnassignedAsync(string? cursor, int limit, CancellationToken ct);
+
     Task<ApiResult<TicketDetail>> GetDetailAsync(Guid id, CancellationToken ct);
+
+    Task<ApiResult<Ticket>> ClaimAsync(Guid id, string etag, string idempotencyKey, string? note, CancellationToken ct);
 
     Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string idempotencyKey, CancellationToken ct);
 
@@ -23,7 +27,17 @@ public interface ITicketApi
 
     Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string idempotencyKey, CancellationToken ct);
 
-    Task<ApiResult<Ticket>> SaveDiagnosisAsync(Guid id, string diagnosis, string evidence, string etag, string idempotencyKey, CancellationToken ct);
+    Task<ApiResult<Ticket>> SetPendingAsync(Guid id, string etag, string idempotencyKey, string? pendingReason, string? pendingNote, CancellationToken ct);
+
+    Task<ApiResult<Ticket>> SaveDiagnosisAsync(
+        Guid id,
+        string diagnosis,
+        string evidence,
+        string etag,
+        string idempotencyKey,
+        CancellationToken ct,
+        string causeStatus = TicketPresentation.ConfirmedCause,
+        string outcomeStatus = TicketPresentation.VerifiedResolved);
 
     Task<ApiResult<Ticket>> ResolveAsync(Guid id, string resolutionText, string etag, string idempotencyKey, CancellationToken ct);
 }

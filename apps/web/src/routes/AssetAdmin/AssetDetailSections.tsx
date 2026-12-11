@@ -6,10 +6,12 @@ import {
   AssetTechnicalReport,
   AssetView,
   ComponentChange,
+  DirectoryEntry,
   InstalledComponentView,
 } from "../../lib/types";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { UserDirectoryPicker } from "../../components/common/UserDirectoryPicker";
 
 export const AssetCustodyForms: React.FC<{
   isAssetAdmin: boolean;
@@ -21,9 +23,10 @@ export const AssetCustodyForms: React.FC<{
   onCustodyNoteChange: (v: string) => void;
   onSubmitCustody: (e: React.FormEvent) => void;
   techAssignId: string;
+  selectedTechEntry: DirectoryEntry | null;
   techAssignNote: string;
   isSubmittingTech: boolean;
-  onTechAssignIdChange: (v: string) => void;
+  onTechAssignChange: (id: string, entry: DirectoryEntry | null) => void;
   onTechAssignNoteChange: (v: string) => void;
   onSubmitTech: (e: React.FormEvent) => void;
 }> = ({
@@ -36,9 +39,10 @@ export const AssetCustodyForms: React.FC<{
   onCustodyNoteChange,
   onSubmitCustody,
   techAssignId,
+  selectedTechEntry,
   techAssignNote,
   isSubmittingTech,
-  onTechAssignIdChange,
+  onTechAssignChange,
   onTechAssignNoteChange,
   onSubmitTech,
 }) => (
@@ -50,7 +54,7 @@ export const AssetCustodyForms: React.FC<{
       >
         <div className="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
           <UserCheck className="h-3.5 w-3.5 text-brand-primary" />
-          <span>Transfer Custody (AssetAdmin)</span>
+          <span>Transfer Custody</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
@@ -58,12 +62,12 @@ export const AssetCustodyForms: React.FC<{
               htmlFor="custody-user-id"
               className="block text-3xs font-semibold text-text-primary mb-1"
             >
-              New Custodian UUID (blank = unassign)
+              New Custodian Account ID (leave blank for stock)
             </label>
             <input
               id="custody-user-id"
               type="text"
-              placeholder="UUID or leave blank for stock"
+              placeholder="Account ID or leave blank for stock"
               value={custodyUserId}
               onChange={(e) => onCustodyUserIdChange(e.target.value)}
               className="w-full rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-focus-ring"
@@ -95,7 +99,7 @@ export const AssetCustodyForms: React.FC<{
             isLoading={isSubmittingCustody}
             className="bg-brand-primary"
           >
-            Commit Custody Transfer
+            Save Custody Transfer
           </Button>
         </div>
       </form>
@@ -108,29 +112,23 @@ export const AssetCustodyForms: React.FC<{
       >
         <div className="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
           <Wrench className="h-3.5 w-3.5 text-brand-primary" />
-          <span>Assign Technician (Supervisor)</span>
+          <span>Assign Technician</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label
-              htmlFor="asset-tech-id"
-              className="block text-3xs font-semibold text-text-primary mb-1"
-            >
-              Technician UUID (blank = unassign)
-            </label>
-            <input
-              id="asset-tech-id"
-              type="text"
-              placeholder="Technician UUID"
-              value={techAssignId}
-              onChange={(e) => onTechAssignIdChange(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-focus-ring"
-            />
-          </div>
+          <UserDirectoryPicker
+            id="asset-tech-id"
+            kind="technicians"
+            label="Assigned technician"
+            value={techAssignId}
+            selectedEntry={selectedTechEntry}
+            onChange={onTechAssignChange}
+            allowClear={true}
+            helperText="Clear selection to unassign the technician."
+          />
           <div>
             <label
               htmlFor="asset-tech-note"
-              className="block text-3xs font-semibold text-text-primary mb-1"
+              className="block text-xs font-semibold text-text-primary mb-1.5"
             >
               Assignment Note
             </label>
@@ -269,7 +267,7 @@ export const AssetTechnicalPanels: React.FC<{
     <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
       <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
         <FileText className="h-3.5 w-3.5" />
-        <span>Immutable Asset History ({history.length})</span>
+        <span>Equipment History ({history.length})</span>
       </h2>
       {history.length === 0 ? (
         <p className="text-3xs text-text-secondary">No custody or lifecycle events recorded.</p>
@@ -325,7 +323,7 @@ export const AssetSidebarCards: React.FC<{
           Goldtech International Distributors
         </span>
         <span className="text-3xs text-text-secondary uppercase tracking-wider">
-          Internal IT Asset
+          Company Equipment
         </span>
       </div>
 
@@ -353,7 +351,7 @@ export const AssetSidebarCards: React.FC<{
           </div>
 
           <div className="border-t border-border-default pt-3 text-3xs text-text-secondary print:border-black leading-tight">
-            Server-Issued QR Token (64-Hex):
+            Equipment Label Code:
             <div className="font-mono text-3xs break-all mt-0.5 text-text-primary/80">
               {validToken}
             </div>
@@ -366,8 +364,8 @@ export const AssetSidebarCards: React.FC<{
           </div>
           <p className="text-3xs text-text-secondary leading-relaxed">
             {isAssetAdmin
-              ? "No 64-character hexadecimal qrToken was returned for this asset."
-              : "QR token label rendering is restricted to authenticated AssetAdmin operators."}
+              ? "No printable QR code was returned for this equipment."
+              : "QR label printing is limited to equipment administrators."}
           </p>
         </div>
       )}
@@ -381,8 +379,8 @@ export const AssetSidebarCards: React.FC<{
         </span>
         <span className="text-3xs text-text-secondary">
           {technicalReport
-            ? `Source Version v${technicalReport.sourceAssetVersion} · Generated ${new Date(technicalReport.generatedAt).toLocaleString()}`
-            : `Asset Version v${asset.version}`}
+            ? `Record version v${technicalReport.sourceAssetVersion} · Generated ${new Date(technicalReport.generatedAt).toLocaleString()}`
+            : `Record version v${asset.version}`}
         </span>
       </div>
 

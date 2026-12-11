@@ -113,7 +113,11 @@ public class WorkQueueViewModelTests
             return Task.FromResult(ApiResult<TicketPage>.Ok(new TicketPage(items, skip + limit < total ? (skip + limit).ToString() : null)));
         }
 
+        public Task<ApiResult<UnassignedTicketPage>> GetUnassignedAsync(string? cursor, int limit, CancellationToken ct) => throw new NotSupportedException();
+
         public Task<ApiResult<TicketDetail>> GetDetailAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<ApiResult<Ticket>> ClaimAsync(Guid id, string etag, string key, string? note, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<ApiResult<Ticket>> StartAsync(Guid id, string etag, string key, CancellationToken ct) => throw new NotSupportedException();
 
@@ -121,7 +125,11 @@ public class WorkQueueViewModelTests
 
         public Task<ApiResult<Ticket>> SaveFindingsAsync(Guid id, string text, string etag, string key, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<ApiResult<Ticket>> SaveDiagnosisAsync(Guid id, string diagnosis, string evidence, string etag, string key, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ApiResult<Ticket>> SetPendingAsync(Guid id, string etag, string key, string? pendingReason, string? pendingNote, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<ApiResult<Ticket>> SaveDiagnosisAsync(
+            Guid id, string diagnosis, string evidence, string etag, string key, CancellationToken ct,
+            string causeStatus = TicketPresentation.ConfirmedCause, string outcomeStatus = TicketPresentation.VerifiedResolved) => throw new NotSupportedException();
 
         public Task<ApiResult<Ticket>> ResolveAsync(Guid id, string text, string etag, string key, CancellationToken ct) => throw new NotSupportedException();
     }

@@ -26,13 +26,25 @@ public sealed partial class TicketDetailViewModel
     /// <param name="Shown">Clears the input that is still waiting for it.</param>
     private sealed record Sent(string ETag, string Key, long After, Func<string?, bool> Shows, Action Shown);
 
-    private sealed record DiagnosisAudit(string? Text, string? Evidence);
+    private static readonly JsonSerializerOptions AuditJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    private sealed record DiagnosisAudit(string? Text, string? Evidence, string? CauseStatus = null, string? OutcomeStatus = null);
+
+    private sealed record PendingAudit(string? pendingReason, string? pendingNote);
 
     partial void OnFindingsChanged(string value) => DetachIfEmptied(value, "findings");
 
     partial void OnDiagnosisTextChanged(string value) => DetachIfEmptied(value, "diagnosis");
 
     partial void OnEvidenceTextChanged(string value) => DetachIfEmptied(value, "diagnosis");
+
+    partial void OnPendingReasonChanged(string? value)
+    {
+        if (value is null)
+        {
+            PendingNote = string.Empty;
+        }
+    }
 
     partial void OnNewWorkLogChanged(string value) => DetachIfEmptied(value, HistoryEntry.WorkLogAction);
 
@@ -65,7 +77,7 @@ public sealed partial class TicketDetailViewModel
 
     [RelayCommand(CanExecute = nameof(CanStart), AllowConcurrentExecutions = true)]
     private Task StartAsync() =>
-        !CanStart ? Task.CompletedTask : WriteAsync("start", string.Empty, _ => true, (etag, key) => _api.StartAsync(Current!.Id, etag, key, default), () => { });
+        !CanStart ? Task.CompletedTask : WriteAsync("start", string.Empty, _ => true, (etag, key, ct) => _api.StartAsync(Current!.Id, etag, key, ct), () => { });
 
     private bool CanSaveFindings() => CanDocument && IsFindingsDirty && !string.IsNullOrWhiteSpace(Findings);
 
@@ -78,11 +90,64 @@ public sealed partial class TicketDetailViewModel
         }
 
         var text = Findings;
-        return WriteAsync("findings", text, t => t == text, (etag, key) => _api.SaveFindingsAsync(Current!.Id, text, etag, key, default), () => { },
+        return WriteAsync("findings", text, t => t == text, (etag, key, ct) => _api.SaveFindingsAsync(Current!.Id, text, etag, key, ct), () => { },
             shown: () => Findings = Findings == text ? Current!.Findings : Findings);
     }
 
-    private bool CanSaveDiagnosis() => CanDocument && !string.IsNullOrWhiteSpace(DiagnosisText) && !string.IsNullOrWhiteSpace(EvidenceText);
+    private bool CanSavePending() => CanDocument && IsPendingDirty && PendingNote.Length <= 1000;
+
+    [RelayCommand(CanExecute = nameof(CanSavePending), AllowConcurrentExecutions = true)]
+    private Task SavePendingAsync()
+    {
+        if (!CanSavePending())
+        {
+            return Task.CompletedTask;
+        }
+
+        var reason = PendingReason;
+        var note = reason is null || string.IsNullOrWhiteSpace(PendingNote) ? null : PendingNote.Trim();
+        var payload = $"{reason ?? string.Empty}\u001f{note ?? string.Empty}";
+        return WriteAsync(
+            "pending",
+            payload,
+            t => IsPending(t, reason, note),
+            (etag, key, ct) => _api.SetPendingAsync(Current!.Id, etag, key, reason, note, ct),
+            () => { },
+            shown: () =>
+            {
+                if (PendingReason == reason && (PendingReason is null ? string.Empty : PendingNote.Trim()) == (note ?? string.Empty))
+                {
+                    PendingReason = Current!.PendingReason;
+                    PendingNote = Current.PendingNote ?? string.Empty;
+                }
+            });
+    }
+
+    private static bool IsPending(string? json, string? reason, string? note)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<PendingAudit>(json, AuditJsonOptions) is { } record
+                && record.pendingReason == reason
+                && record.pendingNote == note;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private bool CanSaveDiagnosis() =>
+        CanDocument
+        && CauseStatus is not null && TicketPresentation.CauseStatuses.Contains(CauseStatus)
+        && OutcomeStatus is not null && TicketPresentation.OutcomeStatuses.Contains(OutcomeStatus)
+        && !string.IsNullOrWhiteSpace(DiagnosisText)
+        && !string.IsNullOrWhiteSpace(EvidenceText);
 
     [RelayCommand(CanExecute = nameof(CanSaveDiagnosis), AllowConcurrentExecutions = true)]
     private Task SaveDiagnosisAsync()
@@ -92,24 +157,39 @@ public sealed partial class TicketDetailViewModel
             return Task.CompletedTask;
         }
 
-        var (diagnosis, evidence) = (DiagnosisText, EvidenceText);
-        return WriteAsync("diagnosis", diagnosis + "\u001f" + evidence, t => IsDiagnosis(t, diagnosis, evidence),
-            (etag, key) => _api.SaveDiagnosisAsync(Current!.Id, diagnosis, evidence, etag, key, default),
+        var (diagnosis, evidence, cause, outcome) = (DiagnosisText, EvidenceText, CauseStatus!, OutcomeStatus!);
+        var payload = $"{diagnosis}\u001f{evidence}\u001f{cause}\u001f{outcome}";
+        return WriteAsync(
+            "diagnosis",
+            payload,
+            t => IsDiagnosis(t, diagnosis, evidence, cause, outcome),
+            (etag, key, ct) => _api.SaveDiagnosisAsync(Current!.Id, diagnosis, evidence, etag, key, ct, cause, outcome),
             () =>
             {
-                if (DiagnosisText == diagnosis && EvidenceText == evidence)
+                if (DiagnosisText == diagnosis && EvidenceText == evidence && CauseStatus == cause && OutcomeStatus == outcome)
                 {
                     DiagnosisText = EvidenceText = string.Empty;
+                    CauseStatus = null;
+                    OutcomeStatus = null;
                 }
             });
     }
 
-    /// <summary>The server's history keeps a diagnosis as its serialized record, so text and evidence can be compared.</summary>
-    private static bool IsDiagnosis(string? json, string diagnosis, string evidence)
+    /// <summary>The server's history keeps a diagnosis as its serialized record, so text, evidence, cause and outcome can be compared.</summary>
+    private static bool IsDiagnosis(string? json, string diagnosis, string evidence, string causeStatus, string outcomeStatus)
     {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
         try
         {
-            return JsonSerializer.Deserialize<DiagnosisAudit>(json ?? "null") is { } record && record.Text == diagnosis && record.Evidence == evidence;
+            return JsonSerializer.Deserialize<DiagnosisAudit>(json, AuditJsonOptions) is { } record
+                && record.Text == diagnosis
+                && record.Evidence == evidence
+                && record.CauseStatus == causeStatus
+                && record.OutcomeStatus == outcomeStatus;
         }
         catch (JsonException)
         {
@@ -128,7 +208,7 @@ public sealed partial class TicketDetailViewModel
         }
 
         var text = NewWorkLog;
-        return WriteAsync("worklogs", text, t => t == text, (etag, key) => _api.AddWorkLogAsync(Current!.Id, text, etag, key, default),
+        return WriteAsync("worklogs", text, t => t == text, (etag, key, ct) => _api.AddWorkLogAsync(Current!.Id, text, etag, key, ct),
             () => NewWorkLog = NewWorkLog == text ? string.Empty : NewWorkLog);
     }
 
@@ -143,7 +223,7 @@ public sealed partial class TicketDetailViewModel
         }
 
         var text = ResolutionText;
-        return WriteAsync("resolve", text, t => t == text, (etag, key) => _api.ResolveAsync(Current!.Id, text, etag, key, default),
+        return WriteAsync("resolve", text, t => t == text, (etag, key, ct) => _api.ResolveAsync(Current!.Id, text, etag, key, ct),
             () => ResolutionText = ResolutionText == text ? string.Empty : ResolutionText);
     }
 
@@ -156,7 +236,7 @@ public sealed partial class TicketDetailViewModel
             return;
         }
 
-        var editor = new AiDraftEditorViewModel(_ai.Api, _ai.Capability, AiDraftContext.Worklog(Current!.Id, NewWorkLog, Current.Version), SaveDraftAsync);
+        var editor = new AiDraftEditorViewModel(_ai.Api, _ai.Capability, AiDraftContext.Worklog(Current!.Id, NewWorkLog, Current.Version), SaveDraftAsync, _session);
         editor.Finished += OnEditorFinished;
         editor.PropertyChanged += OnEditorPropertyChanged;
         AiEditor = editor;
@@ -196,7 +276,7 @@ public sealed partial class TicketDetailViewModel
             "worklogs",
             WorkLogPayload(text, origin),
             t => t == text,
-            (etag, key) => _api.AddWorkLogAsync(ticket.Id, text, etag, key, default, origin),
+            (etag, key, ct) => _api.AddWorkLogAsync(ticket.Id, text, etag, key, ct, origin),
             ClearNote,
             shown: () =>
             {
@@ -216,9 +296,9 @@ public sealed partial class TicketDetailViewModel
 
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(AiDraftEditorViewModel.SessionExpired) && AiEditor is { SessionExpired: true })
+        if (e.PropertyName == nameof(AiDraftEditorViewModel.SessionExpired) && AiEditor is { SessionExpired: true, SessionExpiredGeneration: { } gen })
         {
-            _session.ReportExpired();
+            _session.ReportExpiredIfCurrent(gen);
         }
 
         if (e.PropertyName == nameof(AiDraftEditorViewModel.NeedsRecordReload) && AiEditor is { NeedsRecordReload: true })
@@ -246,13 +326,18 @@ public sealed partial class TicketDetailViewModel
     /// One guarded write: busy flag blocks duplicate submits; the idempotency key is reused only for an identical retry;
     /// on success the ticket is re-read (history, diagnosis, new ETag); on any failure the user's input is kept.
     /// Returns null only when the write itself succeeded (a failed follow-up refresh is reported separately).
-    /// <paramref name="shown"/> replaces <paramref name="clearInput"/> when a later read, not the answer, shows the write.
     /// </summary>
     private async Task<ApiError?> WriteAsync(
-        string operation, string payload, Func<string?, bool> shows, Func<string, string, Task<ApiResult<Ticket>>> call, Action clearInput, Action? shown = null)
+        string operation, string payload, Func<string?, bool> shows, Func<string, string, CancellationToken, Task<ApiResult<Ticket>>> call, Action clearInput, Action? shown = null)
     {
-        var ticket = Current!;
+        var sessionGen = _session.Generation;
+        if (Current is not { } ticket || !_session.IsCurrentSession(sessionGen))
+        {
+            return new ApiError(ApiErrorKind.Unauthorized);
+        }
+
         var workspace = _workspace.Token;
+        var sessionScope = _sessionScope.Token;
         var request = (operation, payload);
         var repeat = _unanswered.TryGetValue(request, out var first);
         var sent = repeat
@@ -262,63 +347,61 @@ public sealed partial class TicketDetailViewModel
         var succeeded = false;
         ApiError? writeError = null;
         await RunAsync(
+            sessionGen,
             async () =>
             {
                 ran = true;
                 IsWriting = true;
-                var written = await call(sent.ETag, sent.Key).ConfigureAwait(true);
+                var written = await call(sent.ETag, sent.Key, sessionScope).ConfigureAwait(true);
+                if (workspace.IsCancellationRequested || !_session.IsCurrentSession(sessionGen))
+                {
+                    return ApiResult<TicketDetail>.Fail(new ApiError(ApiErrorKind.StaleSession));
+                }
+
                 if (!written.IsSuccess)
                 {
                     writeError = written.Error!.ForWrite();
-                    workspace.ThrowIfCancellationRequested();
                     Remember(request, writeError, sent);
                     return ApiResult<TicketDetail>.Fail(writeError);
                 }
 
                 succeeded = true;
-                workspace.ThrowIfCancellationRequested(); // cleared meanwhile: the keys and input are no longer this write's
                 _unanswered.Remove(request);
                 _keys.Reset();
                 clearInput();
                 _detached.RemoveAll(d => d.Sent.ETag == sent.ETag); // this write used up that version: they were never applied
-                return await _api.GetDetailAsync(ticket.Id, workspace).ConfigureAwait(true);
+                using var refreshCts = CancellationTokenSource.CreateLinkedTokenSource(workspace, sessionScope);
+                return await _api.GetDetailAsync(ticket.Id, refreshCts.Token).ConfigureAwait(true);
             },
             detail =>
             {
                 if (Current?.Id == detail.Ticket.Id)
                 {
-                    Apply(detail, keepEdits: operation != "findings"); // other saves must not discard typed findings
+                    Apply(detail, keepFindings: operation != "findings", keepPending: operation != "pending");
                     if (repeat && succeeded)
                     {
-                        // The answer may be the first request's replayed: never let it pass for a second record.
                         StatusMessage = "Saved. This repeated your earlier unanswered attempt, so it is recorded only once: check the history.";
                     }
                 }
             }).ConfigureAwait(true);
-        if (ran && !workspace.IsCancellationRequested)
+        if (ran && !workspace.IsCancellationRequested && _session.Generation == sessionGen)
         {
             IsWriting = false;
         }
 
-        if (succeeded && ErrorMessage is not null && !workspace.IsCancellationRequested)
+        if (succeeded && ErrorMessage is not null && !workspace.IsCancellationRequested && _session.IsCurrentSession(sessionGen))
         {
             _stale = true;
             ErrorMessage = "Saved, but refreshing the ticket failed. Reload to see the latest state. " + ErrorMessage;
         }
 
-        if (succeeded)
-        {
-            return null;
-        }
-
-        return writeError ?? new ApiError(ApiErrorKind.Rejected, Code: ran ? "not_saved" : "busy");
+        return succeeded ? null : writeError ?? new ApiError(ApiErrorKind.Rejected, Code: ran ? "not_saved" : "busy");
     }
 
     private void Remember((string, string) request, ApiError error, Sent sent)
     {
         if (error.Code == ApiError.OutcomeUnknownCode)
         {
-            // Sent on an out-of-date version it can never be applied, and an earlier identical entry would pass for it.
             if (!_stale)
             {
                 _unanswered[request] = sent;
@@ -326,7 +409,7 @@ public sealed partial class TicketDetailViewModel
         }
         else if (error.Kind is ApiErrorKind.StaleVersion or ApiErrorKind.Rejected or ApiErrorKind.Validation)
         {
-            _unanswered.Remove(request); // answered: this request was never recorded; one with other content still may be
+            _unanswered.Remove(request);
         }
     }
 
@@ -345,7 +428,6 @@ public sealed partial class TicketDetailViewModel
             _unanswered.Remove(request);
         }
 
-        // Once the version has moved on, an attempt the history does not show can never be applied.
         _detached.RemoveAll(d => d.Sent.ETag != Current!.ETag || landed.Contains(d));
         if (landed.Count == 0)
         {
@@ -362,73 +444,44 @@ public sealed partial class TicketDetailViewModel
         {
             "start" => "start of work",
             HistoryEntry.WorkLogAction => "work log note",
+            "pending" => "pending status",
             "resolve" => "resolution",
             var other => other,
         }).Distinct();
         StatusMessage = $"Recorded: your earlier unanswered {string.Join(" and ", what)} is in the history. Enter it again only if you did the work again.";
     }
 
-    private async Task RunAsync(Func<Task<ApiResult<TicketDetail>>> call, Action<TicketDetail> onSuccess)
+    private async Task RunAsync(long sessionGen, Func<Task<ApiResult<TicketDetail>>> call, Action<TicketDetail> onSuccess)
     {
-        if (IsBusy)
+        if (IsBusy || !_session.IsCurrentSession(sessionGen))
         {
             return;
         }
 
         IsBusy = true;
         var workspace = _workspace.Token;
+        var sessionScope = _sessionScope.Token;
         try
         {
             var result = await call().ConfigureAwait(true);
-            if (!workspace.IsCancellationRequested)
+            if (!workspace.IsCancellationRequested && _session.IsCurrentSession(sessionGen))
             {
-                HandleResult(result, onSuccess);
+                HandleResult(result, sessionGen, onSuccess);
             }
         }
         catch (OperationCanceledException)
         {
-            if (!workspace.IsCancellationRequested)
+            if (!workspace.IsCancellationRequested && !sessionScope.IsCancellationRequested && _session.IsCurrentSession(sessionGen))
             {
                 ErrorMessage = "Cancelled.";
             }
         }
         finally
         {
-            if (!workspace.IsCancellationRequested)
+            if (!workspace.IsCancellationRequested && _session.Generation == sessionGen)
             {
                 IsBusy = false;
             }
-        }
-    }
-
-    private void HandleResult(ApiResult<TicketDetail> result, Action<TicketDetail> onSuccess)
-    {
-        StatusMessage = null;
-        if (result.IsSuccess)
-        {
-            ErrorMessage = null;
-            HasConflict = false;
-            onSuccess(result.Value!);
-            return;
-        }
-
-        ErrorMessage = result.Error!.UserMessage;
-        if (result.Error.Code == ApiError.OutcomeUnknownCode || result.Error.IsMissingPrecondition)
-        {
-            HasConflict = true; // offers "Reload latest"
-        }
-
-        switch (result.Error.Kind)
-        {
-            case ApiErrorKind.Unauthorized:
-                _session.ReportExpired();
-                break;
-            case ApiErrorKind.Forbidden:
-                IsReadOnly = true;
-                break;
-            case ApiErrorKind.StaleVersion:
-                HasConflict = true;
-                break;
         }
     }
 }

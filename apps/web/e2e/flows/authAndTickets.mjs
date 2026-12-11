@@ -47,7 +47,7 @@ export async function runAuthAndTicketsFlows({ page, context, baseUrl, screensho
   // -------------------------------------------------------------
   console.log("\n[Test 3] Create a persisted support ticket via Web channel");
   await page.click('a[href="/tickets/new"]');
-  await page.waitForSelector('h1:has-text("Submit Support Ticket")');
+  await page.waitForSelector('h1:has-text("New Support Request")');
 
   await page.fill("#ticket-title-input", "VPN disconnects intermittently during remote shift");
   await page.fill(
@@ -115,12 +115,13 @@ export async function runAuthAndTicketsFlows({ page, context, baseUrl, screensho
   console.log(`✓ Logged in as mark.technician (${markTechnicianId})`);
 
   await page.goto(`${baseUrl}/manual-intake`);
-  await page.waitForSelector('h1:has-text("Operator-Assisted Service Intake")');
+  await page.waitForSelector('h1:has-text("Record Phone or Walk-In Request")');
 
   // Select Phone channel
   await page.click('button:has-text("Phone")');
-  // Beneficiary requester UUID for juan.requester
-  await page.fill("#manual-requester-id", juanRequesterId);
+  // Search and pick enabled requester juan.requester via directory picker
+  await page.fill("#manual-requester-id", "juan.requester");
+  await page.locator('[role="option"]', { hasText: "juan.requester" }).first().click();
   await page.fill("#manual-ticket-title", "Keyboard liquid spill replacement");
   await page.fill(
     "#manual-ticket-desc",
@@ -139,7 +140,7 @@ export async function runAuthAndTicketsFlows({ page, context, baseUrl, screensho
   const intakeData = await intakeResponse.json();
   console.log(`✓ Technician assisted intake succeeded: Ticket ${intakeData.id}`);
 
-  await page.waitForSelector('text=Ticket Successfully Registered in Monolith');
+  await page.waitForSelector('text=Support request recorded');
   await saveScreenshot(page, screenshotsDir, "04-technician-intake-receipt.png");
 
   // -------------------------------------------------------------
@@ -151,8 +152,8 @@ export async function runAuthAndTicketsFlows({ page, context, baseUrl, screensho
 
   // Navigate directly to juan's ticket
   await page.goto(`${baseUrl}/tickets/${createdTicketId}`);
-  await page.waitForSelector('text=Ticket Not Found', { timeout: 5000 });
-  console.log("✓ Cross-user access denied: Maria received 404 Ticket Not Found");
+  await page.waitForSelector('text=Support Request Not Found', { timeout: 5000 });
+  console.log("✓ Cross-user access denied: Maria received 404 Support Request Not Found");
 
   await saveScreenshot(page, screenshotsDir, "05-cross-user-denied.png");
 
@@ -181,7 +182,7 @@ export async function runAuthAndTicketsFlows({ page, context, baseUrl, screensho
   await loginAs(page, "juan.requester", "RequesterPass123!");
 
   await page.goto(`${baseUrl}/tickets/new`);
-  await page.waitForSelector('h1:has-text("Submit Support Ticket")');
+  await page.waitForSelector('h1:has-text("New Support Request")');
 
   await page.fill("#ticket-title-input", "Offline network test ticket");
   await page.fill("#ticket-desc-input", "This submission should fail cleanly without fake success.");
@@ -191,7 +192,7 @@ export async function runAuthAndTicketsFlows({ page, context, baseUrl, screensho
   await page.click('button[type="submit"]');
 
   // Verify error banner is displayed
-  await page.waitForSelector('text=Failed to communicate with the ticket creation endpoint', { timeout: 5000 });
+  await page.waitForSelector('text=Could not submit your support request', { timeout: 5000 });
   console.log("✓ Network failure displayed clean error banner without artificial navigation");
 
   await context.setOffline(false);

@@ -26,6 +26,16 @@ export interface ProblemDetails {
   errors?: Record<string, string[]>;
 }
 
+export interface DirectoryEntry {
+  id: string;
+  username: string;
+  displayName: string | null;
+}
+
+export interface DirectoryPage {
+  items: DirectoryEntry[];
+}
+
 // -------------------------------------------------------------
 // AI Documentation Assistance (POST /api/v1/ai/document-drafts)
 // -------------------------------------------------------------
@@ -100,6 +110,23 @@ export type TicketStatus = "Open" | "Assigned" | "InProgress" | "Resolved" | "Cl
 export type TicketSource = "Web" | "Phone" | "Viber" | "WalkIn" | "VoIP";
 export type IntakeChannel = TicketSource;
 
+export type PendingReason =
+  | "WaitingForParts"
+  | "WaitingForEmployee"
+  | "WaitingForExternalApproval"
+  | "WaitingForVendor"
+  | "FurtherCheckingNeeded";
+
+export type CauseStatus = "ConfirmedCause" | "CauseUnconfirmed" | "NotApplicable";
+export type DiagnosisCauseStatus = CauseStatus | "LegacyUnknown";
+
+export type OutcomeStatus =
+  | "VerifiedResolved"
+  | "WorkaroundApplied"
+  | "NotReproduced"
+  | "Unresolved";
+export type DiagnosisOutcomeStatus = OutcomeStatus | "LegacyUnknown";
+
 export interface Ticket {
   id: string;
   requesterId: string;
@@ -114,6 +141,32 @@ export interface Ticket {
   findings?: string | string[] | null;
   workCycle?: number;
   verifiedDiagnosisId?: string | null;
+  equipmentReference?: string | null;
+  location?: string | null;
+  department?: string | null;
+  pendingReason?: PendingReason | null;
+  pendingNote?: string | null;
+}
+
+export interface UnassignedTicketSummary {
+  id: string;
+  title: string;
+  sourceChannel: TicketSource;
+  status: TicketStatus;
+  createdAt: string;
+  version: number;
+  equipmentReference: string | null;
+  location: string | null;
+  department: string | null;
+}
+
+export interface UnassignedTicketPage {
+  items: UnassignedTicketSummary[];
+  nextCursor: string | null;
+}
+
+export interface ClaimTicketRequest {
+  note?: string | null;
 }
 
 export interface TicketEvent {
@@ -145,6 +198,9 @@ export interface CreateTicketRequest {
   sourceChannel?: TicketSource;
   requesterId?: string | null;
   draftOrigin?: DraftOriginInput | null;
+  equipmentReference?: string | null;
+  location?: string | null;
+  department?: string | null;
 }
 
 export interface TicketCommand {
@@ -160,12 +216,16 @@ export interface Diagnosis {
   verifiedBy: string;
   text: string;
   evidence: string;
+  causeStatus?: DiagnosisCauseStatus | string | null;
+  outcomeStatus?: DiagnosisOutcomeStatus | string | null;
   at: string;
 }
 
 export interface DiagnosisRequest {
   diagnosis: string;
   evidence: string;
+  causeStatus?: CauseStatus;
+  outcomeStatus?: OutcomeStatus;
 }
 
 export interface FindingsRequest {

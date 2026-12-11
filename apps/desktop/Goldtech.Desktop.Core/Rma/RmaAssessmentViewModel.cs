@@ -52,9 +52,20 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             {
                 if (e.PropertyName is nameof(SessionState.User) or nameof(SessionState.IsSignedIn))
                 {
-                    if (e.PropertyName == nameof(SessionState.IsSignedIn) && session.IsSignedIn)
+                    if (e.PropertyName == nameof(SessionState.IsSignedIn))
                     {
-                        ForgetExpiredSession();
+                        if (session.IsSignedIn)
+                        {
+                            ForgetExpiredSession();
+                        }
+                        else
+                        {
+                            _loadCts?.Cancel();
+                            _auxCts?.Cancel();
+                            IsLoading = false;
+                            IsBusy = false;
+                            IsWriting = false;
+                        }
                     }
 
                     Refresh();
@@ -134,6 +145,10 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
 
     private bool IsSignedIn => _session?.IsSignedIn ?? true;
 
+    private bool IsCurrentSession(long sessionGen) => _session is null || _session.IsCurrentSession(sessionGen);
+
+    private bool IsSameGeneration(long sessionGen) => _session is null || _session.Generation == sessionGen;
+
     /// <summary>Why nothing can be edited right now, or null while the assigned technician has the assessment in progress.</summary>
     public string? ReadOnlyReason => Current is null
         ? null
@@ -151,9 +166,15 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     public const string NotAssignedToYouReason = "Only the technician assigned to this case can change it. You can read it here.";
 
     /// <summary>Opens a case. A newer request supersedes an in-flight load; the older result is discarded (latest wins).</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task LoadAsync(Guid caseId, CancellationToken ct)
     {
+        var sessionGen = _session?.Generation ?? 0;
+        if (!IsCurrentSession(sessionGen))
+        {
+            return;
+        }
+
         _loadCts?.Cancel();
         var cts = _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Clear();
@@ -162,27 +183,27 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         try
         {
             var result = await _api.GetCaseAsync(caseId, cts.Token).ConfigureAwait(true);
-            if (!cts.IsCancellationRequested)
+            if (!cts.IsCancellationRequested && IsCurrentSession(sessionGen))
             {
-                loaded = Handle(result, c => Apply(c, keepEdits: false));
+                loaded = Handle(result, sessionGen, c => Apply(c, keepEdits: false));
             }
         }
         catch (OperationCanceledException)
         {
-            if (ReferenceEquals(_loadCts, cts))
+            if (ReferenceEquals(_loadCts, cts) && IsCurrentSession(sessionGen))
             {
                 ErrorMessage = "Loading was cancelled.";
             }
         }
         finally
         {
-            if (ReferenceEquals(_loadCts, cts))
+            if (ReferenceEquals(_loadCts, cts) && IsSameGeneration(sessionGen))
             {
                 IsLoading = false;
             }
         }
 
-        if (loaded && !cts.IsCancellationRequested)
+        if (loaded && !cts.IsCancellationRequested && IsCurrentSession(sessionGen))
         {
             await RefreshAuxiliaryAsync(caseId).ConfigureAwait(true);
         }
@@ -192,15 +213,17 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     private void CancelLoad() => _loadCts?.Cancel();
 
     /// <summary>After a stale-version conflict: refresh the server record but keep everything the technician typed.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ReloadLatestAsync()
     {
-        if (Current is not { } c || IsBusy || !IsSignedIn)
+        var sessionGen = _session?.Generation ?? 0;
+        if (Current is not { } c || IsBusy || !IsCurrentSession(sessionGen))
         {
             return;
         }
 
-        if (await RunAsync(() => _api.GetCaseAsync(c.CaseId, default), latest => Apply(latest, keepEdits: true)).ConfigureAwait(true))
+        if (await RunAsync(sessionGen, () => _api.GetCaseAsync(c.CaseId, default), latest => Apply(latest, keepEdits: true)).ConfigureAwait(true)
+            && IsCurrentSession(sessionGen))
         {
             await RefreshAuxiliaryAsync(c.CaseId).ConfigureAwait(true);
         }
@@ -275,7 +298,8 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
     /// </summary>
     private async Task WriteAsync(string operation, string payload, Func<string, string, Task<ApiResult<RmaCase>>> call)
     {
-        if (IsBusy)
+        var sessionGen = _session?.Generation ?? 0;
+        if (IsBusy || !IsCurrentSession(sessionGen))
         {
             return;
         }
@@ -288,9 +312,15 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         try
         {
             ok = await RunAsync(
+                sessionGen,
                 async () =>
                 {
                     var result = await call(target.ETag, key).ConfigureAwait(true);
+                    if (!IsCurrentSession(sessionGen))
+                    {
+                        return ApiResult<RmaCase>.Fail(new ApiError(ApiErrorKind.StaleSession));
+                    }
+
                     if (!result.IsSuccess)
                     {
                         return ApiResult<RmaCase>.Fail(result.Error!.ForWrite());
@@ -313,21 +343,21 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         }
         finally
         {
-            if (epoch == _epoch)
+            if (epoch == _epoch && IsSameGeneration(sessionGen))
             {
                 IsWriting = false;
             }
         }
 
-        if (ok)
+        if (ok && IsCurrentSession(sessionGen))
         {
             await RefreshAuxiliaryAsync(target.CaseId).ConfigureAwait(true);
         }
     }
 
-    private async Task<bool> RunAsync(Func<Task<ApiResult<RmaCase>>> call, Action<RmaCase> onSuccess)
+    private async Task<bool> RunAsync(long sessionGen, Func<Task<ApiResult<RmaCase>>> call, Action<RmaCase> onSuccess)
     {
-        if (IsBusy)
+        if (IsBusy || !IsCurrentSession(sessionGen))
         {
             return false;
         }
@@ -337,11 +367,11 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         try
         {
             var result = await call().ConfigureAwait(true);
-            return epoch == _epoch && Handle(result, onSuccess); // a result from before a Reset is dropped, success or failure
+            return epoch == _epoch && IsCurrentSession(sessionGen) && Handle(result, sessionGen, onSuccess); // a result from before a Reset is dropped, success or failure
         }
         catch (OperationCanceledException)
         {
-            if (epoch == _epoch)
+            if (epoch == _epoch && IsCurrentSession(sessionGen))
             {
                 ErrorMessage = "Cancelled.";
             }
@@ -350,15 +380,20 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
         }
         finally
         {
-            if (epoch == _epoch)
+            if (epoch == _epoch && IsSameGeneration(sessionGen))
             {
                 IsBusy = false; // after a Reset the flag already belongs to the next call
             }
         }
     }
 
-    private bool Handle(ApiResult<RmaCase> result, Action<RmaCase> onSuccess)
+    private bool Handle(ApiResult<RmaCase> result, long sessionGen, Action<RmaCase> onSuccess)
     {
+        if (!IsCurrentSession(sessionGen))
+        {
+            return false;
+        }
+
         if (result.IsSuccess)
         {
             ErrorMessage = null;
@@ -367,12 +402,17 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             return true;
         }
 
-        ReportFailure(result.Error!);
+        ReportFailure(result.Error!, sessionGen);
         return false;
     }
 
-    private void ReportFailure(ApiError error)
+    private void ReportFailure(ApiError error, long sessionGen)
     {
+        if (error.Kind == ApiErrorKind.Unauthorized && _session is not null && !_session.ReportExpiredIfCurrent(sessionGen))
+        {
+            return;
+        }
+
         ErrorMessage = RmaErrorText.For(error);
         if (error.Code == ApiError.OutcomeUnknownCode)
         {
@@ -381,9 +421,6 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
 
         switch (error.Kind)
         {
-            case ApiErrorKind.Unauthorized:
-                _session?.ReportExpired();
-                break;
             case ApiErrorKind.Forbidden:
             case ApiErrorKind.NotFound: // reassigned or removed: the server will not take this input any more
                 IsReadOnly = true;

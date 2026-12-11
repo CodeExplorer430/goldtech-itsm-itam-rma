@@ -14,11 +14,17 @@ import { ApiError, formatApiError } from "../../lib/api-client";
 import { computeSummaryMetrics, fetchBoundedTickets } from "../../lib/summary";
 import { Button } from "../../components/ui/Button";
 
-export const ExecutiveSummary: React.FC = () => {
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [pagesFetched, setPagesFetched] = useState(0);
+export interface ExecutiveSummaryProps {
+  initialTickets?: Ticket[];
+}
+
+export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
+  initialTickets,
+}) => {
+  const [tickets, setTickets] = useState<Ticket[]>(initialTickets ?? []);
+  const [pagesFetched, setPagesFetched] = useState(initialTickets ? 1 : 0);
   const [isTruncated, setIsTruncated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(initialTickets === undefined);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fetchSummary = useCallback(async () => {
@@ -36,26 +42,26 @@ export const ExecutiveSummary: React.FC = () => {
       if (err instanceof ApiError) {
         if (err.status === 401) {
           setErrorMessage(
-            "Authentication required (HTTP 401). Ticket metrics are unavailable."
+            "Your session expired. Please sign in again to view the summary."
           );
         } else if (err.status === 403) {
           setErrorMessage(
             formatApiError(
               err,
-              "Permission denied (HTTP 403). Ticket metrics are unavailable."
+              "You do not have permission to view this summary."
             )
           );
         } else {
           setErrorMessage(
             formatApiError(
               err,
-              "Failed to load operational metrics from authoritative API. Ticket metrics unavailable."
+              "Could not load the service summary right now."
             )
           );
         }
       } else {
         setErrorMessage(
-          "Failed to load operational metrics from authoritative API. Ticket metrics unavailable."
+          "Could not reach the server to load the service summary."
         );
       }
     } finally {
@@ -77,7 +83,7 @@ export const ExecutiveSummary: React.FC = () => {
           Goldtech International Distributors, Inc.
         </h1>
         <p className="text-3xs uppercase tracking-wider text-black">
-          Helpdesk &amp; IT Service Operational Metrics Report &bull; Generated:{" "}
+          Support Request Summary Report &bull; Generated:{" "}
           {new Date().toLocaleString()}
         </p>
       </div>
@@ -86,12 +92,12 @@ export const ExecutiveSummary: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <BarChart3 className="h-5 w-5 text-brand-primary" />
-            <h1 className="text-xl font-bold text-text-primary">Operational Service Metrics</h1>
+            <h1 className="text-xl font-bold text-text-primary">Service Summary</h1>
           </div>
           <p className="text-xs text-text-secondary mt-0.5">
-            Operational metrics aggregated via bounded cursor pagination ({tickets.length} records
-            {pagesFetched > 0 ? ` across ${pagesFetched} page${pagesFetched > 1 ? "s" : ""}` : ""}
-            {isTruncated ? "; pagination cap reached" : ""}).
+            Based on {tickets.length} recent support request{tickets.length === 1 ? "" : "s"}
+            {pagesFetched > 1 ? ` (${pagesFetched} batches loaded)` : ""}
+            {isTruncated ? "; showing latest batch limit" : ""}.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -103,7 +109,7 @@ export const ExecutiveSummary: React.FC = () => {
             className="gap-1.5"
           >
             <RefreshCw className="h-3 w-3" />
-            <span>Sync Metrics</span>
+            <span>Refresh</span>
           </Button>
           <Button
             variant="primary"
@@ -113,7 +119,7 @@ export const ExecutiveSummary: React.FC = () => {
             className="gap-1.5 bg-brand-primary"
           >
             <Printer className="h-3.5 w-3.5" />
-            <span>Print Report</span>
+            <span>Print Summary</span>
           </Button>
         </div>
       </div>
@@ -127,7 +133,7 @@ export const ExecutiveSummary: React.FC = () => {
             <div className="flex items-start gap-2">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold">Operational Metrics Unavailable</p>
+                <p className="font-semibold">Summary Unavailable</p>
                 <p className="mt-1">{errorMessage}</p>
               </div>
             </div>
@@ -136,38 +142,38 @@ export const ExecutiveSummary: React.FC = () => {
             </Button>
           </div>
           <p className="text-3xs text-text-secondary">
-            KPI counts are hidden while the authoritative API is unreachable or unauthorized so partial/zero figures are never mistaken for live data.
+            Counts are hidden while the server is unreachable or your account is not authorized so incomplete numbers are never shown as live totals.
           </p>
         </div>
       ) : isLoading && tickets.length === 0 ? (
         <div className="rounded-xl border border-border-default bg-surface-pure p-10 text-center">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-primary border-t-transparent mx-auto" />
-          <p className="mt-2 text-xs text-text-secondary">Aggregating service metrics...</p>
+          <p className="mt-2 text-xs text-text-secondary">Loading service summary...</p>
         </div>
       ) : metrics ? (
         <>
-          {/* KPI Grid */}
+          {/* Summary Grid */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
               <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
-                <span>Open Tickets</span>
+                <span>Open Requests</span>
                 <Clock className="h-3.5 w-3.5 text-brand-primary" />
               </div>
               <p className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
                 {metrics.open}
               </p>
-              <span className="text-3xs text-text-secondary">Awaiting technician triage</span>
+              <span className="text-3xs text-text-secondary">Waiting for assignment</span>
             </div>
 
             <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
               <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
-                <span>In Service / Active</span>
+                <span>In Progress</span>
                 <AlertTriangle className="h-3.5 w-3.5 text-status-warning" />
               </div>
               <p className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
                 {metrics.inProgress}
               </p>
-              <span className="text-3xs text-text-secondary">Active technician assignment</span>
+              <span className="text-3xs text-text-secondary">Assigned to a technician</span>
             </div>
 
             <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
@@ -178,7 +184,7 @@ export const ExecutiveSummary: React.FC = () => {
               <p className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
                 {metrics.resolved}
               </p>
-              <span className="text-3xs text-text-secondary">Pending requester confirmation</span>
+              <span className="text-3xs text-text-secondary">Waiting for requester confirmation</span>
             </div>
 
             <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
@@ -189,19 +195,19 @@ export const ExecutiveSummary: React.FC = () => {
               <p className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
                 {metrics.closed}
               </p>
-              <span className="text-3xs text-text-secondary">Verified complete</span>
+              <span className="text-3xs text-text-secondary">Completed</span>
             </div>
           </div>
 
-          {/* Channel Distribution */}
+          {/* Channel Breakdown */}
           <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-              Intake Source Channel Distribution
+              How Requests Arrived
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
               <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
                 <span className="text-3xs uppercase font-semibold text-text-secondary block">
-                  Web Portal
+                  Web
                 </span>
                 <span className="text-lg font-bold text-text-primary mt-1 block tabular-nums">
                   {metrics.channels.Web}
@@ -209,7 +215,7 @@ export const ExecutiveSummary: React.FC = () => {
               </div>
               <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
                 <span className="text-3xs uppercase font-semibold text-text-secondary block">
-                  Phone Intake
+                  Phone
                 </span>
                 <span className="text-lg font-bold text-text-primary mt-1 block tabular-nums">
                   {metrics.channels.Phone}
@@ -217,7 +223,7 @@ export const ExecutiveSummary: React.FC = () => {
               </div>
               <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
                 <span className="text-3xs uppercase font-semibold text-text-secondary block">
-                  Viber Message
+                  Viber
                 </span>
                 <span className="text-lg font-bold text-text-primary mt-1 block tabular-nums">
                   {metrics.channels.Viber}
@@ -233,7 +239,7 @@ export const ExecutiveSummary: React.FC = () => {
               </div>
               <div className="rounded-lg bg-canvas p-3 border border-border-default text-center">
                 <span className="text-3xs uppercase font-semibold text-text-secondary block">
-                  VoIP Telephony
+                  VoIP
                 </span>
                 <span className="text-lg font-bold text-text-primary mt-1 block tabular-nums">
                   {metrics.channels.VoIP}
