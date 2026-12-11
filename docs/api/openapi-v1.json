@@ -948,12 +948,236 @@
         ]
       }
     },
+    "/api/v1/directory/requesters": {
+      "get": {
+        "tags": [
+          "Directory"
+        ],
+        "description": "Search enabled accounts for manual ticket intake. Requires Technician or Supervisor role. Never creates accounts from free text.",
+        "operationId": "get_api_v1_directory_requesters",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session expired/revoked.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor lacks permission for this operation.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or page limit.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/directory/technicians": {
+      "get": {
+        "tags": [
+          "Directory"
+        ],
+        "description": "Search enabled Technician accounts for assignment and handover. Requires Supervisor role.",
+        "operationId": "get_api_v1_directory_technicians",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session expired/revoked.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor lacks permission for this operation.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or page limit.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/tickets": {
       "get": {
         "tags": [
           "Tickets"
         ],
-        "description": "List visible tickets. Requester views return empty findings and a null verifiedDiagnosisId.",
+        "description": "List visible tickets. Requester views return empty findings, null verifiedDiagnosisId and null pendingNote.",
         "operationId": "get_api_v1_tickets",
         "parameters": [
           {
@@ -1201,12 +1425,124 @@
         ]
       }
     },
+    "/api/v1/tickets/unassigned": {
+      "get": {
+        "tags": [
+          "Tickets"
+        ],
+        "description": "List minimized eligible Open unassigned tickets for Technician or Supervisor. Withholds description, requester, findings, diagnosis and history until claimed or assigned.",
+        "operationId": "get_api_v1_tickets_unassigned",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnassignedTicketPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session expired/revoked.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor lacks permission for this operation.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, cursor or missing idempotency key.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/tickets/{id}": {
       "get": {
         "tags": [
           "Tickets"
         ],
-        "description": "Read a visible ticket. Requester views return empty findings and a null verifiedDiagnosisId.",
+        "description": "Read a visible ticket. Requester views return empty findings, null verifiedDiagnosisId and null pendingNote.",
         "operationId": "get_api_v1_tickets_id",
         "parameters": [
           {
@@ -1332,7 +1668,7 @@
         "tags": [
           "Tickets"
         ],
-        "description": "Read visible history. Requesters see intake, assignment and status changes, and resolution. Internal events are filtered before pagination. Assignment and start text is withheld.",
+        "description": "Read visible history. Requesters see intake, assignment/claim and status changes, and resolution. Internal events (including pending updates) are filtered before pagination. Assignment, claim and start text is withheld.",
         "operationId": "get_api_v1_tickets_id_history",
         "parameters": [
           {
@@ -1584,6 +1920,222 @@
           },
           "404": {
             "description": "Record absent or outside actor's resource scope.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/claim": {
+      "post": {
+        "tags": [
+          "Tickets"
+        ],
+        "description": "Atomically claim an Open unassigned ticket as a Technician. Requires If-Match and Idempotency-Key. Assigned tickets cannot be taken over.",
+        "operationId": "post_api_v1_tickets_id_claim",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "Required when using cookie authentication. Obtain from GET /api/v1/auth/csrf.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Nonblank key, maximum 128 characters. Scoped to actor and operation; identical requests replay for 24 hours, changed payload/precondition returns 409.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Quoted ticket version ETag from the last read. Missing returns 428; stale returns 412.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session expired/revoked.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor lacks permission for this operation.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, cursor or missing idempotency key.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record absent or outside actor's resource scope.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid lifecycle transition, conflicting retry or conflicting data.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Ticket version changed; reload before retrying.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match precondition required.",
             "headers": {
               "X-Correlation-ID": {
                 "description": "Server-generated request correlation identifier.",
@@ -2003,6 +2555,222 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/FindingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session expired/revoked.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor lacks permission for this operation.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, cursor or missing idempotency key.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record absent or outside actor's resource scope.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid lifecycle transition, conflicting retry or conflicting data.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Ticket version changed; reload before retrying.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match precondition required.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tickets/{id}/pending": {
+      "post": {
+        "tags": [
+          "Tickets"
+        ],
+        "description": "Set or clear optional pending reason and technician follow-up note while InProgress. Canonical status remains InProgress; auto-cleared on resolve.",
+        "operationId": "post_api_v1_tickets_id_pending",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "Required when using cookie authentication. Obtain from GET /api/v1/auth/csrf.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Nonblank key, maximum 128 characters. Scoped to actor and operation; identical requests replay for 24 hours, changed payload/precondition returns 409.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Quoted ticket version ETag from the last read. Missing returns 428; stale returns 412.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PendingRequest"
               }
             }
           },
@@ -7544,6 +8312,18 @@
         },
         "additionalProperties": false
       },
+      "ClaimRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "maxLength": 10000,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ComponentChange": {
         "type": "object",
         "properties": {
@@ -7671,6 +8451,27 @@
                 "$ref": "#/components/schemas/DraftOriginInput"
               }
             ]
+          },
+          "equipmentReference": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "location": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "department": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7723,11 +8524,34 @@
             "maxLength": 10000,
             "type": "string"
           },
+          "causeStatus": {
+            "$ref": "#/components/schemas/DiagnosisCauseStatus"
+          },
+          "outcomeStatus": {
+            "$ref": "#/components/schemas/DiagnosisOutcomeStatus"
+          },
           "at": {
             "type": "string",
             "format": "date-time"
           }
         }
+      },
+      "DiagnosisCauseStatus": {
+        "enum": [
+          "ConfirmedCause",
+          "CauseUnconfirmed",
+          "NotApplicable"
+        ],
+        "type": "string"
+      },
+      "DiagnosisOutcomeStatus": {
+        "enum": [
+          "VerifiedResolved",
+          "WorkaroundApplied",
+          "NotReproduced",
+          "Unresolved"
+        ],
+        "type": "string"
       },
       "DiagnosisRequest": {
         "required": [
@@ -7747,6 +8571,52 @@
             "minLength": 1,
             "pattern": "\\S",
             "type": "string"
+          },
+          "causeStatus": {
+            "default": "ConfirmedCause",
+            "$ref": "#/components/schemas/DiagnosisCauseStatus"
+          },
+          "outcomeStatus": {
+            "default": "VerifiedResolved",
+            "$ref": "#/components/schemas/DiagnosisOutcomeStatus"
+          }
+        }
+      },
+      "DirectoryPage": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryUser"
+            }
+          }
+        }
+      },
+      "DirectoryUser": {
+        "required": [
+          "id",
+          "username",
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8160,6 +9030,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "PendingRequest": {
+        "type": "object",
+        "properties": {
+          "pendingReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TicketPendingReason"
+              }
+            ]
+          },
+          "pendingNote": {
+            "maxLength": 1000,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "PhysicalReportFields": {
         "required": [
@@ -8682,6 +9574,44 @@
             ],
             "format": "uuid"
           },
+          "equipmentReference": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "location": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "department": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pendingReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TicketPendingReason"
+              }
+            ]
+          },
+          "pendingNote": {
+            "maxLength": 1000,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -8738,6 +9668,16 @@
           }
         }
       },
+      "TicketPendingReason": {
+        "enum": [
+          "WaitingForParts",
+          "WaitingForEmployee",
+          "WaitingForExternalApproval",
+          "WaitingForVendor",
+          "FurtherCheckingNeeded"
+        ],
+        "type": "string"
+      },
       "TicketSource": {
         "enum": [
           "Web",
@@ -8780,6 +9720,90 @@
           }
         },
         "additionalProperties": false
+      },
+      "UnassignedTicketPage": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnassignedTicketSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "UnassignedTicketSummary": {
+        "required": [
+          "id",
+          "title",
+          "sourceChannel",
+          "status",
+          "createdAt",
+          "version",
+          "equipmentReference",
+          "location",
+          "department"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "sourceChannel": {
+            "$ref": "#/components/schemas/TicketSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TicketStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "equipmentReference": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "location": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "department": {
+            "maxLength": 120,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -8806,6 +9830,9 @@
     },
     {
       "name": "AI documentation"
+    },
+    {
+      "name": "Directory"
     },
     {
       "name": "Tickets"
