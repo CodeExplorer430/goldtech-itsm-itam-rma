@@ -85,19 +85,40 @@ public class ContractAlignmentTests
         Assert.True(vm.ResolveCommand.CanExecute(null));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("not-json")]
-    [InlineData("{\"secret\":\"private-note\"}")]
-    [InlineData("{\"Text\":\"legacy\",\"Evidence\":\"ev\",\"CauseStatus\":\"LegacyUnknown\",\"OutcomeStatus\":\"LegacyUnknown\"}")]
-    [InlineData("{\"text\":\"legacy\",\"evidence\":\"ev\",\"causeStatus\":\"LegacyUnknown\",\"outcomeStatus\":\"LegacyUnknown\"}")]
-    [InlineData("{\"CauseStatus\":\"ConfirmedCause\",\"OutcomeStatus\":\"LegacyUnknown\"}")]
-    [InlineData("{\"CauseStatus\":\"LegacyUnknown\",\"OutcomeStatus\":\"VerifiedResolved\"}")]
-    [InlineData("{\"causeStatus\":123,\"outcomeStatus\":true}")]
-    public void Diagnosis_audit_entries_with_null_unparseable_or_LegacyUnknown_render_honestly_without_verified_or_crash(string? auditText)
+    private static readonly IReadOnlyDictionary<string, string?> UnverifiedAuditPayloads = new Dictionary<string, string?>(StringComparer.Ordinal)
     {
+        ["null"] = null,
+        ["empty"] = "",
+        ["whitespace"] = "   ",
+        ["not-json"] = "not-json",
+        ["unknown-keys"] = "{\"secret\":\"private-note\"}",
+        ["legacy-pascal"] = "{\"Text\":\"legacy\",\"Evidence\":\"ev\",\"CauseStatus\":\"LegacyUnknown\",\"OutcomeStatus\":\"LegacyUnknown\"}",
+        ["legacy-camel"] = "{\"text\":\"legacy\",\"evidence\":\"ev\",\"causeStatus\":\"LegacyUnknown\",\"outcomeStatus\":\"LegacyUnknown\"}",
+        ["legacy-outcome"] = "{\"CauseStatus\":\"ConfirmedCause\",\"OutcomeStatus\":\"LegacyUnknown\"}",
+        ["legacy-cause"] = "{\"CauseStatus\":\"LegacyUnknown\",\"OutcomeStatus\":\"VerifiedResolved\"}",
+        ["non-string-fields"] = "{\"causeStatus\":123,\"outcomeStatus\":true}",
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> ExplicitAuditPayloads = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["explicit-pascal"] = "{\"Text\":\"secret text\",\"Evidence\":\"ev\",\"CauseStatus\":\"ConfirmedCause\",\"OutcomeStatus\":\"VerifiedResolved\"}",
+        ["explicit-camel"] = "{\"causeStatus\":\"CauseUnconfirmed\",\"outcomeStatus\":\"WorkaroundApplied\"}",
+    };
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("empty")]
+    [InlineData("whitespace")]
+    [InlineData("not-json")]
+    [InlineData("unknown-keys")]
+    [InlineData("legacy-pascal")]
+    [InlineData("legacy-camel")]
+    [InlineData("legacy-outcome")]
+    [InlineData("legacy-cause")]
+    [InlineData("non-string-fields")]
+    public void Diagnosis_audit_entries_with_null_unparseable_or_LegacyUnknown_render_honestly_without_verified_or_crash(string payloadKey)
+    {
+        var auditText = UnverifiedAuditPayloads[payloadKey];
         var entry = new HistoryEntry(10, UserAId, "diagnosis", auditText, DateTimeOffset.UtcNow);
 
         var summary = entry.Summary;
@@ -109,11 +130,12 @@ public class ContractAlignmentTests
     }
 
     [Theory]
-    [InlineData("{\"Text\":\"secret text\",\"Evidence\":\"ev\",\"CauseStatus\":\"ConfirmedCause\",\"OutcomeStatus\":\"VerifiedResolved\"}", "Confirmed cause", "Problem fixed")]
-    [InlineData("{\"causeStatus\":\"CauseUnconfirmed\",\"outcomeStatus\":\"WorkaroundApplied\"}", "Cause not confirmed", "Temporary workaround")]
+    [InlineData("explicit-pascal", "Confirmed cause", "Problem fixed")]
+    [InlineData("explicit-camel", "Cause not confirmed", "Temporary workaround")]
     public void Diagnosis_audit_entries_with_explicit_statuses_render_honest_labels_without_raw_json(
-        string auditText, string expectedCauseLabel, string expectedOutcomeLabel)
+        string payloadKey, string expectedCauseLabel, string expectedOutcomeLabel)
     {
+        var auditText = ExplicitAuditPayloads[payloadKey];
         var entry = new HistoryEntry(11, UserAId, "diagnosis", auditText, DateTimeOffset.UtcNow);
 
         var summary = entry.Summary;
