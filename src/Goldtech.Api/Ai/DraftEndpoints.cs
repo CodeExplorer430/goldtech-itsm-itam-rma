@@ -72,13 +72,13 @@ public static class DraftEndpoints
                 }
                 // No identities, customer records, credentials or unrelated history sent to the model.
             }
-            else if (input.Task != "refine_ticket" || !ctx.User.IsInRole("Requester")) return Error(403, "ai_context_required");
+            else if (input.Task != "refine_ticket" || !(ctx.User.IsInRole("Requester") || ctx.User.IsInRole("Technician") || ctx.User.IsInRole("Supervisor"))) return Error(403, "ai_context_required");
             if (Fidelity.HasCredentials(source)) return Results.Ok(new DraftResponse("needs_clarification", null, ["remove_sensitive_input"], true, source, input.SourceVersion));
             if (Fidelity.Suspicious(source)) return Results.Ok(new DraftResponse("needs_clarification", null, ["instruction_like_source"], true, source, input.SourceVersion));
             if (!await capacity.Gate.WaitAsync(0, ctx.RequestAborted)) return Error(429, "ai_busy");
             try
             {
-                var draft = await service.DraftAsync(new DraftInput(input.Task, source, input.Language, input.ExternalProcessingConsent), ctx.RequestAborted);
+                var draft = await service.DraftAsync(new DraftInput(input.Task, source, input.Language, input.ExternalProcessingConsent, input.RecordKind), ctx.RequestAborted);
                 // The check follows the policy the adapter reported for this very request. Configuration is not read again, so a reload
                 // between the send and the check can neither loosen the check nor turn a sent request into a 503. Unknown or missing: strict.
                 var suggestion = draft.Suggestion ?? "";
@@ -86,7 +86,7 @@ public static class DraftEndpoints
                 var normalizedSuggestion = bounded && draft.Suggestion is not null ? BoundedFacts.NormalizeTypography(draft.Suggestion) : null;
                 string? refusal = null; // A fixed token only, for the operator log: never the source or the suggestion.
                 if (OutputScreen.Introduces(source, suggestion) || (normalizedSuggestion is not null && OutputScreen.Introduces(source, normalizedSuggestion))) refusal = "output_screen";
-                else if (bounded ? !BoundedFidelity.Check(source, suggestion, out refusal) : !Fidelity.Preserves(source, suggestion)) refusal ??= "punctuation_guard";
+                else if (bounded ? !BoundedFidelity.Check(source, suggestion, out refusal, input.Task, input.RecordKind) : !Fidelity.Preserves(source, suggestion)) refusal ??= "punctuation_guard";
                 else if (draft.Status == "needs_clarification") refusal = "model_needs_clarification";
                 if (refusal is not null)
                 {

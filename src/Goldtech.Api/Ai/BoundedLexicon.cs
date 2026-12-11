@@ -38,6 +38,14 @@ internal static class BoundedLexicon
         (R(@"\b(?:maybe|posibleng|posible)\b"), "possible"),
         (R(@"\bauthori[sz]ed\b"), "authorized"),
         (R(@"\bneed(?:s|ed)?\b|\bkailangan\b"), "need"),
+        (R(@"\bapp(s)?\b"), "application$1"),
+        (R(@"\btemp\b"), "temperature"),
+        (R(@"\bpag\b(?!-)"), "kapag"),
+        (R(@"\bpero\b"), "ngunit"),
+        (R(@"\blang\b"), "lamang"),
+        (R(@"\bno help\b"), "did not help"),
+        (R(@"\bdahilan\b"), "sanhi"),
+        (R(@"\btiyak\b"), "sigurado"),
     ];
 
     // English negation is one class ("no help" -> "did not resolve" is fine). Filipino negative-outcome cues
@@ -51,7 +59,7 @@ internal static class BoundedLexicon
         C("neg", @"\b(?:not|no|never|without|none|nothing|nor)\b|n't\b"),
         C("fil-neg", FilNeg),
         C("ayaw", @"\bayaw\b"),
-        C("hindi pa", Hindi + EncliticNoPa + @"\s+pa\b"),
+        C("hindi pa", Hindi + EncliticNoPa + @"\s+pa\b(?!" + EncliticNoPa + @"\s+(?:sigurado|tiyak|sure)\b)"),
         C("hindi pa tapos", Hindi + EncliticNoPa + @"\s+pa" + EncliticNoPa + @"\s+(?:tapos|natapos|done|nagawa)\b"),
         C("hindi pa nasubukan", Hindi + EncliticNoPa + @"\s+pa" + EncliticNoPa + @"\s+nasubukan\b"),
         C("not tested", @"\bnot tested\b"),
@@ -82,7 +90,7 @@ internal static class BoundedLexicon
     [
         C("should", @"\bshould\b"), C("must", @"\bmust\b"), C("can", @"\bcan\b"), C("would", @"\bwould\b"), C("need", @"\bneed\b"), C("dapat", @"\bdapat\b"),
         C("if", @"\bif\b"), C("only", @"\bonly\b"),
-        C("future", @"\b(?:will(?: be)?|shall|going to be|to be|planned|scheduled|expected)\b|\b(?:susubukan|gagawin|susuriin)" + EncliticNoPa + @"\s+pa\b"),
+        C("future", @"\b(?:will(?: be)?|shall|going to be|to be|planned|scheduled|expected)\b|\b(?:susubukan|gagawin|isasagawa|iche-?check|i-?test|ite-?test)" + EncliticNoPa + @"\s+pa\b|\bsusuriin(?:" + EncliticNoPa + @"\s+pa|\s+(?:ito|iyan|iyon|naman|rin|din|muna))?\b|\bnakatakda(?:ng)?\s+(?:suriin|isagawa|gawin|subukan)\b"),
     ];
 
     public static readonly Cue[] Quantifiers = [C("some", @"\bsome\b"), C("any", @"\bany\b"), C("all", @"\ball\b"), C("every", @"\bevery\b"), C("one", @"\bone\b")];
@@ -105,12 +113,12 @@ internal static class BoundedLexicon
     [
         C("confirmed", @"\bconfirmed\b"), C("defective", @"\bdefective\b"), C("caused by", @"\bcaused by\b"), C("root cause", @"\broot cause\b"),
         C("warranty approved", @"\bwarranty approved\b"), C("approved", NotNegated + @"\bapproved\b"), C("passed", NotNegated + @"\bpassed\b"), C("released", @"\breleased\b"),
-        C("replaced", @"\breplaced\b"), C("fixed", NotNegated + @"\b(?:fixed|naayos)\b"), C("resolved", NotNegated + @"\bresolved\b"), C("recommend", @"\brecommend(?:s|ed|ation)?\b"),
+        C("replaced", @"\breplaced\b"), C("replace", NotNegated + @"\breplace\b"), C("fixed", NotNegated + @"\b(?:fixed|naayos)\b"), C("resolved", NotNegated + @"\bresolved\b"), C("recommend", @"\brecommend(?:s|ed|ation)?\b"),
         C("should replace", @"\bshould replace\b"), C("kailangang palitan", @"\bkailangang palitan\b"), C("na-approve", NotNegated + @"\bna-?approve\b"),
         C("diagnosed", @"\bdiagnosed\b"), C("verified", @"\bverified\b"), C("found", @"\bfound\b"), C("determined", @"\bdetermined\b"), C("identified", @"\bidentified\b"),
         C("granted", @"\bgranted\b"), C("authorized", NotNegated + @"\bauthorized\b"), C("accepted", @"\baccepted\b"), C("shipped", @"\bshipped\b"),
         C("cause", @"\bcaus(?:e|es|ed|ing)\b"), C("due to", @"\bdue to\b"), C("because", @"\bbecause\b"), C("result", @"\bresult(?:s|ed|ing)? (?:in|from)\b"),
-        C("led to", @"\b(?:led|leads|leading) to\b"), C("therefore", @"\b(?:therefore|thus|hence)\b"), C("dahil", @"\bdahil\b"), C("dahilan", @"\bdahilan\b"), C("sanhi", @"\bsanhi\b"),
+        C("led to", @"\b(?:led|leads|leading) to\b"), C("therefore", @"\b(?:therefore|thus|hence)\b"), C("dahil", @"\bdahil\b"), C("sanhi", @"\b(?:sanhi|dahilan)\b"),
     ];
 
     // Pairs where adding one side is a different claim. "on"/"off" are everyday prepositions, so they only count when the opposite is in the source.
@@ -225,7 +233,7 @@ internal static class BoundedLexicon
         "ang", "ng", "sa", "na", "pa", "ay", "mga", "ito", "nito", "para", "rin", "din", "ko", "mo", "namin", "natin", "niya", "nila", "kay", "kaya", "ngunit",
         "pero", "dahil", "kung", "ba", "lang", "naman", "noong", "bawat", "isa", "yung", "iyon", "dito", "doon", "mula", "hanggang", "habang", "pagkatapos",
         "bago", "hindi", "di", "wala", "walang", "ayaw", "yan", "po", "niyang", "nang", "sila", "kami", "tayo", "siya",
-        "kahit", "pag", "muna", "upang", "subalit", "kapag",
+        "kahit", "pag", "muna", "upang", "subalit", "kapag", "lamang",
     };
     public static readonly HashSet<string> English = new(StringComparer.Ordinal)
     {
@@ -235,4 +243,21 @@ internal static class BoundedLexicon
     };
     // Filler a tidy rewrite adds freely (plus split Filipino verbal prefixes); with the two lists above these are not "content" for the novelty ratio.
     public static readonly HashSet<string> Filler = new(StringComparer.Ordinal) { "remains", "remain", "remained", "still", "yet", "any", "all", "one", "who", "what", "how", "times", "time", "nag", "mag", "naka" };
+
+    // Narrow, audited plain workplace editorial vocabulary (English and Filipino) excluded ONLY from novelty counting.
+    // Still counted in dropped_content if present in source, and still checked by Forbidden, Status, Antonyms, Negation, Uncertainty, and Modality.
+    // Zero ITSM/ITIL/SLA/CMDB jargon and zero diagnostic, causal, completion, status, or approval terms.
+    public static readonly HashSet<string> NeutralEditorial = new(StringComparer.Ordinal)
+    {
+        // Plain English workplace editorial words
+        "action", "actions", "although", "attempt", "attempts", "basic", "check", "checks", "component", "components",
+        "condition", "current", "currently", "detail", "details", "device", "devices", "equipment", "existing", "experiencing",
+        "following", "further", "having", "however", "initial", "instead", "issue", "issues", "item", "items",
+        "note", "notes", "observation", "observations", "part", "parts", "problem", "problems", "regarding", "remaining",
+        "report", "showing", "shows", "summary", "symptom", "symptoms", "technical", "though", "unit", "work",
+        // Plain Filipino workplace editorial words
+        "aksyon", "bahagi", "detalye", "gamit", "gayunpaman", "hinggil", "isyu", "kagamitan", "kalagayan", "karagdagan",
+        "karagdagang", "kasalukuyan", "kasalukuyang", "kondisyon", "muli", "natitirang", "obserbasyon", "pagsuri", "pagsusuri",
+        "pagsubok", "paunang", "piyesa", "problema", "samantala", "sintomas", "tala", "trabaho", "tungkol", "ulat", "yunit",
+    };
 }

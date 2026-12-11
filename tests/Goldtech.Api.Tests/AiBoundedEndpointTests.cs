@@ -27,7 +27,7 @@ public sealed class AiBoundedEndpointTests(PilotFixture f)
         }
     }
 
-    private HttpClient Client(string? policy, Provider provider, out WebApplicationFactory<Program> host)
+    private HttpClient Client(string? policy, Provider provider, out WebApplicationFactory<Program> host, Guid? actorId = null)
     {
         var settings = new Dictionary<string, string?> { ["Ai:Model"] = "synthetic-model", ["Ai:Enabled"] = "true", ["Ai:EditPolicy"] = policy };
         host = f.WithWebHostBuilder(b =>
@@ -36,7 +36,7 @@ public sealed class AiBoundedEndpointTests(PilotFixture f)
             b.ConfigureServices(s => s.AddHttpClient<IAiDocumentDraftService, OllamaDraftService>().ConfigurePrimaryHttpMessageHandler(() => provider));
         });
         var client = host.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
-        using var original = f.Client(f.RequesterId);
+        using var original = f.Client(actorId ?? f.RequesterId);
         client.DefaultRequestHeaders.Authorization = original.DefaultRequestHeaders.Authorization;
         return client;
     }
@@ -60,7 +60,7 @@ public sealed class AiBoundedEndpointTests(PilotFixture f)
         Assert.Equal("suggested", body.GetProperty("status").GetString());
         Assert.Equal(Rewrite, body.GetProperty("suggestion").GetString());
         Assert.True(body.GetProperty("requiresUserReview").GetBoolean());
-        Assert.Equal("bounded-v4", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
+        Assert.Equal("bounded-v5", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
         Assert.Equal(1, provider.Calls);
     }
 
@@ -93,8 +93,28 @@ public sealed class AiBoundedEndpointTests(PilotFixture f)
         Assert.Equal("needs_clarification", body.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("suggestion").ValueKind);
         Assert.Equal(["fidelity_review_required"], body.GetProperty("warnings").EnumerateArray().Select(x => x.GetString()));
-        Assert.Equal("bounded-v4", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
+        Assert.Equal("bounded-v5", body.GetProperty("provenance").GetProperty("editPolicy").GetString());
         foreach (var reason in new[] { "locked_tokens", "negation", "uncertainty", "novelty", "chronology", "forbidden" }) Assert.DoesNotContain(reason, body.ToString()); // internal reason codes never leak
+    }
+
+    [Fact]
+    public async Task TicketlessRefineTicketAllowsRequesterTechnicianSupervisorAndForbidsAssetAdminOnly()
+    {
+        foreach (var actor in new[] { f.RequesterId, f.TechnicianId, f.SupervisorId })
+        {
+            var provider = new Provider(Rewrite);
+            using var client = Client("bounded", provider, out var host, actor); using var _ = host;
+            var (status, body) = await Post(client, Source);
+            Assert.Equal(HttpStatusCode.OK, status);
+            Assert.Equal("suggested", body.GetProperty("status").GetString());
+            Assert.Equal(1, provider.Calls);
+        }
+        var deniedProvider = new Provider(Rewrite);
+        using var assetAdmin = Client("bounded", deniedProvider, out var adminHost, f.AssetAdminId); using var __ = adminHost;
+        var (adminStatus, adminBody) = await Post(assetAdmin, Source);
+        Assert.Equal(HttpStatusCode.Forbidden, adminStatus);
+        Assert.Equal("ai_context_required", adminBody.GetProperty("code").GetString());
+        Assert.Equal(0, deniedProvider.Calls);
     }
 
     [Theory]

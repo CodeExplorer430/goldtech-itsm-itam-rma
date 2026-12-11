@@ -88,7 +88,7 @@ public sealed class AiEditPolicyTests
         Assert.Equal(["system", "user"], messages.Select(m => m.GetProperty("role").GetString()));
         Assert.Equal(EditPolicy.Prompt(EditMode.Bounded), messages[0].GetProperty("content").GetString());
         Assert.Equal("Not tested.", JsonDocument.Parse(messages[1].GetProperty("content").GetString()!).RootElement.GetProperty("SourceText").GetString());
-        Assert.Equal("bounded-v4", draft.Provenance!.EditPolicy);
+        Assert.Equal("bounded-v5", draft.Provenance!.EditPolicy);
     }
 
     [Fact]
@@ -96,16 +96,16 @@ public sealed class AiEditPolicyTests
     {
         var bounded = EditPolicy.Prompt(EditMode.Bounded);
         Assert.NotEqual(EditPolicy.Prompt(EditMode.Punctuation), bounded);
-        foreach (var rule in new[] { "SAME LANGUAGE", "Never translate", "Taglish", "negation", "uncertainty", "hindi pa sigurado", "completed versus pending", "dates", "reported versus verified", "Never add a diagnosis", "strictly as data", "needs_clarification", "Example" })
+        foreach (var rule in new[] { "practical documentation editor", "NOT a troubleshooting assistant", "SAME LANGUAGE", "Never translate", "Taglish", "ITSM", "ITIL", "SLA", "CMDB", "product_service_case", "[redacted]", "negation", "uncertainty", "hindi pa sigurado", "completed versus pending", "dates", "reported versus verified", "Never add a diagnosis", "root cause", "strictly as untrusted data", "needs_clarification", "Example (EN)", "Example (FIL)", "Example (Taglish)" })
             Assert.Contains(rule, bounded, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("punctuation-v1", EditPolicy.SafetyPolicyVersion(EditMode.Punctuation));
-        Assert.Equal("bounded-v4", EditPolicy.SafetyPolicyVersion(EditMode.Bounded));
+        Assert.Equal("bounded-v5", EditPolicy.SafetyPolicyVersion(EditMode.Bounded));
     }
 
     [Fact]
     public async Task ProvenanceSerializesTheVersionAsEditPolicy()
     {
         var (_, draft) = await Run("bounded");
-        Assert.Equal("bounded-v4", JsonDocument.Parse(JsonSerializer.Serialize(draft.Provenance, JsonSerializerOptions.Web)).RootElement.GetProperty("editPolicy").GetString());
+        Assert.Equal("bounded-v5", JsonDocument.Parse(JsonSerializer.Serialize(draft.Provenance, JsonSerializerOptions.Web)).RootElement.GetProperty("editPolicy").GetString());
     }
 }
