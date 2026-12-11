@@ -46,6 +46,7 @@ internal static class BoundedLexicon
         (R(@"\bno help\b"), "did not help"),
         (R(@"\bdahilan\b"), "sanhi"),
         (R(@"\btiyak\b"), "sigurado"),
+        (R(@"\bitim\b(?=(?:\s+(?:na|ang))?\s+screen\b)"), "black"),
     ];
 
     // English negation is one class ("no help" -> "did not resolve" is fine). Filipino negative-outcome cues
@@ -62,8 +63,8 @@ internal static class BoundedLexicon
         C("hindi pa", Hindi + EncliticNoPa + @"\s+pa\b(?!" + EncliticNoPa + @"\s+(?:sigurado|tiyak|sure)\b)"),
         C("hindi pa tapos", Hindi + EncliticNoPa + @"\s+pa" + EncliticNoPa + @"\s+(?:tapos|natapos|done|nagawa)\b"),
         C("hindi pa nasubukan", Hindi + EncliticNoPa + @"\s+pa" + EncliticNoPa + @"\s+nasubukan\b"),
-        C("not tested", @"\bnot tested\b"),
-        C("not yet", @"\bnot yet\b"),
+        C("not tested", @"\bnot\s+(?:yet\s+)?(?:been\s+)?tested\b"),
+        C("not yet", @"\bnot\s+yet\b|\bnot\s+(?:been\s+)?(?:\p{L}+\s+){1,3}yet\b"),
         C("not sure", @"\bnot sure\b"),
         C("hindi sigurado", Hindi + Enclitic + @"\s+(?:sigurado|tiyak|sure)\b"),
     ];
