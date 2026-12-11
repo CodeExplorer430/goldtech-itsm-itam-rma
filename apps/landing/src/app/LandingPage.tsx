@@ -81,11 +81,11 @@ export function LandingPage() {
       <LandingBackground />
 
       <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 backdrop-blur">
-        <div className="mx-auto grid min-h-20 max-w-[1440px] grid-cols-[1fr_auto] items-center gap-4 px-5 sm:px-8 md:grid-cols-[1fr_auto_1fr] lg:px-12">
+        <div className="mx-auto grid min-h-20 max-w-[1440px] grid-cols-[1fr_auto] items-center gap-4 px-5 sm:px-8 lg:grid-cols-[1fr_auto_1fr] lg:px-12">
           <a href="/" className="shrink-0" aria-label="Goldtech service portal home">
             <BrandLogo variant="landing" />
           </a>
-          <nav className="hidden items-center gap-6 lg:gap-7 md:flex" aria-label="Landing page navigation">
+          <nav className="hidden items-center gap-6 lg:flex xl:gap-7" aria-label="Landing page navigation">
             {NAV_LINKS.map((link) => (
               <a
                 key={link.href}
@@ -107,7 +107,7 @@ export function LandingPage() {
             </a>
             <button
               type="button"
-              className="inline-flex size-10 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted transition hover:border-brand/40 hover:bg-surface-secondary hover:text-ink md:hidden"
+              className="inline-flex size-10 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted transition hover:border-brand/40 hover:bg-surface-secondary hover:text-ink lg:hidden"
               aria-expanded={mobileNavOpen}
               aria-controls="landing-mobile-nav"
               aria-label={mobileNavOpen ? "Close navigation menu" : "Open navigation menu"}
@@ -122,7 +122,7 @@ export function LandingPage() {
           id="landing-mobile-nav"
           aria-label="Mobile navigation"
           hidden={!mobileNavOpen}
-          className={mobileNavOpen ? "border-t border-line bg-canvas px-5 py-4 sm:px-8 md:hidden" : "hidden"}
+          className={mobileNavOpen ? "border-t border-line bg-canvas px-5 py-4 sm:px-8 lg:hidden" : "hidden"}
         >
           <div className="flex flex-col gap-1">
             {NAV_LINKS.map((link) => (
