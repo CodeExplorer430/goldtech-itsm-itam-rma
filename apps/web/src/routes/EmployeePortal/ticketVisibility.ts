@@ -91,22 +91,22 @@ export function getVisibleTechnicalSummary(
 
 export function formatTicketCommandError(err: unknown): string {
   if (!(err instanceof ApiError)) {
-    return "Request failed. Please verify connection and retry.";
+    return "Request failed. Please check your connection and try again.";
   }
   if (err.status === 412) {
-    return "Record concurrency conflict (HTTP 412): The ticket was modified elsewhere. Your unsaved text was preserved—refresh to review the latest version.";
+    return "This support request was updated elsewhere. Your unsaved text was kept—refresh to see the latest version.";
   }
   if (err.status === 401) {
-    return "Session expired or unauthorized (HTTP 401). Your unsaved text was preserved.";
+    return "Your session expired. Sign in again to continue. Your unsaved text was kept.";
   }
   if (err.status === 403) {
     return formatApiError(
       err,
-      "Permission denied (HTTP 403). Your unsaved text was preserved."
+      "You do not have permission for this action. Your unsaved text was kept."
     );
   }
   if (err.code === "diagnosis_required") {
-    return "Verified diagnosis required: Technical fault assessment and diagnosis verification must be recorded via the WPF Service Workbench before completing resolution (ADR-0007).";
+    return "Verified findings required: record verified findings in the technician desktop app before marking this request as fixed.";
   }
-  return formatApiError(err, "Command rejected by server.");
+  return formatApiError(err, "Changes could not be saved.");
 }

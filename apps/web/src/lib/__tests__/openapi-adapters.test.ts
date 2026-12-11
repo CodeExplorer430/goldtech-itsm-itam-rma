@@ -8,16 +8,28 @@ import {
   getVisibleTechnicalSummary,
 } from "../../routes/EmployeePortal/TicketDetail";
 import {
+  buildDirectorySearchUrl,
+  CAUSE_STATUS_LABELS,
+  fetchDirectoryEntries,
+  formatDirectoryEntryLabel,
+  OUTCOME_STATUS_LABELS,
+  PENDING_REASON_LABELS,
+} from "../directory";
+import {
   AssetPage,
   AssetTechnicalReport,
   AssetView,
   CaseDto,
   CasePage,
+  CreateTicketRequest,
   Diagnosis,
+  DirectoryEntry,
   IntakeRequest,
   RegisterAsset,
   ServiceCommand,
   ServiceReport,
+  Ticket,
+  UnassignedTicketPage,
 } from "../types";
 
 describe("OpenAPI Asset & RMA adapter contracts", () => {
@@ -219,6 +231,105 @@ describe("OpenAPI Asset & RMA adapter contracts", () => {
       isPlaceholder: false,
       displayText: "Printer offline",
     });
+  });
+
+  it("matches practical workflow directory, unassigned queue, pending, and diagnosis outcome contracts", async () => {
+    const entryWithDisplay: DirectoryEntry = {
+      id: "10101010-1010-1010-1010-101010101010",
+      username: "juan.requester",
+      displayName: "Juan Dela Cruz",
+    };
+    const entryUsernameOnly: DirectoryEntry = {
+      id: "20202020-2020-2020-2020-202020202020",
+      username: "mark.technician",
+      displayName: null,
+    };
+
+    expect(formatDirectoryEntryLabel(entryWithDisplay)).toBe("Juan Dela Cruz (juan.requester)");
+    expect(formatDirectoryEntryLabel(entryUsernameOnly)).toBe("mark.technician");
+    expect(buildDirectorySearchUrl("requesters", "  juan  ", 25)).toBe(
+      "/api/v1/directory/requesters?limit=25&q=juan"
+    );
+    expect(buildDirectorySearchUrl("technicians", "", 50)).toBe(
+      "/api/v1/directory/technicians?limit=25"
+    );
+
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => ({ items: [entryWithDisplay, entryUsernameOnly] }),
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+
+    const results = await fetchDirectoryEntries("requesters", "juan");
+    expect(results).toEqual([entryWithDisplay, entryUsernameOnly]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/directory/requesters?limit=20&q=juan",
+      expect.objectContaining({ method: "GET", credentials: "include" })
+    );
+
+    const createReq: CreateTicketRequest = {
+      title: "Label printer offline",
+      description: "No response on USB port",
+      sourceChannel: "Phone",
+      requesterId: entryWithDisplay.id,
+      equipmentReference: "GT-IT-0014",
+      location: "Warehouse Bay 3",
+      department: "Logistics",
+    };
+    expect(createReq.equipmentReference).toBe("GT-IT-0014");
+
+    const ticketWithPending: Ticket = {
+      id: "30303030-3030-3030-3030-303030303030",
+      requesterId: entryWithDisplay.id,
+      reportedBy: "mark.technician",
+      technicianId: entryUsernameOnly.id,
+      title: createReq.title,
+      description: createReq.description,
+      sourceChannel: "Phone",
+      status: "InProgress",
+      version: 2,
+      createdAt: "2026-12-10T00:00:00Z",
+      equipmentReference: createReq.equipmentReference,
+      location: createReq.location,
+      department: createReq.department,
+      pendingReason: "WaitingForParts",
+      pendingNote: "Replacement power brick on order",
+    };
+    expect(PENDING_REASON_LABELS[ticketWithPending.pendingReason!]).toBe("Waiting for parts");
+
+    const unassignedPage: UnassignedTicketPage = {
+      items: [
+        {
+          id: ticketWithPending.id,
+          title: ticketWithPending.title,
+          sourceChannel: "WalkIn",
+          status: "Open",
+          createdAt: ticketWithPending.createdAt,
+          version: 1,
+          equipmentReference: "GT-IT-0014",
+          location: "Warehouse Bay 3",
+          department: "Logistics",
+        },
+      ],
+      nextCursor: null,
+    };
+    expect(unassignedPage.items[0].department).toBe("Logistics");
+
+    const diag: Diagnosis = {
+      id: "40404040-4040-4040-4040-404040404040",
+      ticketId: ticketWithPending.id,
+      workCycle: 1,
+      verifiedBy: entryUsernameOnly.id,
+      text: "Loose USB cable reseated",
+      evidence: "Test receipt printed",
+      causeStatus: "ConfirmedCause",
+      outcomeStatus: "VerifiedResolved",
+      at: "2026-12-10T01:00:00Z",
+    };
+    expect(CAUSE_STATUS_LABELS[diag.causeStatus!]).toBe("Confirmed cause");
+    expect(OUTCOME_STATUS_LABELS[diag.outcomeStatus!]).toBe("Problem fixed");
   });
 
   describe("apiClient combined timeoutMs and caller AbortSignal", () => {

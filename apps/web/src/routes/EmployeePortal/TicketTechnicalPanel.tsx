@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Play } from "lucide-react";
+import { CAUSE_STATUS_LABELS, OUTCOME_STATUS_LABELS } from "../../lib/directory";
 import { Diagnosis, Ticket } from "../../lib/types";
+import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { getVisibleTechnicalSummary } from "./ticketVisibility";
 
@@ -67,23 +69,22 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
           className="rounded-xl border border-border-default bg-surface-secondary p-4 text-xs text-text-secondary space-y-1"
         >
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-primary">
-            Requester Privacy Policy
+            Requester Privacy Notice
           </h2>
           <p className="text-3xs leading-relaxed">
-            Internal technical findings, verified diagnosis records, and unverified worklogs stay
-            hidden from requesters. Intake details, status lifecycle updates, and final resolution
-            summaries remain visible.
+            Internal technician notes, bench findings, and pending details stay private to the
+            support team. Request details, status updates, and the final resolution remain visible.
           </p>
         </div>
       ) : (
         <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            Technical Findings &amp; Verified Diagnosis
+            Findings &amp; Verified Outcome
           </h2>
           <div className="space-y-2 text-xs">
             <div>
               <span className="text-3xs uppercase font-semibold text-text-secondary block mb-1">
-                Internal Findings
+                Findings
               </span>
               {findingsText ? (
                 <p className="rounded-lg bg-canvas p-3 text-xs leading-relaxed text-text-primary whitespace-pre-wrap border border-border-default">
@@ -91,28 +92,52 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                 </p>
               ) : (
                 <p className="text-3xs italic text-text-secondary">
-                  No internal technical findings recorded yet.
+                  No technician findings recorded yet.
                 </p>
               )}
             </div>
             <div className="pt-2 border-t border-border-default">
               <span className="text-3xs uppercase font-semibold text-text-secondary block mb-1">
-                Verified Diagnosis
+                Verified Outcome
               </span>
               {hasVerifiedDiagnosis && visibleDiagnosis ? (
-                <div className="rounded-lg bg-canvas p-3 text-xs space-y-1.5 border border-border-default">
+                <div className="rounded-lg bg-canvas p-3 text-xs space-y-2 border border-border-default">
+                  {(visibleDiagnosis.causeStatus || visibleDiagnosis.outcomeStatus) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {visibleDiagnosis.causeStatus && (
+                        <Badge variant="info">
+                          {CAUSE_STATUS_LABELS[visibleDiagnosis.causeStatus] ??
+                            visibleDiagnosis.causeStatus}
+                        </Badge>
+                      )}
+                      {visibleDiagnosis.outcomeStatus && (
+                        <Badge
+                          variant={
+                            visibleDiagnosis.outcomeStatus === "VerifiedResolved"
+                              ? "success"
+                              : visibleDiagnosis.outcomeStatus === "Unresolved"
+                                ? "warning"
+                                : "neutral"
+                          }
+                        >
+                          {OUTCOME_STATUS_LABELS[visibleDiagnosis.outcomeStatus] ??
+                            visibleDiagnosis.outcomeStatus}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
                   <p className="text-text-primary whitespace-pre-wrap">{visibleDiagnosis.text}</p>
                   <p className="text-3xs text-text-secondary font-mono">
                     Evidence: {visibleDiagnosis.evidence}
                   </p>
                   <p className="text-3xs text-text-secondary font-mono">
-                    Work Cycle {visibleDiagnosis.workCycle} • Verified{" "}
+                    Attempt {visibleDiagnosis.workCycle} • Verified{" "}
                     {new Date(visibleDiagnosis.at).toLocaleString()}
                   </p>
                 </div>
               ) : (
                 <p className="text-3xs italic text-text-secondary">
-                  No verified diagnosis recorded for the active work cycle.
+                  No verified findings recorded for this repair attempt yet.
                 </p>
               )}
             </div>
@@ -123,7 +148,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
       {canOperateTechnical && (
         <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            Technician Service Actions
+            Technician Actions
           </h2>
 
           {ticket.status === "Assigned" && (
@@ -135,8 +160,8 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                 isLoading={isSubmittingAction}
                 className="gap-1.5 bg-brand-primary"
               >
-                <Play className="h-3.5 w-3.5" />
-                <span>Start Technical Investigation</span>
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Start Work</span>
               </Button>
             </div>
           )}
@@ -148,13 +173,13 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                   htmlFor="ticket-worklog-text"
                   className="block text-3xs font-semibold text-text-primary mb-1"
                 >
-                  Append Technical Worklog Note
+                  Add Work Note
                 </label>
                 <div className="flex gap-2">
                   <input
                     id="ticket-worklog-text"
                     type="text"
-                    placeholder="Document test performed or component inspected..."
+                    placeholder="Record what was checked or tested..."
                     value={worklogText}
                     onChange={(e) => setWorklogText(e.target.value)}
                     className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-focus-ring"
@@ -166,18 +191,17 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                     onClick={handleAppendWorklog}
                     isLoading={isSubmittingAction}
                   >
-                    Log Note
+                    Save Note
                   </Button>
                 </div>
               </div>
 
               <div className="rounded-lg bg-surface-secondary border border-border-default p-3 text-3xs text-text-secondary">
                 <span className="font-semibold text-text-primary block mb-0.5">
-                  Workbench Policy Note (ADR-0007 / Platform Ownership):
+                  Desktop Workbench Reminder:
                 </span>
-                Component fault diagnosis, continuity logs, and technical bench verification are
-                performed in the WPF Technician Workbench. Ticket resolution requires a saved
-                verified diagnosis.
+                Bench checks and verified findings are recorded in the technician desktop app before
+                marking a request as fixed.
               </div>
 
               <div className="pt-2 border-t border-border-default">
@@ -185,13 +209,13 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                   htmlFor="ticket-resolution-text"
                   className="block text-3xs font-semibold text-text-primary mb-1"
                 >
-                  Resolution Narrative (Required to complete ticket)
+                  Resolution Summary (required to mark problem fixed)
                 </label>
                 <div className="flex gap-2">
                   <input
                     id="ticket-resolution-text"
                     type="text"
-                    placeholder="Document resolution details..."
+                    placeholder="Summarize what fixed the problem..."
                     value={resolutionText}
                     onChange={(e) => setResolutionText(e.target.value)}
                     className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-focus-ring"
@@ -204,7 +228,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                     isLoading={isSubmittingAction}
                     className="bg-status-success hover:bg-emerald-700"
                   >
-                    Resolve Ticket
+                    Mark Problem Fixed
                   </Button>
                 </div>
               </div>
