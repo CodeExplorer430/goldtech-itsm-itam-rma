@@ -22,6 +22,7 @@ import {
   ComponentChange,
   ComponentChangePage,
   ComponentPage,
+  DirectoryEntry,
   InspectionPage,
   InstalledComponentView,
   TransferCustody,
@@ -71,6 +72,7 @@ export const AssetDetail: React.FC = () => {
 
   // TechnicianAssignment form state (Supervisor)
   const [techAssignId, setTechAssignId] = useState("");
+  const [selectedTechEntry, setSelectedTechEntry] = useState<DirectoryEntry | null>(null);
   const [techAssignNote, setTechAssignNote] = useState("");
   const [isSubmittingTech, setIsSubmittingTech] = useState(false);
   const pendingTechKeyRef = useRef<PendingCommandKeyState | null>(null);
@@ -126,32 +128,32 @@ export const AssetDetail: React.FC = () => {
           reportRes.reason instanceof ApiError &&
           reportRes.reason.status === 404
         ) {
-          failedSubSections.push("technical report (endpoint not enabled)");
+          failedSubSections.push("equipment report (not enabled)");
         } else {
-          failedSubSections.push("technical report");
+          failedSubSections.push("equipment report");
         }
       }
       if (failedSubSections.length > 0) {
         setTechnicalNotice(
-          `Partial record load: unable to retrieve ${failedSubSections.join(", ")}. Authoritative asset summary remains loaded.`
+          `Some sections could not be loaded (${failedSubSections.join(", ")}). Main equipment details remain shown.`
         );
       }
     } catch (err) {
       setAsset(null);
       if (err instanceof ApiError) {
         if (err.status === 404) {
-          setErrorMessage(`Asset "${id}" not found or outside your resource scope (HTTP 404).`);
+          setErrorMessage("This equipment record was not found or is not accessible to your account.");
         } else if (err.status === 403) {
           setErrorMessage(
-            formatApiError(err, `Unauthorized (HTTP 403) to view asset "${id}".`)
+            formatApiError(err, "You do not have permission to view this equipment record.")
           );
         } else if (err.status === 401) {
-          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
+          setErrorMessage("Your session expired. Please sign in again.");
         } else {
-          setErrorMessage(formatApiError(err, `Failed to load asset "${id}".`));
+          setErrorMessage(formatApiError(err, "Could not load this equipment record."));
         }
       } else {
-        setErrorMessage(`Unable to reach asset endpoint for "${id}".`);
+        setErrorMessage("Could not reach the server to load this equipment record.");
       }
     } finally {
       setIsLoading(false);
@@ -260,7 +262,7 @@ export const AssetDetail: React.FC = () => {
     return (
       <div className="py-16 text-center">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-primary border-t-transparent mx-auto" />
-        <p className="mt-2 text-xs text-text-secondary">Loading asset details...</p>
+        <p className="mt-2 text-xs text-text-secondary">Loading equipment details...</p>
       </div>
     );
   }
@@ -269,12 +271,12 @@ export const AssetDetail: React.FC = () => {
     return (
       <div className="max-w-md mx-auto py-16 text-center space-y-3">
         <ShieldAlert className="h-10 w-10 text-status-danger mx-auto" />
-        <h2 className="text-base font-bold text-text-primary">Asset Not Found or Inaccessible</h2>
+        <h2 className="text-base font-bold text-text-primary">Equipment Not Found</h2>
         <p className="text-xs text-text-secondary">
-          {errorMessage || `No asset found with identifier ${id}.`}
+          {errorMessage || "No matching equipment record was found."}
         </p>
         <Link to="/assets" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Return to Asset Registry
+          Back to Equipment List
         </Link>
       </div>
     );
@@ -301,7 +303,7 @@ export const AssetDetail: React.FC = () => {
               </h1>
               <Badge variant="info">{asset.condition}</Badge>
               <span className="font-mono text-3xs text-text-secondary tabular-nums">
-                ETag: &quot;{asset.version}&quot;
+                Record version v{asset.version}
               </span>
             </div>
             <p className="text-xs text-text-secondary">{asset.description}</p>
@@ -355,11 +357,11 @@ export const AssetDetail: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <span className="block text-3xs text-text-secondary">Asset UUID</span>
+                <span className="block text-3xs text-text-secondary">Equipment Reference</span>
                 <span className="font-mono text-3xs text-text-primary break-all">{asset.id}</span>
               </div>
               <div>
-                <span className="block text-3xs text-text-secondary">Registered At (UTC)</span>
+                <span className="block text-3xs text-text-secondary">Registered</span>
                 <span className="text-text-primary">
                   {new Date(asset.createdAt).toLocaleString()}
                 </span>
@@ -393,13 +395,13 @@ export const AssetDetail: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <span className="block text-3xs text-text-secondary">Current Custodian UUID</span>
+                <span className="block text-3xs text-text-secondary">Current Custodian</span>
                 <span className="font-mono text-xs text-text-primary break-all">
                   {asset.custodianId || "Unassigned Stock"}
                 </span>
               </div>
               <div>
-                <span className="block text-3xs text-text-secondary">Assigned Technician UUID</span>
+                <span className="block text-3xs text-text-secondary">Assigned Technician</span>
                 <span className="font-mono text-xs text-text-primary break-all">
                   {asset.technicianId || "Unassigned"}
                 </span>
@@ -416,9 +418,13 @@ export const AssetDetail: React.FC = () => {
               onCustodyNoteChange={setCustodyNote}
               onSubmitCustody={handleCustodyTransfer}
               techAssignId={techAssignId}
+              selectedTechEntry={selectedTechEntry}
               techAssignNote={techAssignNote}
               isSubmittingTech={isSubmittingTech}
-              onTechAssignIdChange={setTechAssignId}
+              onTechAssignChange={(nextId, entry) => {
+                setTechAssignId(nextId);
+                setSelectedTechEntry(entry);
+              }}
               onTechAssignNoteChange={setTechAssignNote}
               onSubmitTech={handleTechnicianAssignment}
             />

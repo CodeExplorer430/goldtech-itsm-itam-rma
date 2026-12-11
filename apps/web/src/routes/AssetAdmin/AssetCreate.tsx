@@ -97,23 +97,23 @@ export const AssetCreate: React.FC = () => {
       if (err instanceof ApiError) {
         if (err.status === 404) {
           setErrorMessage(
-            "Asset registration endpoint (POST /api/v1/assets) is not enabled on this backend instance (HTTP 404)."
+            "Equipment registration is not enabled on this server."
           );
         } else if (err.status === 403) {
           setErrorMessage(
             formatApiError(
               err,
-              "Permission denied (HTTP 403): AssetAdmin role is required to register internal IT assets."
+              "Equipment administrator permission is required to register company equipment."
             )
           );
         } else if (err.status === 401) {
-          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
+          setErrorMessage("Your session expired. Please sign in again.");
         } else {
-          setErrorMessage(formatApiError(err, "Asset registration failed."));
+          setErrorMessage(formatApiError(err, "Could not register equipment."));
         }
       } else {
         setErrorMessage(
-          "Unable to reach the asset registry API. Please retry shortly."
+          "Could not reach the server. Please try again shortly."
         );
       }
     } finally {
@@ -129,9 +129,9 @@ export const AssetCreate: React.FC = () => {
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
-          <h1 className="text-lg font-bold text-text-primary">Register Internal IT Asset</h1>
+          <h1 className="text-lg font-bold text-text-primary">Register Company Equipment</h1>
           <p className="text-xs text-text-secondary">
-            Registers company-owned equipment in the authoritative ITAM registry. Service tag and QR token are server-assigned.
+            Add company-owned equipment to the equipment list. Service tags and QR labels are assigned automatically.
           </p>
         </div>
       </div>
@@ -143,8 +143,7 @@ export const AssetCreate: React.FC = () => {
         >
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
           <div className="leading-relaxed">
-            <strong className="font-semibold">AssetAdmin Role Required:</strong> Your current session does not hold the{" "}
-            <span className="font-mono">AssetAdmin</span> role. Submitting this form will be rejected by server policy (HTTP 403).
+            <strong className="font-semibold">Equipment Administrator Required:</strong> Your account cannot register company equipment.
           </div>
         </div>
       )}
