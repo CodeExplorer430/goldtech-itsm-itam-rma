@@ -1,15 +1,48 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Goldtech.Api.Ai;
 
 // The existing type name remains compatible with the pilot's adapter registration and tests.
-public sealed class OllamaDraftService(HttpClient http, IConfiguration config, DraftProviderCircuit? circuit = null, IHostEnvironment? host = null, ILogger<OllamaDraftService>? log = null) : IAiDocumentDraftService
+public sealed partial class OllamaDraftService(HttpClient http, IConfiguration config, DraftProviderCircuit? circuit = null, IHostEnvironment? host = null, ILogger<OllamaDraftService>? log = null) : IAiDocumentDraftService
 {
     private readonly DraftProviderCircuit breaker = circuit ?? new();
+
+    [GeneratedRegex(@"\A(?:[0-9]+(?:\.[0-9]+)?(?:ms|s|m|h))+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex SafeDurationHeader();
+
+    private static long? SafeHeaderLong(HttpResponseHeaders headers, string name) =>
+        headers.TryGetValues(name, out var values) && long.TryParse(values.FirstOrDefault()?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : null;
+
+    private static string? SafeHeaderDuration(HttpResponseHeaders headers, string name)
+    {
+        if (!headers.TryGetValues(name, out var values)) return null;
+        var raw = values.FirstOrDefault()?.Trim();
+        return raw is { Length: > 0 and <= 32 } && SafeDurationHeader().IsMatch(raw) ? raw : null;
+    }
+
+    private sealed record QuotaHints(long? RemainingRequests, long? RemainingTokens, string? ResetRequests, string? ResetTokens)
+    {
+        public bool Any => RemainingRequests is not null || RemainingTokens is not null || ResetRequests is not null || ResetTokens is not null;
+    }
+
+    private static (int? Prompt, int? Completion, int? Reasoning) ReadUsage(JsonElement root)
+    {
+        if (!root.TryGetProperty("usage", out var usage) || usage.ValueKind != JsonValueKind.Object) return (null, null, null);
+        static int? TryInt(JsonElement obj, string prop) =>
+            obj.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var value) && value >= 0 ? value : null;
+        var reasoning = usage.TryGetProperty("completion_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object
+            ? TryInt(details, "reasoning_tokens") ?? TryInt(usage, "reasoning_tokens")
+            : TryInt(usage, "reasoning_tokens");
+        return (TryInt(usage, "prompt_tokens"), TryInt(usage, "completion_tokens"), reasoning);
+    }
     public async Task<ModelDraft> DraftAsync(DraftInput input, CancellationToken ct)
     {
         var resolved = DraftProvider.Resolve(config);
@@ -72,6 +105,13 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
                 httpStatus = (int)response.StatusCode;
                 var requested = response.Headers.RetryAfter?.Delta ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow);
                 retryAfter = requested is { } asked ? (long)Math.Ceiling(Math.Max(0, asked.TotalSeconds)) : null;
+                // Fixed numeric/duration quota hints only; anything else in a provider header is ignored, never logged.
+                var quota = provider == "ollama" ? null : new QuotaHints(
+                    SafeHeaderLong(response.Headers, "x-ratelimit-remaining-requests"), SafeHeaderLong(response.Headers, "x-ratelimit-remaining-tokens"),
+                    SafeHeaderDuration(response.Headers, "x-ratelimit-reset-requests"), SafeHeaderDuration(response.Headers, "x-ratelimit-reset-tokens"));
+                if (quota is { Any: true } && !response.IsSuccessStatusCode)
+                    log?.LogInformation("AI draft provider quota provider={Provider} model={Model} http_status={HttpStatus} ratelimit_remaining_requests={RemainingRequests} ratelimit_remaining_tokens={RemainingTokens} ratelimit_reset_requests={ResetRequests} ratelimit_reset_tokens={ResetTokens}",
+                        provider, model, httpStatus, quota.RemainingRequests, quota.RemainingTokens, quota.ResetRequests, quota.ResetTokens);
                 if (response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500)
                 {
                     if (attempt == 2) throw new AiDraftFailure("ai_unavailable", 503);
@@ -104,6 +144,15 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
                 if (status is not ("suggested" or "needs_clarification") || suggestion is null) throw Invalid("bad_status");
                 if (suggestion.Contains("<think>", StringComparison.OrdinalIgnoreCase) || suggestion.Contains("</think>", StringComparison.OrdinalIgnoreCase)) throw Invalid("leaked_reasoning");
                 if (suggestion.Length > 6000) throw Invalid("too_long");
+                if (provider != "ollama")
+                {
+                    var (promptTokens, completionTokens, reasoningTokens) = ReadUsage(outer.RootElement);
+                    // Wire evidence for qualification: exactly what was sent and what the provider metered. No text, no reasoning, no key.
+                    log?.LogInformation("AI draft completed provider={Provider} model={Model} response_format={ResponseFormat} reasoning_effort={ReasoningEffort} reasoning_format={ReasoningFormat} max_completion_tokens={MaxCompletionTokens} options_sha256={OptionsSha256} http_status={HttpStatus} prompt_tokens={PromptTokens} completion_tokens={CompletionTokens} reasoning_tokens={ReasoningTokens} ratelimit_remaining_requests={RemainingRequests} ratelimit_remaining_tokens={RemainingTokens} ratelimit_reset_requests={ResetRequests} ratelimit_reset_tokens={ResetTokens}",
+                        provider, model, hosted["response_format"] is { } rf ? JsonSerializer.SerializeToNode(rf)?["type"]?.GetValue<string>() : null,
+                        resolved.SentReasoningEffort, resolved.SentReasoningFormat, resolved.OutputTokens, QualificationBinding.OptionsSha256(resolved), httpStatus,
+                        promptTokens, completionTokens, reasoningTokens, quota?.RemainingRequests, quota?.RemainingTokens, quota?.ResetRequests, quota?.ResetTokens);
+                }
                 breaker.Success();
                 return new(status, suggestion, new(provider, external, model, config["Ai:ModelVersion"], DateTimeOffset.UtcNow, clock.Elapsed.TotalMilliseconds, QualificationBinding.Label(resolved, config, host?.EnvironmentName), EditPolicy: EditPolicy.SafetyPolicyVersion(policy)));
             }
