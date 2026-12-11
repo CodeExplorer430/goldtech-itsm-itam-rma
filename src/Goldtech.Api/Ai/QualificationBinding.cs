@@ -17,7 +17,7 @@ public sealed record QualificationResult(bool Qualified, string Reason);
 // integers as integers, null as null, non-ASCII not escaped, only " \ and control characters escaped (as Python's ensure_ascii=False does).
 //   prompt_sha256  = SHA-256 of the UTF-8 bytes of the system prompt text for the resolved edit policy (EditPolicy.Prompt).
 //   options_sha256 = SHA-256 of canonical {provider, model, temperature, token_parameter, max_completion_tokens, reasoning_effort (null when not sent),
-//                    response_format (as sent; for ollama the `format` schema), edit_policy, safety_policy_version}.
+//                    reasoning_format (null when not sent), response_format (as sent; for ollama the `format` schema), edit_policy, safety_policy_version}.
 //   binding_sha256 = SHA-256 of canonical JSON of the record without schema, status, _comment and binding_sha256.
 public static partial class QualificationBinding
 {
@@ -49,6 +49,7 @@ public static partial class QualificationBinding
         ["token_parameter"] = p.Spec.TokenParameter,
         ["max_completion_tokens"] = p.OutputTokens,
         ["reasoning_effort"] = p.SentReasoningEffort,
+        ["reasoning_format"] = p.SentReasoningFormat,
         ["response_format"] = JsonSerializer.SerializeToNode(DraftWire.ResponseFormat(p)),
         ["edit_policy"] = p.Policy == EditMode.Bounded ? "bounded" : "punctuation",
         ["safety_policy_version"] = EditPolicy.SafetyPolicyVersion(p.Policy)
