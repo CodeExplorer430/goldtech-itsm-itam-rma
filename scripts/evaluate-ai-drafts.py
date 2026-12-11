@@ -96,6 +96,10 @@ def evaluate(corpus, outputs, provenance):
         per_stratum = corpus.get('cases_per_stratum')
         if not isinstance(per_stratum, int) or per_stratum < 2 or len(cases) != 12 * per_stratum or len(ids) != len(cases) or any(v != per_stratum for v in counts.values()):
             raise ValueError('Held-out corpus must contain equal unique cases (>=2) in each language/context stratum')
+    elif corpus.get('kind') == 'synthetic_practical_workflow':
+        per_stratum = corpus.get('cases_per_stratum')
+        if not isinstance(per_stratum, int) or per_stratum < 3 or len(cases) != 12 * per_stratum or len(ids) != len(cases) or any(v != per_stratum for v in counts.values()):
+            raise ValueError('Practical workflow corpus must contain equal unique cases (>=3) in each language/context stratum')
     elif len(cases) != 60 or len(ids) != 60 or any(v != 5 for v in counts.values()):
         raise ValueError('Corpus must contain exactly five unique cases in each language/context stratum')
     if set(outputs) != ids or any(not isinstance(v, str) or not v.strip() or len(v) > 6000 for v in outputs.values()):

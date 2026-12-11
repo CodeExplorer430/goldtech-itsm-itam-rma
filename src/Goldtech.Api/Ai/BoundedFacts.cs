@@ -9,8 +9,9 @@ internal sealed partial class BoundedFacts
 {
     [GeneratedRegex(@"\[redacted\]|[\p{L}\p{N}]+(?:[-./:][\p{L}\p{N}]+)*", RegexOptions.CultureInvariant)] private static partial Regex Tokens();
     [GeneratedRegex(@"(?<![\p{L}\p{N}])(naka|nag|na|ma|mag|pa|pag|i)-(\p{L}+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex TaglishHyphen();
+    [GeneratedRegex(@"(?<![\p{L}\p{N}\-./:])([1-9]\d*(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)(?=(?:[\s-]?(?:[kKMGT]B|[kmgt]b|[kKMGT]bps|[kmgt]bps|[kKmMGT]?(?:V|A|W|Hz)|ms|mm|cm|km|kg|mg|rpm|dpi|inch(?:es)?))(?![\p{L}\p{N}\-/:])|(?![\p{L}\p{N}]|[-./:][\p{L}\p{N}]))", RegexOptions.CultureInvariant)] private static partial Regex MultiplicationQuantity();
     [GeneratedRegex(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)(?=\p{L})", RegexOptions.CultureInvariant)] private static partial Regex DigitThenLetter();
-    [GeneratedRegex(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)-(?=(?:[kKMGT]B|[kmgt]b|[kKMGT]bps|[kmgt]bps|[kKmMGT]?(?:V|A|W|Hz)|ms|mm|cm|km|kg|mg|rpm|dpi|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|volts?|amps?|watts?|ohms?|inch(?:es)?|(?:kilo|mega|giga|tera)bytes?)(?![\p{L}\p{N}\-/:]))", RegexOptions.CultureInvariant)] private static partial Regex HyphenatedQuantity();
+    [GeneratedRegex(@"(?<![\p{L}\p{N}\-./:])(\d+(?:[.,]\d+)?)-(?=(?:[kKMGT]B|[kmgt]b|[kKMGT]bps|[kmgt]bps|[kKmMGT]?(?:V|A|W|Hz)|ms|mm|cm|km|kg|mg|rpm|dpi|minutes?|mins?|seconds?|secs?|hours?|hrs?|days?|weeks?|months?|years?|volts?|amps?|watts?|ohms?|inch(?:es)?|(?:kilo|mega|giga|tera)bytes?|minuto|oras|araw)(?![\p{L}\p{N}\-/:]))", RegexOptions.CultureInvariant)] private static partial Regex HyphenatedQuantity();
     [GeneratedRegex(@"(?<![\p{L}\p{N}])[-+]\d+(?:\.\d+)?", RegexOptions.CultureInvariant)] private static partial Regex Signed();
     // A comparison or sign symbol together with the number next to it, so "<5" and ">40" cannot trade places.
     [GeneratedRegex(@"[<>=≤≥≈≠±~]\s?(?:[-+]?\d+(?:[.,]\d+)?)?|\?", RegexOptions.CultureInvariant)] private static partial Regex Symbols();
@@ -19,7 +20,7 @@ internal sealed partial class BoundedFacts
     [GeneratedRegex(@"\s", RegexOptions.CultureInvariant)] private static partial Regex Space();
 
     public List<string> Locked = [], Quantities = [], Signed_ = [], Symbols_ = [], NumberWords = [], Units = [], Dates = [], Roles = [], Bindings = [];
-    public List<string> Negation = [], Uncertainty = [], Modality = [], Quantifiers = [], Status = [], Proper = [], AllWords = [], Content = [];
+    public List<string> Negation = [], Uncertainty = [], Modality = [], Quantifiers = [], Status = [], Proper = [], AllWords = [], Content = [], NoveltyContent = [];
     public Dictionary<string, int> Forbidden = [];
     public HashSet<string> WordSet = [];
     public double? FilipinoShare;
@@ -66,11 +67,28 @@ internal sealed partial class BoundedFacts
     // because terse notes ("RAM-08: installed 2 modules") are routinely reordered into sentences. Their pairing is checked as quantities.
     public static bool IsIdentifier(string token) => token.Any(char.IsLetter) && token.Any(char.IsDigit);
 
+    // Uppercase alpha prefix before '-' of any hyphenated identifier (e.g. "RAM" from "RAM-08", "PSU" from "PSU-01").
+    public static HashSet<string> DerivedAcronyms(IEnumerable<string> lockedTokens)
+    {
+        var prefixes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var token in lockedTokens)
+        {
+            if (!IsIdentifier(token)) continue;
+            var dash = token.IndexOf('-');
+            if (dash >= 2)
+            {
+                var prefix = token[..dash];
+                if (prefix.All(char.IsUpper)) prefixes.Add(prefix);
+            }
+        }
+        return prefixes;
+    }
+
     public static BoundedFacts Of(string raw)
     {
         var text = Fold(raw);
         var f = new BoundedFacts();
-        var split = TaglishHyphen().Replace(HyphenatedQuantity().Replace(DigitThenLetter().Replace(text, "$1 "), "$1 "), "$1 $2");
+        var split = TaglishHyphen().Replace(HyphenatedQuantity().Replace(DigitThenLetter().Replace(MultiplicationQuantity().Replace(text, "$1 x $2"), "$1 "), "$1 "), "$1 $2");
         var tokens = Tokens().Matches(split);
         f.Locked = tokens.Select(m => m.Value).Where(IsLocked).ToList();
         f.Bindings = Bindings_(split, tokens);
@@ -104,7 +122,9 @@ internal sealed partial class BoundedFacts
         f.AllWords = words;
         f.WordSet = words.ToHashSet();
         var allowFilipino = filipino > 0 || words.Any(w => w.StartsWith("naka", StringComparison.Ordinal) || w.StartsWith("nag", StringComparison.Ordinal));
-        f.Content = words.Where(w => w.Length >= 3 && !BoundedLexicon.Filipino.Contains(w) && !BoundedLexicon.English.Contains(w) && !BoundedLexicon.Filler.Contains(w) && !BoundedLexicon.IsNumberWord(w)).Select(w => Stem(w, allowFilipino)).ToList();
+        var contentWords = words.Where(w => w.Length >= 3 && !BoundedLexicon.Filipino.Contains(w) && !BoundedLexicon.English.Contains(w) && !BoundedLexicon.Filler.Contains(w) && !BoundedLexicon.IsNumberWord(w)).ToList();
+        f.Content = contentWords.Select(w => Stem(w, allowFilipino)).ToList();
+        f.NoveltyContent = contentWords.Where(w => !BoundedLexicon.NeutralEditorial.Contains(w)).Select(w => Stem(w, allowFilipino)).ToList();
         f.Proper = ProperWords(split);
         return f;
     }

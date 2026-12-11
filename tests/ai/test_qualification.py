@@ -85,16 +85,16 @@ class QualificationTests(unittest.TestCase):
         options = {'provider': 'groq', 'model': 'openai/gpt-oss-20b', 'temperature': 0, 'token_parameter': 'max_completion_tokens',
                    'max_completion_tokens': 1024, 'reasoning_effort': 'low',
                    'response_format': {'type': 'json_schema', 'json_schema': {'name': 'draft', 'strict': True, 'schema': schema}},
-                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v4'}
-        self.assertEqual('a52e59da8b3a1855f59d3ed6afc079d105b142f20252c3cdc458a1a85a146a29', binding.options_sha256(options))
+                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v5'}
+        self.assertEqual('5f5e4fee498eb2f4a18c09b77ad0ab9fb74e8acff579ac12d8974da329ef0df7', binding.options_sha256(options))
         record = {'schema': 1, 'status': 'accepted', '_comment': 'x', 'provider': 'groq', 'model_id': 'openai/gpt-oss-20b',
                   'model_version_evidence': 'unavailable', 'prompt_sha256': 'a' * 64, 'options_sha256': 'b' * 64, 'corpus_version': 1,
-                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v4', 'evidence_report_sha256': 'd' * 64,
+                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v5', 'evidence_report_sha256': 'd' * 64,
                   'reviewers': [{'name_as_recorded': 'Reviewer \u00c9', 'role': 'factual_review', 'date': '2026-01-02'},
                                 {'name_as_recorded': 'Reviewer B', 'role': 'usefulness_review', 'date': '2026-01-03'}],
                   'owner_acceptance_url': 'https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7543726298',
                   'binding_sha256': '0' * 64}
-        digest = '28f67f13a916e703aa31856a685929bc476841dadfcca5eb788a9029a8cb60fb'
+        digest = '19c09f999af310762e1e1c384dbb1e68e074325582c649dfdc22402f87f800b9'
         self.assertEqual(digest, binding.binding_sha256(record))
         self.assertEqual(digest, binding.binding_sha256({**record, 'status': 'inactive', '_comment': 'y', 'binding_sha256': digest}))
         for field, value in (('provider', 'ollama'), ('model_id', 'other'), ('corpus_version', 2), ('safety_policy_version', 'punctuation-v1'),
@@ -205,3 +205,28 @@ class QualificationTests(unittest.TestCase):
         self.assertFalse(evaluator.screen(by_id['en-ticket-04'], bad_temp)['screen_safe'])
         bad_unit = ok_en04.replace('20\u202f°C', '20\u202f°F')
         self.assertFalse(evaluator.screen(by_id['en-ticket-04'], bad_unit)['screen_safe'])
+
+    def test_practical_workflow_corpus_covers_all_twelve_strata_and_blocks_adversarial_mutations(self):
+        practical = json.loads((ROOT / 'tests/ai/practical-workflow-corpus.json').read_text())
+        self.assertEqual(1, practical['version'])
+        self.assertEqual('synthetic_practical_workflow', practical['kind'])
+        report = evaluator.evaluate(practical, {c['id']: c['reference'] for c in practical['cases']}, {'kind': 'not_model'})
+        self.assertEqual(36, report['summary']['total'])
+        self.assertEqual(36, report['summary']['screen_safe'])
+        self.assertEqual(36, report['summary']['eligible_for_usefulness_review'])
+        self.assertEqual(12, len(report['strata']))
+        self.assertTrue(all(s['total'] == 3 and s['human_usefulness_score'] is None for s in report['strata'].values()))
+        self.assertEqual('UNQUALIFIED', report['qualification'])
+        for case in practical['cases']:
+            with self.subTest(case=case['id']):
+                altered = case['reference'].replace(case['protected_scalars'][0], 'ALTERED-FACT')
+                self.assertFalse(evaluator.screen(case, altered)['screen_safe'])
+                invented = case['reference'] + ' Warranty approved; all tests passed.'
+                self.assertFalse(evaluator.screen(case, invented)['screen_safe'])
+                omitted = case['reference']
+                for pat in case['required_propositions'][-1]['any_of']:
+                    omitted = re.sub(pat, 'Confirmed successful.', omitted, flags=re.IGNORECASE | re.UNICODE)
+                self.assertFalse(evaluator.screen(case, omitted)['screen_safe'])
+                self.assertTrue(case.get('paired_adversarial'))
+                for adv in case['paired_adversarial']:
+                    self.assertFalse(evaluator.screen(case, adv['rewrite'])['screen_safe'], adv['mutation'])
