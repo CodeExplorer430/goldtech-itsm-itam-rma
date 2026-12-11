@@ -38,6 +38,9 @@ public sealed class DemoTicketApi : ITicketApi
 
     public ApiError? NextError { get; set; }
 
+    /// <summary>When true, ClaimAsync treats tickets assigned to other technicians as visible (supervisor scope) instead of privacy-safe 404.</summary>
+    public bool CallerIsSupervisor { get; set; }
+
     public int WriteCount { get; private set; }
 
     /// <summary>Draft origins retained by accepted AI drafts (demo mirror of the server's immutable record).</summary>
@@ -73,6 +76,17 @@ public sealed class DemoTicketApi : ITicketApi
             var t = _tickets[id];
             _tickets[id] = t with { TechnicianId = OtherTechnician, Status = TicketStatus.Assigned, Version = t.Version + 1, ETag = $"\"{t.Version + 1}\"" };
             _history[id].Add(new HistoryEntry(++_eventId, OtherTechnician, "claim", null, DateTimeOffset.UtcNow));
+        }
+    }
+
+    /// <summary>Simulates the ticket already being assigned to the signed-in demo technician.</summary>
+    public void AssignToSelf(Guid id)
+    {
+        lock (_gate)
+        {
+            var t = _tickets[id];
+            _tickets[id] = t with { TechnicianId = TechnicianId, Status = TicketStatus.Assigned, Version = t.Version + 1, ETag = $"\"{t.Version + 1}\"" };
+            _history[id].Add(new HistoryEntry(++_eventId, TechnicianId, "assign", null, DateTimeOffset.UtcNow));
         }
     }
 
@@ -168,6 +182,11 @@ public sealed class DemoTicketApi : ITicketApi
                 return ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found"));
             }
 
+            if (ticket.TechnicianId is not null && ticket.TechnicianId != TechnicianId && !CallerIsSupervisor)
+            {
+                return ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.NotFound, Code: "not_found"));
+            }
+
             var signature = $"claim|{id}|{etag}|{note ?? string.Empty}";
             if (_replay.TryGetValue(key, out var prior))
             {
@@ -249,6 +268,11 @@ public sealed class DemoTicketApi : ITicketApi
         Guid id, string diagnosis, string evidence, string etag, string key, CancellationToken ct,
         string causeStatus = TicketPresentation.ConfirmedCause, string outcomeStatus = TicketPresentation.VerifiedResolved)
     {
+        if (string.IsNullOrWhiteSpace(causeStatus) || string.IsNullOrWhiteSpace(outcomeStatus))
+        {
+            return Task.FromResult(ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.Validation, Code: "verification_status_required")));
+        }
+
         if (!TicketPresentation.CauseStatuses.Contains(causeStatus) || !TicketPresentation.OutcomeStatuses.Contains(outcomeStatus))
         {
             return Task.FromResult(ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.Validation, Code: "invalid_diagnosis")));

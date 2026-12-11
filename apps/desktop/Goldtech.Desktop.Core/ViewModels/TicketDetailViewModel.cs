@@ -234,7 +234,9 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     public bool CanOpenAiEditor => CanDocument && IsAiUsable && !string.IsNullOrWhiteSpace(NewWorkLog);
 
     public string DiagnosisSummary => VerifiedDiagnosis is { } d
-        ? $"Verified {d.At:g} (cycle {d.WorkCycle}) · {d.CauseStatusLabel} · {d.OutcomeStatusLabel}: {d.Text}"
+        ? d.HasExplicitVerification
+            ? $"Verified {d.At:g} (cycle {d.WorkCycle}) · {d.CauseStatusLabel} · {d.OutcomeStatusLabel}: {d.Text}"
+            : $"Recorded {d.At:g} (cycle {d.WorkCycle}, legacy status unverified) · {d.CauseStatusLabel} · {d.OutcomeStatusLabel}: {d.Text}"
         : _diagnosisWithheld ? "Diagnosis details are not shown to you for this ticket." : "No verified diagnosis saved for this work cycle.";
 
     private bool _diagnosisWithheld;
@@ -273,7 +275,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
             {
                 return VerifiedDiagnosis.OutcomeStatus == TicketPresentation.Unresolved
                     ? "Current verification result is Still unresolved. Save a fixed, workaround, or could-not-reproduce verification before resolving."
-                    : "Current verification result is not recorded for this work cycle. Save a fixed, workaround, or could-not-reproduce verification before resolving.";
+                    : "Current verification status is not recorded (legacy). Save a fresh verification with a fixed, workaround, or could-not-reproduce outcome before resolving.";
             }
 
             if (IsFindingsDirty || !string.IsNullOrWhiteSpace(DiagnosisText) || !string.IsNullOrWhiteSpace(EvidenceText))

@@ -55,7 +55,7 @@ public sealed record ApiError(ApiErrorKind Kind, string? CorrelationId = null, s
                 ApiErrorKind.NotFound => "The record was not found or is no longer accessible.",
                 ApiErrorKind.StaleVersion => "The ticket was changed by someone else. Reload the latest version, then review your input.",
                 ApiErrorKind.Rejected => RejectedMessage(),
-                ApiErrorKind.Validation => "The server rejected the input. Check the fields and try again.",
+                ApiErrorKind.Validation => ValidationMessage(),
                 ApiErrorKind.RateLimited => "Too many attempts. Wait a moment and try again.",
                 ApiErrorKind.Network => "The server cannot be reached. Check the connection and retry.",
                 ApiErrorKind.Timeout => "The request timed out. Retry.",
@@ -64,6 +64,12 @@ public sealed record ApiError(ApiErrorKind Kind, string? CorrelationId = null, s
             return CorrelationId is null ? text : $"{text} (ref {CorrelationId})";
         }
     }
+
+    private string ValidationMessage() => Code switch
+    {
+        "verification_status_required" => "Select a cause status and verification outcome, then submit again.",
+        _ => "The server rejected the input. Check the fields and try again.",
+    };
 
     private string RejectedMessage() => Code switch
     {

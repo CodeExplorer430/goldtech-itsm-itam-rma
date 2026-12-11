@@ -23,6 +23,7 @@ public static class TicketPresentation
     public const string WaitingForVendor = "WaitingForVendor";
     public const string FurtherCheckingNeeded = "FurtherCheckingNeeded";
 
+    public const string LegacyUnknown = "LegacyUnknown";
     public const string LegacyUnrecordedLabel = "Not recorded (legacy)";
 
     public static readonly IReadOnlySet<string> CauseStatuses = new HashSet<string>(StringComparer.Ordinal)
@@ -42,6 +43,9 @@ public static class TicketPresentation
 
     public static bool IsResolutionEligibleOutcome(string? outcome) =>
         outcome is not null && ResolutionEligibleOutcomes.Contains(outcome);
+
+    public static bool HasExplicitVerification(string? cause, string? outcome) =>
+        cause is not null && CauseStatuses.Contains(cause) && outcome is not null && OutcomeStatuses.Contains(outcome);
 
     public static readonly IReadOnlySet<string> PendingReasons = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -67,6 +71,7 @@ public static class TicketPresentation
         ConfirmedCause => "Confirmed cause",
         CauseUnconfirmed => "Cause not confirmed",
         NotApplicable => "Not applicable — setup or maintenance",
+        LegacyUnknown => LegacyUnrecordedLabel,
         _ => LegacyUnrecordedLabel,
     };
 
@@ -76,6 +81,7 @@ public static class TicketPresentation
         WorkaroundApplied => "Temporary workaround",
         NotReproduced => "Could not reproduce",
         Unresolved => "Still unresolved",
+        LegacyUnknown => LegacyUnrecordedLabel,
         _ => LegacyUnrecordedLabel,
     };
 
@@ -177,6 +183,8 @@ public sealed record Diagnosis(
     public string CauseStatusLabel => TicketPresentation.CauseStatusLabel(CauseStatus);
 
     public string OutcomeStatusLabel => TicketPresentation.OutcomeStatusLabel(OutcomeStatus);
+
+    public bool HasExplicitVerification => TicketPresentation.HasExplicitVerification(CauseStatus, OutcomeStatus);
 }
 
 /// <summary>Immutable audit entry. Work logs are entries with action <c>worklogs</c>.</summary>
@@ -192,7 +200,7 @@ public sealed record HistoryEntry(long Id, Guid ActorId, string Action, string? 
     public string Summary => Action switch
     {
         WorkLogAction or "findings" => Text ?? string.Empty,
-        "diagnosis" => "Verification recorded",
+        "diagnosis" => FormatDiagnosisSummary(Text),
         "assign" => "Assigned to technician",
         "claim" => "Claimed by technician",
         "pending" => "Pending status updated",
@@ -203,6 +211,43 @@ public sealed record HistoryEntry(long Id, Guid ActorId, string Action, string? 
         "create" => "Ticket created",
         _ => Action,
     };
+
+    private static string FormatDiagnosisSummary(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return $"Diagnosis recorded · {TicketPresentation.LegacyUnrecordedLabel}";
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                return $"Diagnosis recorded · {TicketPresentation.LegacyUnrecordedLabel}";
+            }
+
+            var cause = ReadStringProperty(doc.RootElement, "CauseStatus", "causeStatus");
+            var outcome = ReadStringProperty(doc.RootElement, "OutcomeStatus", "outcomeStatus");
+            return TicketPresentation.HasExplicitVerification(cause, outcome)
+                ? $"Verification recorded · {TicketPresentation.CauseStatusLabel(cause)} · {TicketPresentation.OutcomeStatusLabel(outcome)}"
+                : $"Diagnosis recorded · {TicketPresentation.CauseStatusLabel(cause)} · {TicketPresentation.OutcomeStatusLabel(outcome)}";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return $"Diagnosis recorded · {TicketPresentation.LegacyUnrecordedLabel}";
+        }
+    }
+
+    private static string? ReadStringProperty(System.Text.Json.JsonElement obj, string pascalName, string camelName)
+    {
+        if (obj.TryGetProperty(pascalName, out var prop) || obj.TryGetProperty(camelName, out prop))
+        {
+            return prop.ValueKind == System.Text.Json.JsonValueKind.String ? prop.GetString() : null;
+        }
+
+        return null;
+    }
 }
 
 /// <summary>Everything the workspace needs for one ticket, read consistently by the API adapter.</summary>

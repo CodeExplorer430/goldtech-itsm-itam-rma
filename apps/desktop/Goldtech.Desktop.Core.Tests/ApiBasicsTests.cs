@@ -30,6 +30,16 @@ public class ApiBasicsTests
         Assert.Contains("verified diagnosis", new ApiError(ApiErrorKind.Rejected, Code: "diagnosis_required").UserMessage);
     }
 
+    [Fact]
+    public void Verification_status_required_has_specific_validation_message()
+    {
+        var specific = new ApiError(ApiErrorKind.Validation, Code: "verification_status_required").UserMessage;
+        var generic = new ApiError(ApiErrorKind.Validation, Code: "invalid_diagnosis").UserMessage;
+
+        Assert.Equal("Select a cause status and verification outcome, then submit again.", specific);
+        Assert.Equal("The server rejected the input. Check the fields and try again.", generic);
+    }
+
     [Theory]
     [InlineData("https://localhost:7443", true)]
     [InlineData("https://api.example.test/base", false)]

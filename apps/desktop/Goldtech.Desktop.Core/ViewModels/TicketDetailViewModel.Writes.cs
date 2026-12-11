@@ -26,6 +26,8 @@ public sealed partial class TicketDetailViewModel
     /// <param name="Shown">Clears the input that is still waiting for it.</param>
     private sealed record Sent(string ETag, string Key, long After, Func<string?, bool> Shows, Action Shown);
 
+    private static readonly JsonSerializerOptions AuditJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
     private sealed record DiagnosisAudit(string? Text, string? Evidence, string? CauseStatus = null, string? OutcomeStatus = null);
 
     private sealed record PendingAudit(string? pendingReason, string? pendingNote);
@@ -123,9 +125,14 @@ public sealed partial class TicketDetailViewModel
 
     private static bool IsPending(string? json, string? reason, string? note)
     {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
         try
         {
-            return JsonSerializer.Deserialize<PendingAudit>(json ?? "null") is { } record
+            return JsonSerializer.Deserialize<PendingAudit>(json, AuditJsonOptions) is { } record
                 && record.pendingReason == reason
                 && record.pendingNote == note;
         }
@@ -171,9 +178,14 @@ public sealed partial class TicketDetailViewModel
     /// <summary>The server's history keeps a diagnosis as its serialized record, so text, evidence, cause and outcome can be compared.</summary>
     private static bool IsDiagnosis(string? json, string diagnosis, string evidence, string causeStatus, string outcomeStatus)
     {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
         try
         {
-            return JsonSerializer.Deserialize<DiagnosisAudit>(json ?? "null") is { } record
+            return JsonSerializer.Deserialize<DiagnosisAudit>(json, AuditJsonOptions) is { } record
                 && record.Text == diagnosis
                 && record.Evidence == evidence
                 && record.CauseStatus == causeStatus

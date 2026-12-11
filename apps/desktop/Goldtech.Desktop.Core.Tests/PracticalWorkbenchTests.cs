@@ -74,12 +74,32 @@ public class PracticalWorkbenchTests
         var target = Assert.Single(queue.UnassignedTickets);
         queue.SelectedUnassigned = target;
 
-        demo.AssignToOther(target.Id);
+        demo.AssignToSelf(target.Id);
         await queue.ClaimSelectedCommand.ExecuteAsync(null);
 
         Assert.True(queue.IsUnassignedMode);
         Assert.Empty(queue.UnassignedTickets);
         Assert.Contains("already claimed", queue.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Claim_conflict_privacy_safe_404_when_claimed_by_other_technician_reloads_unassigned_queue_cleanly()
+    {
+        var demo = new DemoTicketApi();
+        var session = TestSupport.SignedInTechnician();
+        var queue = new WorkQueueViewModel(demo, session);
+
+        await queue.ShowUnassignedCommand.ExecuteAsync(null);
+        var target = Assert.Single(queue.UnassignedTickets);
+        queue.SelectedUnassigned = target;
+
+        demo.AssignToOther(target.Id);
+        await queue.ClaimSelectedCommand.ExecuteAsync(null);
+
+        Assert.True(queue.IsUnassignedMode);
+        Assert.Empty(queue.UnassignedTickets);
+        Assert.Contains("not found or is no longer accessible", queue.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("already claimed", queue.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
