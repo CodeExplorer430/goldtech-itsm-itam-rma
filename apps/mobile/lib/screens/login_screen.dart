@@ -97,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
       if (!widget.apiService.isAuthenticated) {
         setState(() {
-          _errorMessage = 'Access denied: Technician role is required to operate this field terminal.';
+          _errorMessage = 'Access denied: Technician or Supervisor role is required to use Goldtech Field.';
         });
         return;
       }
@@ -168,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 const SizedBox(height: 18),
 
                 const Text(
-                  'Goldtech Field Companion',
+                  'Goldtech Field',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 22,
@@ -180,7 +180,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 const SizedBox(height: 6),
 
                 const Text(
-                  'Technician Hardware Inspection & Maintenance Terminal',
+                  'On-site equipment checks and QR lookup',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -320,7 +320,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                 ),
                               )
                             : const Text(
-                                'Sign In to Field Terminal',
+                                'Sign in to Goldtech Field',
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
@@ -333,7 +333,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
                 const SizedBox(height: 22),
                 const Text(
-                  'Authorized Goldtech IT Technicians Only · Fails Closed',
+                  'Authorized Goldtech IT technicians and supervisors only.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 11,

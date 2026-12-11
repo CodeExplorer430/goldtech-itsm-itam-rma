@@ -95,6 +95,7 @@ class MobileApiService {
   bool get isAuthenticated =>
       _authToken != null && _authToken!.isNotEmpty && isFieldRoleAuthorized(_currentRoles);
   bool get hasSessionStorage => _sessionStorage != null;
+  int get sessionEpoch => _sessionEpoch;
 
   void setAuthSession(String? token, {String? username, List<String> roles = const []}) {
     _sessionEpoch++;

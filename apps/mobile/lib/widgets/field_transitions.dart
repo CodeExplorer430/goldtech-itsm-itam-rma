@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Shared-axis style route transition for Field Companion screens.
+/// Shared-axis style route transition for Goldtech Field screens.
 /// Falls back to an instant cut when the OS requests reduced motion.
 class FieldPageRoute<T> extends PageRouteBuilder<T> {
   FieldPageRoute({required WidgetBuilder builder, super.settings})
