@@ -25,6 +25,7 @@ public sealed partial class WorkQueueViewModel : ObservableObject
     private string? _nextCursor;
     private string? _nextUnassignedCursor;
     private CancellationTokenSource? _current;
+    private CancellationTokenSource? _claimCts;
 
     public WorkQueueViewModel(ITicketApi api, SessionState session)
     {
@@ -34,6 +35,11 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         {
             if (e.PropertyName is nameof(SessionState.IsSignedIn) or nameof(SessionState.User))
             {
+                if (!session.IsSignedIn)
+                {
+                    CancelPending();
+                }
+
                 OnPropertyChanged(nameof(CanViewUnassigned));
                 OnPropertyChanged(nameof(CanClaim));
                 RefreshCommand.NotifyCanExecuteChanged();
@@ -124,13 +130,13 @@ public sealed partial class WorkQueueViewModel : ObservableObject
 
     private bool CanShowUnassigned() => CanViewUnassigned;
 
-    [RelayCommand(CanExecute = nameof(IsSessionActive))]
+    [RelayCommand(CanExecute = nameof(IsSessionActive), AllowConcurrentExecutions = true)]
     public Task RefreshAsync() => IsUnassignedMode ? LoadUnassignedAsync(reset: true) : LoadAssignedAsync(reset: true);
 
-    [RelayCommand(CanExecute = nameof(IsSessionActive))]
+    [RelayCommand(CanExecute = nameof(IsSessionActive), AllowConcurrentExecutions = true)]
     private Task LoadMoreAsync() => !HasMore ? Task.CompletedTask : IsUnassignedMode ? LoadUnassignedAsync(reset: false) : LoadAssignedAsync(reset: false);
 
-    [RelayCommand(CanExecute = nameof(IsSessionActive))]
+    [RelayCommand(CanExecute = nameof(IsSessionActive), AllowConcurrentExecutions = true)]
     private Task ShowAssignedAsync()
     {
         StatusMessage = null;
@@ -138,7 +144,7 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         return LoadAssignedAsync(reset: true);
     }
 
-    [RelayCommand(CanExecute = nameof(CanShowUnassigned))]
+    [RelayCommand(CanExecute = nameof(CanShowUnassigned), AllowConcurrentExecutions = true)]
     private Task ShowUnassignedAsync()
     {
         if (!CanViewUnassigned)
@@ -151,7 +157,7 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         return LoadUnassignedAsync(reset: true);
     }
 
-    [RelayCommand(CanExecute = nameof(CanClaim))]
+    [RelayCommand(CanExecute = nameof(CanClaim), AllowConcurrentExecutions = true)]
     private async Task ClaimSelectedAsync()
     {
         if (!CanClaim || SelectedUnassigned is not { } target)
@@ -159,17 +165,34 @@ public sealed partial class WorkQueueViewModel : ObservableObject
             return;
         }
 
+        var sessionGen = _session.Generation;
+        if (!_session.IsCurrentSession(sessionGen))
+        {
+            return;
+        }
+
+        _claimCts?.Cancel();
+        var claimCts = _claimCts = new CancellationTokenSource();
+        var ct = claimCts.Token;
         IsClaiming = true;
         StatusMessage = null;
         try
         {
             var key = _claimKeys.KeyFor($"claim:{target.Id}", target.ETag, string.Empty);
-            var result = await _api.ClaimAsync(target.Id, target.ETag, key, null, CancellationToken.None).ConfigureAwait(true);
+            var result = await _api.ClaimAsync(target.Id, target.ETag, key, null, ct).ConfigureAwait(true);
+            if (ct.IsCancellationRequested || !ReferenceEquals(_claimCts, claimCts) || !_session.IsCurrentSession(sessionGen))
+            {
+                return;
+            }
+
             if (!result.IsSuccess)
             {
                 if (result.Error!.Kind == ApiErrorKind.Unauthorized)
                 {
-                    _session.ReportExpired();
+                    if (!_session.ReportExpiredIfCurrent(sessionGen))
+                    {
+                        return;
+                    }
                 }
 
                 ErrorMessage = result.Error.UserMessage;
@@ -194,21 +217,45 @@ public sealed partial class WorkQueueViewModel : ObservableObject
             Mode = QueueMode.Assigned;
             TicketClaimed?.Invoke(this, claimed);
         }
+        catch (OperationCanceledException)
+        {
+            // cancelled by sign-out, Clear(), or a superseded request
+        }
         finally
         {
-            IsClaiming = false;
+            if (ReferenceEquals(_claimCts, claimCts) && _session.Generation == sessionGen)
+            {
+                _claimCts = null;
+                IsClaiming = false;
+            }
         }
     }
 
     [RelayCommand]
     private void CancelLoad() => _current?.Cancel();
 
+    private void CancelPending()
+    {
+        var current = _current;
+        _current = null;
+        current?.Cancel();
+
+        var claim = _claimCts;
+        _claimCts = null;
+        claim?.Cancel();
+
+        IsLoading = false;
+        IsClaiming = false;
+    }
+
     public void Clear()
     {
-        _current?.Cancel();
+        CancelPending();
         _claimKeys.Reset();
         _loaded.Clear();
         _loadedUnassigned.Clear();
+        Tickets.Clear();
+        UnassignedTickets.Clear();
         _nextCursor = null;
         _nextUnassignedCursor = null;
         SelectedTicket = null;
@@ -216,7 +263,6 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         SearchText = string.Empty;
         StatusFilter = null;
         HasMore = false;
-        IsClaiming = false;
         ErrorMessage = null;
         StatusMessage = null;
         Mode = QueueMode.Assigned;
@@ -226,7 +272,8 @@ public sealed partial class WorkQueueViewModel : ObservableObject
     /// <summary>Latest request wins; an earlier in-flight request is cancelled and its result discarded.</summary>
     private async Task LoadAssignedAsync(bool reset)
     {
-        if (!IsSessionActive())
+        var sessionGen = _session.Generation;
+        if (!_session.IsCurrentSession(sessionGen))
         {
             return; // also covers a direct call: key bindings stay live under the sign-in screen
         }
@@ -238,7 +285,7 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         try
         {
             var result = await _api.ListAsync(reset ? null : _nextCursor, PageSize, ct).ConfigureAwait(true);
-            if (ct.IsCancellationRequested)
+            if (ct.IsCancellationRequested || !ReferenceEquals(_current, cts) || !_session.IsCurrentSession(sessionGen))
             {
                 return;
             }
@@ -247,7 +294,10 @@ public sealed partial class WorkQueueViewModel : ObservableObject
             {
                 if (result.Error!.Kind == ApiErrorKind.Unauthorized)
                 {
-                    _session.ReportExpired();
+                    if (!_session.ReportExpiredIfCurrent(sessionGen))
+                    {
+                        return;
+                    }
                 }
 
                 ErrorMessage = result.Error.UserMessage;
@@ -270,7 +320,7 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         }
         finally
         {
-            if (ReferenceEquals(_current, cts))
+            if (ReferenceEquals(_current, cts) && _session.Generation == sessionGen)
             {
                 IsLoading = false;
             }
@@ -279,7 +329,8 @@ public sealed partial class WorkQueueViewModel : ObservableObject
 
     private async Task LoadUnassignedAsync(bool reset, bool preserveError = false)
     {
-        if (!CanViewUnassigned)
+        var sessionGen = _session.Generation;
+        if (!CanViewUnassigned || !_session.IsCurrentSession(sessionGen))
         {
             return;
         }
@@ -291,7 +342,7 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         try
         {
             var result = await _api.GetUnassignedAsync(reset ? null : _nextUnassignedCursor, PageSize, ct).ConfigureAwait(true);
-            if (ct.IsCancellationRequested)
+            if (ct.IsCancellationRequested || !ReferenceEquals(_current, cts) || !_session.IsCurrentSession(sessionGen))
             {
                 return;
             }
@@ -300,7 +351,10 @@ public sealed partial class WorkQueueViewModel : ObservableObject
             {
                 if (result.Error!.Kind == ApiErrorKind.Unauthorized)
                 {
-                    _session.ReportExpired();
+                    if (!_session.ReportExpiredIfCurrent(sessionGen))
+                    {
+                        return;
+                    }
                 }
 
                 ErrorMessage = result.Error.UserMessage;
@@ -327,7 +381,7 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         }
         finally
         {
-            if (ReferenceEquals(_current, cts))
+            if (ReferenceEquals(_current, cts) && _session.Generation == sessionGen)
             {
                 IsLoading = false;
             }

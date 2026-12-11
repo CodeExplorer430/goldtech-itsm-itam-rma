@@ -9,11 +9,10 @@ namespace Goldtech.Desktop.Core.Api;
 /// </summary>
 public sealed partial class SessionState : ObservableObject
 {
+    private readonly object _gate = new();
+    private long _generation;
     private string? _token;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSignedIn))]
-    private CurrentUser? user;
+    private CurrentUser? _user;
 
     [ObservableProperty]
     private DateTimeOffset? expiresAt;
@@ -26,35 +25,92 @@ public sealed partial class SessionState : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsSignedIn))]
     private bool isSigningOut;
 
+    public CurrentUser? User
+    {
+        get => _user;
+        private set => SetProperty(ref _user, value);
+    }
+
     /// <summary>False whenever the sign-in screen covers the workbench; view models refuse commands then.</summary>
     public bool IsSignedIn => User is not null && !IsExpired && !IsSigningOut;
+
+    /// <summary>Monotonically incremented on every session boundary so delayed async replies cannot cross sessions.</summary>
+    public long Generation => Volatile.Read(ref _generation);
 
     /// <summary>Read by the HTTP bearer handler only.</summary>
     public string? AccessToken => _token;
 
+    /// <summary>True only when a session is active and still on the captured generation.</summary>
+    public bool IsCurrentSession(long generation) => IsSignedIn && Generation == generation;
+
     public void SignIn(LoginResult login, CurrentUser currentUser)
     {
-        _token = login.AccessToken;
+        lock (_gate)
+        {
+            _token = login.AccessToken;
+            Interlocked.Increment(ref _generation);
+        }
+
         ExpiresAt = login.ExpiresAt;
-        User = currentUser;
         IsExpired = false;
+        User = currentUser;
         OnPropertyChanged(nameof(IsSignedIn));
     }
 
-    public void SetPendingToken(string token) => _token = token;
+    public void SetPendingToken(string token)
+    {
+        lock (_gate)
+        {
+            _token = token;
+            Interlocked.Increment(ref _generation);
+        }
+    }
 
     public void ReportExpired()
     {
+        lock (_gate)
+        {
+            Interlocked.Increment(ref _generation);
+        }
+
         IsExpired = true;
         OnPropertyChanged(nameof(IsSignedIn));
     }
 
+    /// <summary>Atomically expires the session only when <paramref name="generation"/> is still the current active session.</summary>
+    public bool ReportExpiredIfCurrent(long generation)
+    {
+        long expiredGeneration;
+        lock (_gate)
+        {
+            if (!IsCurrentSession(generation))
+            {
+                return false;
+            }
+
+            expiredGeneration = Interlocked.Increment(ref _generation);
+        }
+
+        if (Generation == expiredGeneration)
+        {
+            IsExpired = true;
+            OnPropertyChanged(nameof(IsSignedIn));
+        }
+
+        return true;
+    }
+
     public void SignOut()
     {
-        _token = null;
+        lock (_gate)
+        {
+            _token = null;
+            Interlocked.Increment(ref _generation);
+        }
+
         ExpiresAt = null;
-        User = null;
         IsExpired = false;
+        User = null;
         OnPropertyChanged(nameof(IsSignedIn));
     }
 }

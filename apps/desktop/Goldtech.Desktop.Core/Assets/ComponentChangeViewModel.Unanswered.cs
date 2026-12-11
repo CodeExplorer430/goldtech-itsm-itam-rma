@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Input;
 using Goldtech.Desktop.Core.Api;
 
 namespace Goldtech.Desktop.Core.Assets;
@@ -72,6 +73,53 @@ public sealed partial class ComponentChangeViewModel
         {
             ErrorMessage = null;
             HasConflict = false;
+        }
+    }
+
+    /// <summary>After a conflict: read the latest asset version but keep everything the user typed.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task ReloadLatestAsync()
+    {
+        var sessionGen = _session?.Generation ?? 0;
+        if (IsBusy || !IsCurrentSession(sessionGen))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _api.GetAssetAsync(Asset.Id, default).ConfigureAwait(true);
+            if (!IsCurrentSession(sessionGen))
+            {
+                return; // the session ended while reading: publish nothing
+            }
+
+            if (!result.IsSuccess)
+            {
+                Fail(result.Error!, sessionGen, write: false);
+                return;
+            }
+
+            if (result.Value!.Version >= Asset.Version)
+            {
+                Asset = result.Value;
+            }
+
+            HasConflict = false;
+            ErrorMessage = null;
+        }
+        finally
+        {
+            if (_session is null || _session.Generation == sessionGen || !_session.IsSignedIn)
+            {
+                IsBusy = false;
+            }
+        }
+
+        if (IsCurrentSession(sessionGen))
+        {
+            await _refreshAsset().ConfigureAwait(true);
         }
     }
 }

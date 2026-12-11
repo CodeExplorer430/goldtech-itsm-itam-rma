@@ -45,12 +45,20 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
                     return;
                 }
 
-                if (session.IsSignedIn && _listFailed)
+                if (session.IsSignedIn)
                 {
-                    // A list that could not be read is not "no cases": ask for it again in the new session.
-                    _listFailed = false;
-                    ListMessage = null;
-                    HasLoaded = false;
+                    if (_listFailed)
+                    {
+                        // A list that could not be read is not "no cases": ask for it again in the new session.
+                        _listFailed = false;
+                        ListMessage = null;
+                        HasLoaded = false;
+                    }
+                }
+                else
+                {
+                    _refreshCts?.Cancel();
+                    IsLoadingList = false;
                 }
 
                 OnPropertyChanged(nameof(NeedsInitialLoad));
@@ -93,36 +101,42 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
     partial void OnQueryChanged(string value) => ApplyFilter();
 
     /// <summary>Loads the visible cases (bounded paging). A newer refresh supersedes an in-flight one (latest wins).</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RefreshAsync(CancellationToken ct)
     {
+        var sessionGen = _session?.Generation ?? 0;
         _refreshCts?.Cancel();
         var cts = _refreshCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         IsLoadingList = true;
         try
         {
             var result = await _api.ListCasesAsync(cts.Token).ConfigureAwait(true);
-            if (cts.IsCancellationRequested || result.Error?.Kind == ApiErrorKind.StaleSession)
+            if (cts.IsCancellationRequested || result.Error?.Kind == ApiErrorKind.StaleSession
+                || (_session is not null && (_session.Generation != sessionGen || _session.IsSigningOut)))
             {
                 return; // superseded; after a stale 401 an unloaded list stays unloaded, so the view asks again
             }
 
-            _listFailed = !result.IsSuccess;
-            _loaded.Clear();
-            _truncated = false;
-            HasLoaded = true;
             if (!result.IsSuccess)
             {
-                if (result.Error!.Kind == ApiErrorKind.Unauthorized)
+                if (result.Error!.Kind == ApiErrorKind.Unauthorized && _session is not null && !_session.ReportExpiredIfCurrent(sessionGen))
                 {
-                    _session?.ReportExpired();
+                    return;
                 }
 
+                _listFailed = true;
+                _loaded.Clear();
+                _truncated = false;
+                HasLoaded = true;
                 ApplyFilter();
                 ListMessage = RmaErrorText.For(result.Error);
                 return;
             }
 
+            _listFailed = false;
+            _loaded.Clear();
+            _truncated = false;
+            HasLoaded = true;
             _loaded.AddRange(result.Value!.Items.Select(RmaCaseSummary.From));
             _truncated = result.Value.IsTruncated;
             ApplyFilter();
@@ -133,7 +147,7 @@ public sealed partial class RmaWorkbenchViewModel : ObservableObject, IModuleRes
         }
         finally
         {
-            if (ReferenceEquals(_refreshCts, cts))
+            if (ReferenceEquals(_refreshCts, cts) && (_session is null || _session.Generation == sessionGen))
             {
                 IsLoadingList = false;
             }

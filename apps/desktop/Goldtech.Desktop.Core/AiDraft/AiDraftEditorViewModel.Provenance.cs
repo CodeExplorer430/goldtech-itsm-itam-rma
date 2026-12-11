@@ -30,6 +30,9 @@ public sealed partial class AiDraftEditorViewModel
     [ObservableProperty]
     private bool sessionExpired;
 
+    /// <summary>Session generation captured when the 401-producing request started, so stale replies never expire a newer session.</summary>
+    public long? SessionExpiredGeneration { get; private set; }
+
     /// <summary>Whether the last answer was produced locally or externally; null when the server did not say.</summary>
     [ObservableProperty]
     private string? processingNotice;

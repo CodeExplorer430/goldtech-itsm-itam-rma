@@ -95,7 +95,7 @@
             <Border Style="{StaticResource Card}">
               <StackPanel>
                 <TextBlock Text="Findings &amp; verification" Style="{StaticResource CardTitle}" />
-                <TextBlock Text="Record what was checked and whether the root cause was confirmed or the problem was fixed without confirming root cause." Style="{StaticResource Hint}" />
+                <TextBlock Text="Record what was checked and whether the root cause was confirmed or the problem was fixed without confirming root cause. Select both cause and result explicitly before saving." Style="{StaticResource Hint}" />
                 <Border Background="{DynamicResource Brush.SurfaceSecondary}" CornerRadius="6" Padding="10" Margin="0,0,0,8">
                   <TextBlock Text="{Binding DiagnosisSummary}" TextWrapping="Wrap" />
                 </Border>
@@ -108,13 +108,13 @@
                   <StackPanel Grid.Column="0">
                     <Label Content="Cause" Target="{Binding ElementName=CauseStatusBox}" />
                     <ComboBox x:Name="CauseStatusBox" ItemsSource="{Binding CauseStatusOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                              SelectedValue="{Binding CauseStatus}" ItemContainerStyle="{StaticResource LabelledItem}"
+                              SelectedValue="{Binding CauseStatus}" SelectedIndex="0" ItemContainerStyle="{StaticResource LabelledItem}"
                               IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Cause status" />
                   </StackPanel>
                   <StackPanel Grid.Column="2">
                     <Label Content="Result" Target="{Binding ElementName=OutcomeStatusBox}" />
                     <ComboBox x:Name="OutcomeStatusBox" ItemsSource="{Binding OutcomeStatusOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                              SelectedValue="{Binding OutcomeStatus}" ItemContainerStyle="{StaticResource LabelledItem}"
+                              SelectedValue="{Binding OutcomeStatus}" SelectedIndex="0" ItemContainerStyle="{StaticResource LabelledItem}"
                               IsEnabled="{Binding CanEditInput}" AutomationProperties.Name="Verification result" />
                   </StackPanel>
                 </Grid>

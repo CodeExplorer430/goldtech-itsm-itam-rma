@@ -23,6 +23,8 @@ public static class TicketPresentation
     public const string WaitingForVendor = "WaitingForVendor";
     public const string FurtherCheckingNeeded = "FurtherCheckingNeeded";
 
+    public const string LegacyUnrecordedLabel = "Not recorded (legacy)";
+
     public static readonly IReadOnlySet<string> CauseStatuses = new HashSet<string>(StringComparer.Ordinal)
     {
         ConfirmedCause, CauseUnconfirmed, NotApplicable,
@@ -32,6 +34,14 @@ public static class TicketPresentation
     {
         VerifiedResolved, WorkaroundApplied, NotReproduced, Unresolved,
     };
+
+    public static readonly IReadOnlySet<string> ResolutionEligibleOutcomes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        VerifiedResolved, WorkaroundApplied, NotReproduced,
+    };
+
+    public static bool IsResolutionEligibleOutcome(string? outcome) =>
+        outcome is not null && ResolutionEligibleOutcomes.Contains(outcome);
 
     public static readonly IReadOnlySet<string> PendingReasons = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -57,7 +67,7 @@ public static class TicketPresentation
         ConfirmedCause => "Confirmed cause",
         CauseUnconfirmed => "Cause not confirmed",
         NotApplicable => "Not applicable — setup or maintenance",
-        _ => string.IsNullOrWhiteSpace(value) ? "Confirmed cause" : value,
+        _ => LegacyUnrecordedLabel,
     };
 
     public static string OutcomeStatusLabel(string? value) => value switch
@@ -66,7 +76,7 @@ public static class TicketPresentation
         WorkaroundApplied => "Temporary workaround",
         NotReproduced => "Could not reproduce",
         Unresolved => "Still unresolved",
-        _ => string.IsNullOrWhiteSpace(value) ? "Problem fixed" : value,
+        _ => LegacyUnrecordedLabel,
     };
 
     public static string PendingReasonLabel(string? value) => value switch
@@ -161,8 +171,8 @@ public sealed record Diagnosis(
     string Text,
     string Evidence,
     DateTimeOffset At,
-    string CauseStatus = TicketPresentation.ConfirmedCause,
-    string OutcomeStatus = TicketPresentation.VerifiedResolved)
+    string? CauseStatus = null,
+    string? OutcomeStatus = null)
 {
     public string CauseStatusLabel => TicketPresentation.CauseStatusLabel(CauseStatus);
 

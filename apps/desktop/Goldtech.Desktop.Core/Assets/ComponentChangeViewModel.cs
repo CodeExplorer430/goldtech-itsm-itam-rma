@@ -28,7 +28,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     ];
 
     private readonly IAssetRepairApi _api;
-    private readonly Action<ApiError> _onError;
+    private readonly Action<ApiError, long> _onError;
     private readonly Func<Task> _refreshAsset;
     private readonly SessionState? _session;
     private readonly IdempotencyKeys _keys = new();
@@ -36,7 +36,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
     private bool _switchBlocked;
 
     public ComponentChangeViewModel(
-        IAssetRepairApi api, InternalAsset asset, IReadOnlyList<InstalledComponent> installed, Action<ApiError> onError, Func<Task> refreshAsset,
+        IAssetRepairApi api, InternalAsset asset, IReadOnlyList<InstalledComponent> installed, Action<ApiError, long> onError, Func<Task> refreshAsset,
         SessionState? session = null, IReadOnlyList<ComponentChangeRecord>? records = null)
     {
         _records = records ?? [];
@@ -305,12 +305,15 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
 
     private bool IsSessionActive => _session?.IsSignedIn ?? true;
 
+    private bool IsCurrentSession(long sessionGen) => _session is null || _session.IsCurrentSession(sessionGen);
+
     private bool CanSubmit() => IsSessionActive && CanEdit && BlockedReason is null;
 
     [RelayCommand(CanExecute = nameof(CanSubmit), AllowConcurrentExecutions = true)]
     private async Task SubmitAsync()
     {
-        if (!CanSubmit())
+        var sessionGen = _session?.Generation ?? 0;
+        if (!CanSubmit() || !IsCurrentSession(sessionGen))
         {
             return; // a second click while busy sends nothing
         }
@@ -324,9 +327,14 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         try
         {
             var result = await _api.RecordComponentChangeAsync(target.Id, change, etag, key, default).ConfigureAwait(true);
+            if (!IsCurrentSession(sessionGen))
+            {
+                return;
+            }
+
             if (!result.IsSuccess)
             {
-                Fail(result.Error!);
+                Fail(result.Error!, sessionGen);
                 Remember(result.Error!, change, etag);
                 return;
             }
@@ -344,54 +352,23 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            ErrorMessage = "Cancelled.";
+            if (IsCurrentSession(sessionGen))
+            {
+                ErrorMessage = "Cancelled.";
+            }
         }
         finally
         {
-            IsBusy = false;
-        }
-
-        await _refreshAsset().ConfigureAwait(true);
-    }
-
-    /// <summary>After a conflict: read the latest asset version but keep everything the user typed.</summary>
-    [RelayCommand]
-    private async Task ReloadLatestAsync()
-    {
-        if (IsBusy || !IsSessionActive)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result = await _api.GetAssetAsync(Asset.Id, default).ConfigureAwait(true);
-            if (!IsSessionActive)
+            if (_session is null || _session.Generation == sessionGen || !_session.IsSignedIn)
             {
-                return; // the session ended while reading: publish nothing
+                IsBusy = false;
             }
-
-            if (!result.IsSuccess)
-            {
-                Fail(result.Error!, write: false);
-                return;
-            }
-
-            if (result.Value!.Version >= Asset.Version)
-            {
-                Asset = result.Value;
-            }
-
-            HasConflict = false;
-            ErrorMessage = null;
         }
-        finally
+
+        if (IsCurrentSession(sessionGen))
         {
-            IsBusy = false;
+            await _refreshAsset().ConfigureAwait(true);
         }
-
-        await _refreshAsset().ConfigureAwait(true);
     }
 
     private ComponentChange BuildChange()
@@ -414,7 +391,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
         [.. Verification.Where(v => v.IsComplete).Select(v => v.ToFact())],
         Notes);
 
-    private void Fail(ApiError error, bool write = true)
+    private void Fail(ApiError error, long sessionGen, bool write = true)
     {
         ErrorMessage = AssetRepairMessages.For(error, write);
         if (write && error.ForWrite().Code == ApiError.OutcomeUnknownCode)
@@ -437,7 +414,7 @@ public sealed partial class ComponentChangeViewModel : ObservableObject
                 break;
         }
 
-        _onError(error);
+        _onError(error, sessionGen);
     }
 
     private void ClearInput()

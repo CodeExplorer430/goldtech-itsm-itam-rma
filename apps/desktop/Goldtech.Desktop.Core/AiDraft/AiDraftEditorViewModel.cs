@@ -39,6 +39,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
 
     private readonly IAiDraftApi _api;
     private readonly Func<string, DraftOrigin?, CancellationToken, Task<ApiError?>> _saveAccepted;
+    private readonly SessionState? _session;
     private CancellationTokenSource? _requestCts;
     private int _requestSeq;
     private bool _settingText;
@@ -51,7 +52,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
     /// The record's normal authorized save (ETag and idempotency key). It receives the text and the draft origin to record with it
     /// (null when the text is not an accepted AI draft) and returns null when saved.
     /// </param>
-    public AiDraftEditorViewModel(IAiDraftApi api, ModuleCapability capability, AiDraftContext context, Func<string, DraftOrigin?, CancellationToken, Task<ApiError?>> saveAccepted)
+    public AiDraftEditorViewModel(IAiDraftApi api, ModuleCapability capability, AiDraftContext context, Func<string, DraftOrigin?, CancellationToken, Task<ApiError?>> saveAccepted, SessionState? session = null)
     {
         ArgumentNullException.ThrowIfNull(api);
         ArgumentNullException.ThrowIfNull(capability);
@@ -59,6 +60,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(saveAccepted);
         _api = api;
         _saveAccepted = saveAccepted;
+        _session = session;
         Capability = capability;
         Context = context;
         SourceVersion = context.SourceVersion;
@@ -207,12 +209,19 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
             return;
         }
 
+        var sessionGen = _session?.Generation;
+        if (_session is not null && !_session.IsCurrentSession(sessionGen!.Value))
+        {
+            return;
+        }
+
         var consent = NeedsConsent && ExternalConsent;
         ExternalConsent = false;
         var cts = _requestCts = new CancellationTokenSource();
         var seq = ++_requestSeq;
         AiMessage = null;
         NeedsRecordReload = false;
+        SessionExpiredGeneration = null;
         SessionExpired = false;
         Warnings.Clear();
         ProcessingNotice = null;
@@ -225,7 +234,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            if (seq == _requestSeq)
+            if (seq == _requestSeq && (_session is null || _session.IsCurrentSession(sessionGen!.Value)))
             {
                 Fail(AiDraftMessages.Cancelled);
             }
@@ -240,10 +249,10 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
             }
         }
 
-        // Latest wins: a result for a cancelled, discarded or superseded request is dropped.
-        if (seq == _requestSeq && State == AiDraftEditorState.Requesting)
+        // Latest wins: a result for a cancelled, discarded or superseded request (or another session) is dropped.
+        if (seq == _requestSeq && State == AiDraftEditorState.Requesting && (_session is null || _session.IsCurrentSession(sessionGen!.Value)))
         {
-            Apply(result);
+            Apply(result, sessionGen);
         }
     }
 
@@ -345,11 +354,12 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         }
     }
 
-    private void Apply(ApiResult<AiDraftResult> result)
+    private void Apply(ApiResult<AiDraftResult> result, long? sessionGen)
     {
         if (!result.IsSuccess)
         {
             NeedsRecordReload = result.Error!.Kind == ApiErrorKind.StaleVersion;
+            SessionExpiredGeneration = result.Error.Kind == ApiErrorKind.Unauthorized ? sessionGen : null;
             SessionExpired = result.Error.Kind == ApiErrorKind.Unauthorized;
             if (result.Error.Code == "ai_consent_required")
             {
@@ -406,6 +416,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
     {
         if (SessionExpired)
         {
+            SessionExpiredGeneration = null;
             SessionExpired = false;
             AiMessage = null;
         }

@@ -44,6 +44,11 @@ public sealed partial class ShellViewModel : ObservableObject
             }
 
             OpenWorkspaceCommand.NotifyCanExecuteChanged();
+            if (!_session.IsSignedIn)
+            {
+                return;
+            }
+
             if (queue.SelectedTicket is { } ticket && ticket.Id != Detail.Current?.Id)
             {
                 if (Detail.IsWriting || Detail.HasUnsavedInput)
@@ -63,6 +68,12 @@ public sealed partial class ShellViewModel : ObservableObject
         };
         queue.TicketClaimed += (_, claimed) =>
         {
+            var sessionGen = _session.Generation;
+            if (!_session.IsCurrentSession(sessionGen))
+            {
+                return;
+            }
+
             if (Detail.IsWriting || Detail.HasUnsavedInput)
             {
                 queue.StatusMessage = $"Claimed job {claimed.ShortId}. Save or clear the current ticket edits before opening it.";
@@ -80,7 +91,10 @@ public sealed partial class ShellViewModel : ObservableObject
                 _ = Detail.LoadCommand.ExecuteAsync(claimed.Id);
             }
 
-            Section = WorkbenchSection.Workspace;
+            if (_session.IsCurrentSession(sessionGen))
+            {
+                Section = WorkbenchSection.Workspace;
+            }
         };
         detail.PropertyChanged += (_, e) =>
         {
@@ -218,6 +232,12 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private void OnSignedIn()
     {
+        var sessionGen = _session.Generation;
+        if (!_session.IsCurrentSession(sessionGen))
+        {
+            return;
+        }
+
         var user = _session.User!;
         if (_lastUserId is { } previous && previous != user.Id)
         {
@@ -227,7 +247,10 @@ public sealed partial class ShellViewModel : ObservableObject
         _lastUserId = user.Id;
         _signOutWarning = string.Empty;
         OnPropertyChanged(nameof(LoginNotice));
-        _ = Queue.RefreshCommand.ExecuteAsync(null);
+        if (_session.IsCurrentSession(sessionGen))
+        {
+            _ = Queue.RefreshCommand.ExecuteAsync(null);
+        }
     }
 
     /// <summary>How long Sign out waits for the server before signing out locally and saying it was not confirmed.</summary>

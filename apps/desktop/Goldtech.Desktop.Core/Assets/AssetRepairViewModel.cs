@@ -96,10 +96,11 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
 
     public bool ShowEmptyList => AssetsLoaded && Assets.Count == 0;
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task LoadAssetsAsync()
     {
-        if (!IsSessionActive)
+        var sessionGen = _session?.Generation ?? 0;
+        if (!IsCurrentSession(sessionGen))
         {
             return;
         }
@@ -109,14 +110,14 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         try
         {
             var result = await _api.ListAssetsAsync(null, AssetPageSize, default).ConfigureAwait(true);
-            if (sequence != _listSequence || !IsSessionActive)
+            if (sequence != _listSequence || !IsCurrentSession(sessionGen))
             {
                 return; // reset, a newer load, or the session ended meanwhile
             }
 
             if (!result.IsSuccess)
             {
-                Report(result.Error!);
+                Report(result.Error!, sessionGen);
                 return;
             }
 
@@ -129,17 +130,18 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         }
         finally
         {
-            if (sequence == _listSequence)
+            if (sequence == _listSequence && IsSameGeneration(sessionGen))
             {
                 IsListLoading = false;
             }
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task LoadMoreAssetsAsync()
     {
-        if (_nextCursor is not { } cursor || IsListLoading || !IsSessionActive)
+        var sessionGen = _session?.Generation ?? 0;
+        if (_nextCursor is not { } cursor || IsListLoading || !IsCurrentSession(sessionGen))
         {
             return;
         }
@@ -149,14 +151,14 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         try
         {
             var result = await _api.ListAssetsAsync(cursor, AssetPageSize, default).ConfigureAwait(true);
-            if (sequence != _listSequence || !IsSessionActive)
+            if (sequence != _listSequence || !IsCurrentSession(sessionGen))
             {
                 return;
             }
 
             if (!result.IsSuccess)
             {
-                Report(result.Error!);
+                Report(result.Error!, sessionGen);
                 return;
             }
 
@@ -171,7 +173,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         }
         finally
         {
-            if (sequence == _listSequence)
+            if (sequence == _listSequence && IsSameGeneration(sessionGen))
             {
                 IsListLoading = false;
             }
@@ -269,7 +271,8 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
 
     private async Task LoadAsync(Func<CancellationToken, Task<ApiResult<InternalAsset>>> resolve, bool reset)
     {
-        if (!IsSessionActive)
+        var sessionGen = _session?.Generation ?? 0;
+        if (!IsCurrentSession(sessionGen))
         {
             return;
         }
@@ -292,7 +295,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         try
         {
             var head = await resolve(cts.Token).ConfigureAwait(true);
-            if (sequence != _loadSequence || !IsSessionActive)
+            if (sequence != _loadSequence || !IsCurrentSession(sessionGen))
             {
                 return; // latest wins, and a reply that outlived its session is dropped
             }
@@ -305,14 +308,14 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
 
             if (!head.IsSuccess)
             {
-                Report(head.Error!); // keep what is shown; a failed refresh never invents or clears data silently
+                Report(head.Error!, sessionGen); // keep what is shown; a failed refresh never invents or clears data silently
                 return;
             }
 
             var opened = head.Value!;
             _requested = opened.Id;
             var records = await _api.GetRecordsAsync(opened.Id, cts.Token).ConfigureAwait(true);
-            if (sequence != _loadSequence || !IsSessionActive)
+            if (sequence != _loadSequence || !IsCurrentSession(sessionGen))
             {
                 return;
             }
@@ -325,7 +328,7 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
 
             if (!records.IsSuccess)
             {
-                Report(records.Error!); // never show an asset beside lists that failed to load: they would look empty
+                Report(records.Error!, sessionGen); // never show an asset beside lists that failed to load: they would look empty
                 return;
             }
 
@@ -334,14 +337,14 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         }
         catch (OperationCanceledException)
         {
-            if (sequence == _loadSequence && IsSessionActive)
+            if (sequence == _loadSequence && IsCurrentSession(sessionGen))
             {
                 ErrorMessage = "Cancelled.";
             }
         }
         finally
         {
-            if (sequence == _loadSequence)
+            if (sequence == _loadSequence && IsSameGeneration(sessionGen))
             {
                 IsLoading = false;
             }
@@ -400,11 +403,11 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
             _api,
             opened,
             [.. Components],
-            error =>
+            (error, sessionGen) =>
             {
                 if (ReferenceEquals(Change, form))
                 {
-                    OnChildError(error);
+                    OnChildError(error, sessionGen);
                 }
             },
             () => ReferenceEquals(Change, form) ? RefreshAsync(opened.Id) : Task.CompletedTask,
@@ -450,11 +453,11 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
     private AssetListItem ToItem(InternalAsset item) =>
         new(item, _session?.User is { IsTechnician: true } user && item.TechnicianId == user.Id);
 
-    private void OnChildError(ApiError error)
+    private void OnChildError(ApiError error, long sessionGen)
     {
         if (error.Kind == ApiErrorKind.Unauthorized)
         {
-            _session?.ReportExpired();
+            _session?.ReportExpiredIfCurrent(sessionGen);
         }
         else if (error.Kind == ApiErrorKind.Forbidden)
         {
@@ -465,10 +468,18 @@ public sealed partial class AssetRepairViewModel : ObservableObject, IModuleRese
         }
     }
 
-    private void Report(ApiError error)
+    private void Report(ApiError error, long sessionGen)
     {
+        if (error.Kind == ApiErrorKind.Unauthorized && _session is not null && !_session.ReportExpiredIfCurrent(sessionGen))
+        {
+            return;
+        }
+
         ErrorMessage = AssetRepairMessages.For(error);
-        OnChildError(error);
+        if (error.Kind != ApiErrorKind.Unauthorized)
+        {
+            OnChildError(error, sessionGen);
+        }
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IReadOnlyList<T> source)

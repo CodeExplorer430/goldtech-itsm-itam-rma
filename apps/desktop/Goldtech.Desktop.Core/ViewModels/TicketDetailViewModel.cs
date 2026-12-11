@@ -28,6 +28,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     private readonly IdempotencyKeys _keys = new();
     // Lifetime of what the workspace shows: cancelled by Clear(), so nothing started before it can reach the next ticket or user.
     private CancellationTokenSource _workspace = new();
+    private CancellationTokenSource _sessionScope = new();
 
     /// <param name="ai">AI documentation seam. Null means AI is not configured: the editor is unavailable, never demo.</param>
     public TicketDetailViewModel(ITicketApi api, SessionState session, AiDraftServices? ai = null)
@@ -43,6 +44,14 @@ public sealed partial class TicketDetailViewModel : ObservableObject
                 {
                     ForgetExpiredSession();
                 }
+                else
+                {
+                    _sessionScope.Cancel();
+                    _sessionScope = new CancellationTokenSource();
+                    IsLoading = false;
+                    IsBusy = false;
+                    IsWriting = false;
+                }
 
                 OnPropertyChanged(nameof(IsReadOnly)); // write access follows the session: re-evaluate every command
             }
@@ -51,6 +60,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public static IReadOnlyList<ChoiceOption> CauseStatusOptions { get; } =
     [
+        new("Select cause...", null),
         new("Confirmed cause", TicketPresentation.ConfirmedCause),
         new("Cause not confirmed", TicketPresentation.CauseUnconfirmed),
         new("Not applicable — setup or maintenance", TicketPresentation.NotApplicable),
@@ -58,6 +68,7 @@ public sealed partial class TicketDetailViewModel : ObservableObject
 
     public static IReadOnlyList<ChoiceOption> OutcomeStatusOptions { get; } =
     [
+        new("Select outcome...", null),
         new("Problem fixed", TicketPresentation.VerifiedResolved),
         new("Temporary workaround", TicketPresentation.WorkaroundApplied),
         new("Could not reproduce", TicketPresentation.NotReproduced),
@@ -94,10 +105,10 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     private string evidenceText = string.Empty;
 
     [ObservableProperty]
-    private string causeStatus = TicketPresentation.ConfirmedCause;
+    private string? causeStatus;
 
     [ObservableProperty]
-    private string outcomeStatus = TicketPresentation.VerifiedResolved;
+    private string? outcomeStatus;
 
     [ObservableProperty]
     private string? pendingReason;
@@ -213,8 +224,8 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         Findings = Current!.Findings;
         PendingReason = Current.PendingReason;
         PendingNote = Current.PendingNote ?? string.Empty;
-        CauseStatus = TicketPresentation.ConfirmedCause;
-        OutcomeStatus = TicketPresentation.VerifiedResolved;
+        CauseStatus = null;
+        OutcomeStatus = null;
         DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = string.Empty;
         Detach(_ => true); // also what has no box, or whose box now shows the saved text
     }
@@ -257,9 +268,11 @@ public sealed partial class TicketDetailViewModel : ObservableObject
                 return "Save a verified diagnosis with evidence before resolving. Findings or work logs alone do not resolve a ticket.";
             }
 
-            if (VerifiedDiagnosis.OutcomeStatus == TicketPresentation.Unresolved)
+            if (!TicketPresentation.IsResolutionEligibleOutcome(VerifiedDiagnosis.OutcomeStatus))
             {
-                return "Current verification result is Still unresolved. Save a fixed, workaround, or could-not-reproduce verification before resolving.";
+                return VerifiedDiagnosis.OutcomeStatus == TicketPresentation.Unresolved
+                    ? "Current verification result is Still unresolved. Save a fixed, workaround, or could-not-reproduce verification before resolving."
+                    : "Current verification result is not recorded for this work cycle. Save a fixed, workaround, or could-not-reproduce verification before resolving.";
             }
 
             if (IsFindingsDirty || !string.IsNullOrWhiteSpace(DiagnosisText) || !string.IsNullOrWhiteSpace(EvidenceText))
@@ -316,8 +329,8 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         WorkLogs.Clear();
         Findings = DiagnosisText = EvidenceText = ResolutionText = NewWorkLog = PendingNote = string.Empty;
         PendingReason = null;
-        CauseStatus = TicketPresentation.ConfirmedCause;
-        OutcomeStatus = TicketPresentation.VerifiedResolved;
+        CauseStatus = null;
+        OutcomeStatus = null;
         ErrorMessage = null;
         StatusMessage = null;
         HasConflict = false;
@@ -329,31 +342,38 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     }
 
     /// <summary>Opens a ticket. A newer selection supersedes an in-flight load; the older result is discarded.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task LoadAsync(Guid id, CancellationToken ct)
     {
+        var sessionGen = _session.Generation;
+        if (!_session.IsCurrentSession(sessionGen))
+        {
+            return;
+        }
+
         Clear();
         var workspace = _workspace.Token;
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, workspace);
+        var sessionScope = _sessionScope.Token;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, workspace, sessionScope);
         IsLoading = true;
         try
         {
             var result = await _api.GetDetailAsync(id, cts.Token).ConfigureAwait(true);
-            if (!cts.IsCancellationRequested)
+            if (!cts.IsCancellationRequested && _session.IsCurrentSession(sessionGen))
             {
-                HandleResult(result, detail => Apply(detail, keepFindings: false, keepPending: false));
+                HandleResult(result, sessionGen, detail => Apply(detail, keepFindings: false, keepPending: false));
             }
         }
         catch (OperationCanceledException)
         {
-            if (!workspace.IsCancellationRequested)
+            if (!workspace.IsCancellationRequested && !sessionScope.IsCancellationRequested && _session.IsCurrentSession(sessionGen))
             {
                 ErrorMessage = "Cancelled.";
             }
         }
         finally
         {
-            if (!workspace.IsCancellationRequested)
+            if (!workspace.IsCancellationRequested && _session.Generation == sessionGen)
             {
                 IsLoading = false;
             }
@@ -361,16 +381,17 @@ public sealed partial class TicketDetailViewModel : ObservableObject
     }
 
     /// <summary>After a stale-version conflict: refresh server state but keep everything the user typed.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ReloadLatestAsync(CancellationToken ct)
     {
-        if (Current is null || !_session.IsSignedIn)
+        var sessionGen = _session.Generation;
+        if (Current is null || !_session.IsCurrentSession(sessionGen))
         {
             return;
         }
 
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, _workspace.Token);
-        await RunAsync(() => _api.GetDetailAsync(Current.Id, cts.Token), ApplyReload).ConfigureAwait(true);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, _workspace.Token, _sessionScope.Token);
+        await RunAsync(sessionGen, () => _api.GetDetailAsync(Current.Id, cts.Token), ApplyReload).ConfigureAwait(true);
     }
 
     /// <summary>Applies a reload and, when the ticket moved on under unsaved input, says what saving that input would now do.</summary>
@@ -412,6 +433,43 @@ public sealed partial class TicketDetailViewModel : ObservableObject
         Replace(History, detail.History);
         Replace(WorkLogs, detail.History.Where(h => h.IsWorkLog).ToList());
         Reconcile();
+    }
+
+    private void HandleResult(ApiResult<TicketDetail> result, long sessionGen, Action<TicketDetail> onSuccess)
+    {
+        if (!_session.IsCurrentSession(sessionGen))
+        {
+            return;
+        }
+
+        StatusMessage = null;
+        if (result.IsSuccess)
+        {
+            ErrorMessage = null;
+            HasConflict = false;
+            onSuccess(result.Value!);
+            return;
+        }
+
+        if (result.Error!.Kind == ApiErrorKind.Unauthorized && !_session.ReportExpiredIfCurrent(sessionGen))
+        {
+            return;
+        }
+
+        ErrorMessage = result.Error.UserMessage;
+        if (result.Error.Code == ApiError.OutcomeUnknownCode || result.Error.IsMissingPrecondition)
+        {
+            HasConflict = true; // offers "Reload latest"
+        }
+
+        if (result.Error.Kind == ApiErrorKind.Forbidden)
+        {
+            IsReadOnly = true;
+        }
+        else if (result.Error.Kind == ApiErrorKind.StaleVersion)
+        {
+            HasConflict = true;
+        }
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IReadOnlyList<T> source)

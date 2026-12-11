@@ -8,12 +8,18 @@ public sealed partial class RmaAssessmentViewModel
     /// <summary>History and report come from the server after every load or write; a failure here never blocks the assessment.</summary>
     private async Task RefreshAuxiliaryAsync(Guid caseId)
     {
+        var sessionGen = _session?.Generation ?? 0;
+        if (!IsCurrentSession(sessionGen))
+        {
+            return;
+        }
+
         _auxCts?.Cancel();
         var cts = _auxCts = new CancellationTokenSource();
         try
         {
             var historyResult = await _api.GetHistoryAsync(caseId, cts.Token).ConfigureAwait(true);
-            if (Superseded(cts, caseId))
+            if (Superseded(cts, caseId, sessionGen))
             {
                 return;
             }
@@ -29,11 +35,15 @@ public sealed partial class RmaAssessmentViewModel
                 History = [];
                 HistoryLoaded = false;
                 HistoryMessage = "History could not be loaded. " + RmaErrorText.For(historyResult.Error!);
-                ExpireIfUnauthorized(historyResult.Error!);
+                ExpireIfUnauthorized(historyResult.Error!, sessionGen);
+                if (!IsCurrentSession(sessionGen))
+                {
+                    return;
+                }
             }
 
             var reportResult = await _api.GetReportAsync(caseId, cts.Token).ConfigureAwait(true);
-            if (Superseded(cts, caseId))
+            if (Superseded(cts, caseId, sessionGen))
             {
                 return;
             }
@@ -51,7 +61,7 @@ public sealed partial class RmaAssessmentViewModel
                     : "The report could not be loaded. " + RmaErrorText.For(reportResult.Error!);
                 if (!reportResult.IsSuccess)
                 {
-                    ExpireIfUnauthorized(reportResult.Error!);
+                    ExpireIfUnauthorized(reportResult.Error!, sessionGen);
                 }
             }
         }
@@ -76,13 +86,14 @@ public sealed partial class RmaAssessmentViewModel
         }
     }
 
-    private bool Superseded(CancellationTokenSource cts, Guid caseId) => cts.IsCancellationRequested || Current?.CaseId != caseId;
+    private bool Superseded(CancellationTokenSource cts, Guid caseId, long sessionGen) =>
+        cts.IsCancellationRequested || Current?.CaseId != caseId || !IsCurrentSession(sessionGen);
 
-    private void ExpireIfUnauthorized(ApiError error)
+    private void ExpireIfUnauthorized(ApiError error, long sessionGen)
     {
         if (error.Kind == ApiErrorKind.Unauthorized)
         {
-            _session?.ReportExpired();
+            _session?.ReportExpiredIfCurrent(sessionGen);
         }
     }
 }

@@ -324,7 +324,7 @@ public sealed class DemoTicketApi : ITicketApi
                 return ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.Rejected, Code: "invalid_transition"));
             }
 
-            if (requireDiagnosis && (!_diagnoses.TryGetValue(id, out var diagnosis) || diagnosis.OutcomeStatus == TicketPresentation.Unresolved))
+            if (requireDiagnosis && (!_diagnoses.TryGetValue(id, out var diagnosis) || !TicketPresentation.IsResolutionEligibleOutcome(diagnosis.OutcomeStatus)))
             {
                 return ApiResult<Ticket>.Fail(new ApiError(ApiErrorKind.Rejected, Code: "diagnosis_required"));
             }
