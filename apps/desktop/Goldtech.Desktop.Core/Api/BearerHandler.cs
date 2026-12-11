@@ -14,13 +14,14 @@ public sealed class BearerHandler(SessionState session, Uri apiBase) : Delegatin
     {
         request.Headers.Authorization = null;
         var sentWith = session.AccessToken;
+        var sentGeneration = session.Generation;
         if (sentWith is not null && IsApiOrigin(request.RequestUri))
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sentWith);
         }
 
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.Unauthorized && sentWith != session.AccessToken)
+        if (response.StatusCode == HttpStatusCode.Unauthorized && (sentWith != session.AccessToken || sentGeneration != session.Generation))
         {
             response.Dispose();
             throw new StaleSessionException();

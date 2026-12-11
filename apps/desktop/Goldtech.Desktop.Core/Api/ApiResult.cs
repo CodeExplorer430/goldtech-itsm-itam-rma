@@ -55,7 +55,7 @@ public sealed record ApiError(ApiErrorKind Kind, string? CorrelationId = null, s
                 ApiErrorKind.NotFound => "The record was not found or is no longer accessible.",
                 ApiErrorKind.StaleVersion => "The ticket was changed by someone else. Reload the latest version, then review your input.",
                 ApiErrorKind.Rejected => RejectedMessage(),
-                ApiErrorKind.Validation => "The server rejected the input. Check the fields and try again.",
+                ApiErrorKind.Validation => ValidationMessage(),
                 ApiErrorKind.RateLimited => "Too many attempts. Wait a moment and try again.",
                 ApiErrorKind.Network => "The server cannot be reached. Check the connection and retry.",
                 ApiErrorKind.Timeout => "The request timed out. Retry.",
@@ -65,9 +65,16 @@ public sealed record ApiError(ApiErrorKind Kind, string? CorrelationId = null, s
         }
     }
 
+    private string ValidationMessage() => Code switch
+    {
+        "verification_status_required" => "Select a cause status and verification outcome, then submit again.",
+        _ => "The server rejected the input. Check the fields and try again.",
+    };
+
     private string RejectedMessage() => Code switch
     {
-        "diagnosis_required" => "Save a verified diagnosis for this work cycle before resolving.",
+        "already_assigned" => "This job was already claimed or assigned to another technician.",
+        "diagnosis_required" => "Save a verified diagnosis with a resolved, workaround, or could-not-reproduce outcome for this work cycle before resolving.",
         "invalid_transition" => "That action is not allowed in the ticket's current state.",
         _ => "The server rejected this action because of the ticket's current state or a repeated request.",
     };

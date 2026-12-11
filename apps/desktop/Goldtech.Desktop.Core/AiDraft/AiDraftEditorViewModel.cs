@@ -39,7 +39,9 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
 
     private readonly IAiDraftApi _api;
     private readonly Func<string, DraftOrigin?, CancellationToken, Task<ApiError?>> _saveAccepted;
+    private readonly SessionState? _session;
     private CancellationTokenSource? _requestCts;
+    private CancellationTokenSource _saveScope = new();
     private int _requestSeq;
     private bool _settingText;
     private string? _manualText;
@@ -51,7 +53,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
     /// The record's normal authorized save (ETag and idempotency key). It receives the text and the draft origin to record with it
     /// (null when the text is not an accepted AI draft) and returns null when saved.
     /// </param>
-    public AiDraftEditorViewModel(IAiDraftApi api, ModuleCapability capability, AiDraftContext context, Func<string, DraftOrigin?, CancellationToken, Task<ApiError?>> saveAccepted)
+    public AiDraftEditorViewModel(IAiDraftApi api, ModuleCapability capability, AiDraftContext context, Func<string, DraftOrigin?, CancellationToken, Task<ApiError?>> saveAccepted, SessionState? session = null)
     {
         ArgumentNullException.ThrowIfNull(api);
         ArgumentNullException.ThrowIfNull(capability);
@@ -59,6 +61,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(saveAccepted);
         _api = api;
         _saveAccepted = saveAccepted;
+        _session = session;
         Capability = capability;
         Context = context;
         SourceVersion = context.SourceVersion;
@@ -207,12 +210,19 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
             return;
         }
 
+        var sessionGen = _session?.Generation;
+        if (_session is not null && !_session.IsCurrentSession(sessionGen!.Value))
+        {
+            return;
+        }
+
         var consent = NeedsConsent && ExternalConsent;
         ExternalConsent = false;
         var cts = _requestCts = new CancellationTokenSource();
         var seq = ++_requestSeq;
         AiMessage = null;
         NeedsRecordReload = false;
+        SessionExpiredGeneration = null;
         SessionExpired = false;
         Warnings.Clear();
         ProcessingNotice = null;
@@ -225,7 +235,7 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            if (seq == _requestSeq)
+            if (seq == _requestSeq && (_session is null || _session.IsCurrentSession(sessionGen!.Value)))
             {
                 Fail(AiDraftMessages.Cancelled);
             }
@@ -240,10 +250,10 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
             }
         }
 
-        // Latest wins: a result for a cancelled, discarded or superseded request is dropped.
-        if (seq == _requestSeq && State == AiDraftEditorState.Requesting)
+        // Latest wins: a result for a cancelled, discarded or superseded request (or another session) is dropped.
+        if (seq == _requestSeq && State == AiDraftEditorState.Requesting && (_session is null || _session.IsCurrentSession(sessionGen!.Value)))
         {
-            Apply(result);
+            Apply(result, sessionGen);
         }
     }
 
@@ -320,11 +330,29 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
             return;
         }
 
+        if (_session is not null && !_session.IsSignedIn)
+        {
+            SaveErrorMessage = AiDraftMessages.ForSave(new ApiError(ApiErrorKind.Unauthorized));
+            return;
+        }
+
+        var sessionGen = _session?.Generation ?? 0;
+        var saveCt = _saveScope.Token;
         IsSaving = true;
         SaveErrorMessage = null;
         try
         {
-            var error = await _saveAccepted(WorkingText, BuildOrigin(), CancellationToken.None).ConfigureAwait(true);
+            var error = await _saveAccepted(WorkingText, BuildOrigin(), saveCt).ConfigureAwait(true);
+            if (saveCt.IsCancellationRequested || (_session is not null && !_session.IsCurrentSession(sessionGen)))
+            {
+                if (error is { Kind: ApiErrorKind.Unauthorized } && _session is { IsExpired: true } && _session.Generation == sessionGen + 1)
+                {
+                    SaveErrorMessage = AiDraftMessages.ForSave(error);
+                }
+
+                return;
+            }
+
             if (error is null)
             {
                 State = AiDraftEditorState.Accepted;
@@ -337,19 +365,26 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            SaveErrorMessage = "Save cancelled. Your text is kept.";
+            if (!saveCt.IsCancellationRequested && (_session is null || _session.IsCurrentSession(sessionGen)))
+            {
+                SaveErrorMessage = "Save cancelled. Your text is kept.";
+            }
         }
         finally
         {
-            IsSaving = false;
+            if (_session is null || _session.Generation == sessionGen)
+            {
+                IsSaving = false;
+            }
         }
     }
 
-    private void Apply(ApiResult<AiDraftResult> result)
+    private void Apply(ApiResult<AiDraftResult> result, long? sessionGen)
     {
         if (!result.IsSuccess)
         {
             NeedsRecordReload = result.Error!.Kind == ApiErrorKind.StaleVersion;
+            SessionExpiredGeneration = result.Error.Kind == ApiErrorKind.Unauthorized ? sessionGen : null;
             SessionExpired = result.Error.Kind == ApiErrorKind.Unauthorized;
             if (result.Error.Code == "ai_consent_required")
             {
@@ -399,31 +434,6 @@ public sealed partial class AiDraftEditorViewModel : ObservableObject
     {
         AiMessage = message;
         State = AiDraftEditorState.Failed;
-    }
-
-    /// <summary>The user signed in again: drop the messages that only asked for that. The text and any proposal stay.</summary>
-    public void ForgetExpiredSession()
-    {
-        if (SessionExpired)
-        {
-            SessionExpired = false;
-            AiMessage = null;
-        }
-
-        if (ApiError.SaysSessionExpired(SaveErrorMessage))
-        {
-            SaveErrorMessage = null;
-        }
-    }
-
-    /// <summary>The host closed the editor without a user decision (another ticket, sign-out): stop any request and drop its result.</summary>
-    public void Abandon() => StopRequest();
-
-    private void StopRequest()
-    {
-        _requestSeq++;
-        _requestCts?.Cancel();
-        _requestCts = null;
     }
 
     private void SetText(string text)

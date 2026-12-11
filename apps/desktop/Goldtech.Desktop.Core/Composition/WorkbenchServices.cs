@@ -42,6 +42,7 @@ public static class WorkbenchServices
 
         string notice;
         string server;
+        Uri? apiOrigin = null;
         var demo = args.Contains(DemoFlag, StringComparer.OrdinalIgnoreCase);
         if (demo)
         {
@@ -58,6 +59,7 @@ public static class WorkbenchServices
                 return new WorkbenchBuild(null, false, problem);
             }
 
+            apiOrigin = options.BaseAddress;
             services.AddSingleton(sp => new HttpClient(new BearerHandler(sp.GetRequiredService<SessionState>(), options.BaseAddress)
             {
                 InnerHandler = new ActivityHandler(sp.GetRequiredService<ServerActivity>())
@@ -74,6 +76,9 @@ public static class WorkbenchServices
             notice = string.Empty;
             server = options.BaseAddress.Authority;
         }
+
+        var manualIntakeUri = PortalLinks.ResolveManualIntakeUri(
+            getEnvironmentVariable(PortalLinks.EnvironmentVariable), settingsFolder, apiOrigin);
 
         // Each module is a real adapter or demo content only when its API exists (or --demo is explicit); otherwise it is
         // unavailable and the shell says so. Nothing here ever falls back from real to demo.
@@ -102,7 +107,8 @@ public static class WorkbenchServices
             notice,
             server,
             sp.GetServices<WorkbenchModule>().ToList(),
-            sp.GetRequiredService<ServerActivity>()));
+            sp.GetRequiredService<ServerActivity>(),
+            manualIntakeUri));
         return new WorkbenchBuild(services.BuildServiceProvider(), demo, null);
     }
 }
