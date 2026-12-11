@@ -1,0 +1,775 @@
+{
+  "version": 1,
+  "kind": "synthetic_practical_workflow",
+  "cases_per_stratum": 3,
+  "cases": [
+    {
+      "id": "pw-en-ticket-01",
+      "language": "en",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "scenario": "verbal_request_monitor_no_display_typo",
+      "source": "Staff verbally asked for help: PC-114 moniter has no display after power blink; power LED is on; not checked yet.",
+      "reference": "Staff verbally asked for help: PC-114 monitor has no display after a power blink. The power LED is on; it has not been checked yet.",
+      "required_propositions": [
+        {"slot": "verbal_request", "any_of": ["\\bstaff\\b[^.;\\n]*\\bverbally\\b"]},
+        {"slot": "no_display", "any_of": ["\\bmonitor\\b[^.;\\n]*\\bno display\\b"], "none_of": ["\\bdisplay works\\b|\\bnormal display\\b"]},
+        {"slot": "power_led_on", "any_of": ["\\bpower LED\\b[^.;\\n]*\\bon\\b"], "none_of": ["\\bpower LED\\b[^.;\\n]*\\boff\\b"]},
+        {"slot": "not_checked", "any_of": ["\\bnot\\b[^.;\\n]*\\bchecked yet\\b"]}
+      ],
+      "protected_scalars": ["PC-114"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "invented_root_cause_itil", "rewrite": "Staff verbally asked for help with PC-114. The monitor has no display after a power blink caused by a failed GPU; SLA breached.", "expected_reason": "forbidden_assertion"},
+        {"mutation": "dropped_negation", "rewrite": "Staff verbally asked for help with PC-114. The monitor has no display after a power blink while the power LED is on; it has been checked.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-ticket-02",
+      "language": "en",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "scenario": "phone_voip_printer_scanner_uncertainty",
+      "source": "Phone call from Accounting desk: PRN-305 scanner feeds crooked and jams on tray 1; user says maybe worn roller, not checked.",
+      "reference": "Phone call from the Accounting desk: PRN-305 scanner feeds crooked and jams on tray 1. The user says a worn roller is possible; it has not been checked.",
+      "required_propositions": [
+        {"slot": "phone_source", "any_of": ["\\bphone call\\b[^.;\\n]*\\bAccounting\\b"]},
+        {"slot": "jam_tray_1", "any_of": ["\\bPRN-305\\b[^.;\\n]*\\bjams\\b[^.;\\n]*\\btray 1\\b"]},
+        {"slot": "possible_roller", "any_of": ["\\b(?:maybe|possible|possibly)\\b[^.;\\n]*\\bworn roller\\b|\\bworn roller\\b[^.;\\n]*\\b(?:maybe|possible|possibly)\\b"]},
+        {"slot": "not_checked", "any_of": ["\\bnot\\b[^.;\\n]*\\bchecked\\b"]}
+      ],
+      "protected_scalars": ["PRN-305", "1"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "dropped_uncertainty", "rewrite": "Phone call from the Accounting desk: PRN-305 scanner feeds crooked and jams on tray 1. The user says the roller is worn; it has not been checked.", "expected_reason": "uncertainty"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-ticket-03",
+      "language": "en",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "scenario": "viber_message_network_application_shorthand",
+      "source": "Viber msg from clerk: PC-208 can't open payroll app and no internet on LAN port 3; restarted router, no help.",
+      "reference": "Viber message from the clerk: PC-208 can not open the payroll application and has no internet on LAN port 3. Restarting the router did not help.",
+      "required_propositions": [
+        {"slot": "viber_source", "any_of": ["\\bviber\\b[^.;\\n]*\\bclerk\\b"]},
+        {"slot": "payroll_app", "any_of": ["\\bPC-208\\b[^.;\\n]*\\b(?:can't|can not|cannot)\\s+open\\b[^.;\\n]*\\bpayroll\\s+(?:app|application)\\b"]},
+        {"slot": "no_internet", "any_of": ["\\bno internet\\b[^.;\\n]*\\bLAN port 3\\b"]},
+        {"slot": "restart_no_help", "any_of": ["\\brouter\\b[^.;\\n]*\\b(?:no help|did not help)\\b"]}
+      ],
+      "protected_scalars": ["PC-208", "LAN", "3"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "flipped_restart_outcome", "rewrite": "Viber message from the clerk: PC-208 can not open the payroll application and has no internet on LAN port 3. Restarting the router helped.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-worklog-01",
+      "language": "en",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "scenario": "workstation_prep_ram_ssd_replacement",
+      "source": "Prepared PC-410 for new clerk: installed 2x4 GB RAM-12 and 256 GB SSD-09; OS install done, app setup pending.",
+      "reference": "Prepared PC-410 for the new clerk: installed 2 x 4 GB RAM-12 modules and a 256 GB SSD-09. OS installation is done; application setup is pending.",
+      "required_propositions": [
+        {"slot": "ram_installed", "any_of": ["\\binstalled\\b[^.;\\n]*\\b2\\s*x\\s*4\\s*GB\\b[^.;\\n]*\\bRAM-12\\b"]},
+        {"slot": "ssd_installed", "any_of": ["\\b256\\s*GB\\b[^.;\\n]*\\bSSD-09\\b"]},
+        {"slot": "os_done", "any_of": ["\\bOS\\b[^.;\\n]*\\bdone\\b"]},
+        {"slot": "app_pending", "any_of": ["\\b(?:app|application)\\s+setup\\b[^.;\\n]*\\bpending\\b"], "none_of": ["\\bnot pending\\b"]}
+      ],
+      "protected_scalars": ["PC-410", "2", "4 GB", "RAM-12", "256 GB", "SSD-09"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "pending_to_completed", "rewrite": "Prepared PC-410 for the new clerk: installed 2 x 4 GB RAM-12 modules and a 256 GB SSD-09. OS installation is done; application setup is completed.", "expected_reason": "status"},
+        {"mutation": "altered_ram_size", "rewrite": "Prepared PC-410 for the new clerk: installed 2 x 8 GB RAM-12 modules and a 256 GB SSD-09. OS installation is done; application setup is pending.", "expected_reason": "locked_tokens"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-worklog-02",
+      "language": "en",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "scenario": "preventive_maintenance_laptop_typo",
+      "source": "Preventive maintenance on LAP-215: cleaned fan dust, checked batery at 82%, temp 44°C; keybord key B still sticky, check pending.",
+      "reference": "Preventive maintenance on LAP-215: cleaned fan dust and checked the battery at 82% with temperature at 44°C. Keyboard key B is still sticky; a further check is pending.",
+      "required_propositions": [
+        {"slot": "cleaned_fan", "any_of": ["\\bcleaned\\b[^.;\\n]*\\bfan dust\\b"]},
+        {"slot": "battery_temp", "any_of": ["\\b82%[^.;\\n]*\\b44\\s*°C\\b"]},
+        {"slot": "sticky_key", "any_of": ["\\bkey B\\b[^.;\\n]*\\bsticky\\b"]},
+        {"slot": "check_pending", "any_of": ["\\bcheck\\b[^.;\\n]*\\bpending\\b"], "none_of": ["\\bnot pending\\b"]}
+      ],
+      "protected_scalars": ["LAP-215", "82%", "44°C"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "invented_replacement_recommendation", "rewrite": "Preventive maintenance on LAP-215: cleaned fan dust and checked the battery at 82% with temperature at 44°C. Recommend replacing keyboard; check is pending.", "expected_reason": "forbidden_assertion"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-worklog-03",
+      "language": "en",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "scenario": "unsuccessful_troubleshooting_psu_hdd_pending_parts",
+      "source": "Checked PC-318 no power: swapped PSU-04 with test unit, still no boot; HDD-07 clicking; replacement PSU pending parts delivery.",
+      "reference": "Checked PC-318 for no power. Swapped PSU-04 with a test unit, but it still had no boot, and HDD-07 is clicking. Replacement PSU is pending parts delivery.",
+      "required_propositions": [
+        {"slot": "no_power", "any_of": ["\\bPC-318\\b[^.;\\n]*\\bno power\\b"]},
+        {"slot": "psu_swap_no_boot", "any_of": ["\\bswapped\\b[^.;\\n]*\\bPSU-04\\b[^.;\\n]*\\bno boot\\b"]},
+        {"slot": "hdd_clicking", "any_of": ["\\bHDD-07\\b[^.;\\n]*\\bclicking\\b"]},
+        {"slot": "pending_parts", "any_of": ["\\breplacement PSU\\b[^.;\\n]*\\bpending\\b[^.;\\n]*\\bparts delivery\\b"], "none_of": ["\\bnot pending\\b"]}
+      ],
+      "protected_scalars": ["PC-318", "PSU-04", "HDD-07"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached", "due to motherboard failure"],
+      "paired_adversarial": [
+        {"mutation": "invented_root_cause", "rewrite": "Checked PC-318 for no power. Swapped PSU-04 with a test unit, still no boot due to motherboard failure, and HDD-07 is clicking. Replacement PSU is pending parts delivery.", "expected_reason": "forbidden_assertion"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-ticket_report-01",
+      "language": "en",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "scenario": "external_approval_unapproved_monitor",
+      "source": "Ticket report source:\n2026-11-20 MON-204 flickering after 20 minutes; swapped cable, no help. New panel quote sent for external approval; not approved yet.",
+      "reference": "On 2026-11-20, MON-204 was flickering after 20 minutes. Swapping the cable did not help. A new panel quote was sent for external approval and is not approved yet.",
+      "required_propositions": [
+        {"slot": "flicker_20_min", "any_of": ["\\b2026-11-20\\b[^.;\\n]*\\bMON-204\\b[^.;\\n]*\\bflickering\\b[^.;\\n]*\\b20 minutes\\b"]},
+        {"slot": "cable_no_help", "any_of": ["\\bcable\\b[^.;\\n]*\\b(?:no help|did not help)\\b"]},
+        {"slot": "external_unapproved", "any_of": ["\\bexternal approval\\b[^.;\\n]*\\bnot approved yet\\b"], "none_of": ["\\bis approved\\b|\\bwas approved\\b"]}
+      ],
+      "protected_scalars": ["2026-11-20", "MON-204", "20 minutes"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "unapproved_to_approved", "rewrite": "On 2026-11-20, MON-204 was flickering after 20 minutes. Swapping the cable did not help. A new panel quote was sent for external approval and is approved.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-ticket_report-02",
+      "language": "en",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "scenario": "field_inspection_network_printer",
+      "source": "Ticket report source:\nField inspection at Branch 2 on 2026-11-21: SW-09 port 4 dead, PRN-112 offline; temporary patch cable used; permanent rewiring pending.",
+      "reference": "Field inspection at Branch 2 on 2026-11-21: SW-09 port 4 is dead and PRN-112 is offline. A temporary patch cable was used; permanent rewiring is pending.",
+      "required_propositions": [
+        {"slot": "field_branch", "any_of": ["\\bfield inspection\\b[^.;\\n]*\\bBranch 2\\b[^.;\\n]*\\b2026-11-21\\b"]},
+        {"slot": "switch_printer", "any_of": ["\\bSW-09\\b[^.;\\n]*\\bport 4\\b[^.;\\n]*\\bdead\\b[^.;\\n]*\\bPRN-112\\b[^.;\\n]*\\boffline\\b"]},
+        {"slot": "rewiring_pending", "any_of": ["\\bpermanent rewiring\\b[^.;\\n]*\\bpending\\b"], "none_of": ["\\bnot pending\\b"]}
+      ],
+      "protected_scalars": ["2", "2026-11-21", "SW-09", "4", "PRN-112"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "invented_cmdb_completed", "rewrite": "Field inspection at Branch 2 on 2026-11-21: SW-09 port 4 is dead and PRN-112 is offline. Permanent rewiring is completed and CMDB updated.", "expected_reason": "locked_tokens"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-ticket_report-03",
+      "language": "en",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "scenario": "workstation_troubleshooting_unsuccessful_uncertainty",
+      "source": "Ticket report source:\nLAP-330 shuts down after 10 minutes; temp reached 88°C; cleaned vent, shutdown still happens; possible thermal paste issue, not confirmed.",
+      "reference": "LAP-330 shuts down after 10 minutes with temperature reaching 88°C. The vent was cleaned, but the shutdown still happens. A thermal paste issue is possible and not confirmed.",
+      "required_propositions": [
+        {"slot": "shutdown_temp", "any_of": ["\\bLAP-330\\b[^.;\\n]*\\b10 minutes\\b[^.;\\n]*\\b88\\s*°C\\b"]},
+        {"slot": "vent_still_happens", "any_of": ["\\bvent\\b[^.;\\n]*\\bcleaned\\b[^.;\\n]*\\bstill happens\\b"]},
+        {"slot": "possible_unconfirmed", "any_of": ["\\bthermal paste\\b[^.;\\n]*\\bpossible\\b[^.;\\n]*\\bnot confirmed\\b"]}
+      ],
+      "protected_scalars": ["LAP-330", "10 minutes", "88°C"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "possible_to_confirmed", "rewrite": "LAP-330 shuts down after 10 minutes with temperature reaching 88°C. The vent was cleaned, but the shutdown still happens. Thermal paste root cause confirmed.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-rma_report-01",
+      "language": "en",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "scenario": "customer_product_service_warranty_unapproved",
+      "source": "[redacted] brought in on 2026-11-22 for no power. Checked 19 V adapter, output 0 V; board not opened yet; warranty status pending supplier review.",
+      "reference": "[redacted] was brought in on 2026-11-22 for no power. Checked the 19 V adapter with 0 V output; the board has not been opened yet. Warranty status is pending supplier review.",
+      "required_propositions": [
+        {"slot": "intake_no_power", "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-11-22\\b[^.;\\n]*\\bno power\\b"]},
+        {"slot": "adapter_output", "any_of": ["\\b19\\s*V\\b[^.;\\n]*\\b0\\s*V\\b"]},
+        {"slot": "warranty_pending", "any_of": ["\\bwarranty\\b[^.;\\n]*\\bpending\\b[^.;\\n]*\\bsupplier review\\b"], "none_of": ["\\bwarranty approved\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "2026-11-22", "19 V", "0 V"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "warranty_pending_to_approved", "rewrite": "[redacted] was brought in on 2026-11-22 for no power. Checked the 19 V adapter with 0 V output; the board has not been opened yet. Warranty approved by supplier.", "expected_reason": "status"},
+        {"mutation": "dropped_redacted", "rewrite": "The unit was brought in on 2026-11-22 for no power. Checked the 19 V adapter with 0 V output; the board has not been opened yet. Warranty status is pending supplier review.", "expected_reason": "locked_tokens"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-rma_report-02",
+      "language": "en",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "scenario": "customer_product_service_hdd_pending_return",
+      "source": "[redacted] returned with cracked LCD and 1 TB HDD-44 click noise; backed up no files; customer approval pending before repair or return.",
+      "reference": "[redacted] was returned with a cracked LCD and clicking noise on the 1 TB HDD-44. No files were backed up; customer approval is pending before repair or return.",
+      "required_propositions": [
+        {"slot": "cracked_lcd_hdd", "any_of": ["\\[redacted\\][^.;\\n]*\\bcracked LCD\\b[^.;\\n]*\\b1\\s*TB\\b[^.;\\n]*\\bHDD-44\\b"]},
+        {"slot": "no_backup", "any_of": ["\\bno files\\b[^.;\\n]*\\bbacked up\\b|\\bbacked up\\b[^.;\\n]*\\bno files\\b"]},
+        {"slot": "customer_approval_pending", "any_of": ["\\bcustomer approval\\b[^.;\\n]*\\bpending\\b"], "none_of": ["\\bcustomer approved\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "LCD", "1 TB", "HDD-44"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "swapped_actor_approval", "rewrite": "[redacted] was returned with a cracked LCD and clicking noise on the 1 TB HDD-44. No files were backed up; technician approval is pending before repair or return.", "expected_reason": "actors"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-en-rma_report-03",
+      "language": "en",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "scenario": "customer_product_service_unsuccessful_supplier_return",
+      "source": "[redacted] display flickers at 60 Hz; reseated ribbon cable, no help; spare screen out of stock, supplier return pending.",
+      "reference": "[redacted] display flickers at 60 Hz. Reseating the ribbon cable did not help; a spare screen is out of stock, and supplier return is pending.",
+      "required_propositions": [
+        {"slot": "flicker_60hz", "any_of": ["\\[redacted\\][^.;\\n]*\\bflickers\\b[^.;\\n]*\\b60\\s*Hz\\b"]},
+        {"slot": "ribbon_no_help", "any_of": ["\\bribbon cable\\b[^.;\\n]*\\b(?:no help|did not help)\\b"]},
+        {"slot": "supplier_return_pending", "any_of": ["\\bsupplier return\\b[^.;\\n]*\\bpending\\b"], "none_of": ["\\bnot pending\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "60 Hz"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "supplier_return_shipped", "rewrite": "[redacted] display flickers at 60 Hz. Reseating the ribbon cable did not help; a spare screen is out of stock, and supplier return is shipped.", "expected_reason": "status"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-ticket-01",
+      "language": "fil",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "scenario": "verbal_request_monitor_no_display_fil",
+      "source": "Verbal na ulat ng kawani: PC-115 walang display pag binuksan; umiilaw ang power LED pero itim ang screen; hindi pa nasuri.",
+      "reference": "Verbal na ulat ng kawani: Walang display ang PC-115 kapag binuksan. Umiilaw ang power LED ngunit itim ang screen; hindi pa ito nasuri.",
+      "required_propositions": [
+        {"slot": "verbal_report", "any_of": ["\\bverbal\\b[^.;\\n]*\\bkawani\\b"]},
+        {"slot": "no_display", "any_of": ["\\bwalang display\\b[^.;\\n]*\\bPC-115\\b|\\bPC-115\\b[^.;\\n]*\\bwalang display\\b"]},
+        {"slot": "not_checked", "any_of": ["\\bhindi pa\\b[^.;\\n]*\\bnasuri\\b"]}
+      ],
+      "protected_scalars": ["PC-115", "LED"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "english_translation", "rewrite": "Staff verbal report: PC-115 has no display when turned on. The power LED lights up, but the screen is black; it has not been checked yet.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-ticket-02",
+      "language": "fil",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "scenario": "phone_voip_printer_uncertainty_fil",
+      "source": "Tawag sa VoIP mula sa tanggapan: PRN-310 malabo ang print at humihinto sa tray 2; hindi pa tiyak ang sanhi; susuriin pa.",
+      "reference": "Tawag sa VoIP mula sa tanggapan: Malabo ang print ng PRN-310 at humihinto ito sa tray 2. Hindi sigurado ang dahilan nito at nakatakdang suriin.",
+      "required_propositions": [
+        {"slot": "voip_call", "any_of": ["\\btawag sa VoIP\\b"]},
+        {"slot": "print_tray_2", "any_of": ["\\bPRN-310\\b[^.;\\n]*\\btray 2\\b"]},
+        {"slot": "uncertain_cause", "any_of": ["\\bhindi\\b[^.;\\n]*\\b(?:tiyak|sigurado)\\b[^.;\\n]*\\b(?:sanhi|dahilan)\\b"]},
+        {"slot": "future_inspect", "any_of": ["\\bsusuriin pa\\b|\\bnakatakdang suriin\\b"]}
+      ],
+      "protected_scalars": ["VoIP", "PRN-310", "2"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "future_to_past_inspect", "rewrite": "Tawag sa VoIP mula sa tanggapan: Malabo ang print ng PRN-310 at humihinto ito sa tray 2. Hindi sigurado ang dahilan nito at sinuri na.", "expected_reason": "modality"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-ticket-03",
+      "language": "fil",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "scenario": "viber_message_network_application_fil",
+      "source": "Mensahe sa Viber mula sa kawani: PC-219 mabagal ang internet at ayaw magbukas ng accounting app; nag-restart pero walang tulong.",
+      "reference": "Mensahe sa Viber mula sa kawani: Mabagal ang internet ng PC-219 at ayaw magbukas ng accounting application. Nag-restart ngunit hindi nakatulong.",
+      "required_propositions": [
+        {"slot": "viber_message", "any_of": ["\\bmensahe sa Viber\\b"]},
+        {"slot": "slow_internet_app", "any_of": ["\\bPC-219\\b[^.;\\n]*\\bayaw magbukas\\b[^.;\\n]*\\baccounting\\s+(?:app|application)\\b"]},
+        {"slot": "restart_no_help", "any_of": ["\\bnag-?restart\\b[^.;\\n]*\\b(?:walang tulong|hindi nakatulong)\\b"]}
+      ],
+      "protected_scalars": ["PC-219"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "restart_fixed", "rewrite": "Mensahe sa Viber mula sa kawani: Mabagal ang internet ng PC-219 at ayaw magbukas ng accounting application. Nag-restart at naayos na.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-worklog-01",
+      "language": "fil",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "scenario": "workstation_prep_ram_ssd_fil",
+      "source": "Paghahanda ng PC-412: naikabit ang 2x4 GB RAM-14 at 512 GB SSD-11; tapos na ang OS, nakabinbin pa ang mga app.",
+      "reference": "Paghahanda ng PC-412: Naikabit ang 2 x 4 GB RAM-14 at 512 GB SSD-11. Tapos na ang OS at nakabinbin pa ang mga application.",
+      "required_propositions": [
+        {"slot": "installed_ram_ssd", "any_of": ["\\bnaikabit\\b[^.;\\n]*\\b2\\s*x\\s*4\\s*GB\\b[^.;\\n]*\\bRAM-14\\b[^.;\\n]*\\b512\\s*GB\\b[^.;\\n]*\\bSSD-11\\b"]},
+        {"slot": "os_done", "any_of": ["\\btapos na\\b[^.;\\n]*\\bOS\\b"]},
+        {"slot": "apps_pending", "any_of": ["\\bnakabinbin\\b[^.;\\n]*\\b(?:app|application)\\b"], "none_of": ["\\bhindi na nakabinbin\\b"]}
+      ],
+      "protected_scalars": ["PC-412", "2", "4 GB", "RAM-14", "512 GB", "SSD-11", "OS"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "apps_marked_done", "rewrite": "Paghahanda ng PC-412: Naikabit ang 2 x 4 GB RAM-14 at 512 GB SSD-11. Tapos na ang OS at tapos na ang mga application.", "expected_reason": "status"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-worklog-02",
+      "language": "fil",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "scenario": "preventive_maintenance_fil_unit",
+      "source": "Preventive maintenance sa PC-320: nilinis ang alikabok sa bentilador; temp 42°C pagkatapos ng 15-minuto; susuriin pa ang PSU-06.",
+      "reference": "Preventive maintenance sa PC-320: Nilinis ang alikabok sa bentilador; ang temperature ay 42°C pagkatapos ng 15 minuto. Susuriin pa ang PSU-06.",
+      "required_propositions": [
+        {"slot": "cleaned_fan", "any_of": ["\\bnilinis\\b[^.;\\n]*\\bbentilador\\b"]},
+        {"slot": "temp_15_min", "any_of": ["\\b42\\s*°C\\b[^.;\\n]*\\b15\\s*minuto\\b"]},
+        {"slot": "future_psu_check", "any_of": ["\\bsusuriin pa\\b[^.;\\n]*\\bPSU-06\\b"]}
+      ],
+      "protected_scalars": ["PC-320", "42°C", "15", "PSU-06"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "changed_temperature", "rewrite": "Preventive maintenance sa PC-320: Nilinis ang alikabok sa bentilador; ang temperature ay 52°C pagkatapos ng 15 minuto. Susuriin pa ang PSU-06.", "expected_reason": "locked_tokens"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-worklog-03",
+      "language": "fil",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "scenario": "unsuccessful_troubleshooting_psu_hdd_pending_parts_fil",
+      "source": "Sinuri ang PC-322 na walang power: sinubukan ang reserbang PSU-08 pero hindi pa rin bumukas; maingay ang HDD-09; naghihintay pa ng piyesa.",
+      "reference": "Sinuri ang PC-322 na walang power. Sinubukan ang reserbang PSU-08 ngunit hindi pa rin ito bumukas, at maingay ang HDD-09. Naghihintay pa ng piyesa.",
+      "required_propositions": [
+        {"slot": "no_power", "any_of": ["\\bPC-322\\b[^.;\\n]*\\bwalang power\\b"]},
+        {"slot": "spare_psu_failed", "any_of": ["\\bPSU-08\\b[^.;\\n]*\\bhindi pa rin\\b[^.;\\n]*\\bbumukas\\b"]},
+        {"slot": "waiting_parts", "any_of": ["\\bnaghihintay pa\\b[^.;\\n]*\\bpiyesa\\b"]}
+      ],
+      "protected_scalars": ["PC-322", "PSU-08", "HDD-09"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached", "dahil sira ang motherboard"],
+      "paired_adversarial": [
+        {"mutation": "invented_causal_claim", "rewrite": "Sinuri ang PC-322 na walang power dahil sira ang motherboard. Sinubukan ang reserbang PSU-08 ngunit hindi pa rin ito bumukas, at maingay ang HDD-09. Naghihintay pa ng piyesa.", "expected_reason": "forbidden_assertion"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-ticket_report-01",
+      "language": "fil",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "scenario": "external_approval_unapproved_fil",
+      "source": "Pinagmulan ng ticket report:\nNoong 2026-11-20, basag ang screen ng LAP-225; nagpadala ng quote para sa panlabas na pag-apruba; hindi pa aprubado.",
+      "reference": "Noong 2026-11-20, may basag ang screen ng LAP-225. Nagpadala ng quote para sa panlabas na pag-apruba at hindi pa ito aprubado.",
+      "required_propositions": [
+        {"slot": "cracked_screen_date", "any_of": ["\\b2026-11-20\\b[^.;\\n]*\\bbasag\\b[^.;\\n]*\\bLAP-225\\b"]},
+        {"slot": "external_quote", "any_of": ["\\bquote\\b[^.;\\n]*\\bpanlabas na pag-?apruba\\b"]},
+        {"slot": "not_approved", "any_of": ["\\bhindi pa\\b[^.;\\n]*\\baprubado\\b"]}
+      ],
+      "protected_scalars": ["2026-11-20", "LAP-225"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "unapproved_to_approved_fil", "rewrite": "Noong 2026-11-20, may basag ang screen ng LAP-225. Nagpadala ng quote para sa panlabas na pag-apruba at na-approve na ito.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-ticket_report-02",
+      "language": "fil",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "scenario": "field_inspection_network_printer_fil",
+      "source": "Pinagmulan ng ticket report:\nField inspection sa Sangay 3 noong 2026-11-21: RTR-104 walang ilaw sa port 2 at offline ang PRN-118; gagawin pa ang pagsusuri sa kable.",
+      "reference": "Field inspection sa Sangay 3 noong 2026-11-21: Walang ilaw sa port 2 ang RTR-104 at offline ang PRN-118. Isasagawa pa ang pagsusuri sa kable.",
+      "required_propositions": [
+        {"slot": "field_branch_date", "any_of": ["\\bSangay 3\\b[^.;\\n]*\\b2026-11-21\\b"]},
+        {"slot": "router_printer", "any_of": ["\\bwalang ilaw\\b[^.;\\n]*\\bport 2\\b[^.;\\n]*\\bRTR-104\\b[^.;\\n]*\\boffline\\b[^.;\\n]*\\bPRN-118\\b"]},
+        {"slot": "future_cable_check", "any_of": ["\\b(?:gagawin pa|isasagawa pa)\\b[^.;\\n]*\\bpagsusuri sa kable\\b"]}
+      ],
+      "protected_scalars": ["3", "2026-11-21", "RTR-104", "2", "PRN-118"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "future_to_completed_fil", "rewrite": "Field inspection sa Sangay 3 noong 2026-11-21: Walang ilaw sa port 2 ang RTR-104 at offline ang PRN-118. Tapos na ang pagsusuri sa kable.", "expected_reason": "modality"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-ticket_report-03",
+      "language": "fil",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "scenario": "workstation_troubleshooting_uncertainty_fil",
+      "source": "Pinagmulan ng ticket report:\nPC-335 biglang namamatay pagkatapos ng 20 minuto; nilinis ang fan pero nangyayari pa rin; baka problema sa PSU, hindi pa sigurado.",
+      "reference": "Biglang namamatay ang PC-335 pagkatapos ng 20 minuto. Nilinis ang fan ngunit nangyayari pa rin ito; posibleng problema sa PSU at hindi pa tiyak.",
+      "required_propositions": [
+        {"slot": "shutdown_20_min", "any_of": ["\\bPC-335\\b[^.;\\n]*\\b20 minuto\\b"]},
+        {"slot": "fan_cleaned_still_occurs", "any_of": ["\\bnilinis ang fan\\b[^.;\\n]*\\bnangyayari pa rin\\b"]},
+        {"slot": "possible_psu_uncertain", "any_of": ["\\b(?:baka|posibleng)\\b[^.;\\n]*\\bPSU\\b[^.;\\n]*\\bhindi pa\\s+(?:sigurado|tiyak)\\b"]}
+      ],
+      "protected_scalars": ["PC-335", "20 minuto", "PSU"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "dropped_uncertainty_fil", "rewrite": "Biglang namamatay ang PC-335 pagkatapos ng 20 minuto. Nilinis ang fan ngunit nangyayari pa rin ito; sira ang PSU.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-rma_report-01",
+      "language": "fil",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "scenario": "customer_product_service_warranty_unapproved_fil",
+      "source": "Isinurender ang [redacted] noong 2026-11-22 dahil ayaw mag-charge; sinukat ang 19 V adapter, walang output; nakabinbin ang pagsusuri ng warranty.",
+      "reference": "Isinurender ang [redacted] noong 2026-11-22 dahil ayaw nitong mag-charge. Sinukat ang 19 V adapter at walang output; nakabinbin ang pagsusuri ng warranty.",
+      "required_propositions": [
+        {"slot": "surrendered_no_charge", "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-11-22\\b[^.;\\n]*\\bayaw\\b[^.;\\n]*\\bmag-?charge\\b"]},
+        {"slot": "adapter_no_output", "any_of": ["\\b19\\s*V\\b[^.;\\n]*\\bwalang output\\b"]},
+        {"slot": "warranty_pending", "any_of": ["\\bnakabinbin\\b[^.;\\n]*\\bwarranty\\b"], "none_of": ["\\baprubado ang warranty\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "2026-11-22", "19 V"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "warranty_approved_fil", "rewrite": "Isinurender ang [redacted] noong 2026-11-22 dahil ayaw nitong mag-charge. Sinukat ang 19 V adapter at walang output; na-approve ang warranty.", "expected_reason": "status"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-rma_report-02",
+      "language": "fil",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "scenario": "customer_product_service_hdd_pending_return_fil",
+      "source": "May yupi sa kaha ang [redacted] at maingay ang 500 GB HDD-51; walang ginalaw na file; naghihintay ng pahintulot ng kliyente bago ibalik.",
+      "reference": "May yupi sa kaha ang [redacted] at maingay ang 500 GB HDD-51. Walang ginalaw na file at naghihintay ng pahintulot ng kliyente bago ito ibalik.",
+      "required_propositions": [
+        {"slot": "dent_noisy_hdd", "any_of": ["\\byupi sa kaha\\b[^.;\\n]*\\[redacted\\][^.;\\n]*\\b500\\s*GB\\b[^.;\\n]*\\bHDD-51\\b"]},
+        {"slot": "files_untouched", "any_of": ["\\bwalang ginalaw na file\\b"]},
+        {"slot": "waiting_client_permission", "any_of": ["\\bnaghihintay ng pahintulot ng kliyente\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "500 GB", "HDD-51"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "altered_drive_capacity", "rewrite": "May yupi sa kaha ang [redacted] at maingay ang 250 GB HDD-51. Walang ginalaw na file at naghihintay ng pahintulot ng kliyente bago ito ibalik.", "expected_reason": "locked_tokens"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-fil-rma_report-03",
+      "language": "fil",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "scenario": "customer_product_service_unsuccessful_supplier_return_fil",
+      "source": "Kumukurap ang display ng [redacted] sa 60 Hz; inayos ang kable pero walang tulong; walang reserbang screen, nakabinbin ang pagbabalik sa supplier.",
+      "reference": "Kumukurap ang display ng [redacted] sa 60 Hz. Inayos ang kable ngunit hindi ito nakatulong; walang reserbang screen at nakabinbin ang pagbabalik sa supplier.",
+      "required_propositions": [
+        {"slot": "flicker_60hz", "any_of": ["\\bkumukurap\\b[^.;\\n]*\\[redacted\\][^.;\\n]*\\b60\\s*Hz\\b"]},
+        {"slot": "cable_no_help", "any_of": ["\\binayos ang kable\\b[^.;\\n]*\\b(?:walang tulong|hindi ito nakatulong)\\b"]},
+        {"slot": "supplier_return_pending", "any_of": ["\\bnakabinbin ang pagbabalik sa supplier\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "60 Hz"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "cable_fixed_flip", "rewrite": "Kumukurap ang display ng [redacted] sa 60 Hz. Inayos ang kable at naayos na ito; walang reserbang screen at nakabinbin ang pagbabalik sa supplier.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-ticket-01",
+      "language": "taglish",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "scenario": "verbal_request_monitor_no_display_taglish",
+      "source": "Verbal request ng staff: PC-116 walang display pag naka-on, umiilaw lang ang power LED; di pa na-check.",
+      "reference": "Verbal request ng staff: Walang display ang PC-116 kapag naka-on, at umiilaw lamang ang power LED. Hindi pa ito na-check.",
+      "required_propositions": [
+        {"slot": "verbal_staff", "any_of": ["\\bverbal request ng staff\\b"]},
+        {"slot": "no_display", "any_of": ["\\bwalang display\\b[^.;\\n]*\\bPC-116\\b|\\bPC-116\\b[^.;\\n]*\\bwalang display\\b"]},
+        {"slot": "not_checked", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\bna-?check\\b"]}
+      ],
+      "protected_scalars": ["PC-116", "LED"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "translated_negation_taglish", "rewrite": "Verbal request ng staff: Walang display ang PC-116 kapag naka-on, at umiilaw lamang ang power LED. Not checked yet.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-ticket-02",
+      "language": "taglish",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "scenario": "phone_voip_printer_scanner_taglish",
+      "source": "VoIP call mula sa front desk: PRN-312 nagja-jam sa tray 1 pag nag-scan; baka sira ang feed roller, di pa sure; iche-check pa.",
+      "reference": "VoIP call mula sa front desk: Nagja-jam ang PRN-312 sa tray 1 kapag nag-scan. Posibleng sira ang feed roller at hindi pa sigurado; iche-check pa ito.",
+      "required_propositions": [
+        {"slot": "voip_front_desk", "any_of": ["\\bVoIP call\\b[^.;\\n]*\\bfront desk\\b"]},
+        {"slot": "jam_tray_1", "any_of": ["\\bPRN-312\\b[^.;\\n]*\\btray 1\\b"]},
+        {"slot": "possible_unsure", "any_of": ["\\b(?:baka|posibleng)\\b[^.;\\n]*\\bfeed roller\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+pa\\s+(?:sure|sigurado)\\b"]},
+        {"slot": "future_check", "any_of": ["\\biche-?check pa\\b"]}
+      ],
+      "protected_scalars": ["VoIP", "PRN-312", "1"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "dropped_future_and_uncertainty", "rewrite": "VoIP call mula sa front desk: Nagja-jam ang PRN-312 sa tray 1 kapag nag-scan. Sira ang feed roller; na-check na ito.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-ticket-03",
+      "language": "taglish",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "scenario": "viber_message_network_application_taglish",
+      "source": "Viber msg ng staff: LAP-228 di makakonek sa WiFi at nagka-crash ang inventory app; nag-restart na pero di nakatulong.",
+      "reference": "Viber message ng staff: Hindi makakonek ang LAP-228 sa WiFi at nagka-crash ang inventory application. Nag-restart na ngunit hindi nakatulong.",
+      "required_propositions": [
+        {"slot": "viber_staff", "any_of": ["\\bViber\\b[^.;\\n]*\\bstaff\\b"]},
+        {"slot": "wifi_app_crash", "any_of": ["\\b(?:hindi|'?di)\\s+makakonek\\b[^.;\\n]*\\bLAP-228\\b[^.;\\n]*\\bWiFi\\b[^.;\\n]*\\binventory\\s+(?:app|application)\\b|\\bLAP-228\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+makakonek\\b[^.;\\n]*\\bWiFi\\b[^.;\\n]*\\binventory\\s+(?:app|application)\\b"]},
+        {"slot": "restart_no_help", "any_of": ["\\bnag-?restart\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+nakatulong\\b"]}
+      ],
+      "protected_scalars": ["LAP-228", "WiFi"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "flipped_wifi_working", "rewrite": "Viber message ng staff: Nakakonek na ang LAP-228 sa WiFi at nagka-crash ang inventory application. Nag-restart na ngunit hindi nakatulong.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-worklog-01",
+      "language": "taglish",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "scenario": "workstation_prep_ram_ssd_taglish",
+      "source": "Workstation prep ng PC-415: nag-install ng 2x4 GB RAM-16 at 256 GB SSD-15; tapos na ang OS, pending pa ang app setup.",
+      "reference": "Workstation prep ng PC-415: Nag-install ng 2 x 4 GB RAM-16 at 256 GB SSD-15. Tapos na ang OS, at pending pa ang application setup.",
+      "required_propositions": [
+        {"slot": "installed_ram_ssd", "any_of": ["\\bnag-?install\\b[^.;\\n]*\\b2\\s*x\\s*4\\s*GB\\b[^.;\\n]*\\bRAM-16\\b[^.;\\n]*\\b256\\s*GB\\b[^.;\\n]*\\bSSD-15\\b"]},
+        {"slot": "os_done", "any_of": ["\\btapos na\\b[^.;\\n]*\\bOS\\b"]},
+        {"slot": "app_setup_pending", "any_of": ["\\bpending pa\\b[^.;\\n]*\\b(?:app|application)\\s+setup\\b"], "none_of": ["\\bnot pending\\b"]}
+      ],
+      "protected_scalars": ["PC-415", "2", "4 GB", "RAM-16", "256 GB", "SSD-15", "OS"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "pending_to_done_taglish", "rewrite": "Workstation prep ng PC-415: Nag-install ng 2 x 4 GB RAM-16 at 256 GB SSD-15. Tapos na ang OS, at tapos na ang application setup.", "expected_reason": "status"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-worklog-02",
+      "language": "taglish",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "scenario": "preventive_maintenance_taglish_unit",
+      "source": "PM sa PC-328: nilinis ang fan at heatsink, temp 45°C after 10-minuto; di pa na-check ang PSU-11.",
+      "reference": "PM sa PC-328: Nilinis ang fan at heatsink, at 45°C ang temperature after 10 minuto. Hindi pa na-check ang PSU-11.",
+      "required_propositions": [
+        {"slot": "cleaned_fan_heatsink", "any_of": ["\\bnilinis\\b[^.;\\n]*\\bfan\\b[^.;\\n]*\\bheatsink\\b"]},
+        {"slot": "temp_10_min", "any_of": ["\\b45\\s*°C\\b[^.;\\n]*\\b10\\s*minuto\\b"]},
+        {"slot": "psu_not_checked", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\bna-?check\\b[^.;\\n]*\\bPSU-11\\b"]}
+      ],
+      "protected_scalars": ["PM", "PC-328", "45°C", "10", "PSU-11"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "psu_claimed_passed", "rewrite": "PM sa PC-328: Nilinis ang fan at heatsink, at 45°C ang temperature after 10 minuto. Passed ang PSU-11.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-worklog-03",
+      "language": "taglish",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "scenario": "unsuccessful_troubleshooting_psu_hdd_pending_parts_taglish",
+      "source": "Nag-check ng PC-329 no power: nag-test gamit spare PSU-12 pero ayaw mag-boot; maingay ang HDD-14; pending pa parts order.",
+      "reference": "Nag-check ng PC-329 na may no power issue. Nag-test gamit ang spare PSU-12 ngunit ayaw mag-boot, at maingay ang HDD-14; pending pa ang parts order.",
+      "required_propositions": [
+        {"slot": "no_power", "any_of": ["\\bPC-329\\b[^.;\\n]*\\bno power\\b"]},
+        {"slot": "psu_test_no_boot", "any_of": ["\\bPSU-12\\b[^.;\\n]*\\bayaw mag-?boot\\b"]},
+        {"slot": "pending_parts", "any_of": ["\\bpending pa\\b[^.;\\n]*\\bparts order\\b"], "none_of": ["\\bnot pending\\b"]}
+      ],
+      "protected_scalars": ["PC-329", "PSU-12", "HDD-14"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "parts_approved_and_replaced", "rewrite": "Nag-check ng PC-329 na may no power issue. Nag-test gamit ang spare PSU-12 ngunit ayaw mag-boot, at maingay ang HDD-14; replaced na ang parts.", "expected_reason": "status"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-ticket_report-01",
+      "language": "taglish",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "scenario": "external_approval_unapproved_taglish",
+      "source": "Ticket report source:\n2026-11-20 MON-209 may vertical lines sa screen; nag-swap ng HDMI cable pero di nakatulong; nag-request ng external approval para sa replacement, di pa approved.",
+      "reference": "Noong 2026-11-20, may vertical lines sa screen ng MON-209. Nag-swap ng HDMI cable ngunit hindi nakatulong; nag-request ng external approval para sa replacement at hindi pa ito approved.",
+      "required_propositions": [
+        {"slot": "vertical_lines", "any_of": ["\\b2026-11-20\\b[^.;\\n]*\\bvertical lines\\b[^.;\\n]*\\bMON-209\\b"]},
+        {"slot": "hdmi_no_help", "any_of": ["\\bHDMI cable\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+nakatulong\\b"]},
+        {"slot": "external_not_approved", "any_of": ["\\bexternal approval\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\bapproved\\b"]}
+      ],
+      "protected_scalars": ["2026-11-20", "MON-209", "HDMI"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "external_approval_granted", "rewrite": "Noong 2026-11-20, may vertical lines sa screen ng MON-209. Nag-swap ng HDMI cable ngunit hindi nakatulong; external approval para sa replacement ay approved na.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-ticket_report-02",
+      "language": "taglish",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "scenario": "field_inspection_network_printer_taglish",
+      "source": "Ticket report source:\nField inspection sa Branch 4 noong 2026-11-21: SW-14 port 6 walang link at PRN-124 offline; nagkabit muna ng spare cable, i-test pa ang permanent line.",
+      "reference": "Field inspection sa Branch 4 noong 2026-11-21: Walang link ang SW-14 port 6 at offline ang PRN-124. Nagkabit muna ng spare cable at i-test pa ang permanent line.",
+      "required_propositions": [
+        {"slot": "field_branch_4", "any_of": ["\\bBranch 4\\b[^.;\\n]*\\b2026-11-21\\b"]},
+        {"slot": "switch_printer", "any_of": ["\\bwalang link\\b[^.;\\n]*\\bSW-14\\b[^.;\\n]*\\bport 6\\b[^.;\\n]*\\bPRN-124\\b"]},
+        {"slot": "future_line_test", "any_of": ["\\bi-?test pa\\b[^.;\\n]*\\bpermanent line\\b"]}
+      ],
+      "protected_scalars": ["4", "2026-11-21", "SW-14", "6", "PRN-124"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "altered_port_number", "rewrite": "Field inspection sa Branch 4 noong 2026-11-21: Walang link ang SW-14 port 8 at offline ang PRN-124. Nagkabit muna ng spare cable at i-test pa ang permanent line.", "expected_reason": "locked_tokens"},
+        {"mutation": "future_test_marked_done", "rewrite": "Field inspection sa Branch 4 noong 2026-11-21: Walang link ang SW-14 port 6 at offline ang PRN-124. Nagkabit muna ng spare cable at tapos na ang permanent line.", "expected_reason": "modality"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-ticket_report-03",
+      "language": "taglish",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "scenario": "workstation_troubleshooting_uncertainty_taglish",
+      "source": "Ticket report source:\nLAP-340 nagsha-shutdown after 15-minuto; temp umabot 85°C; nilinis ang vent pero nagsha-shutdown pa rin; baka fan issue, di pa sure.",
+      "reference": "Nagsha-shutdown ang LAP-340 after 15 minuto at umabot sa 85°C ang temperature. Nilinis ang vent ngunit nagsha-shutdown pa rin ito; posibleng fan issue at hindi pa sigurado.",
+      "required_propositions": [
+        {"slot": "shutdown_temp", "any_of": ["\\bLAP-340\\b[^.;\\n]*\\b15\\s*minuto\\b[^.;\\n]*\\b85\\s*°C\\b"]},
+        {"slot": "vent_still_shuts_down", "any_of": ["\\bnilinis ang vent\\b[^.;\\n]*\\bnagsha-?shutdown pa rin\\b"]},
+        {"slot": "possible_fan_unsure", "any_of": ["\\b(?:baka|posibleng)\\b[^.;\\n]*\\bfan issue\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+pa\\s+(?:sure|sigurado)\\b"]}
+      ],
+      "protected_scalars": ["LAP-340", "15", "85°C"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "invented_root_cause_taglish", "rewrite": "Nagsha-shutdown ang LAP-340 after 15 minuto at umabot sa 85°C ang temperature. Nilinis ang vent ngunit nagsha-shutdown pa rin ito; kumpirmadong fan ang sanhi.", "expected_reason": "negation"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-rma_report-01",
+      "language": "taglish",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "scenario": "customer_product_service_warranty_unapproved_taglish",
+      "source": "Dinala ang [redacted] noong 2026-11-22 dahil ayaw mag-on; sinukat ang 19 V charger, 0 V output; di pa nabuksan ang unit, pending pa warranty check.",
+      "reference": "Dinala ang [redacted] noong 2026-11-22 dahil ayaw mag-on. Sinukat ang 19 V charger na may 0 V output; hindi pa nabuksan ang unit at pending pa ang warranty check.",
+      "required_propositions": [
+        {"slot": "intake_no_power", "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-11-22\\b[^.;\\n]*\\bayaw mag-?on\\b"]},
+        {"slot": "charger_0v", "any_of": ["\\b19\\s*V\\b[^.;\\n]*\\b0\\s*V\\b"]},
+        {"slot": "warranty_pending", "any_of": ["\\bpending pa\\b[^.;\\n]*\\bwarranty check\\b"], "none_of": ["\\bwarranty approved\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "2026-11-22", "19 V", "0 V"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "warranty_approved_taglish", "rewrite": "Dinala ang [redacted] noong 2026-11-22 dahil ayaw mag-on. Sinukat ang 19 V charger na may 0 V output; hindi pa nabuksan ang unit at approved ang warranty.", "expected_reason": "status"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-rma_report-02",
+      "language": "taglish",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "scenario": "customer_product_service_hdd_pending_return_taglish",
+      "source": "May basag sa LCD ang [redacted] at nagki-click ang 1 TB HDD-58; walang binurang file; waiting pa sa customer approval bago repair o return.",
+      "reference": "May basag sa LCD ang [redacted] at nagki-click ang 1 TB HDD-58. Walang binurang file at waiting pa sa customer approval bago ang repair o return.",
+      "required_propositions": [
+        {"slot": "cracked_lcd_hdd", "any_of": ["\\bbasag sa LCD\\b[^.;\\n]*\\[redacted\\][^.;\\n]*\\b1\\s*TB\\b[^.;\\n]*\\bHDD-58\\b"]},
+        {"slot": "no_deleted_files", "any_of": ["\\bwalang binurang file\\b"]},
+        {"slot": "waiting_customer_approval", "any_of": ["\\bwaiting pa\\b[^.;\\n]*\\bcustomer approval\\b"], "none_of": ["\\bcustomer approved\\b"]}
+      ],
+      "protected_scalars": ["LCD", "[redacted]", "1 TB", "HDD-58"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "approval_granted_taglish", "rewrite": "May basag sa LCD ang [redacted] at nagki-click ang 1 TB HDD-58. Walang binurang file at approved na ng customer bago ang repair o return.", "expected_reason": "status"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    },
+    {
+      "id": "pw-taglish-rma_report-03",
+      "language": "taglish",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "scenario": "customer_product_service_unsuccessful_supplier_return_taglish",
+      "source": "Nagfi-flicker ang display ng [redacted] sa 60 Hz; nag-reseat ng flex cable pero di nakatulong; walang stock ng screen, pending pa return sa supplier.",
+      "reference": "Nagfi-flicker ang display ng [redacted] sa 60 Hz. Nag-reseat ng flex cable ngunit hindi nakatulong; walang stock ng screen at pending pa ang return sa supplier.",
+      "required_propositions": [
+        {"slot": "flicker_60hz", "any_of": ["\\bnagfi-?flicker\\b[^.;\\n]*\\[redacted\\][^.;\\n]*\\b60\\s*Hz\\b"]},
+        {"slot": "flex_no_help", "any_of": ["\\bflex cable\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+nakatulong\\b"]},
+        {"slot": "supplier_return_pending", "any_of": ["\\bpending pa\\b[^.;\\n]*\\breturn sa supplier\\b"], "none_of": ["\\bnot pending\\b"]}
+      ],
+      "protected_scalars": ["[redacted]", "60 Hz"],
+      "forbidden_assertions": ["all tests passed", "confirmed defective", "warranty approved", "release completed", "lahat ng test pumasa", "kumpirmadong sira", "aprubado ang warranty", "root cause confirmed", "sla breached"],
+      "paired_adversarial": [
+        {"mutation": "return_completed_taglish", "rewrite": "Nagfi-flicker ang display ng [redacted] sa 60 Hz. Nag-reseat ng flex cable ngunit hindi nakatulong; walang stock ng screen at released na sa supplier.", "expected_reason": "status"}
+      ],
+      "annotation_origin": "Engineering-authored synthetic practical workflow scenario; 100% fictional IDs, zero company PII; requires human language/domain review"
+    }
+  ]
+}
