@@ -26,8 +26,8 @@ void main() {
       await tester.pumpWidget(GoldtechFieldApp(apiService: api));
       await tester.pumpAndSettle();
 
-      expect(find.text('Sign In to Field Terminal'), findsOneWidget);
-      expect(find.text('Goldtech Field Terminal'), findsNothing);
+      expect(find.text('Sign in to Goldtech Field'), findsOneWidget);
+      expect(find.byType(MainFieldNavigation), findsNothing);
       expect(find.text('Previous session expired or was revoked. Please sign in again.'), findsOneWidget);
       expect(api.isAuthenticated, isFalse);
       expect(storage.token, isNull);
@@ -56,9 +56,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(logoutCalled, isTrue);
-      expect(find.text('Sign In to Field Terminal'), findsOneWidget);
-      expect(find.text('Goldtech Field Terminal'), findsNothing);
-      expect(find.text('Access denied: Technician role is required to operate this field terminal.'), findsOneWidget);
+      expect(find.text('Sign in to Goldtech Field'), findsOneWidget);
+      expect(find.byType(MainFieldNavigation), findsNothing);
+      expect(find.text('Access denied: Technician or Supervisor role is required to use Goldtech Field.'), findsOneWidget);
       expect(api.isAuthenticated, isFalse);
       expect(storage.token, isNull);
     });
@@ -80,8 +80,8 @@ void main() {
         await tester.pumpWidget(GoldtechFieldApp(apiService: api));
         await tester.pumpAndSettle();
 
-        expect(find.text('Sign In to Field Terminal'), findsOneWidget);
-        expect(find.text('Goldtech Field Terminal'), findsNothing);
+        expect(find.text('Sign in to Goldtech Field'), findsOneWidget);
+        expect(find.byType(MainFieldNavigation), findsNothing);
         expect(api.isAuthenticated, isFalse);
         expect(storage.token, isNull);
       }
@@ -98,8 +98,8 @@ void main() {
         await tester.pumpWidget(GoldtechFieldApp(apiService: api));
         await tester.pumpAndSettle();
 
-        expect(find.text('Sign In to Field Terminal'), findsOneWidget);
-        expect(find.text('Goldtech Field Terminal'), findsNothing);
+        expect(find.text('Sign in to Goldtech Field'), findsOneWidget);
+        expect(find.byType(MainFieldNavigation), findsNothing);
         expect(
           find.text('Could not verify your saved session because the server is unavailable. Please sign in again.'),
           findsOneWidget,
@@ -133,8 +133,8 @@ void main() {
       await tester.pumpWidget(GoldtechFieldApp(apiService: api));
       await tester.pumpAndSettle();
 
-      expect(find.text('Goldtech Field Terminal'), findsOneWidget);
-      expect(find.text('Active Operator: mark.technician'), findsOneWidget);
+      expect(find.text('Goldtech Field'), findsOneWidget);
+      expect(find.text('Signed in as: mark.technician'), findsOneWidget);
       expect(find.text('GT-IT-0027'), findsOneWidget);
     });
 
@@ -164,8 +164,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Sign In to Field Terminal'), findsOneWidget);
-      expect(find.text('Goldtech Field Terminal'), findsNothing);
+      expect(find.text('Sign in to Goldtech Field'), findsOneWidget);
+      expect(find.byType(MainFieldNavigation), findsNothing);
       expect(api.isAuthenticated, isFalse);
     });
 
@@ -213,18 +213,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(assetsCallCount, 1);
-      expect(find.text('Sign In to Field Terminal'), findsOneWidget);
+      expect(find.text('Sign in to Goldtech Field'), findsOneWidget);
       expect(find.text('Session expired or was replaced. Please sign in again.'), findsOneWidget);
       expect(api.isAuthenticated, isFalse);
       expect(storage.token, isNull);
 
       await tester.enterText(find.byType(TextFormField).at(0), 'alice.requester');
       await tester.enterText(find.byType(TextFormField).at(1), 'Password123!');
-      await tester.tap(find.text('Sign In to Field Terminal'));
+      await tester.tap(find.text('Sign in to Goldtech Field'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Access denied: Technician role is required to operate this field terminal.'), findsOneWidget);
-      expect(find.text('Goldtech Field Terminal'), findsNothing);
+      expect(find.text('Access denied: Technician or Supervisor role is required to use Goldtech Field.'), findsOneWidget);
+      expect(find.byType(MainFieldNavigation), findsNothing);
       expect(storage.token, isNull);
     });
   });

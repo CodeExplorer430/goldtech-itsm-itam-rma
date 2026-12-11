@@ -55,7 +55,7 @@ class _GoldtechFieldAppState extends State<GoldtechFieldApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Goldtech Field Companion',
+      title: 'Goldtech Field',
       debugShowCheckedModeBanner: false,
       themeMode: widget.themeMode,
       theme: GoldtechFieldApp.buildLightTheme(),
