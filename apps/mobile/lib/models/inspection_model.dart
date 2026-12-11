@@ -4,30 +4,46 @@ import 'asset_model.dart';
 class InspectionSubmission {
   final String assetId;
   final String conditionRating; // 'Good', 'Fair', 'Poor', 'NeedsRepair'
-  final bool powerTestPassed;
-  final bool cablingIntact;
-  final bool cleanlinessPassed;
+  /// Tri-state checklist items: `null` = Not checked, `true` = Pass, `false` = Issue found.
+  final bool? powerTestPassed;
+  final bool? cablingIntact;
+  final bool? cleanlinessPassed;
   final String observations;
   final int version;
 
   const InspectionSubmission({
     required this.assetId,
     required this.conditionRating,
-    required this.powerTestPassed,
-    required this.cablingIntact,
-    required this.cleanlinessPassed,
+    this.powerTestPassed,
+    this.cablingIntact,
+    this.cleanlinessPassed,
     required this.observations,
     this.version = 1,
   });
 
   /// OpenAPI `InspectAsset` schema: `{ "observation": string, "conditionObserved": string }`.
+  /// Only explicitly checked items (`true` or `false`) are serialized so unchecked items
+  /// never fabricate a "Pass" attestation.
   Map<String, dynamic> toApiJson() {
-    final checklistSummary =
-        'Checklist: Power=${powerTestPassed ? 'Pass' : 'Fail'}, '
-        'Cabling=${cablingIntact ? 'Pass' : 'Fail'}, '
-        'Cleanliness=${cleanlinessPassed ? 'Pass' : 'Fail'}.';
+    final checkedItems = <String>[];
+    if (powerTestPassed != null) {
+      checkedItems.add('Power=${powerTestPassed! ? 'Pass' : 'Issue'}');
+    }
+    if (cablingIntact != null) {
+      checkedItems.add('Cabling=${cablingIntact! ? 'Pass' : 'Issue'}');
+    }
+    if (cleanlinessPassed != null) {
+      checkedItems.add('Cleanliness=${cleanlinessPassed! ? 'Pass' : 'Issue'}');
+    }
+
     final notes = observations.trim();
-    final combined = notes.isEmpty ? checklistSummary : '$checklistSummary $notes';
+    final String combined;
+    if (checkedItems.isEmpty) {
+      combined = notes;
+    } else {
+      final checklistSummary = 'Checklist: ${checkedItems.join(', ')}.';
+      combined = notes.isEmpty ? checklistSummary : '$checklistSummary $notes';
+    }
     final bounded = combined.length > 4000 ? combined.substring(0, 4000) : combined;
     return {
       'observation': bounded,

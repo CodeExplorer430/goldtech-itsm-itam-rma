@@ -19,9 +19,10 @@ void main() {
     await tester.pumpWidget(GoldtechFieldApp(apiService: api));
     await tester.pumpAndSettle();
 
-    expect(find.text('Goldtech Field Companion'), findsOneWidget);
-    expect(find.text('Technician Hardware Inspection & Maintenance Terminal'), findsOneWidget);
-    expect(find.text('Sign In to Field Terminal'), findsOneWidget);
+    expect(find.text('Goldtech Field'), findsOneWidget);
+    expect(find.text('On-site equipment checks and QR lookup'), findsOneWidget);
+    expect(find.text('Sign in to Goldtech Field'), findsOneWidget);
+    expect(find.text('Authorized Goldtech IT technicians and supervisors only.'), findsOneWidget);
     expect(find.byType(TextFormField), findsNWidgets(2));
   });
 
@@ -52,8 +53,12 @@ void main() {
     await tester.pumpWidget(GoldtechFieldApp(apiService: api));
     await tester.pumpAndSettle();
 
-    expect(find.text('Goldtech Field Terminal'), findsOneWidget);
-    expect(find.text('Active Operator: mark.technician'), findsOneWidget);
+    expect(find.text('Goldtech Field'), findsOneWidget);
+    expect(find.text('Signed in as: mark.technician'), findsOneWidget);
+    expect(find.text('Assigned Equipment'), findsWidgets);
+    expect(find.text('On-site checks and equipment details'), findsOneWidget);
+    expect(find.text('Check Equipment'), findsOneWidget);
+    expect(find.text('Scan Equipment QR'), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
     expect(find.text('GT-IT-0027'), findsOneWidget);
@@ -102,6 +107,13 @@ void main() {
           headers: {'content-type': 'application/json'},
         );
       }
+      if (request.url.path == '/api/v1/assets/$sampleAssetId/history') {
+        return http.Response(
+          jsonEncode({'items': [], 'nextCursor': null}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
       return http.Response('{}', 404);
     });
 
@@ -128,35 +140,61 @@ void main() {
     expect(theme.colorScheme.onSurface, const Color(0xFFEAF1FF));
     expect(scaffold.backgroundColor, isNull); // uses dark scaffoldBackgroundColor
 
-    // Navigate to AssetDetailScreen by tapping Inspect Asset
-    await tester.tap(find.text('Inspect Asset'));
+    // Navigate to AssetDetailScreen by tapping Check Equipment
+    await tester.tap(find.text('Check Equipment'));
     await tester.pumpAndSettle();
 
     expect(find.text('Custody & Assignment'), findsOneWidget);
     expect(find.text('Inspection History'), findsOneWidget);
     expect(find.text('No physical inspections recorded for this asset yet.'), findsOneWidget);
+    expect(find.text('Equipment History'), findsOneWidget);
+    expect(find.text('No equipment history recorded yet.'), findsOneWidget);
   });
 
   testWidgets('AssetDetailScreen renders honest absent values and real /inspections history', (tester) async {
     final mockClient = MockClient((request) async {
-      expect(request.url.path, '/api/v1/assets/$sampleAssetId/inspections');
-      return http.Response(
-        jsonEncode({
-          'items': [
-            {
-              'id': 15,
-              'assetId': sampleAssetId,
-              'actorId': 'ffffffff-1111-2222-3333-444444444444',
-              'observation': 'Replaced thermal sensor and cleaned fans.',
-              'conditionObserved': 'Fair',
-              'at': '2026-11-06T12:30:00Z',
-            }
-          ],
-          'nextCursor': null,
-        }),
-        200,
-        headers: {'content-type': 'application/json'},
-      );
+      if (request.url.path == '/api/v1/assets/$sampleAssetId/inspections') {
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 15,
+                'assetId': sampleAssetId,
+                'actorId': 'ffffffff-1111-2222-3333-444444444444',
+                'observation': 'Replaced thermal sensor and cleaned fans.',
+                'conditionObserved': 'Fair',
+                'at': '2026-11-06T12:30:00Z',
+              }
+            ],
+            'nextCursor': null,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (request.url.path == '/api/v1/assets/$sampleAssetId/history') {
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'id': 9,
+                'assetId': sampleAssetId,
+                'actorId': 'ffffffff-1111-2222-3333-444444444444',
+                'action': 'TechnicianAssigned',
+                'previousUserId': null,
+                'newUserId': 'ffffffff-1111-2222-3333-444444444444',
+                'note': 'Assigned for scheduled on-site check',
+                'version': 5,
+                'at': '2026-11-05T09:00:00Z',
+              }
+            ],
+            'nextCursor': null,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
     });
 
     final api = MobileApiService(authToken: 'token', client: mockClient);
@@ -180,6 +218,9 @@ void main() {
     expect(find.text('Unassigned'), findsNWidgets(2));
     expect(find.text('Replaced thermal sensor and cleaned fans.'), findsOneWidget);
     expect(find.text('Fair'), findsOneWidget);
+    expect(find.text('Equipment History'), findsOneWidget);
+    expect(find.text('Technician Assigned'), findsOneWidget);
+    expect(find.text('Assigned for scheduled on-site check'), findsOneWidget);
   });
 
   testWidgets('InspectionFormScreen reuses stable idempotencyKey across retry and preserves input on 401', (tester) async {
@@ -224,16 +265,16 @@ void main() {
       'Verified PSU voltage and reseated SATA cables.',
     );
 
-    await tester.ensureVisible(find.text('Submit Inspection Report'));
-    await tester.tap(find.text('Submit Inspection Report'));
+    await tester.ensureVisible(find.text('Save On-site Check'));
+    await tester.tap(find.text('Save On-site Check'));
     await tester.pumpAndSettle();
 
     // User input is preserved and retry CTA appears after 401 failure
     expect(find.text('Verified PSU voltage and reseated SATA cables.'), findsOneWidget);
-    expect(find.text('Retry Inspection Submission'), findsOneWidget);
+    expect(find.text('Retry On-site Check'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Retry Inspection Submission'));
-    await tester.tap(find.text('Retry Inspection Submission'));
+    await tester.ensureVisible(find.text('Retry On-site Check'));
+    await tester.tap(find.text('Retry On-site Check'));
     await tester.pumpAndSettle();
 
     expect(sentKeys, hasLength(2));
