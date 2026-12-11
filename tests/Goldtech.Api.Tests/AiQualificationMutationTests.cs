@@ -146,19 +146,22 @@ public sealed class AiQualificationMutationTests : IDisposable
     }
 
     // The record is valid for the first settings; the second are what actually runs.
-    public static TheoryData<string> LiveChangeNames() => new("model", "prompt text", "max tokens", "reasoning effort", "provider", "non-gpt-oss model");
+    public static TheoryData<string> LiveChangeNames() => new("model", "prompt text", "max tokens", "reasoning effort", "provider", "non-gpt-oss model", "qwen reasoning_format");
 
     [Theory]
     [MemberData(nameof(LiveChangeNames))]
     public void ASingleLiveSettingChangeUnqualifiesAMatchingRecord(string name)
     {
-        var recorded = QualificationFixtures.Groq();
+        var recorded = name == "qwen reasoning_format"
+            ? QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:ReasoningEffort", "none"))
+            : QualificationFixtures.Groq();
         var running = name switch
         {
             "model" => QualificationFixtures.Groq(("Ai:Model", "openai/gpt-oss-120b")),
             "prompt text" => QualificationFixtures.Groq(("Ai:EditPolicy", "punctuation")),
             "max tokens" => QualificationFixtures.Groq(("Ai:MaxCompletionTokens", "512")),
             "reasoning effort" => QualificationFixtures.Groq(("Ai:ReasoningEffort", "high")),
+            "qwen reasoning_format" => QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:ReasoningEffort", "medium")),
             "provider" => QualificationFixtures.Groq(("Ai:Provider", "openrouter"), ("Ai:openrouter:ApiKey", "test-key-not-real")),
             _ => QualificationFixtures.Groq(("Ai:Model", "llama-3.3-70b")),
         };
@@ -169,7 +172,7 @@ public sealed class AiQualificationMutationTests : IDisposable
         {
             "model" or "non-gpt-oss model" => "model_mismatch",
             "provider" => "provider_mismatch",
-            "max tokens" or "reasoning effort" => "options_mismatch",
+            "max tokens" or "reasoning effort" or "qwen reasoning_format" => "options_mismatch",
             _ => "prompt_mismatch"
         }, result.Reason);
     }

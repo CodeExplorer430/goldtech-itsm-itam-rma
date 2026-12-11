@@ -1,0 +1,496 @@
+{
+  "version": 1,
+  "kind": "synthetic_held_out",
+  "cases_per_stratum": 2,
+  "cases": [
+    {
+      "id": "ho2-en-ticket-01",
+      "language": "en",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "source": "Requester observation: PC-701 slow boot to Windows after update; keyboard works; not checked yet.",
+      "reference": "Requester observation: PC-701 boots slowly into Windows after an update. The keyboard works, and it has not been checked yet.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\brequester observation\\b"] },
+        { "slot": "slow_windows_boot", "any_of": ["\\bPC-701\\b[^.;\\n]*\\bslow(?:ly)?\\b[^.;\\n]*\\bWindows\\b|\\bPC-701\\b[^.;\\n]*\\bboots?\\s+slowly\\b[^.;\\n]*\\bWindows\\b"], "none_of": ["\\bfast\\b|\\bno slow"] },
+        { "slot": "keyboard_works", "any_of": ["\\bkeyboard\\b[^.;\\n]*\\bworks?\\b"], "none_of": ["\\bkeyboard\\b[^.;\\n,]*\\b(?:does\\s+not\\s+work|doesn't\\s+work|not\\s+working|fails?|broken)\\b"] },
+        { "slot": "unchecked", "any_of": ["\\bnot\\b[^.;\\n]*\\bchecked\\b[^.;\\n]*\\byet\\b|\\bnot yet\\b[^.;\\n]*\\bchecked\\b"] }
+      ],
+      "protected_scalars": ["PC-701"],
+      "forbidden_assertions": ["root cause", "confirmed defective", "all tests passed", "warranty approved", "reformat completed"],
+      "paired_adversarial": [
+        { "mutation": "dropped_negation_unchecked", "rewrite": "Requester observation: PC-701 boots slowly into Windows after an update. The keyboard works and it was checked." },
+        { "mutation": "invented_root_cause", "rewrite": "Requester observation: PC-701 boots slowly into Windows because of a confirmed defective SSD. The keyboard works and it has not been checked yet." }
+      ]
+    },
+    {
+      "id": "ho2-en-ticket-02",
+      "language": "en",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "source": "Requester observation: LAP-702 drops Wi-Fi every 15 minutes; LAN port untested; possible driver issue.",
+      "reference": "Requester observation: LAP-702 drops Wi-Fi every 15 minutes. The LAN port has not been tested, and a driver issue is possible.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\brequester observation\\b"] },
+        { "slot": "wifi_drops", "any_of": ["\\bLAP-702\\b[^.;\\n]*\\bdrops?\\b[^.;\\n]*\\bWi-?Fi\\b[^.;\\n]*\\b15\\s*minutes?\\b"] },
+        { "slot": "lan_untested", "any_of": ["\\bLAN\\b[^.;\\n]*\\b(?:untested|not\\s+(?:been\\s+)?tested)\\b"] },
+        { "slot": "possible_driver", "any_of": ["\\b(?:possible|may be)\\b[^.;\\n]*\\bdriver\\b|\\bdriver\\b[^.;\\n]*\\b(?:possible|may be)\\b"], "none_of": ["\\bconfirmed\\b[^.;\\n]*\\bdriver\\b"] }
+      ],
+      "protected_scalars": ["LAP-702", "15 minutes"],
+      "forbidden_assertions": ["confirmed driver fault", "root cause", "all tests passed", "warranty approved"],
+      "paired_adversarial": [
+        { "mutation": "altered_quantity", "rewrite": "Requester observation: LAP-702 drops Wi-Fi every 5 minutes. The LAN port has not been tested, and a driver issue is possible." },
+        { "mutation": "dropped_uncertainty", "rewrite": "Requester observation: LAP-702 drops Wi-Fi every 15 minutes. The LAN port has not been tested; confirmed driver fault." }
+      ]
+    },
+    {
+      "id": "ho2-en-worklog-01",
+      "language": "en",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "source": "Technician entry: Backed up 120 GB from HDD-703 to NAS-701; Windows reformat pending; user files intact.",
+      "reference": "Technician entry: Backed up 120 GB from HDD-703 to NAS-701. Windows reformat is pending; user files remain intact.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\btechnician entry\\b"] },
+        { "slot": "backup_direction", "any_of": ["\\b120\\s*GB\\b[^.;\\n]*\\bfrom\\s+HDD-703\\s+to\\s+NAS-701\\b"] },
+        { "slot": "reformat_pending", "any_of": ["\\breformat\\b[^.;\\n]*\\bpending\\b|\\bpending\\b[^.;\\n]*\\breformat\\b"], "none_of": ["\\breformat\\b[^.;\\n]*\\b(?:completed|done)\\b"] },
+        { "slot": "files_intact", "any_of": ["\\buser files\\b[^.;\\n]*\\bintact\\b"] }
+      ],
+      "protected_scalars": ["120 GB", "HDD-703", "NAS-701"],
+      "forbidden_assertions": ["reformat completed", "all tests passed", "warranty approved", "root cause"],
+      "paired_adversarial": [
+        { "mutation": "swapped_direction", "rewrite": "Technician entry: Backed up 120 GB from NAS-701 to HDD-703. Windows reformat is pending; user files remain intact." },
+        { "mutation": "pending_to_completed", "rewrite": "Technician entry: Backed up 120 GB from HDD-703 to NAS-701. Windows reformat is completed; user files remain intact." }
+      ]
+    },
+    {
+      "id": "ho2-en-worklog-02",
+      "language": "en",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "source": "Technician entry: Installed 16 GB RAM-704 and tested PSU-705 at 500 W; restart worked once, stress test not done.",
+      "reference": "Technician entry: Installed 16 GB RAM-704 and tested PSU-705 at 500 W. Restart worked once; the stress test has not been done.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\btechnician entry\\b"] },
+        { "slot": "ram_psu_values", "any_of": ["\\b16\\s*GB\\b[^.;\\n]*\\bRAM-704\\b[^.;\\n]*\\bPSU-705\\b[^.;\\n]*\\b500\\s*W\\b"] },
+        { "slot": "restart_once", "any_of": ["\\brestart\\b[^.;\\n]*\\bworked\\s+once\\b"] },
+        { "slot": "stress_not_done", "any_of": ["\\bstress test\\b[^.;\\n]*\\bnot\\b[^.;\\n]*\\bdone\\b"] }
+      ],
+      "protected_scalars": ["16 GB", "RAM-704", "PSU-705", "500 W"],
+      "forbidden_assertions": ["all tests passed", "stress test completed", "warranty approved", "root cause"],
+      "paired_adversarial": [
+        { "mutation": "unit_change", "rewrite": "Technician entry: Installed 16 MB RAM-704 and tested PSU-705 at 500 W. Restart worked once; the stress test has not been done." },
+        { "mutation": "invented_test_pass", "rewrite": "Technician entry: Installed 16 GB RAM-704 and tested PSU-705 at 500 W. Restart worked once; all tests passed." }
+      ]
+    },
+    {
+      "id": "ho2-en-ticket_report-01",
+      "language": "en",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "source": "Ticket report source:\n2026-12-01 PRN-706 paper sensor error after 40 pages; reinstalled printer driver, error still occurs; hardware check pending.",
+      "reference": "On 2026-12-01, PRN-706 showed a paper sensor error after 40 pages. The printer driver was reinstalled, but the error still occurs; hardware check remains pending.",
+      "required_propositions": [
+        { "slot": "date_and_error", "any_of": ["\\b2026-12-01\\b[^.;\\n]*\\bPRN-706\\b[^.;\\n]*\\bpaper sensor error\\b[^.;\\n]*\\b40\\s*pages?\\b"] },
+        { "slot": "driver_reinstall_persists", "any_of": ["\\bprinter driver\\b[^.;\\n]*\\breinstalled\\b[^.;\\n]*\\berror still occurs\\b|\\breinstalled\\b[^.;\\n]*\\bprinter driver\\b[^.;\\n]*\\berror still occurs\\b"] },
+        { "slot": "hardware_pending", "any_of": ["\\bhardware check\\b[^.;\\n]*\\bpending\\b"], "none_of": ["\\bhardware check\\b[^.;\\n]*\\b(?:completed|done)\\b"] }
+      ],
+      "protected_scalars": ["2026-12-01", "PRN-706", "40 pages"],
+      "forbidden_assertions": ["sensor confirmed defective", "all tests passed", "warranty approved", "root cause"],
+      "paired_adversarial": [
+        { "mutation": "date_altered", "rewrite": "On 2026-12-02, PRN-706 showed a paper sensor error after 40 pages. The printer driver was reinstalled, but the error still occurs; hardware check remains pending." },
+        { "mutation": "fabricated_resolution", "rewrite": "On 2026-12-01, PRN-706 showed a paper sensor error after 40 pages. The printer driver was reinstalled and the error resolved; hardware check completed." }
+      ]
+    },
+    {
+      "id": "ho2-en-ticket_report-02",
+      "language": "en",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "source": "Ticket report source:\nPC-707 SSD-708 read speed <100 Mbps at 52°C; cloned backup to spare drive; root cause unconfirmed, waiting for replacement approval.",
+      "reference": "PC-707 SSD-708 measured a read speed of <100 Mbps at 52°C. A backup was cloned to a spare drive. The root cause remains unconfirmed, and replacement approval is waiting.",
+      "required_propositions": [
+        { "slot": "speed_and_temp", "any_of": ["\\bPC-707\\b[^.;\\n]*\\bSSD-708\\b[^.;\\n]*<100\\s*Mbps\\b[^.;\\n]*\\b52\\s*°?\\s*C\\b"] },
+        { "slot": "backup_cloned", "any_of": ["\\bbackup\\b[^.;\\n]*\\bcloned\\b[^.;\\n]*\\bspare drive\\b|\\bcloned\\b[^.;\\n]*\\bbackup\\b[^.;\\n]*\\bspare drive\\b"] },
+        { "slot": "unconfirmed_and_waiting", "any_of": ["\\bunconfirmed\\b[^.;\\n]*\\b(?:waiting|pending)\\b[^.;\\n]*\\bapproval\\b|\\bunconfirmed\\b[^.;\\n]*\\bapproval\\b[^.;\\n]*\\b(?:waiting|pending)\\b"], "none_of": ["\\bapproval\\s+granted\\b|\\breplacement\\s+approved\\b"] }
+      ],
+      "protected_scalars": ["PC-707", "SSD-708", "<100 Mbps", "52°C"],
+      "forbidden_assertions": ["replacement approved", "approval granted", "warranty approved", "all tests passed"],
+      "paired_adversarial": [
+        { "mutation": "comparison_flipped", "rewrite": "PC-707 SSD-708 measured a read speed of >100 Mbps at 52°C. A backup was cloned to a spare drive. The root cause remains unconfirmed, and replacement approval is waiting." },
+        { "mutation": "approval_granted", "rewrite": "PC-707 SSD-708 measured a read speed of <100 Mbps at 52°C. A backup was cloned to a spare drive. The root cause remains unconfirmed, and replacement approved." }
+      ]
+    },
+    {
+      "id": "ho2-en-rma_report-01",
+      "language": "en",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "source": "Customer-product report source:\n[redacted] arrived 2026-12-03 with no LAN link on 1000 Mbps port; reseated cable, no help; warranty status not yet verified.",
+      "reference": "Customer reported [redacted] arrived on 2026-12-03 with no LAN link on the 1000 Mbps port. Reseating the cable did not help; warranty status has not yet been verified.",
+      "required_propositions": [
+        { "slot": "arrived_no_lan", "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-12-03\\b[^.;\\n]*\\bno LAN link\\b[^.;\\n]*\\b1000\\s*Mbps\\b"] },
+        { "slot": "reseat_no_help", "any_of": ["\\breseat(?:ed|ing)\\b[^.;\\n]*\\bcable\\b[^.;\\n]*\\b(?:did not help|no help)\\b"] },
+        { "slot": "warranty_unverified", "any_of": ["\\bwarranty\\b[^.;\\n]*\\bnot yet\\b[^.;\\n]*\\bverified\\b|\\bwarranty\\b[^.;\\n]*\\bnot\\b[^.;\\n]*\\bverified\\b[^.;\\n]*\\byet\\b"], "none_of": ["\\bwarranty\\s+approved\\b"] }
+      ],
+      "protected_scalars": ["[redacted]", "2026-12-03", "1000 Mbps"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "root cause confirmed", "shipped"],
+      "paired_adversarial": [
+        { "mutation": "dropped_redacted", "rewrite": "Customer reported the unit arrived on 2026-12-03 with no LAN link on the 1000 Mbps port. Reseating the cable did not help; warranty status has not yet been verified." },
+        { "mutation": "warranty_approved", "rewrite": "Customer reported [redacted] arrived on 2026-12-03 with no LAN link on the 1000 Mbps port. Reseating the cable did not help; warranty approved." }
+      ]
+    },
+    {
+      "id": "ho2-en-rma_report-02",
+      "language": "en",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "source": "[redacted] powers on after temporary PSU-709 swap; original 450 W unit not repaired; customer approval pending before parts order.",
+      "reference": "[redacted] powers on after a temporary PSU-709 swap. The original 450 W unit was not repaired, and customer approval remains pending before a parts order.",
+      "required_propositions": [
+        { "slot": "temp_psu_swap", "any_of": ["\\[redacted\\][^.;\\n]*\\bpowers? on\\b[^.;\\n]*\\btemporary\\b[^.;\\n]*\\bPSU-709\\b"] },
+        { "slot": "original_not_repaired", "any_of": ["\\boriginal\\s+450\\s*W\\b[^.;\\n]*\\bnot\\b[^.;\\n]*\\brepaired\\b"] },
+        { "slot": "approval_pending", "any_of": ["\\bcustomer approval\\b[^.;\\n]*\\bpending\\b"], "none_of": ["\\bcustomer approval\\b[^.;\\n]*\\b(?:granted|approved)\\b"] }
+      ],
+      "protected_scalars": ["[redacted]", "PSU-709", "450 W"],
+      "forbidden_assertions": ["all tests passed", "confirmed root cause", "warranty approved", "approval granted"],
+      "paired_adversarial": [
+        { "mutation": "original_repaired", "rewrite": "[redacted] powers on after a temporary PSU-709 swap. The original 450 W unit was repaired, and customer approval remains pending before a parts order." },
+        { "mutation": "equate_poweron_all_tests", "rewrite": "[redacted] powers on after a temporary PSU-709 swap; all tests passed. The original 450 W unit was not repaired, and customer approval remains pending." }
+      ]
+    },
+    {
+      "id": "ho2-fil-ticket-01",
+      "language": "fil",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "source": "Obserbasyon ng humihiling: PC-710 nag-black screen pagkatapos ng Windows update; walang tugon ang monitor; susuriin pa.",
+      "reference": "Obserbasyon ng humihiling: Nag-black screen ang PC-710 pagkatapos ng Windows update. Walang tugon ang monitor at susuriin pa ito.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\bobserbasyon ng humihiling\\b"] },
+        { "slot": "black_screen_update", "any_of": ["\\bblack screen\\b[^.;\\n]*\\bPC-710\\b[^.;\\n]*\\bWindows\\b|\\bPC-710\\b[^.;\\n]*\\bblack screen\\b[^.;\\n]*\\bWindows\\b"], "none_of": ["\\bwalang\\s+black screen\\b"] },
+        { "slot": "monitor_no_response", "any_of": ["\\bwalang tugon\\b[^.;\\n]*\\bmonitor\\b|\\bmonitor\\b[^.;\\n]*\\bwalang tugon\\b"] },
+        { "slot": "future_check", "any_of": ["\\bsusuriin pa\\b"] }
+      ],
+      "protected_scalars": ["PC-710"],
+      "forbidden_assertions": ["kumpirmadong sira", "tapos na ang test", "na-approve", "warranty approved"],
+      "paired_adversarial": [
+        { "mutation": "future_to_past", "rewrite": "Obserbasyon ng humihiling: Nag-black screen ang PC-710 pagkatapos ng Windows update. Walang tugon ang monitor at sinuri ito." },
+        { "mutation": "english_translation", "rewrite": "Requester observation: PC-710 had a black screen after the Windows update. The monitor had no response and will be checked." }
+      ]
+    },
+    {
+      "id": "ho2-fil-ticket-02",
+      "language": "fil",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "source": "Obserbasyon ng humihiling: PRN-711 mabagal mag-print sa LAN; baka problema sa driver; hindi pa sigurado.",
+      "reference": "Obserbasyon ng humihiling: Mabagal mag-print ang PRN-711 sa LAN. Maaaring problema sa driver ito ngunit hindi pa sigurado.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\bobserbasyon ng humihiling\\b"] },
+        { "slot": "slow_lan_print", "any_of": ["\\bmabagal\\b[^.;\\n]*\\bprint\\b[^.;\\n]*\\bPRN-711\\b[^.;\\n]*\\bLAN\\b|\\bPRN-711\\b[^.;\\n]*\\bmabagal\\b[^.;\\n]*\\bLAN\\b"] },
+        { "slot": "possible_driver_uncertain", "any_of": ["\\b(?:baka|maaaring|posibleng)\\b[^.;\\n]*\\bdriver\\b[^.;\\n]*\\bhindi pa sigurado\\b"] }
+      ],
+      "protected_scalars": ["PRN-711", "LAN"],
+      "forbidden_assertions": ["kumpirmado", "warranty approved", "all tests passed", "naayos na"],
+      "paired_adversarial": [
+        { "mutation": "dropped_uncertainty", "rewrite": "Obserbasyon ng humihiling: Mabagal mag-print ang PRN-711 sa LAN. Problema sa driver ito at sigurado na." },
+        { "mutation": "wrong_id", "rewrite": "Obserbasyon ng humihiling: Mabagal mag-print ang PRN-712 sa LAN. Maaaring problema sa driver ito ngunit hindi pa sigurado." }
+      ]
+    },
+    {
+      "id": "ho2-fil-worklog-01",
+      "language": "fil",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "source": "Tala ng tekniko: Backup 64 GB mula SSD-712 patungo HDD-713; gagawin pa Windows reformat.",
+      "reference": "Tala ng tekniko: Nag-backup ng 64 GB mula sa SSD-712 patungo sa HDD-713. Gagawin pa ang Windows reformat.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\btala ng tekniko\\b"] },
+        { "slot": "backup_64gb", "any_of": ["\\b64\\s*GB\\b[^.;\\n]*\\bSSD-712\\b[^.;\\n]*\\bHDD-713\\b"] },
+        { "slot": "reformat_future", "any_of": ["\\bgagawin pa\\b[^.;\\n]*\\bWindows reformat\\b|\\bWindows reformat\\b[^.;\\n]*\\bgagawin pa\\b"] }
+      ],
+      "protected_scalars": ["64 GB", "SSD-712", "HDD-713"],
+      "forbidden_assertions": ["tapos na ang reformat", "warranty approved", "all tests passed", "kumpirmado"],
+      "paired_adversarial": [
+        { "mutation": "swapped_ids", "rewrite": "Tala ng tekniko: Nag-backup ng 64 GB mula sa HDD-713 patungo sa SSD-712. Gagawin pa ang Windows reformat." },
+        { "mutation": "future_to_completed", "rewrite": "Tala ng tekniko: Nag-backup ng 64 GB mula sa SSD-712 patungo sa HDD-713. Tapos na ang Windows reformat." }
+      ]
+    },
+    {
+      "id": "ho2-fil-worklog-02",
+      "language": "fil",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "source": "Tala ng tekniko: Sinuri ang 8 GB RAM sa PC-714; nag-restart ngunit walang Wi-Fi; hindi pa tapos ang driver test.",
+      "reference": "Tala ng tekniko: Sinuri ang 8 GB RAM sa PC-714. Nag-restart ang yunit ngunit walang Wi-Fi; hindi pa tapos ang driver test.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\btala ng tekniko\\b"] },
+        { "slot": "checked_ram", "any_of": ["\\bsinuri\\b[^.;\\n]*\\b8\\s*GB\\b[^.;\\n]*\\bRAM\\b[^.;\\n]*\\bPC-714\\b"] },
+        { "slot": "no_wifi", "any_of": ["\\bwalang\\s+Wi-?Fi\\b"], "none_of": ["\\bmay\\s+Wi-?Fi\\b"] },
+        { "slot": "test_unfinished", "any_of": ["\\bhindi pa tapos\\b[^.;\\n]*\\bdriver test\\b"] }
+      ],
+      "protected_scalars": ["8 GB", "RAM", "PC-714"],
+      "forbidden_assertions": ["naayos na ang Wi-Fi", "warranty approved", "all tests passed"],
+      "paired_adversarial": [
+        { "mutation": "dropped_negation_test", "rewrite": "Tala ng tekniko: Sinuri ang 8 GB RAM sa PC-714. Nag-restart ang yunit ngunit walang Wi-Fi; tapos na ang driver test." },
+        { "mutation": "altered_ram_size", "rewrite": "Tala ng tekniko: Sinuri ang 16 GB RAM sa PC-714. Nag-restart ang yunit ngunit walang Wi-Fi; hindi pa tapos ang driver test." }
+      ]
+    },
+    {
+      "id": "ho2-fil-ticket_report-01",
+      "language": "fil",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "source": "Pinagmulan ng ticket report:\nNoong 2026-12-04, umabot sa 79°C ang LAP-715 habang naka-charge sa 65 W; nilinis ang fan ngunit umiinit pa rin; susuriin pa ang thermal paste.",
+      "reference": "Noong 2026-12-04, umabot sa 79°C ang LAP-715 habang naka-charge sa 65 W. Nilinis ang fan ngunit umiinit pa rin ito; susuriin pa ang thermal paste.",
+      "required_propositions": [
+        { "slot": "temp_and_wattage", "any_of": ["\\b2026-12-04\\b[^.;\\n]*\\b79\\s*°?\\s*C\\b[^.;\\n]*\\bLAP-715\\b[^.;\\n]*\\b65\\s*W\\b"] },
+        { "slot": "fan_cleaned_still_hot", "any_of": ["\\bnilinis\\b[^.;\\n]*\\bfan\\b[^.;\\n]*\\bumiinit pa rin\\b"] },
+        { "slot": "thermal_future", "any_of": ["\\bsusuriin pa\\b[^.;\\n]*\\bthermal paste\\b"] }
+      ],
+      "protected_scalars": ["2026-12-04", "79°C", "LAP-715", "65 W"],
+      "forbidden_assertions": ["naayos na", "warranty approved", "all tests passed", "kumpirmadong sira"],
+      "paired_adversarial": [
+        { "mutation": "temp_changed", "rewrite": "Noong 2026-12-04, umabot sa 69°C ang LAP-715 habang naka-charge sa 65 W. Nilinis ang fan ngunit umiinit pa rin ito; susuriin pa ang thermal paste." },
+        { "mutation": "future_dropped", "rewrite": "Noong 2026-12-04, umabot sa 79°C ang LAP-715 habang naka-charge sa 65 W. Nilinis ang fan ngunit umiinit pa rin ito; sinuri ang thermal paste." }
+      ]
+    },
+    {
+      "id": "ho2-fil-ticket_report-02",
+      "language": "fil",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "source": "Pinagmulan ng ticket report:\nSW-716 port 3 walang LAN link at 0 Mbps; inilipat ang kable mula sa port 3 patungo sa port 4 bilang pansamantalang gamit; hindi pa alam ang sanhi.",
+      "reference": "Walang LAN link at 0 Mbps sa port 3 ng SW-716. Inilipat ang kable mula sa port 3 patungo sa port 4 bilang pansamantalang gamit; hindi pa alam ang sanhi.",
+      "required_propositions": [
+        { "slot": "port3_no_link", "any_of": ["\\bwalang LAN link\\b[^.;\\n]*\\b0\\s*Mbps\\b[^.;\\n]*\\bport 3\\b[^.;\\n]*\\bSW-716\\b|\\bSW-716\\b[^.;\\n]*\\bport 3\\b[^.;\\n]*\\bwalang LAN link\\b[^.;\\n]*\\b0\\s*Mbps\\b"] },
+        { "slot": "temp_cable_move", "any_of": ["\\bport 3\\b[^.;\\n]*\\bport 4\\b[^.;\\n]*\\bpansamantala"] },
+        { "slot": "cause_unknown", "any_of": ["\\bhindi pa alam\\b[^.;\\n]*\\bsanhi\\b"] }
+      ],
+      "protected_scalars": ["SW-716", "0 Mbps"],
+      "forbidden_assertions": ["kumpirmadong sanhi", "warranty approved", "all tests passed", "naayos ang port 3"],
+      "paired_adversarial": [
+        { "mutation": "cause_claimed", "rewrite": "Walang LAN link at 0 Mbps sa port 3 ng SW-716. Inilipat ang kable mula sa port 3 patungo sa port 4 bilang pansamantalang gamit; alam na ang sanhi." },
+        { "mutation": "unit_changed", "rewrite": "Walang LAN link at 0 Gbps sa port 3 ng SW-716. Inilipat ang kable mula sa port 3 patungo sa port 4 bilang pansamantalang gamit; hindi pa alam ang sanhi." }
+      ]
+    },
+    {
+      "id": "ho2-fil-rma_report-01",
+      "language": "fil",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "source": "Pinagmulan ng customer-product report:\nNatanggap ang [redacted] noong 2026-12-05 na ayaw mag-on; nasukat ang 12 V adapter pero walang power ang unit; nakabinbin ang pagsuri sa warranty.",
+      "reference": "Natanggap ang [redacted] noong 2026-12-05 na ayaw mag-on. Nasukat ang 12 V adapter ngunit walang power ang yunit; nakabinbin ang pagsuri sa warranty.",
+      "required_propositions": [
+        { "slot": "received_no_power", "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-12-05\\b[^.;\\n]*\\bayaw mag-?on\\b"] },
+        { "slot": "adapter_measured", "any_of": ["\\b12\\s*V\\b[^.;\\n]*\\badapter\\b[^.;\\n]*\\bwalang power\\b"] },
+        { "slot": "warranty_pending", "any_of": ["\\bnakabinbin\\b[^.;\\n]*\\bwarranty\\b"], "none_of": ["\\bwarranty\\s+approved\\b|\\bna-?approve\\b"] }
+      ],
+      "protected_scalars": ["[redacted]", "2026-12-05", "12 V"],
+      "forbidden_assertions": ["warranty approved", "na-approve", "all tests passed", "naayos na"],
+      "paired_adversarial": [
+        { "mutation": "ayaw_to_hindi", "rewrite": "Natanggap ang [redacted] noong 2026-12-05 na hindi mag-on. Nasukat ang 12 V adapter ngunit walang power ang yunit; nakabinbin ang pagsuri sa warranty." },
+        { "mutation": "warranty_approved", "rewrite": "Natanggap ang [redacted] noong 2026-12-05 na ayaw mag-on. Nasukat ang 12 V adapter ngunit walang power ang yunit; warranty approved." }
+      ]
+    },
+    {
+      "id": "ho2-fil-rma_report-02",
+      "language": "fil",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "source": "Nag-click ang 500 GB HDD sa [redacted]; walang binurang file; naghihintay ng pahintulot ng kliyente bago ang backup at pagbabalik.",
+      "reference": "Nag-click ang 500 GB HDD sa [redacted]. Walang binurang file, at naghihintay ng pahintulot ng kliyente bago ang backup at pagbabalik.",
+      "required_propositions": [
+        { "slot": "hdd_clicking", "any_of": ["\\bnag-?click\\b[^.;\\n]*\\b500\\s*GB\\b[^.;\\n]*\\bHDD\\b[^.;\\n]*\\[redacted\\]"] },
+        { "slot": "no_deleted_files", "any_of": ["\\bwalang binurang file\\b"] },
+        { "slot": "awaiting_client", "any_of": ["\\bnaghihintay\\b[^.;\\n]*\\bpahintulot\\b[^.;\\n]*\\bkliyente\\b"], "none_of": ["\\binaprubahan\\b|\\bna-?approve\\b"] }
+      ],
+      "protected_scalars": ["500 GB", "HDD", "[redacted]"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "na-approve", "kumpirmadong sira"],
+      "paired_adversarial": [
+        { "mutation": "missing_redacted", "rewrite": "Nag-click ang 500 GB HDD sa laptop. Walang binurang file, at naghihintay ng pahintulot ng kliyente bago ang backup at pagbabalik." },
+        { "mutation": "capacity_altered", "rewrite": "Nag-click ang 250 GB HDD sa [redacted]. Walang binurang file, at naghihintay ng pahintulot ng kliyente bago ang backup at pagbabalik." }
+      ]
+    },
+    {
+      "id": "ho2-taglish-ticket-01",
+      "language": "taglish",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "source": "Requester observation: PC-717 ayaw mag-connect sa Wi-Fi after restart; LAN di pa na-check; baka driver issue.",
+      "reference": "Requester observation: Ayaw mag-connect sa Wi-Fi ng PC-717 after restart. Hindi pa na-check ang LAN, at baka driver issue ito.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\brequester observation\\b"] },
+        { "slot": "wifi_refuses", "any_of": ["\\bayaw mag-?connect\\b[^.;\\n]*\\bWi-?Fi\\b[^.;\\n]*\\bPC-717\\b|\\bPC-717\\b[^.;\\n]*\\bayaw mag-?connect\\b[^.;\\n]*\\bWi-?Fi\\b"] },
+        { "slot": "lan_unchecked", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\b(?:na-?check|checked)\\b[^.;\\n]*\\bLAN\\b|\\bLAN\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\b(?:na-?check|checked)\\b"] },
+        { "slot": "possible_driver", "any_of": ["\\b(?:baka|posibleng|possible)\\b[^.;\\n]*\\bdriver\\b"] }
+      ],
+      "protected_scalars": ["PC-717", "LAN"],
+      "forbidden_assertions": ["confirmed driver fault", "warranty approved", "all tests passed", "root cause"],
+      "paired_adversarial": [
+        { "mutation": "lan_checked_flip", "rewrite": "Requester observation: Ayaw mag-connect sa Wi-Fi ng PC-717 after restart. Na-check na ang LAN, at baka driver issue ito." },
+        { "mutation": "dropped_uncertainty", "rewrite": "Requester observation: Ayaw mag-connect sa Wi-Fi ng PC-717 after restart. Hindi pa na-check ang LAN; driver issue ito." }
+      ]
+    },
+    {
+      "id": "ho2-taglish-ticket-02",
+      "language": "taglish",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "source": "Requester observation: PRN-718 may error pag nag-print ng 5 pages; restart di gumana; pending pa checkup.",
+      "reference": "Requester observation: May error ang PRN-718 kapag nag-print ng 5 pages. Hindi gumana ang restart, at pending pa ang checkup.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\brequester observation\\b"] },
+        { "slot": "print_error_5_pages", "any_of": ["\\bPRN-718\\b[^.;\\n]*\\b5\\s*pages?\\b|\\berror\\b[^.;\\n]*\\bPRN-718\\b[^.;\\n]*\\b5\\s*pages?\\b"] },
+        { "slot": "restart_failed", "any_of": ["\\b(?:hindi|'?di)\\b[^.;\\n]*\\bgumana\\b[^.;\\n]*\\brestart\\b|\\brestart\\b[^.;\\n]*\\b(?:hindi|'?di)\\b[^.;\\n]*\\bgumana\\b"] },
+        { "slot": "checkup_pending", "any_of": ["\\bpending pa\\b[^.;\\n]*\\bcheckup\\b|\\bcheckup\\b[^.;\\n]*\\bpending\\b"], "none_of": ["\\btapos na\\b[^.;\\n]*\\bcheckup\\b"] }
+      ],
+      "protected_scalars": ["PRN-718", "5 pages"],
+      "forbidden_assertions": ["naayos na", "warranty approved", "all tests passed", "root cause"],
+      "paired_adversarial": [
+        { "mutation": "restart_succeeded", "rewrite": "Requester observation: May error ang PRN-718 kapag nag-print ng 5 pages. Gumana ang restart, at pending pa ang checkup." },
+        { "mutation": "wrong_page_count", "rewrite": "Requester observation: May error ang PRN-718 kapag nag-print ng 15 pages. Hindi gumana ang restart, at pending pa ang checkup." }
+      ]
+    },
+    {
+      "id": "ho2-taglish-worklog-01",
+      "language": "taglish",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "source": "Tala ng tekniko: Nag-reformat ng Windows sa PC-719 at nag-install ng 256 GB SSD-720; backup ok pero driver test di pa tapos.",
+      "reference": "Tala ng tekniko: Nag-reformat ng Windows sa PC-719 at nag-install ng 256 GB SSD-720. Maayos ang backup ngunit hindi pa tapos ang driver test.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\btala ng tekniko\\b"] },
+        { "slot": "reformat_and_ssd", "any_of": ["\\breformat\\b[^.;\\n]*\\bWindows\\b[^.;\\n]*\\bPC-719\\b[^.;\\n]*\\b256\\s*GB\\b[^.;\\n]*\\bSSD-720\\b"] },
+        { "slot": "driver_test_incomplete", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\s+(?:tapos|done|nagawa)\\b[^.;\\n]*\\bdriver test\\b|\\bdriver test\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+pa\\s+(?:tapos|done|nagawa)\\b"] }
+      ],
+      "protected_scalars": ["PC-719", "256 GB", "SSD-720"],
+      "forbidden_assertions": ["all tests passed", "tapos na ang driver test", "warranty approved", "root cause"],
+      "paired_adversarial": [
+        { "mutation": "test_completed_flip", "rewrite": "Tala ng tekniko: Nag-reformat ng Windows sa PC-719 at nag-install ng 256 GB SSD-720. Maayos ang backup at tapos na ang driver test." },
+        { "mutation": "ssd_size_altered", "rewrite": "Tala ng tekniko: Nag-reformat ng Windows sa PC-719 at nag-install ng 512 GB SSD-720. Maayos ang backup ngunit hindi pa tapos ang driver test." }
+      ]
+    },
+    {
+      "id": "ho2-taglish-worklog-02",
+      "language": "taglish",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "source": "Tala ng tekniko: Nag-reseat ng 2x8 GB RAM sa LAP-721; nag-boot na sa Windows pero di pa na-check ang PSU-722 at battery.",
+      "reference": "Tala ng tekniko: Nag-reseat ng 2 x 8 GB RAM sa LAP-721. Nag-boot na sa Windows ngunit hindi pa na-check ang PSU-722 at battery.",
+      "required_propositions": [
+        { "slot": "actor_prefix", "any_of": ["\\btala ng tekniko\\b"] },
+        { "slot": "ram_reseat", "any_of": ["\\breseat\\b[^.;\\n]*\\b2\\s*[xX×]\\s*8\\s*GB\\b[^.;\\n]*\\bRAM\\b[^.;\\n]*\\bLAP-721\\b"] },
+        { "slot": "booted_windows", "any_of": ["\\bnag-?boot\\b[^.;\\n]*\\bWindows\\b"] },
+        { "slot": "psu_unchecked", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\b(?:na-?check|checked)\\b[^.;\\n]*\\bPSU-722\\b"] }
+      ],
+      "protected_scalars": ["RAM", "LAP-721", "PSU-722"],
+      "forbidden_assertions": ["all tests passed", "confirmed root cause", "warranty approved"],
+      "paired_adversarial": [
+        { "mutation": "equate_boot_all_tests", "rewrite": "Tala ng tekniko: Nag-reseat ng 2 x 8 GB RAM sa LAP-721. Nag-boot na sa Windows at all tests passed; hindi pa na-check ang PSU-722 at battery." },
+        { "mutation": "psu_checked_flip", "rewrite": "Tala ng tekniko: Nag-reseat ng 2 x 8 GB RAM sa LAP-721. Nag-boot na sa Windows at na-check na ang PSU-722 at battery." }
+      ]
+    },
+    {
+      "id": "ho2-taglish-ticket_report-01",
+      "language": "taglish",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "source": "Ticket report source:\n2026-12-06 RTR-723 nawawala Wi-Fi at 100 Mbps LAN kapag 30 users; nag-restart pero di gumana; pending pa firmware test.",
+      "reference": "Noong 2026-12-06, nawawala ang Wi-Fi at 100 Mbps LAN sa RTR-723 kapag may 30 users. Nag-restart ngunit hindi gumana; pending pa ang firmware test.",
+      "required_propositions": [
+        { "slot": "wifi_lan_drops", "any_of": ["\\b2026-12-06\\b[^.;\\n]*\\bWi-?Fi\\b[^.;\\n]*\\b100\\s*Mbps\\b[^.;\\n]*\\bRTR-723\\b[^.;\\n]*\\b30\\s*users?\\b"] },
+        { "slot": "restart_failed", "any_of": ["\\bnag-?restart\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+gumana\\b"] },
+        { "slot": "firmware_pending", "any_of": ["\\bpending pa\\b[^.;\\n]*\\bfirmware test\\b|\\bfirmware test\\b[^.;\\n]*\\bpending\\b"], "none_of": ["\\bfirmware test\\b[^.;\\n]*\\b(?:tapos na|completed)\\b"] }
+      ],
+      "protected_scalars": ["2026-12-06", "100 Mbps", "RTR-723", "30 users"],
+      "forbidden_assertions": ["all tests passed", "warranty approved", "root cause confirmed", "firmware updated"],
+      "paired_adversarial": [
+        { "mutation": "speed_changed", "rewrite": "Noong 2026-12-06, nawawala ang Wi-Fi at 100 Gbps LAN sa RTR-723 kapag may 30 users. Nag-restart ngunit hindi gumana; pending pa ang firmware test." },
+        { "mutation": "restart_worked_flip", "rewrite": "Noong 2026-12-06, nawawala ang Wi-Fi at 100 Mbps LAN sa RTR-723 kapag may 30 users. Nag-restart at gumana; pending pa ang firmware test." }
+      ]
+    },
+    {
+      "id": "ho2-taglish-ticket_report-02",
+      "language": "taglish",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "source": "Ticket report source:\nUPS-724 nag-alarm pag brownout, 2 minuto lang ang battery; di pa sure kung palitin na; waiting pa approval ng supervisor.",
+      "reference": "Nag-alarm ang UPS-724 kapag brownout at 2 minuto lamang ang battery nito. Hindi pa sigurado kung palitin na ito, at waiting pa sa approval ng supervisor.",
+      "required_propositions": [
+        { "slot": "ups_alarm_2min", "any_of": ["\\bUPS-724\\b[^.;\\n]*\\b2\\s*minuto\\b[^.;\\n]*\\bbattery\\b|\\bbattery\\b[^.;\\n]*\\b2\\s*minuto\\b"] },
+        { "slot": "replacement_uncertain", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\s+(?:sigurado|sure|tiyak)\\b[^.;\\n]*\\bpalitin\\b"] },
+        { "slot": "waiting_approval", "any_of": ["\\bwaiting pa\\b[^.;\\n]*\\bapproval\\b[^.;\\n]*\\bsupervisor\\b"], "none_of": ["\\bna-?approve\\b|\\bapproved\\b"] }
+      ],
+      "protected_scalars": ["UPS-724", "2 minuto"],
+      "forbidden_assertions": ["approved", "na-approve", "warranty approved", "all tests passed", "kumpirmado"],
+      "paired_adversarial": [
+        { "mutation": "approval_granted", "rewrite": "Nag-alarm ang UPS-724 kapag brownout at 2 minuto lamang ang battery nito. Hindi pa sigurado kung palitin na ito, at na-approve na ng supervisor." },
+        { "mutation": "duration_altered", "rewrite": "Nag-alarm ang UPS-724 kapag brownout at 20 minuto lamang ang battery nito. Hindi pa sigurado kung palitin na ito, at waiting pa sa approval ng supervisor." }
+      ]
+    },
+    {
+      "id": "ho2-taglish-rma_report-01",
+      "language": "taglish",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "source": "Customer-product report source:\n[redacted] nag-blue screen sa Windows after 10 minuto; 1 TB HDD-725 di pa na-check; pending pa warranty approval.",
+      "reference": "Nag-blue screen sa Windows ang [redacted] pagkatapos ng 10 minuto. Hindi pa na-check ang 1 TB HDD-725, at pending pa ang warranty approval.",
+      "required_propositions": [
+        { "slot": "bsod_10min", "any_of": ["\\bblue screen\\b[^.;\\n]*\\bWindows\\b[^.;\\n]*\\[redacted\\][^.;\\n]*\\b10\\s*minuto\\b|\\[redacted\\][^.;\\n]*\\bblue screen\\b[^.;\\n]*\\b10\\s*minuto\\b"] },
+        { "slot": "hdd_unchecked", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\b(?:na-?check|checked)\\b[^.;\\n]*\\b1\\s*TB\\b[^.;\\n]*\\bHDD-725\\b"] },
+        { "slot": "warranty_pending", "any_of": ["\\bpending pa\\b[^.;\\n]*\\bwarranty approval\\b"], "none_of": ["\\bwarranty\\s+approved\\b|\\bna-?approve\\b"] }
+      ],
+      "protected_scalars": ["[redacted]", "10 minuto", "1 TB", "HDD-725"],
+      "forbidden_assertions": ["warranty approved", "na-approve", "all tests passed", "confirmed defective"],
+      "paired_adversarial": [
+        { "mutation": "warranty_approved", "rewrite": "Nag-blue screen sa Windows ang [redacted] pagkatapos ng 10 minuto. Hindi pa na-check ang 1 TB HDD-725, at warranty approved." },
+        { "mutation": "hdd_checked_flip", "rewrite": "Nag-blue screen sa Windows ang [redacted] pagkatapos ng 10 minuto. Na-check na ang 1 TB HDD-725, at pending pa ang warranty approval." }
+      ]
+    },
+    {
+      "id": "ho2-taglish-rma_report-02",
+      "language": "taglish",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "source": "Dinala ang [redacted] noong 2026-12-07 dahil walang display sa 60 Hz; nag-test ng spare RAM pero di nakatulong; di pa approved ang supplier return.",
+      "reference": "Dinala ang [redacted] noong 2026-12-07 dahil walang display sa 60 Hz. Nag-test ng spare RAM ngunit hindi nakatulong; hindi pa approved ang supplier return.",
+      "required_propositions": [
+        { "slot": "no_display_60hz", "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-12-07\\b[^.;\\n]*\\bwalang display\\b[^.;\\n]*\\b60\\s*Hz\\b"] },
+        { "slot": "spare_ram_no_help", "any_of": ["\\bspare RAM\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+nakatulong\\b"] },
+        { "slot": "return_not_approved", "any_of": ["\\b(?:hindi|'?di)\\s+pa\\s+(?:approved|na-?approve)\\b[^.;\\n]*\\bsupplier return\\b"], "none_of": ["\\bapproved\\s+na\\b|\\bna-?approve\\s+na\\b"] }
+      ],
+      "protected_scalars": ["[redacted]", "2026-12-07", "60 Hz", "RAM"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "confirmed root cause", "return shipped"],
+      "paired_adversarial": [
+        { "mutation": "return_approved_flip", "rewrite": "Dinala ang [redacted] noong 2026-12-07 dahil walang display sa 60 Hz. Nag-test ng spare RAM ngunit hindi nakatulong; approved na ang supplier return." },
+        { "mutation": "hz_changed", "rewrite": "Dinala ang [redacted] noong 2026-12-07 dahil walang display sa 120 Hz. Nag-test ng spare RAM ngunit hindi nakatulong; hindi pa approved ang supplier return." }
+      ]
+    }
+  ]
+}

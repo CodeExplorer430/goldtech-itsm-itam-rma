@@ -4,28 +4,51 @@ using System.Globalization;
 namespace Goldtech.Api.Ai;
 
 // Endpoint is null for a local runtime, whose origin comes from the operator and is checked in DraftProvider.Resolve.
-public sealed record DraftProviderSpec(string? Endpoint, bool External, string TokenParameter, bool ReasoningEffort, bool StrictSchema);
+public sealed record DraftProviderSpec(
+    string? Endpoint,
+    bool External,
+    string TokenParameter,
+    bool ReasoningEffort,
+    bool StrictSchema,
+    string? ReasoningFormat = null,
+    IReadOnlyList<string>? AllowedReasoningEfforts = null,
+    string? DefaultReasoningEffort = null);
 
 // Every provider the adapter may talk to. A name outside this table is refused; matching is case-sensitive.
 public static class DraftProviderCatalog
 {
+    private static readonly string[] GptOssEfforts = ["low", "medium", "high"];
+    private static readonly string[] QwenEfforts = ["none", "low", "medium", "high"];
+    private static readonly string[] NoEfforts = [];
+
     private static readonly FrozenDictionary<string, DraftProviderSpec> Specs = new Dictionary<string, DraftProviderSpec>
     {
         ["ollama"] = new(null, false, "num_predict", false, true),
         ["local-compatible"] = new(null, false, "max_tokens", false, false),
         ["openrouter"] = new("https://openrouter.ai/api/v1/chat/completions", true, "max_tokens", false, false),
         ["huggingface"] = new("https://router.huggingface.co/v1/chat/completions", true, "max_tokens", false, false),
-        ["groq"] = new("https://api.groq.com/openai/v1/chat/completions", true, "max_completion_tokens", true, true),
+        ["groq"] = new("https://api.groq.com/openai/v1/chat/completions", true, "max_completion_tokens", true, true, null, GptOssEfforts, "low"),
     }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    // Explicit per-model Groq capabilities verified against live Groq wire behavior.
+    // qwen/qwen3.8-27b uses json_object (json_schema triggers Groq 400 json_validate_failed corruption on Qwen sampling)
+    // and sends reasoning_format="hidden" only when reasoning_effort != "none"; our local parser still demands exact {status, suggestion}.
+    private static readonly FrozenDictionary<string, Func<DraftProviderSpec, DraftProviderSpec>> GroqModels =
+        new Dictionary<string, Func<DraftProviderSpec, DraftProviderSpec>>(StringComparer.Ordinal)
+        {
+            ["openai/gpt-oss-120b"] = s => s with { ReasoningEffort = true, StrictSchema = true, ReasoningFormat = null, AllowedReasoningEfforts = GptOssEfforts, DefaultReasoningEffort = "low" },
+            ["openai/gpt-oss-20b"] = s => s with { ReasoningEffort = true, StrictSchema = true, ReasoningFormat = null, AllowedReasoningEfforts = GptOssEfforts, DefaultReasoningEffort = "low" },
+            ["qwen/qwen3.8-27b"] = s => s with { ReasoningEffort = true, StrictSchema = false, ReasoningFormat = "hidden", AllowedReasoningEfforts = QwenEfforts, DefaultReasoningEffort = "none" },
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public static bool TryGet(string name, out DraftProviderSpec spec) => Specs.TryGetValue(name, out spec!);
 
-    // The one place that decides what a model may be sent. Groq documents reasoning_effort and strict json_schema for the openai/gpt-oss-* family
-    // only; any other model id gets json_object and no effort, because an unsupported parameter is a 400 that would trip the circuit breaker.
-    // Our own parser still demands exactly {status, suggestion} either way.
-    // shortcut: a name-prefix rule, not a per-model table; unverified against live Groq until the qualification run, then replace it with the real list.
+    // The one place that decides what a model may be sent. Unlisted Groq models get json_object and no reasoning effort;
+    // our own parser still demands exact {status, suggestion} either way.
     public static DraftProviderSpec ForModel(string provider, DraftProviderSpec spec, string model) =>
-        provider == "groq" && !model.StartsWith("openai/gpt-oss-", StringComparison.Ordinal) ? spec with { ReasoningEffort = false, StrictSchema = false } : spec;
+        provider != "groq" ? spec
+        : GroqModels.TryGetValue(model, out var apply) ? apply(spec)
+        : spec with { ReasoningEffort = false, StrictSchema = false, ReasoningFormat = null, AllowedReasoningEfforts = NoEfforts, DefaultReasoningEffort = null };
 }
 
 // What the adapter puts on the wire for structured output, shared with the qualification hash so the two cannot drift.
@@ -48,9 +71,10 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
         return true;
     }
 
-    // The value of the provider's token-limit parameter exactly as sent, and the reasoning effort only when it is sent at all.
+    // The value of the provider's token-limit parameter exactly as sent, and the reasoning effort/format only when sent at all.
     public int OutputTokens => External ? MaxTokens : 128;
     public string? SentReasoningEffort => Spec.ReasoningEffort ? ReasoningEffort : null;
+    public string? SentReasoningFormat => Spec.ReasoningEffort && ReasoningEffort != "none" ? Spec.ReasoningFormat : null;
 
     public static string NameFrom(IConfiguration config) => config["Ai:Provider"] ?? "ollama";
 
@@ -84,8 +108,20 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
         var tokens = 1024;
         if (config["Ai:MaxCompletionTokens"] is { } raw && (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out tokens) || tokens is < 128 or > 2048))
             throw new AiDraftFailure("ai_configuration", 503);
-        var effort = config["Ai:ReasoningEffort"] ?? "low";
-        if (spec.ReasoningEffort && effort is not ("low" or "medium" or "high")) throw new AiDraftFailure("ai_configuration", 503);
-        return new(provider, model, true, new(spec.Endpoint!), key, DraftProviderCatalog.ForModel(provider, spec, model), tokens, effort, EditPolicy.Resolve(config));
+        var modelSpec = DraftProviderCatalog.ForModel(provider, spec, model);
+        string effort;
+        if (modelSpec.ReasoningEffort)
+        {
+            effort = config["Ai:ReasoningEffort"] ?? modelSpec.DefaultReasoningEffort ?? "low";
+            if (modelSpec.AllowedReasoningEfforts is null || !modelSpec.AllowedReasoningEfforts.Contains(effort, StringComparer.Ordinal))
+                throw new AiDraftFailure("ai_configuration", 503);
+        }
+        else
+        {
+            if (!string.IsNullOrEmpty(config["Ai:ReasoningEffort"]))
+                throw new AiDraftFailure("ai_configuration", 503);
+            effort = "low";
+        }
+        return new(provider, model, true, new(modelSpec.Endpoint!), key, modelSpec, tokens, effort, EditPolicy.Resolve(config));
     }
 }

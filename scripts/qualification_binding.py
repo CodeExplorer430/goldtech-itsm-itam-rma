@@ -9,7 +9,8 @@ integers as integers, null as null, non-ASCII characters not escaped. Floats are
 
   prompt_sha256  = SHA-256 of the UTF-8 bytes of the exact system prompt text sent for the edit policy.
   options_sha256 = SHA-256 of canonical JSON of {provider, model, temperature, token_parameter, max_completion_tokens,
-                   reasoning_effort (null when not sent), response_format (as sent), edit_policy, safety_policy_version}.
+                   reasoning_effort (null when not sent), reasoning_format (null when not sent), response_format (as sent),
+                   edit_policy, safety_policy_version}.
   binding_sha256 = SHA-256 of canonical JSON of every record field except schema, status, _comment and binding_sha256.
 
 Usage:

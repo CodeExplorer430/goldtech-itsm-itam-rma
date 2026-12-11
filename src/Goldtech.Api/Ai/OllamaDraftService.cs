@@ -53,6 +53,7 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
                 ["messages"] = messages
             };
             if (resolved.SentReasoningEffort is { } effort) hosted["reasoning_effort"] = effort;
+            if (resolved.SentReasoningFormat is { } reasoningFormat) hosted["reasoning_format"] = reasoningFormat;
             object body = provider == "ollama" ? new
             {
                 model,
@@ -101,6 +102,7 @@ public sealed class OllamaDraftService(HttpClient http, IConfiguration config, D
                 var status = result.RootElement.GetProperty("status").GetString();
                 var suggestion = result.RootElement.GetProperty("suggestion").GetString();
                 if (status is not ("suggested" or "needs_clarification") || suggestion is null) throw Invalid("bad_status");
+                if (suggestion.Contains("<think>", StringComparison.OrdinalIgnoreCase) || suggestion.Contains("</think>", StringComparison.OrdinalIgnoreCase)) throw Invalid("leaked_reasoning");
                 if (suggestion.Length > 6000) throw Invalid("too_long");
                 breaker.Success();
                 return new(status, suggestion, new(provider, external, model, config["Ai:ModelVersion"], DateTimeOffset.UtcNow, clock.Elapsed.TotalMilliseconds, QualificationBinding.Label(resolved, config, host?.EnvironmentName), EditPolicy: EditPolicy.SafetyPolicyVersion(policy)));

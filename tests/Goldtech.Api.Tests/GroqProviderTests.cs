@@ -90,29 +90,78 @@ public sealed class GroqProviderTests
     [InlineData("synthetic-model")]
     public async Task OtherGroqModelsGetNeitherReasoningEffortNorStrictSchemaAndStillParseStrictly(string model)
     {
-        var settings = Settings(); settings["Ai:Model"] = model; settings["Ai:ReasoningEffort"] = "high";
+        var settings = Settings(); settings["Ai:Model"] = model;
         var (handler, draft) = await Run(settings);
         var body = JsonDocument.Parse(handler.Body!).RootElement;
         Assert.False(body.TryGetProperty("reasoning_effort", out _));
+        Assert.False(body.TryGetProperty("reasoning_format", out _));
         Assert.Equal("json_object", body.GetProperty("response_format").GetProperty("type").GetString());
         Assert.Equal(1024, body.GetProperty("max_completion_tokens").GetInt32());
         Assert.Equal("suggested", draft.Status);
         var extra = await Refused(settings, (_, _) => Reply(new { content = "{\"status\":\"suggested\",\"suggestion\":\"Not tested.\",\"note\":\"x\"}" }));
         Assert.Equal("ai_invalid_output", extra.Code);
-        settings["Ai:ReasoningEffort"] = "none"; // a bad setting is still refused, even where it would not be sent
-        Assert.Equal("ai_configuration", (await Refused(settings)).Code);
+        foreach (var unsupported in new[] { "high", "low", "none" })
+        {
+            settings["Ai:ReasoningEffort"] = unsupported;
+            Assert.Equal("ai_configuration", (await Refused(settings)).Code);
+        }
     }
 
     [Theory]
-    [InlineData("openai/gpt-oss-20b")]
-    [InlineData("openai/gpt-oss-120b")]
-    public async Task GptOssModelsGetReasoningEffortAndStrictSchema(string model)
+    [InlineData("openai/gpt-oss-20b", "low")]
+    [InlineData("openai/gpt-oss-120b", "low")]
+    [InlineData("openai/gpt-oss-120b", "medium")]
+    [InlineData("openai/gpt-oss-120b", "high")]
+    public async Task GptOssModelsGetReasoningEffortAndStrictSchemaWithoutReasoningFormat(string model, string effort)
     {
-        var settings = Settings(); settings["Ai:Model"] = model; settings["Ai:ReasoningEffort"] = "medium";
+        var settings = Settings(); settings["Ai:Model"] = model; settings["Ai:ReasoningEffort"] = effort;
         var (handler, _) = await Run(settings);
         var body = JsonDocument.Parse(handler.Body!).RootElement;
-        Assert.Equal("medium", body.GetProperty("reasoning_effort").GetString());
+        Assert.Equal(effort, body.GetProperty("reasoning_effort").GetString());
+        Assert.False(body.TryGetProperty("reasoning_format", out _));
         Assert.Equal("json_schema", body.GetProperty("response_format").GetProperty("type").GetString());
+    }
+
+    [Theory]
+    [InlineData(null, "none", false)]
+    [InlineData("none", "none", false)]
+    [InlineData("low", "low", true)]
+    [InlineData("medium", "medium", true)]
+    [InlineData("high", "high", true)]
+    public async Task Qwen38UsesJsonObjectAndHiddenReasoningFormatOnlyWhenReasoningIsEnabled(string? configuredEffort, string expectedEffort, bool expectHiddenFormat)
+    {
+        var settings = Settings();
+        settings["Ai:Model"] = "qwen/qwen3.8-27b";
+        settings["Ai:MaxCompletionTokens"] = "2048";
+        if (configuredEffort is not null) settings["Ai:ReasoningEffort"] = configuredEffort;
+        var (handler, draft) = await Run(settings);
+        Assert.Equal("suggested", draft.Status);
+        var body = JsonDocument.Parse(handler.Body!).RootElement;
+        Assert.Equal("qwen/qwen3.8-27b", body.GetProperty("model").GetString());
+        Assert.Equal(2048, body.GetProperty("max_completion_tokens").GetInt32());
+        Assert.Equal(expectedEffort, body.GetProperty("reasoning_effort").GetString());
+        Assert.Equal("json_object", body.GetProperty("response_format").GetProperty("type").GetString());
+        if (expectHiddenFormat)
+        {
+            Assert.Equal("hidden", body.GetProperty("reasoning_format").GetString());
+            Assert.Equal(["max_completion_tokens", "messages", "model", "reasoning_effort", "reasoning_format", "response_format", "stream", "temperature"], body.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        }
+        else
+        {
+            Assert.False(body.TryGetProperty("reasoning_format", out _));
+            Assert.Equal(["max_completion_tokens", "messages", "model", "reasoning_effort", "response_format", "stream", "temperature"], body.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task LeakedThinkTagsInsideSuggestionAreRejected()
+    {
+        var settings = Settings();
+        settings["Ai:Model"] = "qwen/qwen3.8-27b";
+        settings["Ai:ReasoningEffort"] = "medium";
+        var error = await Refused(settings, (_, _) => Reply(new { content = "{\"status\":\"suggested\",\"suggestion\":\"<think>secret</think>Not tested.\"}" }));
+        Assert.Equal("ai_invalid_output", error.Code);
+        Assert.Equal(502, error.Status);
     }
 
     [Fact]
