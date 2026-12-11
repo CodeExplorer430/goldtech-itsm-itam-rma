@@ -171,9 +171,9 @@ public static class TicketEndpoints
                 var ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == id, c.RequestAborted)
                     ?? throw new CommandError(404, "not_found");
                 if (!c.Request.Headers.ContainsKey("If-Match")) throw new CommandError(428, "precondition_required");
-                if (c.Request.Headers.IfMatch != $"\"{ticket.Version}\"") throw new CommandError(412, "stale_version");
                 if (ticket.TechnicianId is not null) throw new CommandError(409, "already_assigned");
                 if (ticket.Status != "Open") throw new CommandError(409, "invalid_transition");
+                if (c.Request.Headers.IfMatch != $"\"{ticket.Version}\"") throw new CommandError(412, "stale_version");
                 var actor = Actor(c);
                 ticket.TechnicianId = actor;
                 ticket.Status = "Assigned";

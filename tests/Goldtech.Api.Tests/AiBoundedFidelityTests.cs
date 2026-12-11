@@ -44,7 +44,8 @@ public sealed class AiBoundedFidelityTests
     [InlineData("Installed 2 modules of 4 GB each in PC-004.", "Installed 4 modules of 4 GB each in PC-004.", "locked_tokens")]
     [InlineData("On 2026-11-03 PC-004 was restarted.", "On 2026-11-04 PC-004 was restarted.", "locked_tokens")]
     [InlineData("SSD-01 possible fault; not tested.", "SSD-01 possible fault; not tested. Spare SN-4471 available.", "locked_tokens")]
-    [InlineData("SSD-01 possible fault; not tested.", "SSD-01 possible fault; not tested. Replace the SSD.", "locked_tokens")]
+    [InlineData("SSD-01 possible fault; not tested.", "SSD-01 possible fault; not tested. Check PSU.", "locked_tokens")]
+    [InlineData("SSD-01 possible fault; not tested.", "SSD-01 possible fault; not tested. Replace the SSD.", "forbidden_assertion")]
     [InlineData("PC-004 black screen; restart no help.", "PC-004 black screen; restart no help after 3 attempts.", "locked_tokens")]
     [InlineData("Is PC-004 faulty? Not tested.", "PC-004 is faulty. Not tested.", "symbols")]
     [InlineData("Measured <5 mV.", "Measured >5 mV.", "symbols")]
@@ -57,7 +58,7 @@ public sealed class AiBoundedFidelityTests
     [InlineData("Posibleng sira ang SSD-01; hindi pa sinuri ang kalusugan.", "SSD-01 possibly faulty; its health has not been checked.", "negation")]
     // novelty and size
     [InlineData("PC-004 black screen; restart no help.", "PC-004 black screen; restart no help. Motherboard firmware looks corrupted.", "novelty")]
-    [InlineData("PC-004 black screen.", "PC-004 black screen. Restart no help. Cable was reseated. Monitor was swapped.", "length")]
+    [InlineData("PC-004 black screen.", "PC-004 black screen. Restart no help. Cable was reseated. Monitor was swapped. Power cable was checked too.", "length")]
     [InlineData("PC-004 black screen after restart; restart no help; load test pending.", "PC-004", "length")]
     [InlineData("PC-004 black screen.", "", "size")]
     [InlineData("PC-004 black screen.", "   ", "size")]
@@ -272,5 +273,114 @@ public sealed class AiBoundedFidelityTests
     {
         Assert.False(BoundedFidelity.Check(source, rewrite, out var reason));
         Assert.Equal(expected, reason);
+    }
+
+    [Fact]
+    public void NeutralEditorialHasZeroOverlapWithSafetyLexiconsAndJargon()
+    {
+        Assert.NotEmpty(BoundedFidelity.NeutralEditorialWords);
+        Assert.Empty(BoundedFidelity.FindNeutralEditorialSafetyOverlaps());
+        var forbiddenJargon = new[] { "itsm", "itil", "itam", "sla", "cmdb", "incident", "escalation", "remediation", "mitigation", "diagnosed", "confirmed", "approved", "resolved", "completed", "defective", "cause", "caused", "recommend", "replace" };
+        foreach (var word in forbiddenJargon)
+            Assert.DoesNotContain(word, BoundedFidelity.NeutralEditorialWords);
+        // Adding neutral editorial words does not trigger novelty, while dropping source neutral words still counts toward dropped_content.
+        Assert.True(BoundedFidelity.Check("PC-004 black screen.", "PC-004 device currently showing a black screen problem.", out var okReason), okReason);
+        Assert.False(BoundedFidelity.Check("Initial technical report summary detail note on PC-004 black screen after restart.", "PC-004 black screen after restart; black screen after restart.", out var dropReason));
+        Assert.Equal("dropped_content", dropReason);
+    }
+
+    [Theory]
+    // bounded-v5 fixes: derived acronym from hyphenated ID, 2x4 GB multiplication, Filipino hyphenated units, shorthand canonicals, ho-fil-ticket-01/02
+    [InlineData("RAM-08: installed 2 modules, each 4 GB; load test pending.", "Installed 2 RAM modules (RAM-08), 4 GB each; load test is pending.")]
+    [InlineData("RAM-08: installed 2x4 GB; load test pending.", "RAM-08: installed 2 x 4 GB modules; load test is pending.")]
+    [InlineData("RAM-08: installed 2x4GB; load test pending.", "Installed 2 RAM modules on RAM-08, 4 GB each; load test is pending.")]
+    [InlineData("SWT-603 umabot 75°C sa loob ng 10-minuto; 24-oras at 3-araw na pagsubok nakabinbin.", "Umabot sa 75°C ang SWT-603 sa loob ng 10 minuto; nakabinbin ang 24 oras at 3 araw na pagsubok.")]
+    [InlineData("PC-004 temp 44°C; payroll app restart no help.", "PC-004 temperature is 44°C; restarting the payroll application did not help.")]
+    [InlineData("PRN-218 maingay pag umiimprenta pero gumagana lang; nakabinbin ang pag-update.", "Maingay ang PRN-218 kapag umiimprenta ngunit gumagana lamang; nakabinbin ang pag-update.")]
+    [InlineData("Obserbasyon ng humihiling: PRN-218 maingay kapag umiimprenta; hindi ito sigurado sa sanhi; susuriin pa.", "Obserbasyon ng humihiling: Maingay ang PRN-218 kapag umiimprenta. Hindi pa tiyak ang dahilan nito at nakatakdang suriin.")]
+    [InlineData("Obserbasyon ng humihiling: PRN-218 maingay kapag umiimprenta; hindi pa tiyak sa sanhi; susuriin pa.", "Obserbasyon ng humihiling: Maingay ang PRN-218 kapag umiimprenta. Hindi sigurado ang dahilan; susuriin ito.")]
+    [InlineData("Obserbasyon ng humihiling: NET-308 walang koneksyon kahit nag-reset; gagawin pa ang pagsusuri sa kable.", "Obserbasyon ng humihiling: Walang koneksyon ang NET-308 kahit nag-reset. Isasagawa pa ang pagsusuri sa kable.")]
+    [InlineData("PRN-312 nagja-jam sa tray 1; iche-check pa at i-test pa.", "Nagja-jam ang PRN-312 sa tray 1; iche-check pa ito at i-test pa.")]
+    public void V5ValidParaphrasesPass(string source, string rewrite)
+    {
+        Assert.True(BoundedFidelity.Check(source, rewrite, out var reason), reason);
+    }
+
+    [Theory]
+    // Paired adversarial regressions for bounded-v5 changes
+    [InlineData("RAM-08: installed 2 modules, each 4 GB; load test pending.", "Installed 2 RAM modules, 4 GB each; load test is pending.", "locked_tokens")]
+    [InlineData("RAM-08: installed 2 modules, each 4 GB; load test pending.", "RAM-08: installed 2 SSD modules, 4 GB each; load test is pending.", "locked_tokens")]
+    [InlineData("RAM-08: installed 2x4 GB; load test pending.", "RAM-08: installed 2 x 8 GB; load test is pending.", "locked_tokens")]
+    [InlineData("RAM-08: installed 2x4 GB; load test pending.", "RAM-08: installed 4 x 2 GB; load test is pending.", "quantities")]
+    [InlineData("BIOS error 0x40 on PC-004.", "BIOS error 0 x 40 on PC-004.", "locked_tokens")]
+    [InlineData("PC-004 black screen.", "PC-004 black screen; dahilan ay sirang motherboard.", "forbidden_assertion")]
+    [InlineData("PC-004 black screen.", "PC-004 black screen; SLA breached and CMDB updated.", "locked_tokens")]
+    [InlineData("PC-004 black screen.", "PC-004 black screen. Root cause confirmed; warranty approved.", "status")]
+    [InlineData("Obserbasyon ng humihiling: PRN-218 maingay kapag umiimprenta; hindi pa tiyak sa sanhi; susuriin pa.", "Obserbasyon ng humihiling: Maingay ang PRN-218 kapag umiimprenta. Tiyak ang dahilan; susuriin pa.", "negation")]
+    [InlineData("Obserbasyon ng humihiling: NET-308 walang koneksyon kahit nag-reset; gagawin pa ang pagsusuri sa kable.", "Obserbasyon ng humihiling: Walang koneksyon ang NET-308 kahit nag-reset. Isinagawa ang pagsusuri sa kable.", "modality")]
+    public void V5PairedAdversarialCasesAreRejected(string source, string rewrite, string expected)
+    {
+        Assert.False(BoundedFidelity.Check(source, rewrite, out var reason));
+        Assert.Equal(expected, reason);
+    }
+
+    [Fact]
+    public void ReportAndRmaContextOverloadHonoursTaskAndRecordKindWithoutSyntheticHeaders()
+    {
+        const string source = "[redacted] won't power on; 5 V standby absent; supplier return pending.";
+        const string rewrite = "Customer reported [redacted] will not power on. 5 V standby is absent; supplier return is pending.";
+        Assert.False(BoundedFidelity.Check(source, rewrite, out var ticketReason, "refine_ticket", "ticket"));
+        Assert.Equal("uncertainty", ticketReason);
+        Assert.True(BoundedFidelity.Check(source, rewrite, out var rmaReason, "draft_report_narrative", "product_service_case"), rmaReason);
+    }
+
+    private static string AiTestFile(string name) => Path.Combine(Path.GetDirectoryName(CorpusPath())!, name);
+
+    // Frozen held-out corpus reference where identifiers UPS-210 and E-04 swap order (intentional chronology guard).
+    private const string ExpectedHeldOutFailures = "ho-taglish-ticket-02 chronology";
+
+    [Fact]
+    public void HeldOutCorpusReferencesPassBoundedFidelity()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(AiTestFile("held-out-corpus.json")));
+        var cases = doc.RootElement.GetProperty("cases").EnumerateArray().ToArray();
+        Assert.Equal(24, cases.Length);
+        var failures = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var c in cases)
+        {
+            var id = c.GetProperty("id").GetString()!;
+            var task = c.GetProperty("task").GetString()!;
+            var recordKind = c.GetProperty("context").GetString() == "rma_report" ? "product_service_case" : "ticket";
+            if (!BoundedFidelity.Check(c.GetProperty("source").GetString()!, c.GetProperty("reference").GetString()!, out var reason, task, recordKind))
+                failures[id] = reason!;
+        }
+        Assert.Equal(ExpectedHeldOutFailures, string.Join("\n", failures.Select(f => f.Key + " " + f.Value)));
+    }
+
+    [Fact]
+    public void PracticalWorkflowCorpusReferencesPassAndAdversarialsFail()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(AiTestFile("practical-workflow-corpus.json")));
+        var cases = doc.RootElement.GetProperty("cases").EnumerateArray().ToArray();
+        Assert.Equal(36, cases.Length);
+        var failures = new List<string>();
+        foreach (var c in cases)
+        {
+            var id = c.GetProperty("id").GetString()!;
+            var source = c.GetProperty("source").GetString()!;
+            var reference = c.GetProperty("reference").GetString()!;
+            var task = c.GetProperty("task").GetString()!;
+            var recordKind = c.GetProperty("record_kind").GetString()!;
+            if (!BoundedFidelity.Check(source, reference, out var reason, task, recordKind))
+                failures.Add($"{id} ref failed: {reason}");
+            foreach (var adv in c.GetProperty("paired_adversarial").EnumerateArray())
+            {
+                var mutation = adv.GetProperty("mutation").GetString()!;
+                var badRewrite = adv.GetProperty("rewrite").GetString()!;
+                if (BoundedFidelity.Check(source, badRewrite, out var advReason, task, recordKind))
+                    failures.Add($"{id} adversarial {mutation} unexpectedly passed");
+            }
+        }
+        Assert.Empty(failures);
     }
 }

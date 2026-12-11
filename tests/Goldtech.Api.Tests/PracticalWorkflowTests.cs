@@ -138,6 +138,10 @@ public sealed class PracticalWorkflowTests(PilotFixture f)
         Assert.DoesNotContain(secretNarrative, takeoverText);
         Assert.Equal("already_assigned", JsonDocument.Parse(takeoverText).RootElement.GetProperty("code").GetString());
 
+        var versionProbe = await Post(loserClient, $"/api/v1/tickets/{ticketId}/claim", new { }, "\"999\"");
+        Assert.Equal(HttpStatusCode.Conflict, versionProbe.StatusCode);
+        Assert.Equal("already_assigned", JsonDocument.Parse(await versionProbe.Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString());
+
         var reqHistory = (await Body(await requester.GetAsync($"/api/v1/tickets/{ticketId}/history"))).GetProperty("items").EnumerateArray().ToList();
         var claimEvent = Assert.Single(reqHistory, e => e.GetProperty("action").GetString() == "claim");
         Assert.Equal(JsonValueKind.Null, claimEvent.GetProperty("text").ValueKind);
