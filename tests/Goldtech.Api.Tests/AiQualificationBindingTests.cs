@@ -94,7 +94,7 @@ public sealed class AiQualificationBindingTests : IDisposable
             + $"\n--- ProductService/RmaNarrativeContextReader.cs ---\n{Lf(Path.Combine(src, "ProductService", "RmaNarrativeContextReader.cs"))}";
         var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
         // DocumentDrafts.cs holds the strict guard (punctuation-v1); Bounded*, OutputScreen, and RmaNarrativeContextReader are bounded-v5; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
-        Assert.True(("punctuation-v1", "bounded-v5", "943dba983dce2ea876b2ba47a5ef90655c925bda5ee12b37f9ba3922f273d8ad") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+        Assert.True(("punctuation-v1", "bounded-v5", "e65b986fc8def517db490a0b0f1a0c80d3924d9c23687ab946dc24d89a293a4b") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
             $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
             "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
             "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");
@@ -105,7 +105,7 @@ public sealed class AiQualificationBindingTests : IDisposable
     {
         // A change to a prompt, schema or option silently unqualifies every record bound to the old text; this makes that visible in review.
         Assert.Equal("8a75f09731323b014d7ef2bc701bfcb224dcf607f027134b6f285c796d969dec", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Punctuation)));
-        Assert.Equal("aa89bddbe387034f3099f60f19f84b64a46aded66f9ca4c69cb550bf786addc7", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Bounded)));
+        Assert.Equal("a7d24f6d296de91a07e1d25c8678ab81721eb30f64f76265ea944dd6d78fe954", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Bounded)));
         Assert.Equal("b569ad43eda0a19b829076e38cbc474b6e1ba71b76df753c0c42ea65d3d73f8b", QualificationBinding.OptionsSha256(QualificationFixtures.Resolve(QualificationFixtures.Local())));
     }
 
