@@ -214,8 +214,8 @@ export interface Diagnosis {
   verifiedBy: string;
   text: string;
   evidence: string;
-  causeStatus?: CauseStatus;
-  outcomeStatus?: OutcomeStatus;
+  causeStatus?: CauseStatus | string | null;
+  outcomeStatus?: OutcomeStatus | string | null;
   at: string;
 }
 

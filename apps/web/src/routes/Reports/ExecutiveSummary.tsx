@@ -14,11 +14,17 @@ import { ApiError, formatApiError } from "../../lib/api-client";
 import { computeSummaryMetrics, fetchBoundedTickets } from "../../lib/summary";
 import { Button } from "../../components/ui/Button";
 
-export const ExecutiveSummary: React.FC = () => {
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [pagesFetched, setPagesFetched] = useState(0);
+export interface ExecutiveSummaryProps {
+  initialTickets?: Ticket[];
+}
+
+export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
+  initialTickets,
+}) => {
+  const [tickets, setTickets] = useState<Ticket[]>(initialTickets ?? []);
+  const [pagesFetched, setPagesFetched] = useState(initialTickets ? 1 : 0);
   const [isTruncated, setIsTruncated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(initialTickets === undefined);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fetchSummary = useCallback(async () => {
@@ -172,7 +178,7 @@ export const ExecutiveSummary: React.FC = () => {
 
             <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
               <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
-                <span>Problem Fixed</span>
+                <span>Resolved</span>
                 <CheckCircle2 className="h-3.5 w-3.5 text-status-success" />
               </div>
               <p className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">

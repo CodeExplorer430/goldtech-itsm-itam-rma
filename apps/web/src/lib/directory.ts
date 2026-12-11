@@ -1,4 +1,4 @@
-import { apiClient } from "./api-client";
+import { ApiError, apiClient } from "./api-client";
 import {
   CauseStatus,
   DirectoryEntry,
@@ -12,6 +12,7 @@ export type DirectoryKind = "requesters" | "technicians";
 
 export const MAX_DIRECTORY_QUERY_LENGTH = 120;
 export const DEFAULT_DIRECTORY_LIMIT = 20;
+export const LEGACY_UNRECORDED_LABEL = "Not recorded (legacy)";
 
 export const CHANNEL_LABELS: Record<TicketSource, string> = {
   Web: "Web",
@@ -31,16 +32,59 @@ export const PENDING_REASON_LABELS: Record<PendingReason, string> = {
 
 export const CAUSE_STATUS_LABELS: Record<CauseStatus, string> = {
   ConfirmedCause: "Confirmed cause",
-  CauseUnconfirmed: "Cause unconfirmed",
-  NotApplicable: "Not applicable",
+  CauseUnconfirmed: "Cause not confirmed",
+  NotApplicable: "Not applicable (setup / maintenance)",
 };
 
 export const OUTCOME_STATUS_LABELS: Record<OutcomeStatus, string> = {
   VerifiedResolved: "Problem fixed",
-  WorkaroundApplied: "Workaround applied",
-  NotReproduced: "Not reproduced",
-  Unresolved: "Unresolved",
+  WorkaroundApplied: "Temporary workaround",
+  NotReproduced: "Could not reproduce",
+  Unresolved: "Still unresolved",
 };
+
+export function formatCauseStatusLabel(causeStatus: string | null | undefined): string {
+  if (!causeStatus) return LEGACY_UNRECORDED_LABEL;
+  if (Object.prototype.hasOwnProperty.call(CAUSE_STATUS_LABELS, causeStatus)) {
+    return CAUSE_STATUS_LABELS[causeStatus as CauseStatus];
+  }
+  return LEGACY_UNRECORDED_LABEL;
+}
+
+export function formatOutcomeStatusLabel(outcomeStatus: string | null | undefined): string {
+  if (!outcomeStatus) return LEGACY_UNRECORDED_LABEL;
+  if (Object.prototype.hasOwnProperty.call(OUTCOME_STATUS_LABELS, outcomeStatus)) {
+    return OUTCOME_STATUS_LABELS[outcomeStatus as OutcomeStatus];
+  }
+  return LEGACY_UNRECORDED_LABEL;
+}
+
+export function formatPendingReasonLabel(pendingReason: string | null | undefined): string {
+  if (!pendingReason) return "";
+  if (Object.prototype.hasOwnProperty.call(PENDING_REASON_LABELS, pendingReason)) {
+    return PENDING_REASON_LABELS[pendingReason as PendingReason];
+  }
+  return pendingReason;
+}
+
+export function formatDirectoryError(err: unknown): string {
+  if (!(err instanceof ApiError)) {
+    return "Could not load the account directory. Check your connection and try again.";
+  }
+  if (err.status === 401) {
+    return "Your session expired. Sign in again to search accounts.";
+  }
+  if (err.status === 403) {
+    return "You do not have permission to search this account directory.";
+  }
+  if (err.status === 400) {
+    return "Search query could not be accepted. Try a shorter search term.";
+  }
+  if (err.status === 429) {
+    return "Too many directory searches right now. Please wait a moment and try again.";
+  }
+  return "Could not load the account directory right now. Please try again.";
+}
 
 export function formatDirectoryEntryLabel(entry: Pick<DirectoryEntry, "username" | "displayName">): string {
   const display = entry.displayName?.trim();

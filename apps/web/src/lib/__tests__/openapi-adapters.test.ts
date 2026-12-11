@@ -1,17 +1,29 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { apiClient, isValidQrToken } from "../api-client";
+import { ApiError, apiClient, isValidQrToken } from "../api-client";
 import {
   canPerformTechnicianActions,
   canReadTicketTechnical,
+  formatClaimCommandError,
+  formatTicketCommandError,
   formatTicketFindings,
+  formatTicketLoadError,
   getTicketEventDisplay,
   getVisibleTechnicalSummary,
+  isValidDiagnosisPayload,
 } from "../../routes/EmployeePortal/TicketDetail";
+import {
+  formatUnassignedQueueError,
+  isClaimStaleItemError,
+} from "../../routes/EmployeePortal/ticketVisibility";
 import {
   buildDirectorySearchUrl,
   CAUSE_STATUS_LABELS,
   fetchDirectoryEntries,
+  formatCauseStatusLabel,
   formatDirectoryEntryLabel,
+  formatDirectoryError,
+  formatOutcomeStatusLabel,
+  LEGACY_UNRECORDED_LABEL,
   OUTCOME_STATUS_LABELS,
   PENDING_REASON_LABELS,
 } from "../directory";
@@ -328,8 +340,73 @@ describe("OpenAPI Asset & RMA adapter contracts", () => {
       outcomeStatus: "VerifiedResolved",
       at: "2026-12-10T01:00:00Z",
     };
-    expect(CAUSE_STATUS_LABELS[diag.causeStatus!]).toBe("Confirmed cause");
-    expect(OUTCOME_STATUS_LABELS[diag.outcomeStatus!]).toBe("Problem fixed");
+    expect(CAUSE_STATUS_LABELS[diag.causeStatus as keyof typeof CAUSE_STATUS_LABELS]).toBe(
+      "Confirmed cause"
+    );
+    expect(OUTCOME_STATUS_LABELS[diag.outcomeStatus as keyof typeof OUTCOME_STATUS_LABELS]).toBe(
+      "Problem fixed"
+    );
+  });
+
+  it("formats causeStatus and outcomeStatus with specific verified labels only for explicit API values and neutral legacy fallback otherwise", () => {
+    expect(formatCauseStatusLabel("ConfirmedCause")).toBe("Confirmed cause");
+    expect(formatCauseStatusLabel("CauseUnconfirmed")).toBe("Cause not confirmed");
+    expect(formatCauseStatusLabel("NotApplicable")).toBe("Not applicable (setup / maintenance)");
+    expect(formatOutcomeStatusLabel("VerifiedResolved")).toBe("Problem fixed");
+    expect(formatOutcomeStatusLabel("WorkaroundApplied")).toBe("Temporary workaround");
+    expect(formatOutcomeStatusLabel("NotReproduced")).toBe("Could not reproduce");
+    expect(formatOutcomeStatusLabel("Unresolved")).toBe("Still unresolved");
+
+    const unknownValues = ["LegacyUnknown", "Unspecified", "", null, undefined, "FutureValue", "toString", "constructor"];
+    for (const value of unknownValues) {
+      expect(formatCauseStatusLabel(value)).toBe(LEGACY_UNRECORDED_LABEL);
+      expect(formatCauseStatusLabel(value)).not.toBe("Confirmed cause");
+      expect(formatOutcomeStatusLabel(value)).toBe(LEGACY_UNRECORDED_LABEL);
+      expect(formatOutcomeStatusLabel(value)).not.toBe("Problem fixed");
+    }
+
+    expect(isValidDiagnosisPayload(null)).toBe(false);
+    expect(isValidDiagnosisPayload({})).toBe(false);
+    expect(isValidDiagnosisPayload({ id: "", text: "check" })).toBe(false);
+    expect(isValidDiagnosisPayload({ id: "diag-1", text: "" })).toBe(false);
+    expect(getVisibleTechnicalSummary({ findings: "bench", verifiedDiagnosisId: "diag-1" }, {} as Diagnosis, true).diagnosis).toBeNull();
+  });
+
+  it("handles 403, 404, 409, 412, and validation errors across claim, assign/handover, pending, and directory flows without leaking raw internals", () => {
+    const rawLeak = "Npgsql.PostgresException: relation public.tickets stack trace secret";
+    const mkErr = (status: number, code?: string) =>
+      new ApiError(status, { title: `HTTP ${status}`, status, code, detail: rawLeak });
+
+    const claimCases: Array<[ApiError, string, boolean]> = [
+      [mkErr(403, "claim_forbidden"), "permission to claim", false],
+      [mkErr(404, "not_found"), "no longer available to claim", true],
+      [mkErr(409, "already_assigned"), "already claimed or assigned", true],
+      [mkErr(409, "invalid_transition"), "no longer open for claiming", true],
+      [mkErr(409, "idempotency_mismatch"), "previous submission", false],
+      [mkErr(412, "stale_version"), "updated before your claim", false],
+    ];
+    for (const [err, expected, staleItem] of claimCases) {
+      const msg = formatClaimCommandError(err);
+      expect(msg).toContain(expected);
+      expect(msg).not.toMatch(/Npgsql|stack trace/);
+      expect(isClaimStaleItemError(err)).toBe(staleItem);
+    }
+
+    const commandCases: Array<[string, string]> = [
+      [formatTicketCommandError(mkErr(403, "assignment_forbidden")), "Only supervisors can assign"],
+      [formatTicketCommandError(mkErr(404, "not_found")), "no longer accessible"],
+      [formatTicketCommandError(mkErr(409, "invalid_transition")), "no longer valid for the current status"],
+      [formatTicketCommandError(mkErr(412, "stale_version")), "updated elsewhere"],
+      [formatTicketCommandError(mkErr(400, "invalid_pending_reason")), "pending reason is not valid"],
+      [formatTicketCommandError(mkErr(409, "diagnosis_required")), "before resolving this request"],
+      [formatTicketLoadError(mkErr(404, "not_found")), "does not exist or is not accessible"],
+      [formatDirectoryError(mkErr(403)), "permission to search"],
+      [formatUnassignedQueueError(mkErr(403, "unassigned_queue_forbidden")), "permission to view the unassigned queue"],
+    ];
+    for (const [msg, expected] of commandCases) {
+      expect(msg).toContain(expected);
+      expect(msg).not.toMatch(/Npgsql|stack trace|marked as fixed/);
+    }
   });
 
   describe("apiClient combined timeoutMs and caller AbortSignal", () => {

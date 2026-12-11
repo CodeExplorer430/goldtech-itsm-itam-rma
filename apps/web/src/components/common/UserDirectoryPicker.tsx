@@ -4,9 +4,9 @@ import {
   DirectoryKind,
   fetchDirectoryEntries,
   formatDirectoryEntryLabel,
+  formatDirectoryError,
   MAX_DIRECTORY_QUERY_LENGTH,
 } from "../../lib/directory";
-import { formatApiError } from "../../lib/api-client";
 import { DirectoryEntry } from "../../lib/types";
 
 export interface UserDirectoryPickerProps {
@@ -87,7 +87,7 @@ export const UserDirectoryPicker: React.FC<UserDirectoryPickerProps> = ({
           setEntries([]);
           setHasLoadedOnce(true);
           setActiveIndex(-1);
-          setLoadError(formatApiError(err, "Could not load account directory."));
+          setLoadError(formatDirectoryError(err));
         }
       } finally {
         if (!controller.signal.aborted) {

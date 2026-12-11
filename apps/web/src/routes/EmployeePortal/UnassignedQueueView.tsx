@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Hand, Inbox, MapPin, Tag } from "lucide-react";
+import { AlertCircle, Hand, Inbox, MapPin, Tag } from "lucide-react";
 import { CHANNEL_LABELS } from "../../lib/directory";
 import { UnassignedTicketSummary } from "../../lib/types";
 import { Badge } from "../../components/ui/Badge";
@@ -13,6 +13,7 @@ interface UnassignedQueueViewProps {
   isSupervisor: boolean;
   claimingId: string | null;
   searchTerm: string;
+  errorMessage?: string | null;
   onClaim: (item: UnassignedTicketSummary) => void;
 }
 
@@ -23,25 +24,42 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
   isSupervisor,
   claimingId,
   searchTerm,
+  errorMessage = null,
   onClaim,
 }) => {
-  const filtered = items.filter((item) => {
+  const safeItems = Array.isArray(items) ? items : [];
+  const filtered = safeItems.filter((item) => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return true;
     return (
-      item.title.toLowerCase().includes(q) ||
-      item.id.toLowerCase().includes(q) ||
+      (item.title ?? "").toLowerCase().includes(q) ||
+      (item.id ?? "").toLowerCase().includes(q) ||
       (item.equipmentReference?.toLowerCase().includes(q) ?? false) ||
       (item.location?.toLowerCase().includes(q) ?? false) ||
       (item.department?.toLowerCase().includes(q) ?? false)
     );
   });
 
+  const handleClaimClick = (item: UnassignedTicketSummary) => {
+    if (claimingId !== null) return;
+    onClaim(item);
+  };
+
   return (
     <>
+      {errorMessage && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <div>{errorMessage}</div>
+        </div>
+      )}
+
       {/* Mobile Card List (< sm screens) */}
       <div className="block sm:hidden space-y-2.5">
-        {isLoading && items.length === 0 ? (
+        {isLoading && safeItems.length === 0 ? (
           <div className="rounded-lg border border-border-default bg-surface-pure p-8 text-center text-text-secondary">
             <div className="flex flex-col items-center gap-2">
               <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand-primary border-t-transparent" />
@@ -120,9 +138,9 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
                       type="button"
                       variant="primary"
                       size="sm"
-                      onClick={() => onClaim(item)}
+                      onClick={() => handleClaimClick(item)}
                       isLoading={claimingId === item.id}
-                      disabled={claimingId !== null && claimingId !== item.id}
+                      disabled={claimingId !== null}
                       className="h-7 px-2.5 text-3xs gap-1 bg-brand-primary"
                     >
                       <Hand className="h-3 w-3" aria-hidden="true" />
@@ -151,7 +169,7 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-border-default">
-              {isLoading && items.length === 0 ? (
+              {isLoading && safeItems.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-text-secondary">
                     <div className="flex flex-col items-center gap-2">
@@ -222,9 +240,9 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
                             type="button"
                             variant="primary"
                             size="sm"
-                            onClick={() => onClaim(item)}
+                            onClick={() => handleClaimClick(item)}
                             isLoading={claimingId === item.id}
-                            disabled={claimingId !== null && claimingId !== item.id}
+                            disabled={claimingId !== null}
                             className="h-7 px-2.5 text-3xs gap-1 bg-brand-primary"
                           >
                             <Hand className="h-3 w-3" aria-hidden="true" />

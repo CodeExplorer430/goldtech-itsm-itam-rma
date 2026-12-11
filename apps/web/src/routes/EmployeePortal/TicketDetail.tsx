@@ -20,7 +20,6 @@ import {
   HistoryPage,
   Ticket,
   TicketEvent,
-  TicketStatus,
 } from "../../lib/types";
 import {
   apiClient,
@@ -31,7 +30,7 @@ import {
   resolvePendingCommandKey,
   shouldRotateCommandKey,
 } from "../../lib/api-client";
-import { CHANNEL_LABELS, PENDING_REASON_LABELS } from "../../lib/directory";
+import { CHANNEL_LABELS, formatPendingReasonLabel } from "../../lib/directory";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button, buttonVariants } from "../../components/ui/Button";
@@ -41,42 +40,50 @@ import {
   canPerformTechnicianActions,
   canReadTicketTechnical,
   formatTicketCommandError,
+  formatTicketLoadError,
   getTicketEventDisplay,
+  getTicketStatusBadgeMeta,
+  isValidDiagnosisPayload,
 } from "./ticketVisibility";
 
 export {
   formatTicketFindings,
   canReadTicketTechnical,
   canPerformTechnicianActions,
+  formatClaimCommandError,
+  formatTicketCommandError,
+  formatTicketLoadError,
   getTicketEventDisplay,
   getVisibleTechnicalSummary,
+  isValidDiagnosisPayload,
 } from "./ticketVisibility";
 
-type TicketBadgeVariant = NonNullable<React.ComponentProps<typeof Badge>["variant"]>;
+export interface TicketDetailProps {
+  initialTicket?: Ticket | null;
+  initialDiagnosis?: Diagnosis | null;
+  initialHistory?: TicketEvent[];
+}
 
-const STATUS_BADGE_MAP: Record<TicketStatus, { variant: TicketBadgeVariant; label: string }> = {
-  Open: { variant: "info", label: "Open" },
-  Assigned: { variant: "warning", label: "Assigned" },
-  InProgress: { variant: "warning", label: "In Progress" },
-  Resolved: { variant: "success", label: "Problem Fixed" },
-  Closed: { variant: "neutral", label: "Closed" },
-};
-
-export const TicketDetail: React.FC = () => {
+export const TicketDetail: React.FC<TicketDetailProps> = ({
+  initialTicket = null,
+  initialDiagnosis = null,
+  initialHistory = [],
+}) => {
   const { id } = useParams<{ id: string }>();
   const { session, isSupervisor } = useAuth();
 
-  const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
-  const [history, setHistory] = useState<TicketEvent[]>([]);
+  const [ticket, setTicket] = useState<Ticket | null>(initialTicket);
+  const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(initialDiagnosis);
+  const [history, setHistory] = useState<TicketEvent[]>(initialHistory);
   const [historyNextCursor, setHistoryNextCursor] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(initialTicket === null);
   const [isLoadingMoreHistory, setIsLoadingMoreHistory] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
 
   const pendingCommandRef = useRef<PendingCommandKeyState | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const fetchTicketData = useCallback(async () => {
     if (!id) return;
@@ -96,7 +103,7 @@ export const TicketDetail: React.FC = () => {
       if (technicalAccess && ticketRes.data.verifiedDiagnosisId) {
         try {
           const diagRes = await apiClient<Diagnosis>(`/api/v1/tickets/${id}/diagnosis`);
-          setDiagnosis(diagRes.data && typeof diagRes.data.id === "string" ? diagRes.data : null);
+          setDiagnosis(isValidDiagnosisPayload(diagRes.data) ? diagRes.data : null);
         } catch (diagErr) {
           if (diagErr instanceof ApiError && (diagErr.status === 403 || diagErr.status === 404)) {
             setDiagnosis(null);
@@ -108,7 +115,7 @@ export const TicketDetail: React.FC = () => {
         setDiagnosis(null);
       }
     } catch (err) {
-      setErrorMsg(formatApiError(err, "Could not load this support request from the server."));
+      setErrorMsg(formatTicketLoadError(err));
     } finally {
       setIsLoading(false);
     }
@@ -147,7 +154,8 @@ export const TicketDetail: React.FC = () => {
   }, [fetchTicketData]);
 
   const handleCommand = async (commandUrl: string, body: unknown = {}): Promise<boolean> => {
-    if (!ticket) return false;
+    if (!ticket || isSubmittingRef.current) return false;
+    isSubmittingRef.current = true;
     setIsSubmittingAction(true);
     setErrorMsg(null);
     setActionSuccessMsg(null);
@@ -175,6 +183,7 @@ export const TicketDetail: React.FC = () => {
       setErrorMsg(formatTicketCommandError(err));
       return false;
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmittingAction(false);
     }
   };
@@ -209,7 +218,7 @@ export const TicketDetail: React.FC = () => {
     isSupervisor &&
     (ticket.status === "Open" || ticket.status === "Assigned" || ticket.status === "InProgress");
   const isRequesterOwner = Boolean(session?.id && ticket.requesterId === session.id);
-  const statusBadge = STATUS_BADGE_MAP[ticket.status];
+  const statusBadge = getTicketStatusBadgeMeta(ticket.status);
   const hasOptionalContext = Boolean(
     ticket.equipmentReference || ticket.location || ticket.department
   );
@@ -262,11 +271,7 @@ export const TicketDetail: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-bold text-brand-primary">{ticket.id}</span>
-            {statusBadge ? (
-              <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
-            ) : (
-              <Badge variant="default">{ticket.status}</Badge>
-            )}
+            <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
             <span className="text-3xs px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
               Channel: {CHANNEL_LABELS[ticket.sourceChannel] ?? ticket.sourceChannel}
             </span>
@@ -286,7 +291,7 @@ export const TicketDetail: React.FC = () => {
               <PauseCircle className="h-4 w-4 text-status-warning shrink-0" aria-hidden="true" />
               <span className="font-semibold text-text-primary">Pending next action:</span>
               <Badge variant="warning">
-                {PENDING_REASON_LABELS[ticket.pendingReason] ?? ticket.pendingReason}
+                {formatPendingReasonLabel(ticket.pendingReason)}
               </Badge>
             </div>
             {canReadTechnical && ticket.pendingNote && (
@@ -386,7 +391,7 @@ export const TicketDetail: React.FC = () => {
 
       <TicketTechnicalPanel
         ticket={ticket}
-        diagnosis={diagnosis}
+        diagnosis={canReadTechnical ? diagnosis : null}
         canReadTechnical={canReadTechnical}
         canOperateTechnical={canOperateTechnical}
         isSubmittingAction={isSubmittingAction}
@@ -397,7 +402,7 @@ export const TicketDetail: React.FC = () => {
       {ticket.status === "Resolved" && (
         <div className="rounded-xl border border-status-success/30 bg-status-success/5 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-xs font-bold text-status-success">Problem Marked as Fixed</h3>
+            <h3 className="text-xs font-bold text-status-success">Support Request Resolved</h3>
             <p className="text-3xs text-text-secondary mt-0.5">
               {isRequesterOwner
                 ? "Please check your equipment and either close this request or reopen it if the issue continues."

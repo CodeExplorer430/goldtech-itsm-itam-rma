@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import { Play } from "lucide-react";
-import { CAUSE_STATUS_LABELS, OUTCOME_STATUS_LABELS } from "../../lib/directory";
+import {
+  formatCauseStatusLabel,
+  formatOutcomeStatusLabel,
+} from "../../lib/directory";
 import { Diagnosis, Ticket } from "../../lib/types";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -102,30 +105,26 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
               </span>
               {hasVerifiedDiagnosis && visibleDiagnosis ? (
                 <div className="rounded-lg bg-canvas p-3 text-xs space-y-2 border border-border-default">
-                  {(visibleDiagnosis.causeStatus || visibleDiagnosis.outcomeStatus) && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {visibleDiagnosis.causeStatus && (
-                        <Badge variant="info">
-                          {CAUSE_STATUS_LABELS[visibleDiagnosis.causeStatus] ??
-                            visibleDiagnosis.causeStatus}
-                        </Badge>
-                      )}
-                      {visibleDiagnosis.outcomeStatus && (
-                        <Badge
-                          variant={
-                            visibleDiagnosis.outcomeStatus === "VerifiedResolved"
-                              ? "success"
-                              : visibleDiagnosis.outcomeStatus === "Unresolved"
-                                ? "warning"
-                                : "neutral"
-                          }
-                        >
-                          {OUTCOME_STATUS_LABELS[visibleDiagnosis.outcomeStatus] ??
-                            visibleDiagnosis.outcomeStatus}
-                        </Badge>
-                      )}
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant={
+                        visibleDiagnosis.causeStatus === "ConfirmedCause" ? "info" : "neutral"
+                      }
+                    >
+                      Cause: {formatCauseStatusLabel(visibleDiagnosis.causeStatus)}
+                    </Badge>
+                    <Badge
+                      variant={
+                        visibleDiagnosis.outcomeStatus === "VerifiedResolved"
+                          ? "success"
+                          : visibleDiagnosis.outcomeStatus === "Unresolved"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    >
+                      Outcome: {formatOutcomeStatusLabel(visibleDiagnosis.outcomeStatus)}
+                    </Badge>
+                  </div>
                   <p className="text-text-primary whitespace-pre-wrap">{visibleDiagnosis.text}</p>
                   <p className="text-3xs text-text-secondary font-mono">
                     Evidence: {visibleDiagnosis.evidence}
@@ -145,7 +144,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
         </div>
       )}
 
-      {canOperateTechnical && (
+      {canReadTechnical && canOperateTechnical && (
         <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             Technician Actions
@@ -201,7 +200,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                   Desktop Workbench Reminder:
                 </span>
                 Bench checks and verified findings are recorded in the technician desktop app before
-                marking a request as fixed.
+                resolving a request.
               </div>
 
               <div className="pt-2 border-t border-border-default">
@@ -209,13 +208,13 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                   htmlFor="ticket-resolution-text"
                   className="block text-3xs font-semibold text-text-primary mb-1"
                 >
-                  Resolution Summary (required to mark problem fixed)
+                  Resolution Summary (required to resolve request)
                 </label>
                 <div className="flex gap-2">
                   <input
                     id="ticket-resolution-text"
                     type="text"
-                    placeholder="Summarize what fixed the problem..."
+                    placeholder="Summarize the resolution or outcome..."
                     value={resolutionText}
                     onChange={(e) => setResolutionText(e.target.value)}
                     className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-focus-ring"
@@ -228,7 +227,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                     isLoading={isSubmittingAction}
                     className="bg-status-success hover:bg-emerald-700"
                   >
-                    Mark Problem Fixed
+                    Resolve Request
                   </Button>
                 </div>
               </div>

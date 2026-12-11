@@ -26,11 +26,17 @@ import {
   resolvePendingCommandKey,
   shouldRotateCommandKey,
 } from "../../lib/api-client";
-import { CHANNEL_LABELS, PENDING_REASON_LABELS } from "../../lib/directory";
+import { CHANNEL_LABELS, formatPendingReasonLabel } from "../../lib/directory";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button, buttonVariants } from "../../components/ui/Button";
 import { UnassignedQueueView } from "./UnassignedQueueView";
+import {
+  formatClaimCommandError,
+  formatUnassignedQueueError,
+  getTicketStatusBadgeMeta,
+  isClaimStaleItemError,
+} from "./ticketVisibility";
 
 type QueueTab = "assigned" | "unassigned";
 
@@ -57,6 +63,7 @@ export const TicketList: React.FC<TicketListProps> = ({
   const [unassignedNextCursor, setUnassignedNextCursor] = useState<string | null>(null);
   const [isLoadingUnassigned, setIsLoadingUnassigned] = useState<boolean>(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const claimingRef = useRef<string | null>(null);
   const pendingClaimKeyRef = useRef<PendingCommandKeyState | null>(null);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -102,7 +109,7 @@ export const TicketList: React.FC<TicketListProps> = ({
       }
       setUnassignedNextCursor(res.data.nextCursor);
     } catch (err) {
-      setErrorMsg(formatApiError(err, "Could not load the unassigned queue. Please try again."));
+      setErrorMsg(formatUnassignedQueueError(err));
     } finally {
       setIsLoadingUnassigned(false);
     }
@@ -119,14 +126,17 @@ export const TicketList: React.FC<TicketListProps> = ({
   }, [activeTab, canUseStaffQueue, loadUnassigned]);
 
   const handleClaimJob = async (item: UnassignedTicketSummary) => {
+    if (claimingRef.current !== null) return;
+    claimingRef.current = item.id;
     setErrorMsg(null);
     setSuccessMsg(null);
     const url = `/api/v1/tickets/${item.id}/claim`;
     const body = { note: null };
-    const fingerprint = buildCommandFingerprint(url, item.version, body);
-    const keyState = resolvePendingCommandKey(pendingClaimKeyRef.current, fingerprint);
+    const keyState = resolvePendingCommandKey(
+      pendingClaimKeyRef.current,
+      buildCommandFingerprint(url, item.version, body)
+    );
     pendingClaimKeyRef.current = keyState;
-
     setClaimingId(item.id);
     try {
       const res = await apiClient<Ticket>(url, {
@@ -139,11 +149,13 @@ export const TicketList: React.FC<TicketListProps> = ({
       setSuccessMsg(`Claimed "${res.data.title}". Opening support request...`);
       navigate(`/tickets/${res.data.id}`);
     } catch (err) {
-      if (shouldRotateCommandKey(err)) {
-        pendingClaimKeyRef.current = null;
+      if (shouldRotateCommandKey(err)) pendingClaimKeyRef.current = null;
+      if (isClaimStaleItemError(err)) {
+        setUnassignedTickets((prev) => prev.filter((row) => row.id !== item.id));
       }
-      setErrorMsg(formatApiError(err, "Could not claim this support request. Refresh and try again."));
+      setErrorMsg(formatClaimCommandError(err));
     } finally {
+      claimingRef.current = null;
       setClaimingId(null);
     }
   };
@@ -160,20 +172,8 @@ export const TicketList: React.FC<TicketListProps> = ({
   });
 
   const getStatusBadge = (status: TicketStatus) => {
-    switch (status) {
-      case "Open":
-        return <Badge variant="info">Open</Badge>;
-      case "Assigned":
-        return <Badge variant="warning">Assigned</Badge>;
-      case "InProgress":
-        return <Badge variant="warning">In Progress</Badge>;
-      case "Resolved":
-        return <Badge variant="success">Problem Fixed</Badge>;
-      case "Closed":
-        return <Badge variant="neutral">Closed</Badge>;
-      default:
-        return <Badge variant="default">{status}</Badge>;
-    }
+    const badge = getTicketStatusBadgeMeta(status);
+    return <Badge variant={badge.variant}>{badge.label}</Badge>;
   };
 
   const activeLoading = activeTab === "unassigned" ? isLoadingUnassigned : isLoading;
@@ -307,7 +307,7 @@ export const TicketList: React.FC<TicketListProps> = ({
               <option value="Open">Open</option>
               <option value="Assigned">Assigned</option>
               <option value="InProgress">In Progress</option>
-              <option value="Resolved">Problem Fixed</option>
+              <option value="Resolved">Resolved</option>
               <option value="Closed">Closed</option>
             </select>
           </div>
@@ -359,7 +359,7 @@ export const TicketList: React.FC<TicketListProps> = ({
                     <div className="flex items-center gap-1">
                       {ticket.pendingReason && (
                         <Badge variant="warning">
-                          {PENDING_REASON_LABELS[ticket.pendingReason] ?? ticket.pendingReason}
+                          {formatPendingReasonLabel(ticket.pendingReason)}
                         </Badge>
                       )}
                       {getStatusBadge(ticket.status)}
@@ -451,7 +451,7 @@ export const TicketList: React.FC<TicketListProps> = ({
                             {getStatusBadge(ticket.status)}
                             {ticket.pendingReason && (
                               <Badge variant="warning">
-                                {PENDING_REASON_LABELS[ticket.pendingReason] ?? ticket.pendingReason}
+                                {formatPendingReasonLabel(ticket.pendingReason)}
                               </Badge>
                             )}
                           </div>

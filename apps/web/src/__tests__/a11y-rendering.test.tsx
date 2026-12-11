@@ -1,37 +1,49 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buttonVariants } from "../components/ui/Button";
 import { UserDirectoryPicker } from "../components/common/UserDirectoryPicker";
 import { Sidebar } from "../components/layout/Sidebar";
 import { TicketList } from "../routes/EmployeePortal/TicketList";
 import { TicketCreate } from "../routes/EmployeePortal/TicketCreate";
+import { TicketDetail } from "../routes/EmployeePortal/TicketDetail";
+import { TicketTechnicalPanel } from "../routes/EmployeePortal/TicketTechnicalPanel";
+import { UnassignedQueueView } from "../routes/EmployeePortal/UnassignedQueueView";
+import { ExecutiveSummary } from "../routes/Reports/ExecutiveSummary";
 import { AssetList } from "../routes/AssetAdmin/AssetList";
 import { AssetCreate } from "../routes/AssetAdmin/AssetCreate";
 import { RmaList } from "../routes/RmaPortal/RmaList";
 import { RmaIntake } from "../routes/RmaPortal/RmaIntake";
 import { ManualIntakeForm } from "../routes/ManualIntake/ManualIntakeForm";
-import { Ticket } from "../lib/types";
+import { Diagnosis, Ticket } from "../lib/types";
+
+const defaultAuthState = {
+  session: {
+    id: "00000000-0000-0000-0000-000000000001",
+    username: "sarah.supervisor",
+    roles: ["Supervisor", "Technician", "AssetAdmin", "ServiceStaff"],
+  },
+  isLoading: false,
+  login: vi.fn(),
+  logout: vi.fn(),
+  isSupervisor: true,
+  isTechnician: true,
+  isRequester: false,
+  isAssetAdmin: true,
+  isServiceStaff: true,
+  isAuthenticated: true,
+};
+
+let currentAuthState = defaultAuthState;
 
 vi.mock("../lib/auth-context", () => ({
-  useAuth: () => ({
-    session: {
-      id: "00000000-0000-0000-0000-000000000001",
-      username: "sarah.supervisor",
-      roles: ["Supervisor", "Technician", "AssetAdmin", "ServiceStaff"],
-    },
-    isLoading: false,
-    login: vi.fn(),
-    logout: vi.fn(),
-    isSupervisor: true,
-    isTechnician: true,
-    isRequester: false,
-    isAssetAdmin: true,
-    isServiceStaff: true,
-    isAuthenticated: true,
-  }),
+  useAuth: () => currentAuthState,
 }));
+
+afterEach(() => {
+  currentAuthState = defaultAuthState;
+});
 
 function renderWithRouter(node: React.ReactElement, initialEntry = "/"): string {
   return renderToStaticMarkup(
@@ -201,5 +213,193 @@ describe("Web accessibility and rendering invariants", () => {
     expect(primaryClasses).toContain("focus:ring-2");
     expect(primaryClasses).toContain("focus:ring-focus-ring");
     expect(primaryClasses).toContain("gap-1.5");
+  });
+
+  it("renders neutral Resolved terminology across TicketList, TicketDetail, ExecutiveSummary, and TicketTechnicalPanel without unconditional Problem Fixed labels", () => {
+    const resolvedTicket: Ticket = {
+      id: "33333333-3333-3333-3333-333333333333",
+      requesterId: "00000000-0000-0000-0000-000000000002",
+      reportedBy: "juan.requester",
+      technicianId: "00000000-0000-0000-0000-000000000001",
+      title: "Barcode scanner disconnects on dock 2",
+      description: "Intermittent USB disconnect",
+      sourceChannel: "Web",
+      status: "Resolved",
+      version: 4,
+      createdAt: "2026-12-10T00:00:00Z",
+    };
+
+    const listHtml = renderWithRouter(<TicketList initialTickets={[resolvedTicket]} />);
+    expect(listHtml).toContain('<option value="Resolved">Resolved</option>');
+    expect(listHtml).toContain(">Resolved<");
+    expect(listHtml).not.toContain("Problem Fixed");
+
+    const summaryHtml = renderWithRouter(<ExecutiveSummary initialTickets={[resolvedTicket]} />, "/reports");
+    expect(summaryHtml).toContain("<span>Resolved</span>");
+    expect(summaryHtml).not.toContain("Problem Fixed");
+
+    currentAuthState = {
+      ...defaultAuthState,
+      session: {
+        id: resolvedTicket.requesterId,
+        username: "juan.requester",
+        roles: ["Requester"],
+      },
+      isSupervisor: false,
+      isTechnician: false,
+      isRequester: true,
+      isAssetAdmin: false,
+      isServiceStaff: false,
+    };
+
+    const requesterDetailHtml = renderWithRouter(
+      <TicketDetail initialTicket={resolvedTicket} />,
+      `/tickets/${resolvedTicket.id}`
+    );
+    expect(requesterDetailHtml).toContain(">Resolved<");
+    expect(requesterDetailHtml).toContain("Support Request Resolved");
+    expect(requesterDetailHtml).not.toContain("Problem Fixed");
+    expect(requesterDetailHtml).not.toContain("Problem Marked as Fixed");
+
+    const inProgressTicket: Ticket = {
+      ...resolvedTicket,
+      status: "InProgress",
+    };
+    const techPanelHtml = renderToStaticMarkup(
+      <TicketTechnicalPanel
+        ticket={inProgressTicket}
+        diagnosis={null}
+        canReadTechnical={true}
+        canOperateTechnical={true}
+        isSubmittingAction={false}
+        onCommand={vi.fn(async () => true)}
+      />
+    );
+    expect(techPanelHtml).toContain("Resolution Summary (required to resolve request)");
+    expect(techPanelHtml).toContain("Resolve Request");
+    expect(techPanelHtml).not.toContain("Mark Problem Fixed");
+    expect(techPanelHtml).not.toContain("mark problem fixed");
+  });
+
+  it("never exposes private technical diagnosis fields or pendingNote to requesters and renders honest legacy labels for authorized staff", () => {
+    const privateTicket: Ticket = {
+      id: "44444444-4444-4444-4444-444444444444",
+      requesterId: "00000000-0000-0000-0000-000000000002",
+      reportedBy: "juan.requester",
+      technicianId: "00000000-0000-0000-0000-000000000009",
+      title: "Workstation reboot loop",
+      description: "Restarts after login",
+      sourceChannel: "Web",
+      status: "InProgress",
+      version: 3,
+      createdAt: "2026-12-10T00:00:00Z",
+      findings: "SECRET_BENCH_FINDINGS_123",
+      verifiedDiagnosisId: "55555555-5555-5555-5555-555555555555",
+      pendingReason: "WaitingForParts",
+      pendingNote: "SECRET_PENDING_NOTE_456",
+    };
+    const privateDiagnosis: Diagnosis = {
+      id: "55555555-5555-5555-5555-555555555555",
+      ticketId: privateTicket.id,
+      workCycle: 1,
+      verifiedBy: "00000000-0000-0000-0000-000000000009",
+      text: "SECRET_DIAGNOSIS_TEXT_789",
+      evidence: "SECRET_EVIDENCE_000",
+      causeStatus: "ConfirmedCause",
+      outcomeStatus: "VerifiedResolved",
+      at: "2026-12-10T01:00:00Z",
+    };
+
+    currentAuthState = {
+      ...defaultAuthState,
+      session: {
+        id: privateTicket.requesterId,
+        username: "juan.requester",
+        roles: ["Requester"],
+      },
+      isSupervisor: false,
+      isTechnician: false,
+      isRequester: true,
+      isAssetAdmin: false,
+      isServiceStaff: false,
+    };
+
+    const requesterHtml = renderWithRouter(
+      <TicketDetail initialTicket={privateTicket} initialDiagnosis={privateDiagnosis} />,
+      `/tickets/${privateTicket.id}`
+    );
+    expect(requesterHtml).toContain("Requester Privacy Notice");
+    expect(requesterHtml).toContain("Waiting for parts");
+    expect(requesterHtml).not.toContain("SECRET_BENCH_FINDINGS_123");
+    expect(requesterHtml).not.toContain("SECRET_PENDING_NOTE_456");
+    expect(requesterHtml).not.toContain("SECRET_DIAGNOSIS_TEXT_789");
+    expect(requesterHtml).not.toContain("SECRET_EVIDENCE_000");
+    expect(requesterHtml).not.toContain("Confirmed cause");
+    expect(requesterHtml).not.toContain("Problem fixed");
+
+    const legacyDiagnosis: Diagnosis = {
+      ...privateDiagnosis,
+      causeStatus: "LegacyUnknown",
+      outcomeStatus: null,
+    };
+    const staffLegacyHtml = renderToStaticMarkup(
+      <TicketTechnicalPanel
+        ticket={privateTicket}
+        diagnosis={legacyDiagnosis}
+        canReadTechnical={true}
+        canOperateTechnical={false}
+        isSubmittingAction={false}
+        onCommand={vi.fn(async () => true)}
+      />
+    );
+    expect(staffLegacyHtml).toContain("Cause: Not recorded (legacy)");
+    expect(staffLegacyHtml).toContain("Outcome: Not recorded (legacy)");
+    expect(staffLegacyHtml).not.toContain("Problem fixed");
+    expect(staffLegacyHtml).not.toContain("Confirmed cause");
+
+    const staffVerifiedHtml = renderToStaticMarkup(
+      <TicketTechnicalPanel
+        ticket={privateTicket}
+        diagnosis={privateDiagnosis}
+        canReadTechnical={true}
+        canOperateTechnical={false}
+        isSubmittingAction={false}
+        onCommand={vi.fn(async () => true)}
+      />
+    );
+    expect(staffVerifiedHtml).toContain("Cause: Confirmed cause");
+    expect(staffVerifiedHtml).toContain("Outcome: Problem fixed");
+    expect(staffVerifiedHtml).toContain("SECRET_DIAGNOSIS_TEXT_789");
+    expect(staffVerifiedHtml).toContain("SECRET_EVIDENCE_000");
+  });
+
+  it("renders UnassignedQueueView error alerts cleanly and disables claim controls while claiming", () => {
+    const html = renderWithRouter(
+      <UnassignedQueueView
+        items={[
+          {
+            id: "66666666-6666-6666-6666-666666666666",
+            title: "Scanner cable loose",
+            sourceChannel: "Phone",
+            status: "Open",
+            createdAt: "2026-12-10T00:00:00Z",
+            version: 1,
+            equipmentReference: "GT-IT-0010",
+            location: "Bay 1",
+            department: "Logistics",
+          },
+        ]}
+        isLoading={false}
+        isTechnician={true}
+        isSupervisor={false}
+        claimingId="66666666-6666-6666-6666-666666666666"
+        searchTerm=""
+        errorMessage="This support request is no longer available to claim."
+        onClaim={vi.fn()}
+      />
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("This support request is no longer available to claim.");
+    expect(html).toContain("disabled");
   });
 });
