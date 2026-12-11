@@ -118,12 +118,14 @@ export type PendingReason =
   | "FurtherCheckingNeeded";
 
 export type CauseStatus = "ConfirmedCause" | "CauseUnconfirmed" | "NotApplicable";
+export type DiagnosisCauseStatus = CauseStatus | "LegacyUnknown";
 
 export type OutcomeStatus =
   | "VerifiedResolved"
   | "WorkaroundApplied"
   | "NotReproduced"
   | "Unresolved";
+export type DiagnosisOutcomeStatus = OutcomeStatus | "LegacyUnknown";
 
 export interface Ticket {
   id: string;
@@ -214,8 +216,8 @@ export interface Diagnosis {
   verifiedBy: string;
   text: string;
   evidence: string;
-  causeStatus?: CauseStatus | string | null;
-  outcomeStatus?: OutcomeStatus | string | null;
+  causeStatus?: DiagnosisCauseStatus | string | null;
+  outcomeStatus?: DiagnosisOutcomeStatus | string | null;
   at: string;
 }
 

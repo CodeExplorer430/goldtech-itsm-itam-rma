@@ -245,6 +245,9 @@ export function formatTicketCommandError(err: unknown): string {
     if (err.code === "invalid_text") {
       return "The submitted note is invalid or exceeds the allowed length. Edit your text and try again.";
     }
+    if (err.code === "verification_status_required") {
+      return "Select a cause status and verification outcome, then submit again.";
+    }
     return "The submitted details could not be accepted. Check your input and try again.";
   }
   if (err.status === 428) {

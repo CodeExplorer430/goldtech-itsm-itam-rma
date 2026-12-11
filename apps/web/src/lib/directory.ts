@@ -1,6 +1,7 @@
 import { ApiError, apiClient } from "./api-client";
 import {
   CauseStatus,
+  Diagnosis,
   DirectoryEntry,
   DirectoryPage,
   OutcomeStatus,
@@ -12,6 +13,7 @@ export type DirectoryKind = "requesters" | "technicians";
 
 export const MAX_DIRECTORY_QUERY_LENGTH = 120;
 export const DEFAULT_DIRECTORY_LIMIT = 20;
+export const LEGACY_UNKNOWN_STATUS = "LegacyUnknown" as const;
 export const LEGACY_UNRECORDED_LABEL = "Not recorded (legacy)";
 
 export const CHANNEL_LABELS: Record<TicketSource, string> = {
@@ -42,6 +44,19 @@ export const OUTCOME_STATUS_LABELS: Record<OutcomeStatus, string> = {
   NotReproduced: "Could not reproduce",
   Unresolved: "Still unresolved",
 };
+
+export function isExplicitDiagnosisVerification(
+  diagnosis: Pick<Diagnosis, "causeStatus" | "outcomeStatus"> | null | undefined
+): boolean {
+  if (!diagnosis) return false;
+  const { causeStatus, outcomeStatus } = diagnosis;
+  return (
+    typeof causeStatus === "string" &&
+    Object.prototype.hasOwnProperty.call(CAUSE_STATUS_LABELS, causeStatus) &&
+    typeof outcomeStatus === "string" &&
+    Object.prototype.hasOwnProperty.call(OUTCOME_STATUS_LABELS, outcomeStatus)
+  );
+}
 
 export function formatCauseStatusLabel(causeStatus: string | null | undefined): string {
   if (!causeStatus) return LEGACY_UNRECORDED_LABEL;

@@ -3,6 +3,7 @@ import { Play } from "lucide-react";
 import {
   formatCauseStatusLabel,
   formatOutcomeStatusLabel,
+  isExplicitDiagnosisVerification,
 } from "../../lib/directory";
 import { Diagnosis, Ticket } from "../../lib/types";
 import { Badge } from "../../components/ui/Badge";
@@ -36,7 +37,8 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
   );
   const findingsText = technicalSummary.findingsText;
   const visibleDiagnosis = technicalSummary.diagnosis;
-  const hasVerifiedDiagnosis = Boolean(visibleDiagnosis);
+  const hasExplicitStatus = isExplicitDiagnosisVerification(visibleDiagnosis);
+  const isLegacyUnverified = Boolean(visibleDiagnosis) && !hasExplicitStatus;
 
   const handleStartInvestigation = async () => {
     await onCommand(`/api/v1/tickets/${ticket.id}/start`);
@@ -82,7 +84,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
       ) : (
         <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            Findings &amp; Verified Outcome
+            {isLegacyUnverified ? "Findings & Recorded Outcome" : "Findings & Verified Outcome"}
           </h2>
           <div className="space-y-2 text-xs">
             <div>
@@ -101,25 +103,29 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
             </div>
             <div className="pt-2 border-t border-border-default">
               <span className="text-3xs uppercase font-semibold text-text-secondary block mb-1">
-                Verified Outcome
+                {isLegacyUnverified ? "Recorded Outcome (Legacy)" : "Verified Outcome"}
               </span>
-              {hasVerifiedDiagnosis && visibleDiagnosis ? (
+              {visibleDiagnosis ? (
                 <div className="rounded-lg bg-canvas p-3 text-xs space-y-2 border border-border-default">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge
                       variant={
-                        visibleDiagnosis.causeStatus === "ConfirmedCause" ? "info" : "neutral"
+                        hasExplicitStatus && visibleDiagnosis.causeStatus === "ConfirmedCause"
+                          ? "info"
+                          : "neutral"
                       }
                     >
                       Cause: {formatCauseStatusLabel(visibleDiagnosis.causeStatus)}
                     </Badge>
                     <Badge
                       variant={
-                        visibleDiagnosis.outcomeStatus === "VerifiedResolved"
-                          ? "success"
-                          : visibleDiagnosis.outcomeStatus === "Unresolved"
-                            ? "warning"
-                            : "neutral"
+                        !hasExplicitStatus
+                          ? "warning"
+                          : visibleDiagnosis.outcomeStatus === "VerifiedResolved"
+                            ? "success"
+                            : visibleDiagnosis.outcomeStatus === "Unresolved"
+                              ? "warning"
+                              : "neutral"
                       }
                     >
                       Outcome: {formatOutcomeStatusLabel(visibleDiagnosis.outcomeStatus)}
@@ -130,8 +136,9 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                     Evidence: {visibleDiagnosis.evidence}
                   </p>
                   <p className="text-3xs text-text-secondary font-mono">
-                    Attempt {visibleDiagnosis.workCycle} • Verified{" "}
-                    {new Date(visibleDiagnosis.at).toLocaleString()}
+                    {hasExplicitStatus
+                      ? `Attempt ${visibleDiagnosis.workCycle} • Verified ${new Date(visibleDiagnosis.at).toLocaleString()}`
+                      : `Attempt ${visibleDiagnosis.workCycle} • Recorded ${new Date(visibleDiagnosis.at).toLocaleString()} — legacy status unverified; save fresh verification before resolving.`}
                   </p>
                 </div>
               ) : (

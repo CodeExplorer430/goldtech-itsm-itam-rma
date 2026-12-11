@@ -340,7 +340,7 @@ describe("Web accessibility and rendering invariants", () => {
     const legacyDiagnosis: Diagnosis = {
       ...privateDiagnosis,
       causeStatus: "LegacyUnknown",
-      outcomeStatus: null,
+      outcomeStatus: "LegacyUnknown",
     };
     const staffLegacyHtml = renderToStaticMarkup(
       <TicketTechnicalPanel
@@ -352,10 +352,39 @@ describe("Web accessibility and rendering invariants", () => {
         onCommand={vi.fn(async () => true)}
       />
     );
+    expect(staffLegacyHtml).toContain("Findings &amp; Recorded Outcome");
+    expect(staffLegacyHtml).toContain("Recorded Outcome (Legacy)");
     expect(staffLegacyHtml).toContain("Cause: Not recorded (legacy)");
     expect(staffLegacyHtml).toContain("Outcome: Not recorded (legacy)");
+    expect(staffLegacyHtml).toContain("text-status-warning");
+    expect(staffLegacyHtml).toContain(
+      "legacy status unverified; save fresh verification before resolving."
+    );
+    expect(staffLegacyHtml).not.toContain("Verified ");
+    expect(staffLegacyHtml).not.toContain("Verified Outcome");
     expect(staffLegacyHtml).not.toContain("Problem fixed");
     expect(staffLegacyHtml).not.toContain("Confirmed cause");
+
+    const mixedLegacyDiagnosis: Diagnosis = {
+      ...privateDiagnosis,
+      causeStatus: "ConfirmedCause",
+      outcomeStatus: "LegacyUnknown",
+    };
+    const staffMixedHtml = renderToStaticMarkup(
+      <TicketTechnicalPanel
+        ticket={privateTicket}
+        diagnosis={mixedLegacyDiagnosis}
+        canReadTechnical={true}
+        canOperateTechnical={false}
+        isSubmittingAction={false}
+        onCommand={vi.fn(async () => true)}
+      />
+    );
+    expect(staffMixedHtml).toContain("Recorded Outcome (Legacy)");
+    expect(staffMixedHtml).toContain("Outcome: Not recorded (legacy)");
+    expect(staffMixedHtml).toContain("legacy status unverified; save fresh verification before resolving.");
+    expect(staffMixedHtml).not.toContain("Verified ");
+    expect(staffMixedHtml).not.toContain("Verified Outcome");
 
     const staffVerifiedHtml = renderToStaticMarkup(
       <TicketTechnicalPanel
@@ -367,6 +396,9 @@ describe("Web accessibility and rendering invariants", () => {
         onCommand={vi.fn(async () => true)}
       />
     );
+    expect(staffVerifiedHtml).toContain("Findings &amp; Verified Outcome");
+    expect(staffVerifiedHtml).toContain("Verified Outcome");
+    expect(staffVerifiedHtml).toContain("Attempt 1 • Verified ");
     expect(staffVerifiedHtml).toContain("Cause: Confirmed cause");
     expect(staffVerifiedHtml).toContain("Outcome: Problem fixed");
     expect(staffVerifiedHtml).toContain("SECRET_DIAGNOSIS_TEXT_789");

@@ -23,6 +23,8 @@ import {
   formatDirectoryEntryLabel,
   formatDirectoryError,
   formatOutcomeStatusLabel,
+  isExplicitDiagnosisVerification,
+  LEGACY_UNKNOWN_STATUS,
   LEGACY_UNRECORDED_LABEL,
   OUTCOME_STATUS_LABELS,
   PENDING_REASON_LABELS,
@@ -372,12 +374,34 @@ describe("OpenAPI Asset & RMA adapter contracts", () => {
     expect(getVisibleTechnicalSummary({ findings: "bench", verifiedDiagnosisId: "diag-1" }, {} as Diagnosis, true).diagnosis).toBeNull();
   });
 
-  it("handles 403, 404, 409, 412, and validation errors across claim, assign/handover, pending, and directory flows without leaking raw internals", () => {
+  it("checks isExplicitDiagnosisVerification strictly for explicit pairs and rejects legacy, mixed, null, unknown, and prototype keys", () => {
+    expect(LEGACY_UNKNOWN_STATUS).toBe("LegacyUnknown");
+    for (const causeStatus of Object.keys(CAUSE_STATUS_LABELS)) {
+      for (const outcomeStatus of Object.keys(OUTCOME_STATUS_LABELS)) {
+        expect(isExplicitDiagnosisVerification({ causeStatus, outcomeStatus })).toBe(true);
+      }
+    }
+    expect(isExplicitDiagnosisVerification(null)).toBe(false);
+    expect(isExplicitDiagnosisVerification(undefined)).toBe(false);
+    const nonExplicitPairs: Array<[string | null | undefined, string | null | undefined]> = [
+      [LEGACY_UNKNOWN_STATUS, LEGACY_UNKNOWN_STATUS], ["ConfirmedCause", LEGACY_UNKNOWN_STATUS],
+      [LEGACY_UNKNOWN_STATUS, "VerifiedResolved"], [null, null], [undefined, undefined],
+      ["ConfirmedCause", null], [null, "VerifiedResolved"], ["", ""],
+      ["FutureCause", "VerifiedResolved"], ["ConfirmedCause", "FutureOutcome"],
+      ["toString", "VerifiedResolved"], ["ConfirmedCause", "constructor"], ["hasOwnProperty", "__proto__"],
+    ];
+    for (const [causeStatus, outcomeStatus] of nonExplicitPairs) {
+      expect(isExplicitDiagnosisVerification({ causeStatus, outcomeStatus })).toBe(false);
+    }
+  });
+
+  it("handles 401, 403, 404, 409, 412, and validation errors across claim, assign/handover, pending, diagnosis verification, and directory flows without leaking raw internals", () => {
     const rawLeak = "Npgsql.PostgresException: relation public.tickets stack trace secret";
     const mkErr = (status: number, code?: string) =>
       new ApiError(status, { title: `HTTP ${status}`, status, code, detail: rawLeak });
 
     const claimCases: Array<[ApiError, string, boolean]> = [
+      [mkErr(401, "unauthorized"), "session expired", false],
       [mkErr(403, "claim_forbidden"), "permission to claim", false],
       [mkErr(404, "not_found"), "no longer available to claim", true],
       [mkErr(409, "already_assigned"), "already claimed or assigned", true],
@@ -391,6 +415,8 @@ describe("OpenAPI Asset & RMA adapter contracts", () => {
       expect(msg).not.toMatch(/Npgsql|stack trace/);
       expect(isClaimStaleItemError(err)).toBe(staleItem);
     }
+    const claim404Msg = formatClaimCommandError(mkErr(404, "not_found"));
+    expect(claim404Msg).not.toMatch(/already claimed|assigned to another|exists/i);
 
     const commandCases: Array<[string, string]> = [
       [formatTicketCommandError(mkErr(403, "assignment_forbidden")), "Only supervisors can assign"],
@@ -398,6 +424,7 @@ describe("OpenAPI Asset & RMA adapter contracts", () => {
       [formatTicketCommandError(mkErr(409, "invalid_transition")), "no longer valid for the current status"],
       [formatTicketCommandError(mkErr(412, "stale_version")), "updated elsewhere"],
       [formatTicketCommandError(mkErr(400, "invalid_pending_reason")), "pending reason is not valid"],
+      [formatTicketCommandError(mkErr(400, "verification_status_required")), "Select a cause status and verification outcome, then submit again."],
       [formatTicketCommandError(mkErr(409, "diagnosis_required")), "before resolving this request"],
       [formatTicketLoadError(mkErr(404, "not_found")), "does not exist or is not accessible"],
       [formatDirectoryError(mkErr(403)), "permission to search"],
