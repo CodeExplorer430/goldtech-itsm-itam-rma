@@ -20,3 +20,32 @@ Saving new findings clears active diagnosis verification. WorkCycle starts at 1.
 ## Integration and review consequences
 
 Coordinate changes through the committed compatibility matrix and reviewed OpenAPI; do not silently change API semantics while clients consume an earlier snapshot. Client owners implement UI/token/CSRF and vocabulary adaptations in their owned paths. Backend proof does not claim end-to-end client acceptance. Auth, schema and contract changes require independent human technical review before merge. Runtime uses a nonowner PostgreSQL login; migration/DDL credentials remain operator-only.
+
+## Practical workflow amendment — 2026-12-11
+
+**Date:** 2026-12-11 (Asia/Manila). **Status:** Owner-approved academic pilot contract amendment (`docs/requirements/practical-workflow-alignment.md`). Preserves all 2026-11-02 decisions above unless explicitly extended below; independent human technical review and client operational validation remain required.
+
+### Canonical vocabulary preserved
+- Retain the exact five canonical ticket statuses (`Open`, `Assigned`, `InProgress`, `Resolved`, `Closed`) and five source channels (`Web`, `Phone`, `Viber`, `WalkIn`, `VoIP`). Do not add a sixth ticket status (such as `Pending` or `Waiting`).
+- `AssetAdmin` and `ServiceStaff` remain separate module roles granting no ticket privileges on their own; composable multi-role accounts (e.g., `Supervisor` + `Technician`) are governed by `ADR-0006`.
+
+### Additive intake context and scoped directory lookup (`WFA-01`, `WFA-02`)
+- Extend `POST /api/v1/tickets` and `Ticket` responses with optional bounded fields `equipmentReference`, `location`, and `department`. Existing callers omitting these fields remain compatible.
+- Add scoped read-only directory routes returning enabled accounts only: `GET /api/v1/directory/requesters` (`Technician`/`Supervisor`) and `GET /api/v1/directory/technicians` (`Supervisor` only). Manual intake never auto-creates accounts from free text and retains duplicate guidance, `Idempotency-Key`, and creation-receipt semantics.
+
+### Honest diagnosis verification and resolution gate (`WFA-04`)
+- Extend `Diagnosis` (`POST /api/v1/tickets/{id}/diagnosis` and `GET /api/v1/tickets/{id}/diagnosis`) with additive `causeStatus` (`ConfirmedCause` | `CauseUnconfirmed` | `NotApplicable`) and `outcomeStatus` (`VerifiedResolved` | `WorkaroundApplied` | `NotReproduced` | `Unresolved`), keeping mandatory current-cycle `evidence` and `diagnosis` narrative.
+- Resolution (`POST /api/v1/tickets/{id}/resolve`) continues using `{text}` and returns `409 diagnosis_required` unless a saved current-cycle verified diagnosis exists **and** `outcomeStatus != Unresolved`. This allows honest routine fixes (e.g., printer restart -> test page OK) with `CauseUnconfirmed` or `NotApplicable` and observed evidence without fabricating a root cause.
+- Findings changes and reopen still invalidate active verification; neither clients nor AI may bypass or satisfy this gate.
+
+### Minimized unassigned queue and atomic self-claim (`WFA-07`)
+- Add `GET /api/v1/tickets/unassigned` (`Technician` and `Supervisor`) returning a bounded, minimized list of eligible `Open` unassigned tickets, explicitly withholding private `description`, `findings`, `verifiedDiagnosisId`, and technical history until claimed or assigned.
+- Add `POST /api/v1/tickets/{id}/claim` (`Technician` only, `Open` unassigned tickets only) requiring `If-Match` and `Idempotency-Key`. Atomically transitions `Open → Assigned` with `technicianId = actor`; concurrent dual claims yield a single winner and no takeover of assigned tickets is permitted. `Supervisor` keeps full `assign` authority.
+
+### Optional pending reason and Supervisor handover (`WFA-08`)
+- Add `POST /api/v1/tickets/{id}/pending` (assigned `Technician` in `InProgress`, `If-Match` + `Idempotency-Key`) to set or clear optional `pendingReason` (`WaitingForParts`, `WaitingForEmployee`, `WaitingForExternalApproval`, `WaitingForVendor`, `FurtherCheckingNeeded` or `null`) and optional `pendingNote`. Canonical status remains `InProgress`. Both fields auto-clear on `resolve` and never confer in-app purchase or management approval authority.
+- Extend `POST /api/v1/tickets/{id}/assign` (`Supervisor` only, `If-Match` + `Idempotency-Key`) to allow handover reassignment from `InProgress → Assigned` (in addition to `Open` and `Assigned`), with attributed audit history and explicit restart by the receiving technician.
+
+### Platform ownership and rollout (`WFA-05`)
+- `ADR-0002` and `docs/architecture/platform-ownership.md` remain unchanged: Web owns the upgraded `/manual-intake` form, and WPF adds a toolbar `"Record request (Web)"` shortcut rather than a second ticket-creation write surface.
+- Regenerate and verify `docs/api/openapi-v1.json`, synthetic fixtures, and runtime PostgreSQL grants alongside backend implementation before client owners consume the amended contract.
