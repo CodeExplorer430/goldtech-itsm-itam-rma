@@ -83,7 +83,8 @@ if (args.Contains("--provision"))
     await using var provisionTransaction = await database.Database.BeginTransactionAsync();
     var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
     var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-    foreach (var role in new[] { "Requester", "Technician", "Supervisor", "ServiceStaff", "AssetAdmin" })
+    string[] validRoles = ["Requester", "Technician", "Supervisor", "ServiceStaff", "AssetAdmin"];
+    foreach (var role in validRoles)
         if (!await roles.RoleExistsAsync(role))
         {
             var roleResult = await roles.CreateAsync(new IdentityRole<Guid>(role));
@@ -91,12 +92,17 @@ if (args.Contains("--provision"))
         }
     var name = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_USERNAME") ?? throw new InvalidOperationException("Provision username required");
     var password = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_PASSWORD") ?? throw new InvalidOperationException("Provision password required");
-    var assignedRole = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_ROLE") ?? "Requester";
-    if (!new[] { "Requester", "Technician", "Supervisor", "ServiceStaff", "AssetAdmin" }.Contains(assignedRole)) throw new InvalidOperationException("Invalid role");
-    var user = new User { Id = Guid.NewGuid(), UserName = name };
+    var rolesEnv = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_ROLES");
+    var assignedRoles = !string.IsNullOrWhiteSpace(rolesEnv)
+        ? rolesEnv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal).ToArray()
+        : [Environment.GetEnvironmentVariable("GOLDTECH_PILOT_ROLE") ?? "Requester"];
+    if (assignedRoles.Length == 0 || assignedRoles.Any(r => !validRoles.Contains(r))) throw new InvalidOperationException("Invalid role");
+    var displayNameRaw = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_DISPLAY_NAME")?.Trim();
+    if (displayNameRaw is { Length: > 120 }) throw new InvalidOperationException("Invalid display name");
+    var user = new User { Id = Guid.NewGuid(), UserName = name, DisplayName = string.IsNullOrEmpty(displayNameRaw) ? null : displayNameRaw };
     var result = await users.CreateAsync(user, password);
     if (!result.Succeeded) throw new InvalidOperationException(string.Join(",", result.Errors.Select(e => e.Code)));
-    result = await users.AddToRoleAsync(user, assignedRole);
+    result = await users.AddToRolesAsync(user, assignedRoles);
     if (!result.Succeeded) throw new InvalidOperationException("Role provisioning failed");
     database.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, Action = "provision", At = DateTimeOffset.UtcNow });
     await database.SaveChangesAsync();
@@ -157,6 +163,7 @@ app.MapGet("/health/ready", async (ReadinessProbe probe, CancellationToken ct) =
     await probe.IsReadyAsync(ct) ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503));
 if (renderIngress is null) app.MapOpenApi();
 app.MapIdentityEndpoints();
+app.MapDirectoryEndpoints();
 app.MapTicketEndpoints();
 app.MapProductService();
 app.MapAssetEndpoints();

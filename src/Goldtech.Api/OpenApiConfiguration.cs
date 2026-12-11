@@ -48,6 +48,8 @@ public static class OpenApiConfiguration
                         AddProblem(operation, document, "403", "Actor lacks permission for this operation.");
                         if (write) AddHeader(operation, "X-CSRF-TOKEN", false, "Required when using cookie authentication. Obtain from GET /api/v1/auth/csrf.");
                     }
+                    if (path.StartsWith("/api/v1/directory", StringComparison.Ordinal))
+                        AddProblem(operation, document, "400", "Invalid query or page limit.");
                     if (path.StartsWith("/api/v1/tickets", StringComparison.Ordinal) || path.StartsWith("/api/v1/product-service-cases", StringComparison.Ordinal) || path.StartsWith("/api/v1/assets", StringComparison.Ordinal))
                     {
                         AddProblem(operation, document, "400", "Invalid input, cursor or missing idempotency key.");
@@ -104,21 +106,44 @@ public static class OpenApiConfiguration
             caseProperties["status"] = new OpenApiSchemaReference("ProductServiceStatus", document);
         schemas["TicketStatus"] = StringEnum("Open", "Assigned", "InProgress", "Resolved", "Closed");
         schemas["TicketSource"] = StringEnum("Web", "Phone", "Viber", "WalkIn", "VoIP");
+        schemas["DiagnosisCauseStatus"] = StringEnum("ConfirmedCause", "CauseUnconfirmed", "NotApplicable");
+        schemas["DiagnosisOutcomeStatus"] = StringEnum("VerifiedResolved", "WorkaroundApplied", "NotReproduced", "Unresolved");
+        schemas["TicketPendingReason"] = StringEnum("WaitingForParts", "WaitingForEmployee", "WaitingForExternalApproval", "WaitingForVendor", "FurtherCheckingNeeded");
         if (schemas.TryGetValue("Ticket", out var ticket) && ticket.Properties is { } ticketProperties)
         {
             ticketProperties["status"] = new OpenApiSchemaReference("TicketStatus", document);
             ticketProperties["sourceChannel"] = new OpenApiSchemaReference("TicketSource", document);
+            ticketProperties["pendingReason"] = NullableRef("TicketPendingReason", document);
+        }
+        if (schemas.TryGetValue("UnassignedTicketSummary", out var unassigned) && unassigned.Properties is { } unassignedProperties)
+        {
+            unassignedProperties["status"] = new OpenApiSchemaReference("TicketStatus", document);
+            unassignedProperties["sourceChannel"] = new OpenApiSchemaReference("TicketSource", document);
         }
         if (schemas.TryGetValue("CreateTicket", out var create) && create.Properties is { } createProperties)
             createProperties["sourceChannel"] = new OpenApiSchemaReference("TicketSource", document) { Default = JsonValue.Create("Web") };
-        foreach (var name in new[] { "Ticket", "CreateTicket", "TicketCommand", "DiagnosisRequest", "FindingsRequest", "Diagnosis" })
+        if (schemas.TryGetValue("Diagnosis", out var diagnosis) && diagnosis.Properties is { } diagnosisProperties)
+        {
+            diagnosisProperties["causeStatus"] = new OpenApiSchemaReference("DiagnosisCauseStatus", document);
+            diagnosisProperties["outcomeStatus"] = new OpenApiSchemaReference("DiagnosisOutcomeStatus", document);
+        }
+        if (schemas.TryGetValue("DiagnosisRequest", out var diagnosisRequest) && diagnosisRequest.Properties is { } diagnosisRequestProperties)
+        {
+            diagnosisRequestProperties["causeStatus"] = new OpenApiSchemaReference("DiagnosisCauseStatus", document) { Default = JsonValue.Create("ConfirmedCause") };
+            diagnosisRequestProperties["outcomeStatus"] = new OpenApiSchemaReference("DiagnosisOutcomeStatus", document) { Default = JsonValue.Create("VerifiedResolved") };
+        }
+        if (schemas.TryGetValue("PendingRequest", out var pending) && pending.Properties is { } pendingProperties)
+            pendingProperties["pendingReason"] = NullableRef("TicketPendingReason", document);
+        foreach (var name in new[] { "Ticket", "UnassignedTicketSummary", "CreateTicket", "TicketCommand", "DiagnosisRequest", "FindingsRequest", "Diagnosis", "ClaimRequest", "PendingRequest", "DirectoryUser" })
         {
             if (!schemas.TryGetValue(name, out var schema) || schema.Properties is not { } properties) continue;
             foreach (var (field, property) in properties)
             {
                 if (property is not OpenApiSchema value) continue;
                 if (field == "title") value.MaxLength = 200;
-                else if (field is "description" or "text" or "diagnosis" or "evidence" or "findings") value.MaxLength = 10000;
+                else if (field is "equipmentReference" or "location" or "department" or "displayName") value.MaxLength = 120;
+                else if (field == "pendingNote") value.MaxLength = 1000;
+                else if (field is "description" or "text" or "diagnosis" or "evidence" or "findings" or "note") value.MaxLength = 10000;
                 if ((name == "FindingsRequest" && field == "text") || (name == "CreateTicket" && field is "title" or "description") || (name == "DiagnosisRequest" && field is "diagnosis" or "evidence"))
                 {
                     value.MinLength = 1;
@@ -158,6 +183,15 @@ public static class OpenApiConfiguration
     {
         Type = JsonSchemaType.String,
         Enum = values.Select(value => (JsonNode)JsonValue.Create(value)!).ToList()
+    };
+
+    private static OpenApiSchema NullableRef(string schemaId, OpenApiDocument document) => new()
+    {
+        OneOf =
+        [
+            new OpenApiSchema { Type = JsonSchemaType.Null },
+            new OpenApiSchemaReference(schemaId, document)
+        ]
     };
 
     private static void AddAuthResponse(OpenApiOperation operation, string path)

@@ -18,7 +18,7 @@ class GeneratedFixtureTests(unittest.TestCase):
     def test_provenance_matches_contract_and_generator(self):
         for key, path in [('schemaDigestSha256', 'docs/api/openapi-v1.json'), ('generatorSha256', 'scripts/generate-integration-fixtures.py')]:
             self.assertEqual(hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), self.capture['provenance'][key])
-        self.assertEqual(39, len(self.contract['paths']))
+        self.assertEqual(44, len(self.contract['paths']))
 
     def test_captured_routes_exist_and_credentials_are_absent(self):
         paths = {re.sub(r'\\\{[^}]+\\\}', '[^/]+', re.escape(path)): operations for path, operations in self.contract['paths'].items()}
