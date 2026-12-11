@@ -3,6 +3,7 @@ import '../main.dart';
 import '../models/asset_model.dart';
 import '../models/inspection_model.dart';
 import '../services/api_service.dart';
+import '../widgets/asset_records_cards.dart';
 import '../widgets/field_transitions.dart';
 import 'inspection_form_screen.dart';
 
@@ -23,17 +24,25 @@ class AssetDetailScreen extends StatefulWidget {
 class _AssetDetailScreenState extends State<AssetDetailScreen> {
   late AssetModel _asset;
   late Future<List<AssetInspection>> _inspectionsFuture;
+  late Future<List<AssetHistoryEntry>> _historyFuture;
 
   @override
   void initState() {
     super.initState();
     _asset = widget.asset;
     _inspectionsFuture = widget.apiService.getAssetInspections(_asset.id);
+    _historyFuture = widget.apiService.getAssetHistory(_asset.id);
   }
 
   void _reloadInspections() {
     setState(() {
       _inspectionsFuture = widget.apiService.getAssetInspections(_asset.id);
+    });
+  }
+
+  void _reloadHistory() {
+    setState(() {
+      _historyFuture = widget.apiService.getAssetHistory(_asset.id);
     });
   }
 
@@ -53,15 +62,9 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
       setState(() {
         _asset = updatedAsset;
         _inspectionsFuture = widget.apiService.getAssetInspections(_asset.id);
+        _historyFuture = widget.apiService.getAssetHistory(_asset.id);
       });
     }
-  }
-
-  String _formatTimestamp(DateTime? dt) {
-    if (dt == null) return 'Not recorded';
-    final utc = dt.toUtc();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${utc.year}-${two(utc.month)}-${two(utc.day)} ${two(utc.hour)}:${two(utc.minute)} UTC';
   }
 
   String _displayValue(String? raw, {String fallback = 'Not recorded'}) {
@@ -113,7 +116,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Asset Summary Header Card
+            // Equipment Summary Header Card
             Card(
               elevation: 0,
               color: colorScheme.surfaceContainerHighest,
@@ -195,7 +198,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                       _displayValue(_asset.technicianId, fallback: 'Unassigned'),
                     ),
                     _buildInfoRow(context, 'Record Version', 'v${_asset.version}'),
-                    _buildInfoRow(context, 'Registered', _formatTimestamp(_asset.createdAt)),
+                    _buildInfoRow(context, 'Registered', formatFieldTimestamp(_asset.createdAt)),
                   ],
                 ),
               ),
@@ -238,13 +241,13 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
 
             const SizedBox(height: 16),
 
-            // Inspection Action Button (48dp target)
+            // On-site Check Action Button (48dp target)
             SizedBox(
               width: double.infinity,
               height: 48,
               child: ElevatedButton.icon(
                 icon: const Icon(Icons.checklist_rtl),
-                label: const Text('Record Physical Inspection', style: TextStyle(fontSize: 15)),
+                label: const Text('Record On-site Check', style: TextStyle(fontSize: 15)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: colorScheme.primary,
                   foregroundColor: colorScheme.onPrimary,
@@ -256,149 +259,16 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
 
             const SizedBox(height: 20),
 
-            // Real Inspection History Section
-            Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: colorScheme.outline),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Inspection History',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.refresh, size: 18),
-                          tooltip: 'Refresh Inspection History',
-                          onPressed: _reloadInspections,
-                        ),
-                      ],
-                    ),
-                    Divider(height: 14, color: colorScheme.outline),
-                    FutureBuilder<List<AssetInspection>>(
-                      future: _inspectionsFuture,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.waiting) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16.0),
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: colorScheme.primary,
-                              ),
-                            ),
-                          );
-                        }
+            InspectionHistoryCard(
+              future: _inspectionsFuture,
+              onRefresh: _reloadInspections,
+            ),
 
-                        if (snapshot.hasError) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Unable to load inspection history: ${snapshot.error}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.error,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                OutlinedButton.icon(
-                                  onPressed: _reloadInspections,
-                                  icon: const Icon(Icons.refresh, size: 16),
-                                  label: const Text('Retry'),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
+            const SizedBox(height: 16),
 
-                        final inspections = snapshot.data ?? [];
-                        if (inspections.isEmpty) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8.0),
-                            child: Text(
-                              'No physical inspections recorded for this asset yet.',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          );
-                        }
-
-                        return ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: inspections.length,
-                          separatorBuilder: (_, _) => Divider(height: 16, color: colorScheme.outline),
-                          itemBuilder: (context, index) {
-                            final item = inspections[index];
-                            final (itemColor, itemIcon) =
-                                statusColors.styleForCondition(item.conditionObserved, colorScheme);
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(itemIcon, size: 14, color: itemColor),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          item.conditionObserved,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: itemColor,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    Text(
-                                      _formatTimestamp(item.at),
-                                      style: theme.textTheme.labelSmall?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  item.observation,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Inspector: ${item.actorId}',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                    fontFamily: 'monospace',
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
+            EquipmentHistoryCard(
+              future: _historyFuture,
+              onRefresh: _reloadHistory,
             ),
           ],
         ),

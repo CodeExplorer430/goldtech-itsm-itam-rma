@@ -61,7 +61,7 @@ extension MobileApiServiceAuth on MobileApiService {
         return const SessionRestoreResult(SessionRestoreStatus.revoked, 'Previous session expired or was revoked. Please sign in again.');
       }
       if (e.statusCode == 403 || e.code == 'forbidden_role') {
-        return const SessionRestoreResult(SessionRestoreStatus.unauthorizedRole, 'Access denied: Technician role is required to operate this field terminal.');
+        return const SessionRestoreResult(SessionRestoreStatus.unauthorizedRole, 'Access denied: Technician or Supervisor role is required to use Goldtech Field.');
       }
       if (e.code == 'malformed_json') {
         return const SessionRestoreResult(SessionRestoreStatus.invalidResponse, 'Saved session could not be verified due to an invalid server response. Please sign in again.');
@@ -154,7 +154,7 @@ extension MobileApiServiceAuth on MobileApiService {
     if (!MobileApiService.isFieldRoleAuthorized(parsed.roles)) {
       await _bestEffortRevokeToken(token);
       if (epoch != _sessionEpoch) throw superseded;
-      throw const ApiException(403, 'Access Denied', 'Access denied: Technician role is required to operate this field terminal.', 'forbidden_role');
+      throw const ApiException(403, 'Access Denied', 'Access denied: Technician or Supervisor role is required to use Goldtech Field.', 'forbidden_role');
     }
 
     if (epoch != _sessionEpoch) {
