@@ -4,7 +4,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Goldtech.Api.Data;
 
-public sealed class User : IdentityUser<Guid> { public bool Enabled { get; set; } = true; }
+public sealed class User : IdentityUser<Guid>
+{
+    public bool Enabled { get; set; } = true;
+    public string? DisplayName { get; set; }
+}
 public sealed class Session
 {
     public Guid Id { get; set; }
@@ -27,6 +31,11 @@ public sealed class Ticket
     public string Findings { get; set; } = "";
     public int WorkCycle { get; set; } = 1;
     public Guid? VerifiedDiagnosisId { get; set; }
+    public string? EquipmentReference { get; set; }
+    public string? Location { get; set; }
+    public string? Department { get; set; }
+    public string? PendingReason { get; set; }
+    public string? PendingNote { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 public sealed class AuditEvent
@@ -46,6 +55,8 @@ public sealed class Diagnosis
     public Guid VerifiedBy { get; set; }
     public string Text { get; set; } = "";
     public string Evidence { get; set; } = "";
+    public string CauseStatus { get; set; } = "ConfirmedCause";
+    public string OutcomeStatus { get; set; } = "VerifiedResolved";
     public DateTimeOffset At { get; set; }
 }
 public sealed class SecurityEvent
@@ -86,13 +97,21 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
         b.Entity<AcceptedDraftOrigin>().Property(x => x.Operation).HasMaxLength(40);
         b.Entity<AcceptedDraftOrigin>().Property(x => x.SourceText).HasMaxLength(4000);
         b.Entity<AcceptedDraftOrigin>().Property(x => x.AcceptedText).HasMaxLength(10000);
+        b.Entity<User>().Property(x => x.DisplayName).HasMaxLength(120);
         b.Entity<Diagnosis>().HasOne<Ticket>().WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().HasOne<User>().WithMany().HasForeignKey(x => x.VerifiedBy).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().Property(x => x.Text).HasMaxLength(10000);
         b.Entity<Diagnosis>().Property(x => x.Evidence).HasMaxLength(10000);
+        b.Entity<Diagnosis>().Property(x => x.CauseStatus).HasMaxLength(32).HasDefaultValue("ConfirmedCause");
+        b.Entity<Diagnosis>().Property(x => x.OutcomeStatus).HasMaxLength(32).HasDefaultValue("VerifiedResolved");
         b.Entity<Ticket>().HasOne<Diagnosis>().WithMany().HasForeignKey(x => x.VerifiedDiagnosisId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Ticket>().Property(x => x.WorkCycle).HasDefaultValue(1);
         b.Entity<Ticket>().Property(x => x.Findings).HasMaxLength(10000);
+        b.Entity<Ticket>().Property(x => x.EquipmentReference).HasMaxLength(120);
+        b.Entity<Ticket>().Property(x => x.Location).HasMaxLength(120);
+        b.Entity<Ticket>().Property(x => x.Department).HasMaxLength(120);
+        b.Entity<Ticket>().Property(x => x.PendingReason).HasMaxLength(40);
+        b.Entity<Ticket>().Property(x => x.PendingNote).HasMaxLength(1000);
         b.Entity<Session>().HasIndex(x => x.TokenHash).IsUnique();
         b.Entity<Session>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Ticket>().Property(x => x.Version).IsConcurrencyToken();
