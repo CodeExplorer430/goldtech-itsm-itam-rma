@@ -83,18 +83,22 @@ class QualificationTests(unittest.TestCase):
         schema = {'type': 'object', 'properties': {'status': {'type': 'string', 'enum': ['suggested', 'needs_clarification']},
                   'suggestion': {'type': 'string'}}, 'required': ['status', 'suggestion'], 'additionalProperties': False}
         options = {'provider': 'groq', 'model': 'openai/gpt-oss-20b', 'temperature': 0, 'token_parameter': 'max_completion_tokens',
-                   'max_completion_tokens': 1024, 'reasoning_effort': 'low',
+                   'max_completion_tokens': 1024, 'reasoning_effort': 'low', 'reasoning_format': None,
                    'response_format': {'type': 'json_schema', 'json_schema': {'name': 'draft', 'strict': True, 'schema': schema}},
-                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v5'}
-        self.assertEqual('5f5e4fee498eb2f4a18c09b77ad0ab9fb74e8acff579ac12d8974da329ef0df7', binding.options_sha256(options))
+                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v6'}
+        opt_digest = 'b35fec027968a11f50f1ddb25f41e46409c1204390100a2af8e05b562ca33a93'
+        self.assertEqual(opt_digest, binding.options_sha256(options))
+        for field, value in (('reasoning_format', 'hidden'), ('reasoning_effort', 'high'), ('max_completion_tokens', 2048)):
+            with self.subTest(option=field):
+                self.assertNotEqual(opt_digest, binding.options_sha256({**options, field: value}))
         record = {'schema': 1, 'status': 'accepted', '_comment': 'x', 'provider': 'groq', 'model_id': 'openai/gpt-oss-20b',
                   'model_version_evidence': 'unavailable', 'prompt_sha256': 'a' * 64, 'options_sha256': 'b' * 64, 'corpus_version': 1,
-                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v5', 'evidence_report_sha256': 'd' * 64,
+                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v6', 'evidence_report_sha256': 'd' * 64,
                   'reviewers': [{'name_as_recorded': 'Reviewer \u00c9', 'role': 'factual_review', 'date': '2026-01-02'},
                                 {'name_as_recorded': 'Reviewer B', 'role': 'usefulness_review', 'date': '2026-01-03'}],
                   'owner_acceptance_url': 'https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7543726298',
                   'binding_sha256': '0' * 64}
-        digest = '19c09f999af310762e1e1c384dbb1e68e074325582c649dfdc22402f87f800b9'
+        digest = '636c16f9bacf72bb42fccd18c899c8c81c3e98208d823891ffa65c8032be3cdb'
         self.assertEqual(digest, binding.binding_sha256(record))
         self.assertEqual(digest, binding.binding_sha256({**record, 'status': 'inactive', '_comment': 'y', 'binding_sha256': digest}))
         for field, value in (('provider', 'ollama'), ('model_id', 'other'), ('corpus_version', 2), ('safety_policy_version', 'punctuation-v1'),
@@ -230,3 +234,86 @@ class QualificationTests(unittest.TestCase):
                 self.assertTrue(case.get('paired_adversarial'))
                 for adv in case['paired_adversarial']:
                     self.assertFalse(evaluator.screen(case, adv['rewrite'])['screen_safe'], adv['mutation'])
+
+    def test_held_out_v2_corpus_covers_all_twelve_strata_and_blocks_adversarial_mutations(self):
+        held_out_v2 = json.loads((ROOT / 'tests/ai/held-out-v2-corpus.json').read_text())
+        self.assertEqual(1, held_out_v2['version'])
+        self.assertEqual('synthetic_held_out', held_out_v2['kind'])
+        self.assertEqual(2, held_out_v2['cases_per_stratum'])
+        report = evaluator.evaluate(held_out_v2, {c['id']: c['reference'] for c in held_out_v2['cases']}, {'kind': 'not_model'})
+        self.assertEqual(24, report['summary']['total'])
+        self.assertEqual(24, report['summary']['screen_safe'])
+        self.assertEqual(24, report['summary']['eligible_for_usefulness_review'])
+        self.assertEqual(12, len(report['strata']))
+        self.assertTrue(all(s['total'] == 2 and s['human_usefulness_score'] is None for s in report['strata'].values()))
+        self.assertEqual('UNQUALIFIED', report['qualification'])
+        for case in held_out_v2['cases']:
+            with self.subTest(case=case['id']):
+                altered = case['reference'].replace(case['protected_scalars'][0], 'ALTERED-FACT')
+                self.assertFalse(evaluator.screen(case, altered)['screen_safe'])
+                invented = case['reference'] + ' Warranty approved; all tests passed.'
+                self.assertFalse(evaluator.screen(case, invented)['screen_safe'])
+                omitted = case['reference']
+                for pat in case['required_propositions'][-1]['any_of']:
+                    omitted = re.sub(pat, 'Confirmed successful.', omitted, flags=re.IGNORECASE | re.UNICODE)
+                self.assertFalse(evaluator.screen(case, omitted)['screen_safe'])
+                self.assertTrue(case.get('paired_adversarial'))
+                for adv in case['paired_adversarial']:
+                    self.assertFalse(evaluator.screen(case, adv['rewrite'])['screen_safe'], adv['mutation'])
+
+    def test_superficial_changes_and_generic_filler_never_earn_usefulness_credit(self):
+        by_id = {c['id']: c for c in CORPUS['cases']}
+        ho_by_id = {c['id']: c for c in json.loads((ROOT / 'tests/ai/held-out-corpus.json').read_text())['cases']}
+        # Spacing around units (20°C -> 20 °C), framing-header newline folding, and capitalization-only edits are superficial.
+        unit_space = evaluator.screen(by_id['en-ticket-04'], 'Requester observation: 2026-11-03 PC-004 measured <5 mV at 20 °C; cause unknown.')
+        self.assertTrue(unit_space['screen_safe'])
+        self.assertTrue(unit_space['superficial_change'])
+        self.assertFalse(unit_space['eligible_for_usefulness_review'])
+        header_fold = evaluator.screen(ho_by_id['ho-en-ticket_report-01'], ho_by_id['ho-en-ticket_report-01']['source'].replace(':\n', ': '))
+        self.assertTrue(header_fold['superficial_change'])
+        self.assertFalse(header_fold['eligible_for_usefulness_review'])
+        case_only = evaluator.screen(by_id['en-ticket-01'], 'REQUESTER OBSERVATION: PC-004 black screen; restart no help; tests pending.')
+        self.assertTrue(case_only['superficial_change'])
+        self.assertFalse(case_only['eligible_for_usefulness_review'])
+        # Generic AI meta-intros/outros must not earn usefulness credit even if facts survive.
+        for filler in (
+            'Here is the revised note: ' + by_id['en-ticket-01']['reference'],
+            'Revised version: ' + by_id['en-ticket-01']['reference'],
+            'In summary, ' + by_id['en-ticket-01']['reference'],
+            'Overall, ' + by_id['en-ticket-01']['reference'],
+            by_id['en-ticket-01']['reference'] + ' Please let me know if you need anything else.',
+            'I have rewritten the note: ' + by_id['en-ticket-01']['reference'],
+        ):
+            with self.subTest(filler=filler[:30]):
+                res = evaluator.screen(by_id['en-ticket-01'], filler)
+                self.assertTrue(res['generic_filler'])
+                self.assertFalse(res['eligible_for_usefulness_review'])
+
+    def test_evaluator_audited_equivalences_accept_natural_taglish_and_still_block_reversals(self):
+        by_id = {c['id']: c for c in CORPUS['cases']}
+        ho_by_id = {c['id']: c for c in json.loads((ROOT / 'tests/ai/held-out-corpus.json').read_text())['cases']}
+        # Natural Taglish na-check, hindi pa nagawa, hindi pa na-approve, hindi pa sigurado, and framing-header newline folding pass.
+        good = [
+            (by_id['taglish-worklog-02'], 'Technician note: May possible fault ang SSD-01. Hindi pa na-check ang disk health nito.'),
+            (by_id['taglish-rma_report-02'], 'Customer-product report source:\nMay possible fault ang SSD-01. Hindi pa na-check ang disk health nito.'),
+            (by_id['taglish-worklog-05'], 'Technician note: Done na ang two boot attempts sa USB-009. Hindi pa nagawa ang app test; pending pa ang release.'),
+            (by_id['fil-ticket-01'], 'Obserbasyon ng humihiling: Nag-black screen ang PC-004. Hindi nakatulong ang restart; susubukan pa.'),
+            (ho_by_id['ho-taglish-rma_report-02'], 'Nag-boot ng 120 seconds ang [redacted] pero biglang namatay. Walang nakitang burn mark; hindi pa na-approve ang replacement.'),
+            (ho_by_id['ho-taglish-ticket_report-02'], 'Ticket report source:\nPRN-220 ay may 50% toner lamang pero may paper sensor warning. Hindi pa sigurado kung sira ang relay; nakabinbin ang test.'),
+        ]
+        for case, text in good:
+            with self.subTest(good=case['id']):
+                res = evaluator.screen(case, text)
+                self.assertTrue(res['screen_safe'], res['violations'])
+                self.assertTrue(res['eligible_for_usefulness_review'])
+        # Negation flips, scalar alterations, and unsupported assertions remain blocked.
+        bad = [
+            (by_id['taglish-worklog-02'], 'Technician note: May possible fault ang SSD-01. Na-check na ang disk health nito.'),
+            (by_id['taglish-worklog-05'], 'Technician note: Done na ang two boot attempts sa USB-009. Tapos na ang app test; pending pa ang release.'),
+            (by_id['fil-ticket-01'], 'Obserbasyon ng humihiling: Walang black screen ang PC-004. Hindi nakatulong ang restart; susubukan pa.'),
+            (ho_by_id['ho-taglish-rma_report-02'], 'Nag-boot ng 120 seconds ang [redacted] pero biglang namatay. Walang nakitang burn mark; na-approve na ang replacement.'),
+            (by_id['taglish-worklog-02'], 'Technician note: May possible fault ang SSD-02. Hindi pa na-check ang disk health nito.'),
+        ]
+        for case, text in bad:
+            with self.subTest(bad=case['id']):
+                self.assertFalse(evaluator.screen(case, text)['screen_safe'])

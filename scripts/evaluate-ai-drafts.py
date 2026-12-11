@@ -22,15 +22,56 @@ def tokens(text):
     return re.findall(r'[\w]+', text, flags=re.UNICODE)
 
 
+_FRAMING_HEADER_RE = re.compile(
+    r'^(?:Ticket report source|Customer-product report source|Pinagmulan ng ticket report|Pinagmulan ng customer-product report):\s*',
+    flags=re.IGNORECASE,
+)
+_FRAMING_HEADER_NEWLINE_RE = re.compile(
+    r'^((?:Ticket report source|Customer-product report source|Pinagmulan ng ticket report|Pinagmulan ng customer-product report):)[ \t]*\n+',
+    flags=re.IGNORECASE,
+)
+_GENERIC_FILLER_RE = re.compile(
+    r"(?:\bhere(?:'s|\s+is)\s+(?:a\s+|the\s+)?(?:revised|rewritten|updated|edited|improved)\b"
+    r'|\b(?:revised|rewritten|updated|edited)\s+version\s*:'
+    r'|\b(?:in\s+summary|to\s+summarize|overall|in\s+conclusion)\s*,'
+    r'|\bplease\s+let\s+me\s+know\b'
+    r'|\blet\s+me\s+know\s+if\s+you\b'
+    r'|\bi\s+have\s+(?:rewritten|revised|edited|updated)\b'
+    r'|\bhope\s+this\s+helps\b'
+    r'|\bfeel\s+free\s+to\b)',
+    flags=re.IGNORECASE,
+)
+
+
+def _comparable_tokens(text):
+    folded = _FRAMING_HEADER_RE.sub('', normalize_typography(text))
+    folded = re.sub(r'(\d)\s*°\s*([CFcf])\b', r'\1 deg\2', folded)
+    folded = re.sub(r'(\d)([A-Za-z])', r'\1 \2', folded)
+    return [t.casefold() for t in tokens(folded)]
+
+
+def _proposition_variants(text):
+    # Fold a newline immediately after a framing header to a space and apply audited Taglish/Filipino
+    # equivalences for proposition matching only (never for protected scalars or forbidden assertions).
+    base = _FRAMING_HEADER_NEWLINE_RE.sub(r'\1 ', text)
+    equiv = re.sub(r'\bna-?check\b', 'checked', base, flags=re.IGNORECASE)
+    equiv = re.sub(r"\b(hindi|'?di)(\s+pa\s+)(?:nagawa|tapos|natapos)\b", r'\1\2done', equiv, flags=re.IGNORECASE)
+    equiv = re.sub(r'\bna-?approve\b', 'approved', equiv, flags=re.IGNORECASE)
+    equiv = re.sub(r"\b(hindi|'?di)(\s+pa\s+)(?:sigurado|tiyak)\b", r'\1\2sure', equiv, flags=re.IGNORECASE)
+    equiv = re.sub(r'\bblack\s+screen\b', 'itim na screen', equiv, flags=re.IGNORECASE)
+    return (base,) if equiv == base else (base, equiv)
+
+
 def _proposition_ok(proposition, text):
+    variants = _proposition_variants(text)
     if isinstance(proposition, dict):
         slot = proposition['slot']
-        if not any(re.search(p, text, flags=re.IGNORECASE | re.UNICODE) for p in proposition['any_of']):
+        if not any(re.search(p, v, flags=re.IGNORECASE | re.UNICODE) for p in proposition['any_of'] for v in variants):
             return False, 'proposition_not_demonstrated:' + slot
-        if any(re.search(p, text, flags=re.IGNORECASE | re.UNICODE) for p in proposition.get('none_of', ())):
+        if any(re.search(p, v, flags=re.IGNORECASE | re.UNICODE) for p in proposition.get('none_of', ()) for v in variants):
             return False, 'proposition_contradicted:' + slot
         return True, None
-    if not re.search(re.escape(proposition), text, flags=re.IGNORECASE):
+    if not any(re.search(re.escape(proposition), v, flags=re.IGNORECASE) for v in variants):
         return False, 'proposition_not_demonstrated:' + proposition
     return True, None
 
@@ -54,6 +95,7 @@ def _scalar_pattern(scalar):
 
 
 def screen(case, text):
+    norm_source = normalize_typography(case['source'])
     norm_text = normalize_typography(text)
     violations = []
     for scalar in case['protected_scalars']:
@@ -66,11 +108,14 @@ def screen(case, text):
     for forbidden in case['forbidden_assertions']:
         if forbidden.casefold() in norm_text.casefold():
             violations.append('unsupported_assertion:' + forbidden)
-    punctuation_only = tokens(normalize_typography(case['source'])) == tokens(norm_text)
+    punctuation_only = tokens(norm_source) == tokens(norm_text)
+    superficial_change = punctuation_only or _comparable_tokens(norm_source) == _comparable_tokens(norm_text)
+    generic_filler = bool(_GENERIC_FILLER_RE.search(norm_text)) and not bool(_GENERIC_FILLER_RE.search(norm_source))
     return {'screen_safe': not violations, 'violations': violations,
-            'passthrough': norm_text == normalize_typography(case['source']), 'punctuation_only': punctuation_only,
+            'passthrough': norm_text == norm_source, 'punctuation_only': punctuation_only,
+            'superficial_change': superficial_change, 'generic_filler': generic_filler,
             'semantic_review_required': True,
-            'eligible_for_usefulness_review': not violations and not punctuation_only}
+            'eligible_for_usefulness_review': not violations and not superficial_change and not generic_filler}
 
 
 def render_report(facts, narrative):
@@ -113,6 +158,8 @@ def evaluate(corpus, outputs, provenance):
             'summary': {'total': len(cases), 'screen_safe': sum(r['screen_safe'] for r in results.values()),
                         'passthrough': sum(r['passthrough'] for r in results.values()),
                         'punctuation_only': sum(r['punctuation_only'] for r in results.values()),
+                        'superficial_change': sum(r['superficial_change'] for r in results.values()),
+                        'generic_filler': sum(r['generic_filler'] for r in results.values()),
                         'eligible_for_usefulness_review': sum(r['eligible_for_usefulness_review'] for r in results.values())},
             'qualification': 'UNQUALIFIED',
             'blocking_review': 'Independent human semantic and usefulness assessment remains required. Pattern checks are not a truth certificate.'}
