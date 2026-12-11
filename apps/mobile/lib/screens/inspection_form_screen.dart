@@ -23,7 +23,8 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
   final TextEditingController _observationsController = TextEditingController();
 
   late AssetModel _asset;
-  String _conditionRating = 'Good';
+  String? _conditionRating;
+  String? _conditionError;
   bool? _powerTestPassed;
   bool? _cablingIntact;
   bool? _cleanlinessPassed;
@@ -34,6 +35,10 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
 
   String _idempotencyKey = '';
   String _pendingFingerprint = '';
+
+  bool _isSameActiveSession(int sessionEpoch) =>
+      widget.apiService.isAuthenticated &&
+      widget.apiService.sessionEpoch == sessionEpoch;
 
   @override
   void initState() {
@@ -50,17 +55,17 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
 
   Future<void> _handleRefreshAsset() async {
     if (_isReloadingAsset || _isSubmitting) return;
+    if (!widget.apiService.isAuthenticated) return;
 
-    setState(() {
-      _isReloadingAsset = true;
-    });
+    final sessionEpoch = widget.apiService.sessionEpoch;
+    setState(() => _isReloadingAsset = true);
 
     final statusColors = FieldStatusColors.of(context);
     final colorScheme = Theme.of(context).colorScheme;
 
     try {
       final latest = await widget.apiService.getAssetById(_asset.id);
-      if (!mounted) return;
+      if (!mounted || !_isSameActiveSession(sessionEpoch)) return;
       setState(() {
         _asset = latest;
         _isStaleVersion = false;
@@ -75,10 +80,8 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
         ),
       );
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _submissionError = 'Could not refresh equipment: $e';
-      });
+      if (!mounted || !_isSameActiveSession(sessionEpoch)) return;
+      setState(() => _submissionError = 'Could not refresh equipment: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Refresh failed: $e'),
@@ -86,15 +89,24 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
         ),
       );
     } finally {
-      if (mounted) {
-        setState(() => _isReloadingAsset = false);
-      }
+      if (mounted) setState(() => _isReloadingAsset = false);
     }
   }
 
   Future<void> _handleSubmit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSubmitting || _isReloadingAsset) return;
 
+    final formValid = _formKey.currentState!.validate();
+    final selectedCondition = _conditionRating;
+    if (selectedCondition == null) {
+      setState(() => _conditionError = 'Please select the observed equipment condition.');
+    } else if (_conditionError != null) {
+      setState(() => _conditionError = null);
+    }
+    if (!formValid || selectedCondition == null) return;
+    if (!widget.apiService.isAuthenticated) return;
+
+    final sessionEpoch = widget.apiService.sessionEpoch;
     setState(() {
       _isSubmitting = true;
       _submissionError = null;
@@ -103,7 +115,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
 
     final submission = InspectionSubmission(
       assetId: _asset.id,
-      conditionRating: _conditionRating,
+      conditionRating: selectedCondition,
       powerTestPassed: _powerTestPassed,
       cablingIntact: _cablingIntact,
       cleanlinessPassed: _cleanlinessPassed,
@@ -128,7 +140,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
         idempotencyKey: _idempotencyKey,
       );
 
-      if (!mounted) return;
+      if (!mounted || !_isSameActiveSession(sessionEpoch)) return;
       _pendingFingerprint = '';
       _idempotencyKey = MobileApiService.generateIdempotencyKey(prefix: 'insp');
 
@@ -141,6 +153,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
 
       Navigator.pop(context, updatedAsset ?? _asset);
     } catch (e) {
+      if (!mounted || !_isSameActiveSession(sessionEpoch)) return;
       final isStale = e is ApiException && (e.statusCode == 412 || e.code == 'stale_version');
       if (e is ApiException &&
           e.statusCode >= 400 &&
@@ -151,7 +164,6 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
         _pendingFingerprint = '';
         _idempotencyKey = MobileApiService.generateIdempotencyKey(prefix: 'insp');
       }
-      if (!mounted) return;
       setState(() {
         _isStaleVersion = isStale;
         _submissionError = isStale
@@ -169,9 +181,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
         ),
       );
     } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -189,10 +199,13 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
         ? _asset.location!.trim()
         : 'Location not recorded';
 
+    final sectionTitleStyle = theme.textTheme.titleSmall?.copyWith(
+      fontWeight: FontWeight.bold,
+      color: colorScheme.onSurface,
+    );
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text('On-site Check: ${_asset.serviceTag}'),
-      ),
+      appBar: AppBar(title: Text('On-site Check: ${_asset.serviceTag}')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 80.0),
         child: Form(
@@ -283,43 +296,42 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
 
               const SizedBox(height: 18),
 
-              Text(
-                'Equipment Condition',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
-                ),
-              ),
+              Text('Equipment Condition', style: sectionTitleStyle),
               const SizedBox(height: 8),
 
               SegmentedButton<String>(
+                key: const Key('condition-selector'),
+                emptySelectionAllowed: true,
                 segments: const [
                   ButtonSegment(value: 'Good', label: Text('Good', style: TextStyle(fontSize: 12))),
                   ButtonSegment(value: 'Fair', label: Text('Fair', style: TextStyle(fontSize: 12))),
                   ButtonSegment(value: 'Poor', label: Text('Poor', style: TextStyle(fontSize: 12))),
                   ButtonSegment(value: 'NeedsRepair', label: Text('Repair', style: TextStyle(fontSize: 12))),
                 ],
-                selected: {_conditionRating},
+                selected: _conditionRating == null ? const <String>{} : {_conditionRating!},
                 onSelectionChanged: isBusy
                     ? null
-                    : (set) => setState(() => _conditionRating = set.first),
+                    : (set) => setState(() {
+                        _conditionRating = set.isEmpty ? null : set.first;
+                        if (_conditionRating != null) _conditionError = null;
+                      }),
               ),
+              if (_conditionError != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _conditionError!,
+                  key: const Key('condition-error'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.error),
+                ),
+              ],
 
               const SizedBox(height: 20),
 
-              Text(
-                'On-site Checklist',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
-                ),
-              ),
+              Text('On-site Checklist', style: sectionTitleStyle),
               const SizedBox(height: 4),
               Text(
                 'Mark only the items you actually checked. Unchecked items stay blank.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+                style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 8),
 
@@ -360,13 +372,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
 
               const SizedBox(height: 18),
 
-              Text(
-                'Field Observations',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
-                ),
-              ),
+              Text('Field Observations', style: sectionTitleStyle),
               const SizedBox(height: 6),
 
               TextFormField(

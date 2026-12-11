@@ -23,8 +23,26 @@ class InspectionSubmission {
 
   /// OpenAPI `InspectAsset` schema: `{ "observation": string, "conditionObserved": string }`.
   /// Only explicitly checked items (`true` or `false`) are serialized so unchecked items
-  /// never fabricate a "Pass" attestation.
+  /// never fabricate a "Pass" attestation, and both condition and observations must be non-empty.
   Map<String, dynamic> toApiJson() {
+    final condition = conditionRating.trim();
+    if (condition.isEmpty) {
+      throw ArgumentError.value(
+        conditionRating,
+        'conditionRating',
+        'Observed equipment condition is required.',
+      );
+    }
+
+    final notes = observations.trim();
+    if (notes.isEmpty) {
+      throw ArgumentError.value(
+        observations,
+        'observations',
+        'Inspection observations are required.',
+      );
+    }
+
     final checkedItems = <String>[];
     if (powerTestPassed != null) {
       checkedItems.add('Power=${powerTestPassed! ? 'Pass' : 'Issue'}');
@@ -36,18 +54,17 @@ class InspectionSubmission {
       checkedItems.add('Cleanliness=${cleanlinessPassed! ? 'Pass' : 'Issue'}');
     }
 
-    final notes = observations.trim();
     final String combined;
     if (checkedItems.isEmpty) {
       combined = notes;
     } else {
       final checklistSummary = 'Checklist: ${checkedItems.join(', ')}.';
-      combined = notes.isEmpty ? checklistSummary : '$checklistSummary $notes';
+      combined = '$checklistSummary $notes';
     }
     final bounded = combined.length > 4000 ? combined.substring(0, 4000) : combined;
     return {
       'observation': bounded,
-      'conditionObserved': conditionRating.trim(),
+      'conditionObserved': condition,
     };
   }
 }

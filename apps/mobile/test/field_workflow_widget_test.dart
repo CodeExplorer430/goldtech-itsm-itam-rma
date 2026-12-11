@@ -43,6 +43,12 @@ void main() {
     expect(find.text('Cooling and cleanliness'), findsOneWidget);
     expect(find.text('Field Observations'), findsOneWidget);
 
+    // Condition starts explicitly unselected (no implicit 'Good' default).
+    final conditionSelector = tester.widget<SegmentedButton<String>>(
+      find.byKey(const Key('condition-selector')),
+    );
+    expect(conditionSelector.selected, isEmpty);
+
     // Verify all 3 checklist rows default to Not checked (selected: true).
     for (final keyName in ['checklist-power', 'checklist-cabling', 'checklist-cleanliness']) {
       final notCheckedChip = tester.widget<ChoiceChip>(
@@ -60,6 +66,9 @@ void main() {
       expect(notCheckedChip.selected, isTrue);
       expect(passChip.selected, isFalse);
     }
+
+    await tester.tap(find.text('Good'));
+    await tester.pumpAndSettle();
 
     await tester.enterText(
       find.byType(TextFormField),
@@ -146,10 +155,11 @@ void main() {
     ]);
   });
 
-  testWidgets('InspectionFormScreen refreshes stale 412 equipment in place while preserving typed notes', (tester) async {
+  testWidgets('InspectionFormScreen refreshes stale 412 equipment in place while preserving typed notes and condition', (tester) async {
     final sentIfMatch = <String>[];
     final sentIdempotencyKeys = <String>[];
     final sentObservations = <String>[];
+    final sentConditions = <String>[];
     var postAttempts = 0;
     var getAssetCalls = 0;
 
@@ -160,6 +170,7 @@ void main() {
         sentIdempotencyKeys.add(request.headers['Idempotency-Key']!);
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         sentObservations.add(body['observation'] as String);
+        sentConditions.add(body['conditionObserved'] as String);
 
         if (postAttempts == 1) {
           return http.Response(
@@ -204,7 +215,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Mark one checklist item explicitly as Issue found and type observations.
+    // Select condition explicitly, mark one checklist item as Issue found, and type observations.
+    await tester.tap(find.text('Poor'));
+    await tester.pumpAndSettle();
+
     final cablingIssueChip = find.descendant(
       of: find.byKey(const Key('checklist-cabling')),
       matching: find.widgetWithText(ChoiceChip, 'Issue found'),
@@ -222,9 +236,13 @@ void main() {
     await tester.tap(find.text('Save On-site Check'));
     await tester.pumpAndSettle();
 
-    // 412 stale version shows in-place refresh CTA and preserves typed notes.
+    // 412 stale version shows in-place refresh CTA and preserves typed notes + condition.
     expect(find.text('Refresh equipment'), findsOneWidget);
     expect(find.text('USB-C port feels loose when scanner cable moves.'), findsOneWidget);
+    expect(
+      tester.widget<SegmentedButton<String>>(find.byKey(const Key('condition-selector'))).selected,
+      {'Poor'},
+    );
 
     await tester.ensureVisible(find.text('Refresh equipment'));
     await tester.tap(find.text('Refresh equipment'));
@@ -234,6 +252,10 @@ void main() {
     expect(find.text('Refresh equipment'), findsNothing);
     expect(find.textContaining('v5'), findsOneWidget);
     expect(find.text('USB-C port feels loose when scanner cable moves.'), findsOneWidget);
+    expect(
+      tester.widget<SegmentedButton<String>>(find.byKey(const Key('condition-selector'))).selected,
+      {'Poor'},
+    );
 
     // Dismiss the confirmation snackbar and resubmit with updated If-Match: "5".
     ScaffoldMessenger.of(tester.element(find.byType(Scaffold))).clearSnackBars();
@@ -244,6 +266,7 @@ void main() {
 
     expect(postAttempts, 2);
     expect(sentIfMatch, ['"2"', '"5"']);
+    expect(sentConditions, ['Poor', 'Poor']);
     expect(sentIdempotencyKeys[0], isNot(sentIdempotencyKeys[1]));
     expect(
       sentObservations,

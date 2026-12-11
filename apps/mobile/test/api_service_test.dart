@@ -409,6 +409,25 @@ void main() {
       expect(partialPayload['observation'], isNot(contains('Cleanliness')));
     });
 
+    test('InspectionSubmission.toApiJson() rejects blank conditionRating or observations', () {
+      const missingCondition = InspectionSubmission(
+        assetId: sampleAssetId,
+        conditionRating: '   ',
+        observations: 'Physical tag confirmed.',
+        version: 2,
+      );
+      expect(() => missingCondition.toApiJson(), throwsArgumentError);
+
+      const missingObservations = InspectionSubmission(
+        assetId: sampleAssetId,
+        conditionRating: 'Good',
+        powerTestPassed: true,
+        observations: '   ',
+        version: 2,
+      );
+      expect(() => missingObservations.toApiJson(), throwsArgumentError);
+    });
+
     test('getFieldTasksPage() preserves nextCursor and sends after query parameter for next page', () async {
       const page2Cursor = '22222222-2222-3333-4444-555555555555';
       final requestedUrls = <Uri>[];

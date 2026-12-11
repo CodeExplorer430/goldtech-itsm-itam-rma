@@ -223,22 +223,25 @@ void main() {
     expect(find.text('Assigned for scheduled on-site check'), findsOneWidget);
   });
 
-  testWidgets('InspectionFormScreen reuses stable idempotencyKey across retry and preserves input on 401', (tester) async {
+  testWidgets('InspectionFormScreen reuses stable idempotencyKey across retry and preserves input on transient 503', (tester) async {
     final sentKeys = <String>[];
+    final sentConditions = <String>[];
     var callCount = 0;
 
     final mockClient = MockClient((request) async {
       callCount++;
       sentKeys.add(request.headers['Idempotency-Key']!);
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      sentConditions.add(body['conditionObserved'] as String);
       if (callCount == 1) {
         return http.Response(
           jsonEncode({
-            'title': 'Session Expired',
-            'status': 401,
-            'detail': 'Please re-authenticate.',
-            'code': 'unauthenticated',
+            'title': 'Service Unavailable',
+            'status': 503,
+            'detail': 'Temporary backend outage.',
+            'code': 'service_unavailable',
           }),
-          401,
+          503,
           headers: {'content-type': 'application/problem+json'},
         );
       }
@@ -260,6 +263,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Fair'));
+    await tester.pumpAndSettle();
+
     await tester.enterText(
       find.byType(TextFormField),
       'Verified PSU voltage and reseated SATA cables.',
@@ -269,8 +275,12 @@ void main() {
     await tester.tap(find.text('Save On-site Check'));
     await tester.pumpAndSettle();
 
-    // User input is preserved and retry CTA appears after 401 failure
+    // User input and selected condition are preserved and retry CTA appears after 503 failure
     expect(find.text('Verified PSU voltage and reseated SATA cables.'), findsOneWidget);
+    expect(
+      tester.widget<SegmentedButton<String>>(find.byKey(const Key('condition-selector'))).selected,
+      {'Fair'},
+    );
     expect(find.text('Retry On-site Check'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Retry On-site Check'));
@@ -280,6 +290,7 @@ void main() {
     expect(sentKeys, hasLength(2));
     expect(sentKeys[0], sentKeys[1]);
     expect(sentKeys[0], startsWith('insp-'));
+    expect(sentConditions, ['Fair', 'Fair']);
   });
 
   testWidgets('QrScannerScreen manual dialog starts empty without legacy gtq_v1_ token', (tester) async {
