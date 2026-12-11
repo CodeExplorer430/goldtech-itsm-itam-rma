@@ -83,10 +83,10 @@ export const QrLabelPrint: React.FC = () => {
       }
       if (err instanceof ApiError && err.status === 404) {
         setErrorMessage(
-          "Asset registry endpoint (GET /api/v1/assets) is not enabled on this backend instance (HTTP 404)."
+          "Company equipment list is not enabled on this server."
         );
       } else {
-        setErrorMessage(formatApiError(err, "Failed to load assets for QR label printing."));
+        setErrorMessage(formatApiError(err, "Could not load equipment for QR labels."));
       }
     } finally {
       setIsLoading(false);
@@ -109,9 +109,9 @@ export const QrLabelPrint: React.FC = () => {
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <h1 className="text-lg font-bold text-text-primary">Equipment QR Adhesive Labels</h1>
+            <h1 className="text-lg font-bold text-text-primary">Equipment QR Labels</h1>
             <p className="text-xs text-text-secondary mt-0.5">
-              Thermal label sheet rendered strictly from live server-issued service tags and 64-hex QR tokens.
+              Printable label sheet generated from live company equipment service tags and QR codes.
             </p>
           </div>
         </div>
@@ -147,8 +147,7 @@ export const QrLabelPrint: React.FC = () => {
         >
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
           <div>
-            <strong className="font-semibold">AssetAdmin Role Required:</strong> Printable QR asset labels are available only to{" "}
-            <span className="font-mono">AssetAdmin</span> users.
+            <strong className="font-semibold">Equipment Administrator Required:</strong> Printable QR labels are available only to equipment administrators.
           </div>
         </div>
       )}
@@ -174,10 +173,10 @@ export const QrLabelPrint: React.FC = () => {
             <p className="text-sm font-semibold text-text-primary">No Printable QR Labels Available</p>
             <p className="text-xs text-text-secondary max-w-md mx-auto">
               {!isAssetAdmin
-                ? "Sign in with an AssetAdmin account to retrieve server-issued QR tokens."
+                ? "Sign in with an equipment administrator account to print QR labels."
                 : assets.length === 0
-                  ? "No registered assets were returned by GET /api/v1/assets."
-                  : "Loaded assets do not contain a valid 64-character hexadecimal qrToken."}
+                  ? "No registered company equipment was found."
+                  : "Loaded equipment records do not have printable QR codes available."}
             </p>
           </div>
         ) : (

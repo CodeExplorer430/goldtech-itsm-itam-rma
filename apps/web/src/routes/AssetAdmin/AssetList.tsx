@@ -49,23 +49,23 @@ export const AssetList: React.FC = () => {
 
       if (err instanceof ApiError) {
         if (err.status === 401) {
-          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
+          setErrorMessage("Your session expired. Please sign in again.");
         } else if (err.status === 403) {
           setErrorMessage(
             formatApiError(
               err,
-              "Permission denied (HTTP 403): You lack permission to view the asset registry."
+              "You do not have permission to view company equipment."
             )
           );
         } else if (err.status === 404) {
           setErrorMessage(
-            "Asset registry endpoint (GET /api/v1/assets) is not enabled on this backend instance (HTTP 404)."
+            "Company equipment list is not enabled on this server."
           );
         } else {
-          setErrorMessage(formatApiError(err, "Failed to load asset registry."));
+          setErrorMessage(formatApiError(err, "Could not load company equipment."));
         }
       } else {
-        setErrorMessage("Unable to reach the asset registry service.");
+        setErrorMessage("Could not reach the server to load company equipment.");
       }
     } finally {
       setIsLoading(false);
@@ -114,9 +114,9 @@ export const AssetList: React.FC = () => {
       {/* View Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-text-primary">Internal Asset Registry (ITAM)</h1>
+          <h1 className="text-xl font-bold text-text-primary">Company Equipment</h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Company-owned hardware, server-issued service tags, and physical custody records.
+            Company-owned hardware, service tags, and custody records.
           </p>
         </div>
 
@@ -169,8 +169,8 @@ export const AssetList: React.FC = () => {
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-text-secondary" />
           <input
             type="text"
-            aria-label="Search internal assets"
-            placeholder="Search service tag, description, location, custodian UUID..."
+            aria-label="Search company equipment"
+            placeholder="Search service tag, description, location, or custodian..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full rounded-md border border-border-default bg-canvas pl-9 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
@@ -264,7 +264,7 @@ export const AssetList: React.FC = () => {
                       <td className="py-3 px-4 font-mono font-semibold text-brand-primary tabular-nums whitespace-nowrap">
                         <Link
                           to={`/assets/${asset.id}`}
-                          className="hover:underline focus:outline-none focus:ring-1 focus:ring-focus-ring rounded"
+                          className="hover:underline focus:outline-none focus:ring-2 focus:ring-focus-ring rounded"
                         >
                           {asset.serviceTag}
                         </Link>

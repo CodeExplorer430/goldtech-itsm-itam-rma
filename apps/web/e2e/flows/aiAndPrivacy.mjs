@@ -243,15 +243,15 @@ export async function runRequesterPrivacyFlow({ page, baseUrl, createdTicketId, 
   }
 
   await page.goto(`${baseUrl}/tickets/${unassignedTechCheck.ticketId}`);
-  await page.waitForSelector("text=Requester Privacy Policy", { timeout: 8000 });
+  await page.waitForSelector("text=Requester Privacy Notice", { timeout: 8000 });
   const unassignedText = await page.locator("main").innerText();
   if (
-    unassignedText.includes("Technical Findings & Verified Diagnosis") ||
-    unassignedText.includes("Technician Service Actions")
+    unassignedText.includes("Findings & Verified Outcome") ||
+    unassignedText.includes("Technician Actions")
   ) {
     throw new Error("Unassigned technician UI leaked technical findings or technician controls!");
   }
-  console.log("✓ Unassigned technician visibility restricted cleanly (Requester Privacy Policy shown, technical sections hidden, /diagnosis 403)");
+  console.log("✓ Unassigned technician visibility restricted cleanly (Requester Privacy Notice shown, technical sections hidden, /diagnosis 403)");
 
   const techCheck = await page.evaluate(async (ticketId) => {
     const csrfRes = await fetch("/api/v1/auth/csrf", { credentials: "include" });
@@ -294,8 +294,8 @@ export async function runRequesterPrivacyFlow({ page, baseUrl, createdTicketId, 
   }
 
   await page.goto(`${baseUrl}/tickets/${createdTicketId}`);
-  await page.waitForSelector("text=Technical Findings & Verified Diagnosis", { timeout: 8000 });
-  await page.waitForSelector("text=Technician Service Actions", { timeout: 8000 });
+  await page.waitForSelector("text=Findings & Verified Outcome", { timeout: 8000 });
+  await page.waitForSelector("text=Technician Actions", { timeout: 8000 });
   await page.waitForSelector("text=Internal multimeter continuity fault on J3", { timeout: 8000 });
   console.log("✓ Assigned technician saw technical sections, actions, and internal worklog");
 
@@ -304,7 +304,7 @@ export async function runRequesterPrivacyFlow({ page, baseUrl, createdTicketId, 
   await loginAs(page, "juan.requester", "RequesterPass123!");
 
   await page.goto(`${baseUrl}/tickets/${createdTicketId}`);
-  await page.waitForSelector("text=Requester Privacy Policy", { timeout: 8000 });
+  await page.waitForSelector("text=Requester Privacy Notice", { timeout: 8000 });
   await page.waitForSelector("text=Technical text withheld per requester privacy policy", { timeout: 8000 });
 
   const bodyText = await page.locator("main").innerText();

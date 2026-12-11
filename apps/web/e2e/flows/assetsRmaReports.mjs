@@ -9,7 +9,7 @@ export async function runAssetsRmaReportsFlows({ page, baseUrl, screenshotsDir }
   await loginAs(page, "anna.assetadmin", "AssetAdminPass123!");
 
   await page.goto(`${baseUrl}/assets/new`);
-  await page.waitForSelector('h1:has-text("Register Internal IT Asset")');
+  await page.waitForSelector('h1:has-text("Register Company Equipment")');
   await page.fill("#asset-description-input", "Dell Latitude 5440 Logistics Scanner Host");
   await page.fill("#asset-location-input", "Lab Bay 2");
   await page.fill("#asset-specifications-input", "Intel Core i5, 16GB RAM, 512GB NVMe");
@@ -43,7 +43,7 @@ export async function runAssetsRmaReportsFlows({ page, baseUrl, screenshotsDir }
   await loginAs(page, "carlos.servicestaff", "ServiceStaffPass123!");
 
   await page.goto(`${baseUrl}/rma/new`);
-  await page.waitForSelector('h1:has-text("Customer Product RMA Intake")');
+  await page.waitForSelector('h1:has-text("Customer Product Intake")');
   await page.fill("#customer-reference-input", "RETAIL-CUST-2026-09");
   await page.fill("#product-model-input", "Epson TM-T82III Thermal Printer");
   await page.fill("#product-serial-input", "EP-TM82-99102");
@@ -69,6 +69,6 @@ export async function runAssetsRmaReportsFlows({ page, baseUrl, screenshotsDir }
   // -------------------------------------------------------------
   console.log("\n[Test 12] Verify Executive Summary report renders");
   await page.goto(`${baseUrl}/reports`);
-  await page.waitForSelector('h1:has-text("Operational Service Metrics")');
+  await page.waitForSelector('h1:has-text("Service Summary")');
   await saveScreenshot(page, screenshotsDir, "10-executive-summary.png");
 }
