@@ -32,15 +32,19 @@ class GoldtechFieldApp extends StatefulWidget {
 
 class _GoldtechFieldAppState extends State<GoldtechFieldApp> {
   late MobileApiService _apiService;
+  late bool _ownsApiService;
 
   @override
   void initState() {
     super.initState();
     const defaultApiUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://localhost:7080');
+    _ownsApiService = widget.apiService == null;
     _apiService = widget.apiService ??
         MobileApiService(
           baseUrl: defaultApiUrl,
-          sessionStorage: const SecureSessionStorage(),
+          sessionStorage: SecureSessionStorage(
+            fallbackTombstoneStore: FileLogoutTombstoneStore.defaultLocation(),
+          ),
         );
   }
 
@@ -48,8 +52,20 @@ class _GoldtechFieldAppState extends State<GoldtechFieldApp> {
   void didUpdateWidget(covariant GoldtechFieldApp oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.apiService != null && widget.apiService != _apiService) {
+      if (_ownsApiService) {
+        _apiService.dispose();
+      }
+      _ownsApiService = false;
       _apiService = widget.apiService!;
     }
+  }
+
+  @override
+  void dispose() {
+    if (_ownsApiService) {
+      _apiService.dispose();
+    }
+    super.dispose();
   }
 
   @override
@@ -147,18 +163,26 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _handleLogout() async {
-    try {
-      await widget.apiService.logout();
-      if (!mounted) return;
-      _onAuthStateChanged();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Sign out failed: $e'),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+    // MobileApiService.logout() synchronously wipes in-memory credentials before
+    // its first await, so AuthGate transitions to LoginScreen immediately.
+    final logoutFuture = widget.apiService.logout();
+    if (mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() {
+        _isRestoringSession = false;
+        _authNoticeMessage = null;
+      });
+    }
+
+    final result = await logoutFuture;
+    if (!mounted || widget.apiService.isAuthenticated || result.superseded) {
+      return;
+    }
+
+    if (!result.remoteRevoked && result.noticeMessage != null) {
+      setState(() {
+        _authNoticeMessage = result.noticeMessage;
+      });
     }
   }
 

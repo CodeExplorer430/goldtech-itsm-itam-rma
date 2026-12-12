@@ -30,8 +30,13 @@ extension MobileApiServiceField on MobileApiService {
       final data = _decodeJsonObject(response, 'asset lookup');
       try {
         return AssetModel.fromJson(data);
-      } catch (e) {
-        throw ApiException(500, 'Malformed Response', 'Invalid AssetView payload: $e', 'malformed_json');
+      } catch (_) {
+        throw const ApiException(
+          500,
+          'Malformed Response',
+          'The server returned an invalid asset lookup payload.',
+          'malformed_json',
+        );
       }
     }
 
@@ -57,8 +62,13 @@ extension MobileApiServiceField on MobileApiService {
       final data = _decodeJsonObject(response, 'asset detail');
       try {
         return AssetModel.fromJson(data);
-      } catch (e) {
-        throw ApiException(500, 'Malformed Response', 'Invalid AssetView payload: $e', 'malformed_json');
+      } catch (_) {
+        throw const ApiException(
+          500,
+          'Malformed Response',
+          'The server returned an invalid asset detail payload.',
+          'malformed_json',
+        );
       }
     }
 
@@ -104,8 +114,13 @@ extension MobileApiServiceField on MobileApiService {
             .map((e) => FieldTaskModel.fromAsset(AssetModel.fromJson(e as Map<String, dynamic>)))
             .toList();
         return FieldTaskPage(items: tasks, nextCursor: nextCursor);
-      } catch (e) {
-        throw ApiException(500, 'Malformed Response', 'Invalid AssetView item in list: $e', 'malformed_json');
+      } catch (_) {
+        throw const ApiException(
+          500,
+          'Malformed Response',
+          'The server returned an invalid asset list item.',
+          'malformed_json',
+        );
       }
     }
 
@@ -142,8 +157,13 @@ extension MobileApiServiceField on MobileApiService {
       }
       try {
         return items.map((e) => AssetInspection.fromJson(e as Map<String, dynamic>)).toList();
-      } catch (e) {
-        throw ApiException(500, 'Malformed Response', 'Invalid AssetInspection item: $e', 'malformed_json');
+      } catch (_) {
+        throw const ApiException(
+          500,
+          'Malformed Response',
+          'The server returned an invalid inspection history item.',
+          'malformed_json',
+        );
       }
     }
 
@@ -173,8 +193,13 @@ extension MobileApiServiceField on MobileApiService {
       }
       try {
         return items.map((e) => AssetHistoryEntry.fromJson(e as Map<String, dynamic>)).toList();
-      } catch (e) {
-        throw ApiException(500, 'Malformed Response', 'Invalid AssetHistory item: $e', 'malformed_json');
+      } catch (_) {
+        throw const ApiException(
+          500,
+          'Malformed Response',
+          'The server returned an invalid asset history item.',
+          'malformed_json',
+        );
       }
     }
 

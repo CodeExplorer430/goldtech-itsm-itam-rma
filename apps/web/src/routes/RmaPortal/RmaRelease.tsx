@@ -24,6 +24,7 @@ import {
   ApiError,
   buildCommandFingerprint,
   formatApiError,
+  isValidUuid,
   PendingCommandKeyState,
   resolvePendingCommandKey,
   shouldRotateCommandKey,
@@ -47,8 +48,11 @@ export const RmaRelease: React.FC = () => {
   const [history, setHistory] = useState<ProductServiceEvent[]>([]);
   const [serviceReport, setServiceReport] = useState<ServiceReport | null>(null);
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const hasInvalidRouteId = !isValidUuid(id);
+  const [isLoading, setIsLoading] = useState(!hasInvalidRouteId);
+  const [errorMessage, setErrorMessage] = useState<string | null>(
+    hasInvalidRouteId ? "Invalid service case identifier." : null
+  );
   const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -65,18 +69,24 @@ export const RmaRelease: React.FC = () => {
   const pendingReleaseKeyRef = useRef<PendingCommandKeyState | null>(null);
 
   const fetchCaseBundle = useCallback(async () => {
-    if (!id) return;
+    if (!isValidUuid(id)) {
+      setCaseDto(null);
+      setErrorMessage("Invalid service case identifier.");
+      setIsLoading(false);
+      return;
+    }
+    const encodedId = encodeURIComponent(id.trim());
     setIsLoading(true);
     setErrorMessage(null);
 
     try {
-      const caseRes = await apiClient<CaseDto>(`/api/v1/product-service-cases/${id}`);
+      const caseRes = await apiClient<CaseDto>(`/api/v1/product-service-cases/${encodedId}`);
       setCaseDto(caseRes.data);
       setTechnicianId(caseRes.data.case.technicianId ?? "");
 
       const [histRes, reportRes] = await Promise.allSettled([
-        apiClient<ServiceHistoryPage>(`/api/v1/product-service-cases/${id}/history?limit=25`),
-        apiClient<ServiceReport>(`/api/v1/product-service-cases/${id}/report`),
+        apiClient<ServiceHistoryPage>(`/api/v1/product-service-cases/${encodedId}/history?limit=25`),
+        apiClient<ServiceReport>(`/api/v1/product-service-cases/${encodedId}/report`),
       ]);
 
       const failedSections: string[] = [];
@@ -139,7 +149,7 @@ export const RmaRelease: React.FC = () => {
     }
 
     const payload: ServiceCommand = { technicianId: trimmedTech };
-    const url = `/api/v1/product-service-cases/${caseDto.case.id}/assign`;
+    const url = `/api/v1/product-service-cases/${encodeURIComponent(caseDto.case.id)}/assign`;
     const fingerprint = buildCommandFingerprint(url, caseDto.case.version, payload);
     const keyState = resolvePendingCommandKey(pendingAssignKeyRef.current, fingerprint);
     pendingAssignKeyRef.current = keyState;
@@ -193,7 +203,7 @@ export const RmaRelease: React.FC = () => {
       recipientReference: trimmedRecipient,
       externalApprovalReference: trimmedApproval,
     };
-    const url = `/api/v1/product-service-cases/${caseDto.case.id}/release`;
+    const url = `/api/v1/product-service-cases/${encodeURIComponent(caseDto.case.id)}/release`;
     const fingerprint = buildCommandFingerprint(url, caseDto.case.version, payload);
     const keyState = resolvePendingCommandKey(pendingReleaseKeyRef.current, fingerprint);
     pendingReleaseKeyRef.current = keyState;
@@ -235,7 +245,7 @@ export const RmaRelease: React.FC = () => {
         <ShieldCheck className="h-10 w-10 text-status-danger" />
         <h2 className="text-base font-bold text-text-primary">Case Not Found or Inaccessible</h2>
         <p className="text-xs text-text-secondary">
-          {errorMessage || `No case found with identifier ${id}.`}
+          {errorMessage || "No matching customer service case was found."}
         </p>
         <Link to="/rma" className={buttonVariants({ variant: "outline", size: "sm" })}>
           Return to RMA Desk
