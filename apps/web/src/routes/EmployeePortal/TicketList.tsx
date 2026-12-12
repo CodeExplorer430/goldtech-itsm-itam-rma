@@ -177,7 +177,7 @@ export const TicketList: React.FC<TicketListProps> = ({
   const activeNextCursor = activeTab === "unassigned" ? unassignedNextCursor : nextCursor;
 
   return (
-    <div className="space-y-4">
+    <div className="w-full space-y-4">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -230,7 +230,7 @@ export const TicketList: React.FC<TicketListProps> = ({
         <div
           role="tablist"
           aria-label="Support request views"
-          className="inline-flex rounded-lg border border-border-default bg-surface-secondary p-1 gap-1"
+          className="inline-flex flex-wrap rounded-lg border border-border-default bg-surface-secondary p-1 gap-1"
         >
           <button
             type="button"
@@ -279,8 +279,8 @@ export const TicketList: React.FC<TicketListProps> = ({
       )}
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center gap-2 bg-surface-pure p-2 rounded-lg border border-border-default">
-        <div className="relative flex-1 w-full">
+      <div className="flex flex-wrap flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-surface-pure p-2 rounded-lg border border-border-default">
+        <div className="relative flex-1 min-w-0 w-full">
           <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-text-secondary" aria-hidden="true" />
           <input
             type="text"
@@ -365,7 +365,7 @@ export const TicketList: React.FC<TicketListProps> = ({
                   <h2 className="text-xs font-semibold text-text-primary line-clamp-2 mb-2">
                     {ticket.title}
                   </h2>
-                  <div className="flex items-center justify-between text-3xs text-text-secondary border-t border-border-default/60 pt-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-3xs text-text-secondary border-t border-border-default/60 pt-2">
                     <div className="flex items-center gap-2">
                       <span className="px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
                         {CHANNEL_LABELS[ticket.sourceChannel] ?? ticket.sourceChannel}
@@ -433,7 +433,7 @@ export const TicketList: React.FC<TicketListProps> = ({
                         <td className="px-4 py-2">
                           <Link
                             to={`/tickets/${ticket.id}`}
-                            className="font-medium text-text-primary hover:text-brand-primary block truncate max-w-sm focus:outline-none focus:ring-2 focus:ring-focus-ring rounded"
+                            className="font-medium text-text-primary hover:text-brand-primary block truncate max-w-xs md:max-w-md xl:max-w-xl focus:outline-none focus:ring-2 focus:ring-focus-ring rounded"
                           >
                             {ticket.title}
                           </Link>

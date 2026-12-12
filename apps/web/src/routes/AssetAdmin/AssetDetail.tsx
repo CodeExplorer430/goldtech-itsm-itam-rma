@@ -285,7 +285,7 @@ export const AssetDetail: React.FC = () => {
   const validToken = isAssetAdmin && isValidQrToken(asset.qrToken) ? asset.qrToken : null;
 
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="w-full space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -310,7 +310,7 @@ export const AssetDetail: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <Button
             variant="ghost"
             size="sm"
@@ -345,9 +345,9 @@ export const AssetDetail: React.FC = () => {
       )}
 
       {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Left 2 Columns */}
-        <div className="lg:col-span-2 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left 8 Columns */}
+        <div className="lg:col-span-8 space-y-5">
           {/* Core Asset Specifications */}
           <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
@@ -438,17 +438,19 @@ export const AssetDetail: React.FC = () => {
           />
         </div>
 
-        <AssetSidebarCards
-          asset={asset}
-          isAssetAdmin={isAssetAdmin}
-          validToken={validToken}
-          qrDataUrl={qrDataUrl}
-          technicalReport={technicalReport}
-          technicalNotice={technicalNotice}
-          componentsCount={components.length}
-          inspectionsCount={inspections.length}
-          changesCount={componentChanges.length}
-        />
+        <div className="lg:col-span-4">
+          <AssetSidebarCards
+            asset={asset}
+            isAssetAdmin={isAssetAdmin}
+            validToken={validToken}
+            qrDataUrl={qrDataUrl}
+            technicalReport={technicalReport}
+            technicalNotice={technicalNotice}
+            componentsCount={components.length}
+            inspectionsCount={inspections.length}
+            changesCount={componentChanges.length}
+          />
+        </div>
       </div>
     </div>
   );

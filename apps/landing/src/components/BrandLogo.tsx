@@ -2,30 +2,25 @@ import { cn } from "../lib/cn";
 
 type BrandLogoVariant = "auth" | "sidebar" | "landing";
 
-const variants: Record<BrandLogoVariant, { frame: string; image: string }> = {
-  auth: {
-    frame: "h-[148px] w-[300px] bg-transparent",
-    image: "size-[232px]",
-  },
-  sidebar: {
-    frame: "h-[112px] w-full bg-transparent",
-    image: "size-[196px]",
-  },
-  landing: {
-    frame: "h-[82px] w-[200px] bg-transparent",
-    image: "size-[136px]",
-  },
+const variants: Record<BrandLogoVariant, string> = {
+  auth: "h-16",
+  sidebar: "h-14",
+  landing: "h-11 sm:h-12",
 };
 
 export function BrandLogo({ variant, className }: { variant: BrandLogoVariant; className?: string }) {
-  const styles = variants[variant];
-
   return (
-    <span className={cn("relative block shrink-0 overflow-hidden", styles.frame, className)}>
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center [:root[data-theme='dark']_&]:rounded-md [:root[data-theme='dark']_&]:bg-white/95 [:root[data-theme='dark']_&]:px-2 [:root[data-theme='dark']_&]:py-1",
+        variants[variant],
+        className
+      )}
+    >
       <img
         src="/brand/goldtech-logo.png"
         alt="Goldtech International Distributors, Inc."
-        className={cn("absolute top-1/2 left-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain", styles.image)}
+        className="h-full w-auto object-contain"
       />
     </span>
   );

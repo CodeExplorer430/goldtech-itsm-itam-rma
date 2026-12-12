@@ -229,7 +229,7 @@ export const TicketCreate: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="w-full space-y-5">
       <div className="flex items-center gap-3">
         <Link
           to="/"
@@ -259,7 +259,7 @@ export const TicketCreate: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 xl:col-span-8 space-y-4 rounded-xl border border-border-default bg-surface-pure p-5 sm:p-6"
+          className="lg:col-span-8 xl:col-span-8 space-y-4 rounded-xl border border-border-default bg-surface-pure p-5 sm:p-6"
         >
           <TicketIntakeFields
             title={title}
@@ -312,7 +312,7 @@ export const TicketCreate: React.FC = () => {
           )}
 
           {/* Action Controls */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-default">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border-default">
             <Link to="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
               Cancel
             </Link>
@@ -330,7 +330,7 @@ export const TicketCreate: React.FC = () => {
         </form>
 
         {/* Right Context & AI Boundary Column */}
-        <aside className="lg:col-span-5 xl:col-span-4 space-y-4">
+        <aside className="lg:col-span-4 xl:col-span-4 space-y-4">
           <div className="rounded-xl border border-border-default bg-surface-pure p-4 space-y-2.5 text-xs">
             <h2 className="text-xs font-bold text-text-primary">Requester Context</h2>
             <dl className="space-y-1.5 text-text-secondary">

@@ -140,7 +140,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
   };
 
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="w-full space-y-5">
       <div>
         <div className="flex items-center gap-2">
           <PhoneCall className="h-5 w-5 text-brand-primary" aria-hidden="true" />
@@ -150,18 +150,6 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
           Log an employee support request received by phone, VoIP, Viber, or walk-in.
         </p>
       </div>
-
-      {!submittedTicket && (
-        <div
-          role="note"
-          className="flex items-start gap-2 rounded-lg border border-brand-primary/20 bg-surface-secondary p-3 text-xs text-text-secondary"
-        >
-          <Info className="h-4 w-4 shrink-0 text-brand-primary mt-0.5" aria-hidden="true" />
-          <span>
-            Check existing requests before recording a duplicate; retries are protected automatically.
-          </span>
-        </div>
-      )}
 
       {errorMsg && (
         <div
@@ -173,6 +161,8 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
         </div>
       )}
 
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-8">
       {submittedTicket ? (
         <div className="rounded-xl border border-status-success/30 bg-status-success/5 p-6 space-y-4">
           <div className="text-center space-y-1.5">
@@ -389,7 +379,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-default">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border-default">
             <Button
               type="button"
               variant="outline"
@@ -411,6 +401,40 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
           </div>
         </form>
       )}
+        </div>
+
+        <aside className="lg:col-span-4 space-y-4">
+          {!submittedTicket && (
+            <div
+              role="note"
+              className="flex items-start gap-2 rounded-xl border border-brand-primary/20 bg-surface-secondary p-4 text-xs text-text-secondary leading-relaxed"
+            >
+              <Info className="h-4 w-4 shrink-0 text-brand-primary mt-0.5" aria-hidden="true" />
+              <span>
+                Check existing requests before recording a duplicate; retries are protected automatically.
+              </span>
+            </div>
+          )}
+
+          <div className="rounded-xl border border-border-default bg-surface-pure p-4 space-y-2.5 text-xs">
+            <h2 className="text-xs font-bold text-text-primary">Intake Context</h2>
+            <dl className="space-y-1.5 text-text-secondary">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-medium">Recorded by</dt>
+                <dd className="font-semibold text-text-primary truncate">
+                  {session?.username || session?.id.slice(0, 8)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-medium">Selected channel</dt>
+                <dd className="font-medium text-text-primary truncate">
+                  {CHANNEL_LABELS[channel]}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 };

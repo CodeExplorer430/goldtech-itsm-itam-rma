@@ -17,11 +17,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   if (variant === "auth") {
     return (
       <div className={clsx("flex flex-col items-center gap-2", className)}>
-        <div className="brand-logo-frame relative h-16 w-48 flex items-center justify-center overflow-hidden">
+        <div className="brand-logo-frame inline-flex items-center justify-center shrink-0">
           <img
             src="/brand/goldtech-logo.png"
             alt="Goldtech International Distributors, Inc."
-            className="h-full w-full object-contain"
+            className="h-14 sm:h-16 w-auto object-contain"
           />
         </div>
         {showSubtitle && (
@@ -36,11 +36,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   if (variant === "sidebar") {
     return (
       <div className={clsx("flex items-center gap-2.5 px-3 py-2", className)}>
-        <div className="brand-logo-frame relative h-8 w-28 shrink-0 overflow-hidden">
+        <div className="brand-logo-frame inline-flex items-center shrink-0">
           <img
             src="/brand/goldtech-logo.png"
             alt="Goldtech"
-            className="h-full w-full object-contain"
+            className="h-10 w-auto object-contain"
           />
         </div>
       </div>
@@ -50,11 +50,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   // Default "header" variant
   return (
     <div className={clsx("flex items-center gap-2.5", className)}>
-      <div className="brand-logo-frame relative h-8 w-28 shrink-0 overflow-hidden">
+      <div className="brand-logo-frame inline-flex items-center shrink-0">
         <img
           src="/brand/goldtech-logo.png"
           alt="Goldtech International Distributors"
-          className="h-full w-full object-contain"
+          className="h-9 sm:h-10 w-auto object-contain"
         />
       </div>
       <div className="hidden sm:block border-l border-border-default pl-2.5">

@@ -250,7 +250,7 @@ export const RmaRelease: React.FC = () => {
   const canRelease = isServiceStaff && svcCase.status === "Assessed";
 
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="w-full space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -278,7 +278,7 @@ export const RmaRelease: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <Button
             variant="ghost"
             size="sm"
@@ -313,9 +313,9 @@ export const RmaRelease: React.FC = () => {
       )}
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Left 2 Columns: Intake, Assessment, Actions, History */}
-        <div className="lg:col-span-2 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left 8 Columns: Intake, Assessment, Actions, History */}
+        <div className="lg:col-span-8 space-y-5">
           {/* Intake & Product Details */}
           <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
@@ -444,7 +444,7 @@ export const RmaRelease: React.FC = () => {
           <RmaHistoryPanel history={history} />
         </div>
 
-        <div>
+        <div className="lg:col-span-4">
           <RmaPrintableReportCard caseDto={caseDto} serviceReport={serviceReport} />
         </div>
       </div>

@@ -56,11 +56,11 @@ export const LoginForm: React.FC = () => {
         </button>
       </div>
 
-      <div className="relative z-10 w-full max-w-5xl grid items-center gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(380px,440px)] lg:gap-12">
+      <div className="relative z-10 w-full max-w-6xl grid items-center gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(380px,460px)] lg:gap-12">
         {/* Left architectural context column on desktop */}
         <section className="auth-hero-copy hidden lg:flex flex-col justify-between text-white pr-4">
           <div>
-            <div className="inline-flex items-center gap-2.5 rounded-xl bg-white/95 px-3.5 py-2 shadow-sm">
+            <div className="brand-logo-surface inline-flex items-center rounded-xl bg-white/95 px-4 py-2.5 shadow-sm ring-1 ring-white/30">
               <BrandLogo variant="auth" />
             </div>
             <p className="mt-8 text-4xl font-semibold tracking-[-0.03em] leading-[1.08] text-balance text-white">
@@ -86,7 +86,7 @@ export const LoginForm: React.FC = () => {
         {/* Right elevated sign-in card */}
         <div className="auth-card-enter mx-auto w-full max-w-md rounded-2xl bg-surface-pure/96 backdrop-blur-md p-6 sm:p-8 shadow-[0_24px_60px_rgba(4,16,30,0.45)] border border-border-default/60">
           <div className="flex flex-col items-center text-center mb-6">
-            <div className="lg:hidden">
+            <div className="lg:hidden brand-logo-surface inline-flex items-center rounded-xl bg-white/95 px-4 py-2.5 shadow-sm ring-1 ring-white/30">
               <BrandLogo variant="auth" />
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-text-primary leading-tight mt-3 lg:mt-0">

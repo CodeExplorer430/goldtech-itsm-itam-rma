@@ -155,7 +155,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       heading: "Summary",
-      items: [{ to: "/reports", label: "Service Summary", icon: BarChart3 }],
+      items: [{ to: "/reports", label: "Reports & Analytics", icon: BarChart3 }],
     },
   ];
 

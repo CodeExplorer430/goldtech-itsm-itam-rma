@@ -171,9 +171,15 @@ table,
 }
 
 :root[data-theme="dark"] .brand-logo-frame {
-  background-color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.96);
   border-radius: 0.375rem;
-  padding: 0.125rem 0.375rem;
+  padding: 0.25rem 0.5rem;
+}
+
+:root[data-theme="dark"] .brand-logo-surface .brand-logo-frame {
+  background-color: transparent;
+  border-radius: 0;
+  padding: 0;
 }
 
 /* Login architectural hero & crisp Operate-mode transitions (zero inline styles for strict CSP) */

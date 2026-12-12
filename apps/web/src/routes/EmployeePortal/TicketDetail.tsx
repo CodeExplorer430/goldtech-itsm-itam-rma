@@ -224,8 +224,8 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
   );
 
   return (
-    <div className="max-w-5xl space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="w-full space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           to="/"
           className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring rounded"
@@ -266,6 +266,8 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
         </div>
       )}
 
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-8 space-y-5">
       {/* Support Request Details Card */}
       <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default pb-3">
@@ -302,7 +304,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
           <div>
             <span className="text-3xs uppercase font-semibold text-text-secondary block">
               Reported By
@@ -435,9 +437,10 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
           )}
         </div>
       )}
+        </div>
 
-      {/* Activity Log */}
-      <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
+        {/* Activity Log */}
+        <div className="lg:col-span-4 rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
           <FileText className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Activity Log</span>
@@ -451,7 +454,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
               const eventDisplay = getTicketEventDisplay(event, canReadTechnical);
               return (
                 <div key={event.id} className="relative text-xs space-y-0.5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="font-semibold text-brand-primary">{event.action}</span>
                     <span className="font-mono text-3xs text-text-secondary">
                       by {event.actorId.slice(0, 8)}... at {new Date(event.at).toLocaleString()}
@@ -485,6 +488,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
             </Button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

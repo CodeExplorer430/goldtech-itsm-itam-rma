@@ -122,7 +122,7 @@ export const AssetCreate: React.FC = () => {
   };
 
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="w-full space-y-5">
       {/* Header */}
       <div className="flex items-center gap-3">
         <Link to="/assets" aria-label="Back to Asset Catalog" className="text-text-secondary hover:text-text-primary">
@@ -158,22 +158,13 @@ export const AssetCreate: React.FC = () => {
         </div>
       )}
 
-      {/* Registration Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6"
-      >
-        <div className="rounded-lg border border-brand-primary/20 bg-surface-secondary p-3.5 text-xs text-text-secondary space-y-1">
-          <div className="flex items-center gap-1.5 font-semibold text-text-primary">
-            <ShieldAlert className="h-3.5 w-3.5 text-brand-primary" />
-            <span>Authoritative Asset Identifiers</span>
-          </div>
-          <p className="text-3xs leading-relaxed">
-            Service tags and QR tokens are generated automatically when the asset is registered.
-          </p>
-        </div>
-
-        {/* Description & Condition */}
+      {/* Registration Form & Context */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-8 space-y-4 rounded-xl border border-border-default bg-surface-pure p-5 sm:p-6"
+        >
+          {/* Description & Condition */}
         <div className="space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-1.5">
             <HardDrive className="h-3.5 w-3.5" />
@@ -282,7 +273,7 @@ export const AssetCreate: React.FC = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-default">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border-default">
           <Link to="/assets" className={buttonVariants({ variant: "outline", size: "sm" })}>
             Cancel
           </Link>
@@ -298,6 +289,19 @@ export const AssetCreate: React.FC = () => {
           </Button>
         </div>
       </form>
+
+        <aside className="lg:col-span-4 space-y-4">
+          <div className="rounded-xl border border-brand-primary/20 bg-surface-secondary p-4 text-xs text-text-secondary space-y-1.5">
+            <div className="flex items-center gap-1.5 font-semibold text-text-primary">
+              <ShieldAlert className="h-3.5 w-3.5 text-brand-primary shrink-0" />
+              <span>Authoritative Asset Identifiers</span>
+            </div>
+            <p className="text-3xs leading-relaxed">
+              Service tags and QR tokens are generated automatically when the asset is registered.
+            </p>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 };
