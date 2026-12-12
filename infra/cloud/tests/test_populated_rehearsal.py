@@ -287,6 +287,9 @@ class PopulatedRehearsalTests(unittest.TestCase):
             return orig_run(cmd, *args, **kwargs)
 
         with patch.object(rehearsal.barrier, 'db_advisory_lock', return_value=nullcontext()), \
+                patch.object(rehearsal.backup, '_postgres_tools', return_value={
+                    'pg_dump': '/bin/pg_dump', 'pg_dumpall': '/bin/pg_dumpall', 'psql': '/bin/psql',
+                }), \
                 patch.object(rehearsal.subprocess, 'run', side_effect=fake_run), \
                 patch.object(rehearsal.release, '_owner_sql_runner', return_value=fake_exec_sql), \
                 patch.object(rehearsal.release, 'repo_migrations', return_value=list(migrations) + missing), \
