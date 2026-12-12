@@ -93,20 +93,24 @@ class QualificationTests(unittest.TestCase):
         options = {'provider': 'groq', 'model': 'openai/gpt-oss-20b', 'temperature': 0, 'token_parameter': 'max_completion_tokens',
                    'max_completion_tokens': 1024, 'reasoning_effort': 'low', 'reasoning_format': None,
                    'response_format': {'type': 'json_schema', 'json_schema': {'name': 'draft', 'strict': True, 'schema': schema}},
-                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v6'}
-        opt_digest = 'b35fec027968a11f50f1ddb25f41e46409c1204390100a2af8e05b562ca33a93'
+                   'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v7'}
+        opt_digest = '280556c5dc62f1383a3fb0b1a17f678ef7fbfa848ef69e9b0fcf23df4716704f'
         self.assertEqual(opt_digest, binding.options_sha256(options))
+        qwen_high = {'provider': 'groq', 'model': 'qwen/qwen3.8-27b', 'temperature': 0, 'token_parameter': 'max_completion_tokens',
+                     'max_completion_tokens': 2048, 'reasoning_effort': 'high', 'reasoning_format': 'hidden',
+                     'response_format': {'type': 'json_object'}, 'edit_policy': 'bounded', 'safety_policy_version': 'bounded-v7'}
+        self.assertEqual('18d36b23a163284661bce1a3a4dd4e4036e99448ee00b5e9845ba0ea553e28d5', binding.options_sha256(qwen_high))
         for field, value in (('reasoning_format', 'hidden'), ('reasoning_effort', 'high'), ('max_completion_tokens', 2048)):
             with self.subTest(option=field):
                 self.assertNotEqual(opt_digest, binding.options_sha256({**options, field: value}))
         record = {'schema': 1, 'status': 'accepted', '_comment': 'x', 'provider': 'groq', 'model_id': 'openai/gpt-oss-20b',
                   'model_version_evidence': 'unavailable', 'prompt_sha256': 'a' * 64, 'options_sha256': 'b' * 64, 'corpus_version': 1,
-                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v6', 'evidence_report_sha256': 'd' * 64,
+                  'corpus_sha256': 'c' * 64, 'safety_policy_version': 'bounded-v7', 'evidence_report_sha256': 'd' * 64,
                   'reviewers': [{'name_as_recorded': 'Reviewer \u00c9', 'role': 'factual_review', 'date': '2026-01-02'},
                                 {'name_as_recorded': 'Reviewer B', 'role': 'usefulness_review', 'date': '2026-01-03'}],
                   'owner_acceptance_url': 'https://github.com/CodeExplorer430/goldtech-itsm-itam-rma/issues/43#issuecomment-7543726298',
                   'binding_sha256': '0' * 64}
-        digest = '636c16f9bacf72bb42fccd18c899c8c81c3e98208d823891ffa65c8032be3cdb'
+        digest = 'dbc7a39bb9d35e0aafe1c54a8d8d9255ec68c2e2436839c5ff630b6726face33'
         self.assertEqual(digest, binding.binding_sha256(record))
         self.assertEqual(digest, binding.binding_sha256({**record, 'status': 'inactive', '_comment': 'y', 'binding_sha256': digest}))
         for field, value in (('provider', 'ollama'), ('model_id', 'other'), ('corpus_version', 2), ('safety_policy_version', 'punctuation-v1'),

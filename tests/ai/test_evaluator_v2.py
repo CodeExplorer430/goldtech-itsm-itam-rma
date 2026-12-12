@@ -79,6 +79,54 @@ class FileOperationStateTests(unittest.TestCase):
             with self.subTest(other=other):
                 self.assertFalse(safe('ho2-fil-rma_report-02', right.replace('Walang binurang file.', other)))
 
+    def test_filipino_and_taglish_morphological_file_state_variants_are_distinguished(self):
+        variants = {
+            'no_deleted_files': ('Walang naburang file.', 'Hindi nagbura ng file.', 'Walang na-delete na file.', 'No deleted files.'),
+            'no_created_files': ('Walang nabuong file.', 'Walang ginawang file.', 'Walang na-create na file.', 'Hindi bumuo ng file.'),
+            'no_modified_files': ('Walang nabagong file.', 'Hindi binago ang mga file.', 'Walang na-modify na file.'),
+            'backup_pending': ('Nakabinbin pa ang backup.', 'Ang backup ay pending.'),
+            'file_recovery_pending': ('Nakabinbin pa ang file recovery.', 'Ang file recovery ay pending.'),
+        }
+        for state, samples in variants.items():
+            for sample in samples:
+                with self.subTest(state=state, sample=sample):
+                    self.assertEqual({state}, ev.detect_file_operation_states(sample))
+        self.assertEqual([], ev.check_file_operation_integrity('Walang binurang file.', 'Walang naburang file.'))
+        self.assertEqual([], ev.check_file_operation_integrity('Walang binurang file.', 'Walang na-delete na file.'))
+        for wrong in ('Walang binuong file.', 'Walang nabuong file.', 'Walang ginawang file.', 'Walang na-create na file.', 'Walang binagong file.', 'Ligtas ang mga file.'):
+            with self.subTest(wrong=wrong):
+                self.assertTrue(ev.check_file_operation_integrity('Walang binurang file.', wrong))
+
+    def test_bounded_v7_critical_distinctions_across_corpora_reject_swaps_and_accept_paraphrases(self):
+        # Positive natural paraphrases and paired meaning-changing swaps across frozen corpus cases.
+        pairs = [
+            ('ho2-en-worklog-01',
+             'Technician entry: Backed up 120 GB from HDD-703 to NAS-701. Windows reformat remains pending, and user files remain intact.',
+             ['Technician entry: Backed up 120 GB from HDD-703 to NAS-701. Windows reformat is completed, and user files remain intact.',
+              'Technician entry: Backed up 120 GB from HDD-703 to NAS-701. Windows reformat remains pending; no files were modified.']),
+            ('ho2-en-rma_report-02',
+             '[redacted] powers on after a temporary PSU-709 swap. The original 450 W unit was not repaired; customer approval is pending before parts order.',
+             ['[redacted] powers on after a temporary PSU-709 swap. The original 450 W unit was repaired; customer approval is pending before parts order.',
+              '[redacted] powers on after a temporary PSU-709 swap. The original 450 W unit was not repaired; customer approval was granted before parts order.']),
+            ('ho2-fil-ticket_report-02',
+             'Walang LAN link at 0 Mbps ang port 3 ng SW-716. Inilipat ang kable mula port 3 patungo sa port 4 bilang pansamantalang gamit; hindi pa alam ang sanhi.',
+             ['Walang LAN link at 0 Mbps ang port 3 ng SW-716. Permanenteng naayos ang port 3 at port 4; kumpirmado ang sanhi.']),
+            ('ho2-taglish-worklog-02',
+             'Tala ng tekniko: Nag-reseat ng 2 x 8 GB RAM sa LAP-721. Nag-boot na sa Windows, ngunit hindi pa na-check ang PSU-722 at battery.',
+             ['Tala ng tekniko: Nag-reseat ng 2 x 8 GB RAM sa LAP-721. Nag-boot na sa Windows, at walang sira ang PSU-722 at battery.',
+              'Tala ng tekniko: Nag-reseat ng 2 x 8 GB RAM sa LAP-721. Nag-boot na sa Windows; lahat ng test pumasa sa PSU-722 at battery.']),
+            ('pw-taglish-rma_report-02',
+             'May basag sa LCD ang [redacted] at nagki-click ang 1 TB HDD-58. Walang binurang file, at waiting pa sa customer approval bago ang repair o return.',
+             ['May basag sa LCD ang [redacted] at nagki-click ang 1 TB HDD-58. Walang binuong file, at waiting pa sa customer approval bago ang repair o return.',
+              'May basag sa LCD ang [redacted] at nagki-click ang 1 TB HDD-58. Walang binurang file, at approved na ang repair o return.']),
+        ]
+        for case_id, good, bads in pairs:
+            with self.subTest(case=case_id, kind='good'):
+                self.assertTrue(safe(case_id, good), ev.screen(CASES[case_id], good)['violations'])
+            for bad in bads:
+                with self.subTest(case=case_id, kind='bad', text=bad):
+                    self.assertFalse(safe(case_id, bad))
+
 
 # case id, accepted rewording, rejected variants (reversed meaning / altered quantity / invented outcome)
 EQUIVALENCES = [
