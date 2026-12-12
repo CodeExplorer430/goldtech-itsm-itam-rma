@@ -8,11 +8,16 @@ route {
 		-Server
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
+		?X-Frame-Options DENY
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		?Cache-Control no-store
 	}
 	handle /api/* {
+		header ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		reverse_proxy api:8080 {
 			header_up -Forwarded
 			header_up -X-Forwarded-For
+			header_up X-Forwarded-For {remote_host}
 			header_up -X-Forwarded-Port
 			header_up X-Forwarded-Proto https
 			header_up X-Forwarded-Host {$STAGING_HOST}
@@ -21,9 +26,11 @@ route {
 		}
 	}
 	handle /health/* {
+		header ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		reverse_proxy api:8080 {
 			header_up -Forwarded
 			header_up -X-Forwarded-For
+			header_up X-Forwarded-For {remote_host}
 			header_up -X-Forwarded-Port
 			header_up -X-Correlation-ID
 			header_up X-Forwarded-Proto https
@@ -32,12 +39,15 @@ route {
 		}
 	}
 	handle /manifests/* {
+		header ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		reverse_proxy landing:8080
 	}
 	handle_path /showcase/* {
+		header ?Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'"
 		reverse_proxy landing:8080
 	}
 	handle {
+		header ?Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'"
 		reverse_proxy web:8080
 	}
 }

@@ -57,12 +57,34 @@ class ComposePolicy(unittest.TestCase):
         self.assertIsNotNone(match)
         proxy = match.group(1)
         for directive in ('header_up -Forwarded', 'header_up -X-Forwarded-For',
+                          'header_up X-Forwarded-For {remote_host}',
                           'header_up -X-Forwarded-Port', 'header_up -X-Correlation-ID',
                           'header_up X-Forwarded-Proto https',
                           'header_up X-Forwarded-Host {$STAGING_HOST}',
                           'header_up Host {$STAGING_HOST}'):
             with self.subTest(directive=directive):
                 self.assertIn(directive, proxy)
+
+    def test_api_proxy_sets_authoritative_forwarded_for_and_gateway_emits_security_headers(self):
+        routes = (ROOT / 'infra/staging/routes.caddy').read_text()
+        api_match = re.search(r'handle /api/\* \{(.*?)\n\s*\}', routes, re.DOTALL)
+        self.assertIsNotNone(api_match)
+        api_proxy = api_match.group(1)
+        for directive in ('header_up -Forwarded', 'header_up -X-Forwarded-For',
+                          'header_up X-Forwarded-For {remote_host}',
+                          'header_up X-Forwarded-Proto https',
+                          'header_up X-Forwarded-Host {$STAGING_HOST}'):
+            with self.subTest(directive=directive):
+                self.assertIn(directive, api_proxy)
+        for header_line in (
+            '?X-Frame-Options DENY',
+            '?Permissions-Policy "camera=(), microphone=(), geolocation=()"',
+            '?Cache-Control no-store',
+            'header ?Content-Security-Policy "default-src \'none\'; frame-ancestors \'none\'"',
+            "frame-ancestors 'none'",
+        ):
+            with self.subTest(header_line=header_line):
+                self.assertIn(header_line, routes)
 
     def test_database_is_internal_and_migrations_explicit(self):
         self.assertTrue(self.config['networks']['database']['internal'])

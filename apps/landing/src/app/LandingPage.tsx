@@ -10,7 +10,8 @@ import { ApplicationCarousel } from "../components/ApplicationCarousel";
 import { BrandLogo } from "../components/BrandLogo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useReveal } from "../hooks/useReveal";
-import { fetchReleaseManifest, getArtifact, isSafeDistributionUrl } from "../services/releaseManifest";
+import { resolvePortalUrl } from "../lib/portalUrl";
+import { fetchReleaseManifest, getArtifact } from "../services/releaseManifest";
 import { ReleaseManifest } from "../types/release";
 import {
   DEMO_DISCLAIMER,
@@ -21,8 +22,11 @@ import {
   WORKFLOW_STEPS,
 } from "./landingContent";
 
-const RAW_PORTAL_URL = (import.meta.env.VITE_PORTAL_URL || "").trim();
-const PORTAL_URL = isSafeDistributionUrl(RAW_PORTAL_URL) ? RAW_PORTAL_URL : "https://localhost:5173";
+const PORTAL_URL = resolvePortalUrl(import.meta.env.VITE_PORTAL_URL, {
+  isDev: import.meta.env.DEV,
+  approvedOriginsRaw: import.meta.env.VITE_APPROVED_PORTAL_ORIGINS,
+  devFallback: import.meta.env.DEV ? "https://localhost:5173" : undefined,
+});
 
 function LandingBackground() {
   return (
@@ -48,7 +52,13 @@ export function LandingPage() {
   const hqReveal = useReveal<HTMLElement>();
 
   useEffect(() => {
-    fetchReleaseManifest().then(setManifest);
+    const controller = new AbortController();
+    fetchReleaseManifest("/manifests/releases.json", { signal: controller.signal }).then((next) => {
+      if (!controller.signal.aborted) {
+        setManifest(next);
+      }
+    });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {

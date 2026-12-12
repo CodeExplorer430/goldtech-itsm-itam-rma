@@ -20,15 +20,86 @@ class ReleaseTests(unittest.TestCase):
     def test_staging_requires_reviewers_and_prevents_self_review(self):
         rule = dict(type='required_reviewers', prevent_self_review=True,
                     reviewers=[dict(type='User', reviewer=dict(id=123))])
-        self.release.validate_environment(dict(name='staging', protection_rules=[rule]))
+        policy = dict(protected_branches=False, custom_branch_policies=True)
+        main_only = [dict(name='main', type='branch')]
+        valid_env = dict(name='staging', can_admins_bypass=False,
+                         protection_rules=[rule], deployment_branch_policy=policy)
+        self.release.validate_environment(valid_env, branch_policies=main_only)
         for metadata in [dict(), dict(name='staging'), dict(name='staging', protection_rules=[]),
-                         dict(name='production', protection_rules=[rule])]:
+                         dict(name='production', can_admins_bypass=False, protection_rules=[rule],
+                              deployment_branch_policy=policy)]:
             with self.assertRaises(ValueError):
-                self.release.validate_environment(metadata)
+                self.release.validate_environment(metadata, branch_policies=main_only)
         for change in [dict(reviewers=[]), dict(reviewers=None), dict(prevent_self_review=False),
                        dict(prevent_self_review='true'), dict(type='wait_timer')]:
             with self.assertRaises(ValueError):
-                self.release.validate_environment(dict(name='staging', protection_rules=[rule | change]))
+                self.release.validate_environment(
+                    valid_env | dict(protection_rules=[rule | change]),
+                    branch_policies=main_only,
+                )
+
+    def test_staging_rejects_admin_bypass_and_non_main_branch_policies(self):
+        rule = dict(type='required_reviewers', prevent_self_review=True,
+                    reviewers=[dict(type='User', reviewer=dict(id=123))])
+        policy = dict(protected_branches=False, custom_branch_policies=True)
+        valid_env = dict(name='staging', can_admins_bypass=False,
+                         protection_rules=[rule], deployment_branch_policy=policy)
+        main_only = [dict(name='main', type='branch')]
+        for bad_bypass in (True, None, 'false', 0):
+            with self.subTest(can_admins_bypass=bad_bypass), self.assertRaisesRegex(ValueError, 'bypass'):
+                self.release.validate_environment(valid_env | dict(can_admins_bypass=bad_bypass),
+                                                  branch_policies=main_only)
+        for bad_policy in (
+            None,
+            dict(protected_branches=True, custom_branch_policies=False),
+            dict(protected_branches=False, custom_branch_policies=False),
+            dict(protected_branches=True, custom_branch_policies=True),
+        ):
+            with self.subTest(deployment_branch_policy=bad_policy), self.assertRaisesRegex(ValueError, 'branch'):
+                self.release.validate_environment(valid_env | dict(deployment_branch_policy=bad_policy),
+                                                  branch_policies=main_only)
+        for bad_branches in (
+            None,
+            [],
+            [dict(name='develop', type='branch')],
+            [dict(name='release/*', type='branch')],
+            [dict(name='*', type='branch')],
+            [dict(name='main', type='tag')],
+            [dict(name='main', type='branch'), dict(name='staging', type='branch')],
+        ):
+            with self.subTest(branch_policies=bad_branches), self.assertRaisesRegex(ValueError, 'main'):
+                self.release.validate_environment(valid_env, branch_policies=bad_branches)
+
+    def test_gate_fetches_and_enforces_deployment_branch_policies(self):
+        rule = dict(type='required_reviewers', prevent_self_review=True,
+                    reviewers=[dict(type='User', reviewer=dict(id=123))])
+        valid_env = dict(
+            name='staging',
+            can_admins_bypass=False,
+            protection_rules=[rule],
+            deployment_branch_policy=dict(protected_branches=False, custom_branch_policies=True),
+        )
+        base = 'https://api.github.com/repos/' + self.release.REPO + '/environments/staging'
+        with patch.dict('os.environ', GH_TOKEN='synthetic-token'), \
+                patch.object(self.release, 'verify_main') as verify_main, \
+                patch.object(self.release, 'request', side_effect=[
+                    valid_env,
+                    dict(branch_policies=[dict(name='develop', type='branch')]),
+                ]) as network:
+            with self.assertRaisesRegex(ValueError, 'main'):
+                self.release.gate('a' * 40)
+            verify_main.assert_not_called()
+            self.assertEqual(2, network.call_count)
+            self.assertEqual(base + '/deployment-branch-policies', network.call_args_list[1].args[0])
+
+        with patch.dict('os.environ', GH_TOKEN='synthetic-token'), \
+                patch.object(self.release, 'verify_main') as verify_main, \
+                patch.object(self.release, 'request', side_effect=[
+                    valid_env,
+                    dict(branch_policies=[dict(name='main', type='branch')]),
+                ]):
+            self.release.gate('a' * 40)
+            verify_main.assert_called_once_with('a' * 40, 'synthetic-token')
 
     def test_free_render_blueprint_does_not_claim_platform_ip_restriction(self):
         blueprint = (Path(__file__).parents[1] / 'render.yaml').read_text()
@@ -235,11 +306,43 @@ class ReleaseTests(unittest.TestCase):
                 patch.object(self.release.time, 'sleep'):
             self.assertEqual({'ok': True}, self.release.request('https://api.example/x'))
             self.assertEqual(2, opener.open.call_count)
+            self.assertEqual(self.release.CONTROL_PLANE_TIMEOUT_SECONDS, opener.open.call_args.kwargs['timeout'])
             opener.open.reset_mock()
             opener.open.side_effect = urllib.error.URLError('timeout')
             with self.assertRaises(urllib.error.URLError):
-                self.release.request('https://api.example/x', data={'k': 'v'})
+                self.release.request('https://api.example/x', data={'k': 'v'},
+                                     timeout=self.release.ARTIFACT_UPLOAD_TIMEOUT_SECONDS)
             self.assertEqual(1, opener.open.call_count)
+            self.assertEqual(self.release.ARTIFACT_UPLOAD_TIMEOUT_SECONDS, opener.open.call_args.kwargs['timeout'])
+
+    def test_request_enforces_limit_plus_one_truncation_detection(self):
+        from unittest.mock import MagicMock
+        limit = self.release.MAX_RESPONSE_BYTES
+        resp = MagicMock()
+        resp.__enter__.return_value = resp
+        resp.__exit__.return_value = False
+        resp.headers = {'Content-Type': 'application/octet-stream'}
+        resp.read.return_value = b'a' * (limit + 1)
+        opener = MagicMock()
+        opener.open.return_value = resp
+        with patch.object(self.release.urllib.request, 'build_opener', return_value=opener):
+            with self.assertRaisesRegex(ValueError, 'exceeded'):
+                self.release.request('https://api.example/oversized')
+            resp.read.assert_called_once_with(limit + 1)
+            self.assertEqual(1, opener.open.call_count)
+
+            resp.read.reset_mock()
+            resp.read.return_value = b'b' * limit
+            payload = self.release.request('https://api.example/exact-limit')
+            self.assertEqual(limit, len(payload))
+            resp.read.assert_called_once_with(limit + 1)
+
+    def test_staging_deploy_workflow_pins_aligned_upload_artifact_and_guards_portal_url(self):
+        root = Path(__file__).resolve().parents[3]
+        workflow = (root / '.github/workflows/staging-deploy.yml').read_text()
+        self.assertIn('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', workflow)
+        self.assertNotIn('ea165f8d65b6e75b540449e92b4886f43607fa02', workflow)
+        self.assertIn('VITE_PORTAL_URL: ${{ vars.VITE_PORTAL_URL }}', workflow)
 
 
 if __name__ == '__main__':

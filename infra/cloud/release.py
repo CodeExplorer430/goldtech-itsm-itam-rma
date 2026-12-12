@@ -17,6 +17,9 @@ import zipfile
 
 REPO = 'CodeExplorer430/goldtech-itsm-itam-rma'
 GITHUB_ACTIONS_APP_ID = 15368
+CONTROL_PLANE_TIMEOUT_SECONDS = 10
+ARTIFACT_UPLOAD_TIMEOUT_SECONDS = 60
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 REQUIRED_PUSH_JOBS = {
     'bootstrap.yml': ('repository',),
     'dotnet.yml': ('api', 'Backend compilation and PostgreSQL integration (merge)'),
@@ -39,7 +42,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def request(url, token=None, data=None, content_type='application/json', method=None):
+def request(url, token=None, data=None, content_type='application/json', method=None, timeout=CONTROL_PLANE_TIMEOUT_SECONDS):
     headers = {'Accept': 'application/json', 'User-Agent': 'Goldtech-staging'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
@@ -53,8 +56,10 @@ def request(url, token=None, data=None, content_type='application/json', method=
     for attempt in range(attempts):
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with opener.open(req, timeout=6) as response:
-                body = response.read(4 * 1024 * 1024)
+            with opener.open(req, timeout=timeout) as response:
+                body = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(body) > MAX_RESPONSE_BYTES:
+                    raise ValueError(f'Response body exceeded {MAX_RESPONSE_BYTES} byte limit')
                 return json.loads(body) if 'json' in response.headers.get('Content-Type', '') else body
         except urllib.error.HTTPError:
             raise
@@ -116,15 +121,45 @@ def package(root, output):
                 archive.write(path, path.relative_to(root))
 
 
-def validate_environment(environment):
+def _has_required_reviewers(environment):
     rules = environment.get('protection_rules') or []
-    if environment.get('name') != 'staging' or not any(
+    return any(
+        isinstance(rule, dict) and
         rule.get('type') == 'required_reviewers' and
         rule.get('prevent_self_review') is True and
         isinstance(rule.get('reviewers'), list) and bool(rule['reviewers'])
         for rule in rules
-    ):
+    )
+
+
+def validate_environment(environment, branch_policies=None):
+    """Validate GitHub REST API environment protection metadata (fail-closed).
+
+    Note on repository plan limits: GitHub environment protection rules
+    (required_reviewers, can_admins_bypass=false, custom deployment_branch_policy)
+    are available on public repositories and GitHub Pro/Team/Enterprise private
+    repositories. If plan limits prevent configuring these controls, this gate
+    intentionally fails closed rather than weakening deployment approval checks.
+    """
+    if not isinstance(environment, dict) or environment.get('name') != 'staging' or not _has_required_reviewers(environment):
         raise ValueError('Staging must require human reviewers and prevent self-review')
+    if environment.get('can_admins_bypass') is not False:
+        raise ValueError('Staging environment must not allow administrators to bypass protection rules')
+    policy = environment.get('deployment_branch_policy')
+    if (not isinstance(policy, dict)
+            or policy.get('protected_branches') is not False
+            or policy.get('custom_branch_policies') is not True):
+        raise ValueError('Staging deployment_branch_policy must enforce custom main-only branch rules')
+    resolved_policies = branch_policies if branch_policies is not None else policy.get('branch_policies')
+    if (not isinstance(resolved_policies, list)
+            or not resolved_policies
+            or not all(
+                isinstance(item, dict)
+                and item.get('name') == 'main'
+                and item.get('type', 'branch') == 'branch'
+                for item in resolved_policies
+            )):
+        raise ValueError('Staging deployment_branch_policy must allow only the main branch')
 
 
 def verify_main(sha, token):
@@ -156,7 +191,20 @@ def verify_main(sha, token):
 def gate(sha):
     token = os.environ['GH_TOKEN']
     base = 'https://api.github.com/repos/' + REPO
-    validate_environment(request(base + '/environments/staging', token))
+    env_url = base + '/environments/staging'
+    environment = request(env_url, token)
+    policy = environment.get('deployment_branch_policy') if isinstance(environment, dict) else None
+    branch_policies = None
+    if (isinstance(environment, dict)
+            and environment.get('name') == 'staging'
+            and environment.get('can_admins_bypass') is False
+            and _has_required_reviewers(environment)
+            and isinstance(policy, dict)
+            and policy.get('protected_branches') is False
+            and policy.get('custom_branch_policies') is True):
+        response = request(env_url + '/deployment-branch-policies', token)
+        branch_policies = response.get('branch_policies') if isinstance(response, dict) else None
+    validate_environment(environment, branch_policies=branch_policies)
     verify_main(sha, token)
 
 
@@ -236,7 +284,7 @@ def deploy(args):
     result = request(f'{base}/v13/deployments{query}', token, data={
         'project': project_id, 'name': project['name'], 'files': files,
         'meta': dict(sourceSha=args.sha, artifactSha256=digest),
-    })
+    }, timeout=ARTIFACT_UPLOAD_TIMEOUT_SECONDS)
     deployment_id = result.get('id', '')
     if not re.fullmatch(r'dpl_[a-zA-Z0-9]+', deployment_id):
         raise ValueError('Unexpected Vercel deployment identifier')
