@@ -30,8 +30,8 @@ public record CreateTicket(
 public record DiagnosisRequest(
     string Diagnosis,
     string Evidence,
-    string CauseStatus = "ConfirmedCause",
-    string OutcomeStatus = "VerifiedResolved");
+    string? CauseStatus = null,
+    string? OutcomeStatus = null);
 public record FindingsRequest(string Text);
 public record ClaimRequest(string? Note = null);
 public record PendingRequest(string? PendingReason = null, string? PendingNote = null);
@@ -45,6 +45,7 @@ internal static class TicketRules
     public static readonly string[] SourceChannels = ["Web", "Phone", "Viber", "WalkIn", "VoIP"];
     public static readonly string[] CauseStatuses = ["ConfirmedCause", "CauseUnconfirmed", "NotApplicable"];
     public static readonly string[] OutcomeStatuses = ["VerifiedResolved", "WorkaroundApplied", "NotReproduced", "Unresolved"];
+    public static readonly string[] ResolutionOutcomes = ["VerifiedResolved", "WorkaroundApplied", "NotReproduced"];
     public static readonly string[] PendingReasons =
     [
         "WaitingForParts",

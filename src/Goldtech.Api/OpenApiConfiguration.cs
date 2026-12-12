@@ -106,8 +106,10 @@ public static class OpenApiConfiguration
             caseProperties["status"] = new OpenApiSchemaReference("ProductServiceStatus", document);
         schemas["TicketStatus"] = StringEnum("Open", "Assigned", "InProgress", "Resolved", "Closed");
         schemas["TicketSource"] = StringEnum("Web", "Phone", "Viber", "WalkIn", "VoIP");
-        schemas["DiagnosisCauseStatus"] = StringEnum("ConfirmedCause", "CauseUnconfirmed", "NotApplicable");
-        schemas["DiagnosisOutcomeStatus"] = StringEnum("VerifiedResolved", "WorkaroundApplied", "NotReproduced", "Unresolved");
+        schemas["DiagnosisCauseStatus"] = StringEnum("ConfirmedCause", "CauseUnconfirmed", "NotApplicable", "LegacyUnknown");
+        schemas["DiagnosisOutcomeStatus"] = StringEnum("VerifiedResolved", "WorkaroundApplied", "NotReproduced", "Unresolved", "LegacyUnknown");
+        schemas["DiagnosisCauseInput"] = StringEnum("ConfirmedCause", "CauseUnconfirmed", "NotApplicable");
+        schemas["DiagnosisOutcomeInput"] = StringEnum("VerifiedResolved", "WorkaroundApplied", "NotReproduced", "Unresolved");
         schemas["TicketPendingReason"] = StringEnum("WaitingForParts", "WaitingForEmployee", "WaitingForExternalApproval", "WaitingForVendor", "FurtherCheckingNeeded");
         if (schemas.TryGetValue("Ticket", out var ticket) && ticket.Properties is { } ticketProperties)
         {
@@ -129,8 +131,14 @@ public static class OpenApiConfiguration
         }
         if (schemas.TryGetValue("DiagnosisRequest", out var diagnosisRequest) && diagnosisRequest.Properties is { } diagnosisRequestProperties)
         {
-            diagnosisRequestProperties["causeStatus"] = new OpenApiSchemaReference("DiagnosisCauseStatus", document) { Default = JsonValue.Create("ConfirmedCause") };
-            diagnosisRequestProperties["outcomeStatus"] = new OpenApiSchemaReference("DiagnosisOutcomeStatus", document) { Default = JsonValue.Create("VerifiedResolved") };
+            diagnosisRequestProperties["causeStatus"] = new OpenApiSchemaReference("DiagnosisCauseInput", document);
+            diagnosisRequestProperties["outcomeStatus"] = new OpenApiSchemaReference("DiagnosisOutcomeInput", document);
+            if (diagnosisRequest is OpenApiSchema requestSchema)
+            {
+                requestSchema.Required ??= new HashSet<string>();
+                requestSchema.Required.Add("causeStatus");
+                requestSchema.Required.Add("outcomeStatus");
+            }
         }
         if (schemas.TryGetValue("PendingRequest", out var pending) && pending.Properties is { } pendingProperties)
             pendingProperties["pendingReason"] = NullableRef("TicketPendingReason", document);

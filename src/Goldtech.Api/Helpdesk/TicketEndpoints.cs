@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Goldtech.Api.Data;
 using Goldtech.Api.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,12 @@ public static class TicketEndpoints
             "application/json",
             statusCode: statusCode);
     private static IResult Error(int status, string code) =>
-        Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
+        Results.Problem(statusCode: status, title: code, detail: code switch
+        {
+            "verification_status_required" => "Select a cause status and verification outcome, then submit again.",
+            "diagnosis_required" => "Save a current verification with evidence and an eligible outcome before resolving.",
+            _ => null
+        }, extensions: new Dictionary<string, object?> { ["code"] = code });
 
     public static void MapTicketEndpoints(this WebApplication app)
     {
@@ -104,9 +110,12 @@ public static class TicketEndpoints
                 query = query.Where(e => e.Action == "create" || e.Action == "assign" || e.Action == "claim" ||
                     e.Action == "start" || e.Action == "resolve" || e.Action == "close" || e.Action == "reopen");
             var events = await query.OrderBy(e => e.Id).Take(size + 1).ToListAsync(c.RequestAborted);
+            var page = events.Take(size).ToList();
             if (!technical)
-                foreach (var entry in events.Where(e => e.Action is "assign" or "claim" or "start")) entry.Text = null;
-            return Results.Ok(new HistoryPage(events.Take(size).ToList(), events.Count > size ? (long?)events[size - 1].Id : null));
+                foreach (var entry in page.Where(e => e.Action is "assign" or "claim" or "start")) entry.Text = null;
+            else
+                await HideUnprovenDiagnosisStatuses(db, id, page, c.RequestAborted);
+            return Results.Ok(new HistoryPage(page, events.Count > size ? (long?)events[size - 1].Id : null));
         }).Produces<HistoryPage>().WithDescription("Read visible history. Requesters see intake, assignment/claim and status changes, and resolution. Internal events (including pending updates) are filtered before pagination. Assignment, claim and start text is withheld.");
 
         g.MapGet("/{id:guid}/draft-origins", async (Guid id, HttpContext c, Database db, Guid? after, int? limit) =>
@@ -165,16 +174,18 @@ public static class TicketEndpoints
         g.MapPost("/{id:guid}/claim", async (Guid id, ClaimRequest input, HttpContext c, Database db) =>
         {
             if (input.Note?.Length > 10000) return Error(400, "invalid_text");
+            if (!c.User.IsInRole("Technician")) return Error(403, "claim_forbidden");
             return await Execute(c, db, $"{id}/claim", input, async () =>
             {
-                if (!c.User.IsInRole("Technician")) throw new CommandError(403, "claim_forbidden");
-                var ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == id, c.RequestAborted)
+                var actor = Actor(c);
+                var supervisor = c.User.IsInRole("Supervisor");
+                var ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == id &&
+                    ((t.Status == "Open" && t.TechnicianId == null) || t.TechnicianId == actor || supervisor), c.RequestAborted)
                     ?? throw new CommandError(404, "not_found");
                 if (!c.Request.Headers.ContainsKey("If-Match")) throw new CommandError(428, "precondition_required");
                 if (ticket.TechnicianId is not null) throw new CommandError(409, "already_assigned");
                 if (ticket.Status != "Open") throw new CommandError(409, "invalid_transition");
                 if (c.Request.Headers.IfMatch != $"\"{ticket.Version}\"") throw new CommandError(412, "stale_version");
-                var actor = Actor(c);
                 ticket.TechnicianId = actor;
                 ticket.Status = "Assigned";
                 ticket.Version++;
@@ -190,7 +201,9 @@ public static class TicketEndpoints
             if (!CanReadTechnical(c, ticket)) return Error(403, "technical_history_forbidden");
             c.Response.Headers.ETag = $"\"{ticket.Version}\"";
             if (ticket.VerifiedDiagnosisId is null) return Results.NoContent();
-            return Results.Ok(await db.Diagnoses.SingleAsync(d => d.Id == ticket.VerifiedDiagnosisId && d.TicketId == id && d.WorkCycle == ticket.WorkCycle, c.RequestAborted));
+            var diagnosis = await db.Diagnoses.AsNoTracking().SingleAsync(d => d.Id == ticket.VerifiedDiagnosisId && d.TicketId == id && d.WorkCycle == ticket.WorkCycle, c.RequestAborted);
+            if (!diagnosis.ExplicitVerification) { diagnosis.CauseStatus = "LegacyUnknown"; diagnosis.OutcomeStatus = "LegacyUnknown"; }
+            return Results.Ok(diagnosis);
         }).Produces<Diagnosis>().Produces(204).WithDescription("Read the current diagnosis as the assigned technician or supervisor. Returns 403 for requester-only access to a visible ticket and 404 outside ticket scope.");
 
         g.MapPost("/{id:guid}/findings", async (Guid id, FindingsRequest input, HttpContext c, Database db) =>
@@ -229,13 +242,14 @@ public static class TicketEndpoints
         g.MapPost("/{id:guid}/diagnosis", async (Guid id, DiagnosisRequest input, HttpContext c, Database db) =>
         {
             if (string.IsNullOrWhiteSpace(input.Diagnosis) || input.Diagnosis.Length > 10000
-                || string.IsNullOrWhiteSpace(input.Evidence) || input.Evidence.Length > 10000
-                || !TicketRules.CauseStatuses.Contains(input.CauseStatus)
-                || !TicketRules.OutcomeStatuses.Contains(input.OutcomeStatus))
+                || string.IsNullOrWhiteSpace(input.Evidence) || input.Evidence.Length > 10000)
                 return Error(400, "invalid_diagnosis");
             return await Execute(c, db, $"{id}/diagnosis", input, async () =>
             {
                 var ticket = await TechnicalTicket(id, c, db);
+                if (input.CauseStatus is null || input.OutcomeStatus is null) throw new CommandError(400, "verification_status_required");
+                if (!TicketRules.CauseStatuses.Contains(input.CauseStatus) || !TicketRules.OutcomeStatuses.Contains(input.OutcomeStatus))
+                    throw new CommandError(400, "invalid_diagnosis");
                 var diagnosis = new Diagnosis
                 {
                     Id = Guid.NewGuid(),
@@ -246,6 +260,7 @@ public static class TicketEndpoints
                     Evidence = input.Evidence,
                     CauseStatus = input.CauseStatus,
                     OutcomeStatus = input.OutcomeStatus,
+                    ExplicitVerification = true,
                     At = DateTimeOffset.UtcNow
                 };
                 db.Diagnoses.Add(diagnosis);
@@ -294,7 +309,9 @@ public static class TicketEndpoints
                                 d.TicketId == id &&
                                 d.WorkCycle == ticket.WorkCycle &&
                                 d.VerifiedBy == actor &&
-                                d.OutcomeStatus != "Unresolved", c.RequestAborted))
+                                !string.IsNullOrWhiteSpace(d.Evidence) &&
+                                d.ExplicitVerification &&
+                                TicketRules.ResolutionOutcomes.Contains(d.OutcomeStatus), c.RequestAborted))
                                 throw new CommandError(409, "diagnosis_required");
                             ticket.Status = "Resolved";
                             ticket.PendingReason = null;
@@ -352,6 +369,40 @@ public static class TicketEndpoints
         return ticket;
     }
 
+    private static async Task HideUnprovenDiagnosisStatuses(Database db, Guid ticketId, List<AuditEvent> events, CancellationToken ct)
+    {
+        var entries = new List<(AuditEvent Entry, JsonObject Data, Guid Id)>();
+        foreach (var entry in events.Where(e => e.Action == "diagnosis"))
+        {
+            try
+            {
+                if (JsonNode.Parse(entry.Text ?? "null") is JsonObject data &&
+                    Guid.TryParse((data["Id"] ?? data["id"])?.ToString(), out var id))
+                {
+                    entries.Add((entry, data, id));
+                    continue;
+                }
+            }
+            catch (JsonException) { }
+            entry.Text = null;
+        }
+        if (entries.Count == 0) return;
+        var ids = entries.Select(e => e.Id).ToArray();
+        var explicitIds = (await db.Diagnoses.AsNoTracking()
+            .Where(d => d.TicketId == ticketId && ids.Contains(d.Id) && d.ExplicitVerification)
+            .Select(d => d.Id).ToListAsync(ct)).ToHashSet();
+        foreach (var (entry, data, id) in entries.Where(e => !explicitIds.Contains(e.Id)))
+        {
+            foreach (var field in new[] { "CauseStatus", "OutcomeStatus" })
+            {
+                var keys = data.Select(p => p.Key).Where(k => string.Equals(k, field, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (keys.Count == 0) keys.Add(field);
+                foreach (var key in keys) data[key] = "LegacyUnknown";
+            }
+            entry.Text = data.ToJsonString();
+        }
+    }
+
     private static void AddEvent(Database db, Guid id, Guid actor, string action, string? text) =>
         db.Events.Add(new AuditEvent { TicketId = id, ActorId = actor, Action = action, Text = text, At = DateTimeOffset.UtcNow });
 
@@ -368,7 +419,7 @@ public static class TicketEndpoints
         var key = c.Request.Headers["Idempotency-Key"].ToString();
         if (string.IsNullOrWhiteSpace(key) || key.Length > 128) return Error(400, "idempotency_key_required");
         var actor = Actor(c);
-        var hash = SessionAuth.Hash(JsonSerializer.Serialize(input) + c.Request.Headers.IfMatch);
+        var hash = (input is DiagnosisRequest ? "v2:" : "") + SessionAuth.Hash(JsonSerializer.Serialize(input) + c.Request.Headers.IfMatch);
         await using var transaction = await db.Database.BeginTransactionAsync(c.RequestAborted);
         // Serialize retries for the same actor/operation/key, including races before the result exists.
         var lockId = BitConverter.ToInt64(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{actor}/{operation}/{key}")));
@@ -387,9 +438,24 @@ public static class TicketEndpoints
             if (hasResourceId && !requireVisibleBeforeMutate)
             {
                 currentTicket = await Visible(db, c).AsNoTracking().SingleOrDefaultAsync(t => t.Id == resourceId, c.RequestAborted);
-                if (currentTicket is null) return Error(404, "not_found");
+                if (currentTicket is null || !c.User.IsInRole("Technician") || currentTicket.TechnicianId != actor) return Error(404, "not_found");
             }
-            if (prior.RequestHash != hash) return Error(409, "idempotency_mismatch");
+            var action = operation.Split('/')[^1];
+            if (action == "assign" && !c.User.IsInRole("Supervisor"))
+                return Error(403, "assignment_forbidden");
+            if (action is "start" or "worklogs" or "findings" or "pending" or "diagnosis" or "resolve")
+                if (currentTicket is null || !c.User.IsInRole("Technician") || currentTicket.TechnicianId != actor)
+                    return Error(403, "technician_required");
+            if (action is "close" or "reopen" && (currentTicket is null || currentTicket.RequesterId != actor))
+                return Error(403, "requester_required");
+            var legacyHash = input is DiagnosisRequest legacy
+                ? SessionAuth.Hash(JsonSerializer.Serialize(legacy with { CauseStatus = legacy.CauseStatus ?? "ConfirmedCause", OutcomeStatus = legacy.OutcomeStatus ?? "VerifiedResolved" }) + c.Request.Headers.IfMatch)
+                : null;
+            var earlierHash = input is DiagnosisRequest { CauseStatus: null, OutcomeStatus: null } earlier
+                ? SessionAuth.Hash(JsonSerializer.Serialize(new { earlier.Diagnosis, earlier.Evidence }) + c.Request.Headers.IfMatch)
+                : null;
+            if (prior.RequestHash != hash && prior.RequestHash != legacyHash && prior.RequestHash != earlierHash)
+                return Error(409, "idempotency_mismatch");
             if (operation == "create")
             {
                 var priorTicket = JsonSerializer.Deserialize<Ticket>(prior.Response, TicketJson)!;
@@ -421,7 +487,7 @@ public static class TicketEndpoints
             return CommandResponse(response, CanReadTechnical(c, ticket), operation == "create" ? 201 : 200);
         }
         catch (CommandError e) { return Error(e.Status, e.Message); }
-        catch (DbUpdateConcurrencyException) { return Error(412, "stale_version"); }
+        catch (DbUpdateConcurrencyException) { return requireVisibleBeforeMutate ? Error(412, "stale_version") : Error(404, "not_found"); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" }) { return Error(409, "conflict"); }
     }
 }
