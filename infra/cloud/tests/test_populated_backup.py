@@ -158,9 +158,16 @@ class EncryptedBackupBundle(unittest.TestCase):
 
     def test_compressed_ciphertext_cannot_expand_beyond_decryption_limit(self):
         raw = b'A' * (1024 * 1024 + 8192)
-        encrypted = subprocess.run(['gpg', '--batch', '--no-options', '--no-tty', '--pinentry-mode', 'loopback',
-            '--passphrase-file', str(self.key), '--symmetric', '--cipher-algo', 'AES256', '--compress-algo', 'zip'],
-            input=raw, capture_output=True, check=True).stdout
+        with tempfile.TemporaryDirectory() as gnupg_dir:
+            os.chmod(gnupg_dir, 0o700)
+            try:
+                encrypted = subprocess.run(['gpg', '--batch', '--no-options', '--no-tty', '--homedir', gnupg_dir,
+                                            '--pinentry-mode', 'loopback', '--passphrase-file', str(self.key),
+                                            '--symmetric', '--cipher-algo', 'AES256', '--compress-algo', 'zip'],
+                                           input=raw, capture_output=True, check=True).stdout
+            finally:
+                subprocess.run(['gpgconf', '--homedir', gnupg_dir, '--kill', 'gpg-agent'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.archive.write_bytes(encrypted); self.archive.chmod(0o600)
         with patch.object(backup, 'LIMIT', 1024), patch.object(tarfile, 'open', side_effect=AssertionError('unbounded decrypt')):
             with self.assertRaises(ValueError): backup.open_bundle(self.archive, self.key, self.binding)
