@@ -17,7 +17,7 @@ public sealed class AiQualificationBindingTests : IDisposable
     private readonly QualificationFixtures fixtures = new();
     public void Dispose() => fixtures.Dispose();
 
-    private const string VectorOptions = "{\"edit_policy\":\"bounded\",\"max_completion_tokens\":1024,\"model\":\"openai/gpt-oss-20b\",\"provider\":\"groq\",\"reasoning_effort\":\"low\",\"reasoning_format\":null,\"response_format\":{\"json_schema\":{\"name\":\"draft\",\"schema\":{\"additionalProperties\":false,\"properties\":{\"status\":{\"enum\":[\"suggested\",\"needs_clarification\"],\"type\":\"string\"},\"suggestion\":{\"type\":\"string\"}},\"required\":[\"status\",\"suggestion\"],\"type\":\"object\"},\"strict\":true},\"type\":\"json_schema\"},\"safety_policy_version\":\"bounded-v6\",\"temperature\":0,\"token_parameter\":\"max_completion_tokens\"}";
+    private const string VectorOptions = "{\"edit_policy\":\"bounded\",\"max_completion_tokens\":1024,\"model\":\"openai/gpt-oss-20b\",\"provider\":\"groq\",\"reasoning_effort\":\"low\",\"reasoning_format\":null,\"response_format\":{\"json_schema\":{\"name\":\"draft\",\"schema\":{\"additionalProperties\":false,\"properties\":{\"status\":{\"enum\":[\"suggested\",\"needs_clarification\"],\"type\":\"string\"},\"suggestion\":{\"type\":\"string\"}},\"required\":[\"status\",\"suggestion\"],\"type\":\"object\"},\"strict\":true},\"type\":\"json_schema\"},\"safety_policy_version\":\"bounded-v7\",\"temperature\":0,\"token_parameter\":\"max_completion_tokens\"}";
 
     [Fact]
     public void SharedVectorMatchesPython()
@@ -25,15 +25,18 @@ public sealed class AiQualificationBindingTests : IDisposable
         Assert.Equal("09e6e8f12a56efb83efe548e9f7cd27327944688a9d270177981a019230e8db2", QualificationBinding.PromptSha256("Vector prompt: café “quoted” \\ \n\t end"));
         var live = QualificationFixtures.Resolve(QualificationFixtures.Groq());
         Assert.Equal(VectorOptions, QualificationBinding.Canonical(QualificationBinding.OptionsNode(live)));
-        Assert.Equal("b35fec027968a11f50f1ddb25f41e46409c1204390100a2af8e05b562ca33a93", QualificationBinding.OptionsSha256(live));
+        Assert.Equal("280556c5dc62f1383a3fb0b1a17f678ef7fbfa848ef69e9b0fcf23df4716704f", QualificationBinding.OptionsSha256(live));
         var qwenNone = QualificationFixtures.Resolve(QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:MaxCompletionTokens", "2048"), ("Ai:ReasoningEffort", "none")));
         var qwenMed = QualificationFixtures.Resolve(QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:MaxCompletionTokens", "2048"), ("Ai:ReasoningEffort", "medium")));
-        Assert.Equal("8334b0f61923ecd583eb60ca4aa0a4dccb7d09544fff0cdc02a22760a44e0c58", QualificationBinding.OptionsSha256(qwenNone));
-        Assert.Equal("6d180c194fbfcc2dab7baefc401b196c19ba4e45c0a139bf87022709463f9554", QualificationBinding.OptionsSha256(qwenMed));
+        var qwenHigh = QualificationFixtures.Resolve(QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:MaxCompletionTokens", "2048"), ("Ai:ReasoningEffort", "high")));
+        Assert.Equal("ed9ec930cc549772aea4cad4fc9a0d9fe26eed8f6787170b50a9b808bedac006", QualificationBinding.OptionsSha256(qwenNone));
+        Assert.Equal("7f699f85d202691d1b11604172daa7e77401f5982b6a5a200b62676751113e93", QualificationBinding.OptionsSha256(qwenMed));
+        Assert.Equal("18d36b23a163284661bce1a3a4dd4e4036e99448ee00b5e9845ba0ea553e28d5", QualificationBinding.OptionsSha256(qwenHigh));
         Assert.NotEqual(QualificationBinding.OptionsSha256(qwenNone), QualificationBinding.OptionsSha256(qwenMed));
-        var record = new QualificationRecord(1, "accepted", "groq", "openai/gpt-oss-20b", "unavailable", new string('a', 64), new string('b', 64), 1, new string('c', 64), "bounded-v6", new string('d', 64),
+        Assert.NotEqual(QualificationBinding.OptionsSha256(qwenMed), QualificationBinding.OptionsSha256(qwenHigh));
+        var record = new QualificationRecord(1, "accepted", "groq", "openai/gpt-oss-20b", "unavailable", new string('a', 64), new string('b', 64), 1, new string('c', 64), "bounded-v7", new string('d', 64),
             [new("Reviewer É", "factual_review", "2026-01-02"), new("Reviewer B", "usefulness_review", "2026-01-03")], QualificationFixtures.OwnerUrl, new string('0', 64));
-        const string digest = "636c16f9bacf72bb42fccd18c899c8c81c3e98208d823891ffa65c8032be3cdb";
+        const string digest = "dbc7a39bb9d35e0aafe1c54a8d8d9255ec68c2e2436839c5ff630b6726face33";
         Assert.Equal(digest, QualificationBinding.BindingSha256(record));
         Assert.Equal(digest, QualificationBinding.BindingSha256(record with { Status = "inactive", BindingSha256 = digest }));
         Assert.NotEqual(digest, QualificationBinding.BindingSha256(record with { Provider = "ollama" }));
@@ -98,8 +101,8 @@ public sealed class AiQualificationBindingTests : IDisposable
         var text = string.Concat(Fingerprinted.Select(f => $"\n--- {f} ---\n{Lf(Path.Combine(ai, f))}"))
             + $"\n--- ProductService/RmaNarrativeContextReader.cs ---\n{Lf(Path.Combine(src, "ProductService", "RmaNarrativeContextReader.cs"))}";
         var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
-        // DocumentDrafts.cs holds the strict guard (punctuation-v1); Bounded*, OutputScreen, and RmaNarrativeContextReader are bounded-v6; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
-        Assert.True(("punctuation-v1", "bounded-v6", "f1ccdba6fe1bb579ccd52a9121f109817dde1f29199a1dfe7d7b9f1f1b0e9d7b") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+        // DocumentDrafts.cs holds the strict guard (punctuation-v1); Bounded*, OutputScreen, and RmaNarrativeContextReader are bounded-v7; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
+        Assert.True(("punctuation-v1", "bounded-v7", "43743df38fdc1899b3be1fdaacf337250136b8c69a18337f3e0af155a40efb16") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
             $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
             "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
             "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");
@@ -110,14 +113,15 @@ public sealed class AiQualificationBindingTests : IDisposable
     {
         // A change to a prompt, schema or option silently unqualifies every record bound to the old text; this makes that visible in review.
         Assert.Equal("8a75f09731323b014d7ef2bc701bfcb224dcf607f027134b6f285c796d969dec", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Punctuation)));
-        Assert.Equal("22ff3fbd46c543ab6db3ecfa9bf5a40f57bfc6f38a04d9a32a1b06c3f6913f08", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Bounded)));
-        Assert.Equal("13dc40bd6ca1517818d848ac40ff698e91c442c54bcde058fb441d03d8beda9c", QualificationBinding.OptionsSha256(QualificationFixtures.Resolve(QualificationFixtures.Local())));
+        Assert.Equal("65830c4a2dd99e184ae368b78d5dd2ec9f7bf48e205b7177eeb49c350a52fc62", QualificationBinding.PromptSha256(EditPolicy.Prompt(EditMode.Bounded)));
+        Assert.Equal("7a1ffb69fdbdd5ad891647ad636a9a5958f1bf2c444a812988638eddfc11cd4d", QualificationBinding.OptionsSha256(QualificationFixtures.Resolve(QualificationFixtures.Local())));
     }
 
     [Theory]
     [InlineData("groq")]
     [InlineData("groq-qwen-none")]
     [InlineData("groq-qwen-medium")]
+    [InlineData("groq-qwen-high")]
     [InlineData("ollama")]
     [InlineData("local-compatible")]
     [InlineData("openrouter")]
@@ -129,6 +133,7 @@ public sealed class AiQualificationBindingTests : IDisposable
             "groq" => QualificationFixtures.Groq(),
             "groq-qwen-none" => QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:MaxCompletionTokens", "2048"), ("Ai:ReasoningEffort", "none")),
             "groq-qwen-medium" => QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:MaxCompletionTokens", "2048"), ("Ai:ReasoningEffort", "medium")),
+            "groq-qwen-high" => QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:MaxCompletionTokens", "2048"), ("Ai:ReasoningEffort", "high")),
             "ollama" => QualificationFixtures.Local(),
             "local-compatible" => QualificationFixtures.Local(("Ai:Provider", provider)),
             _ => QualificationFixtures.Groq(("Ai:Provider", provider), ("Ai:Model", "m"), ($"Ai:{provider}:ApiKey", "test-key-not-real"))

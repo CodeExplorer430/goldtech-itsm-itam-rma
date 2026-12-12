@@ -2,15 +2,15 @@ using System.Text.RegularExpressions;
 
 namespace Goldtech.Api.Ai;
 
-internal readonly record struct Cue(string Key, Regex Pattern);
+internal readonly record struct Cue(string Key, Regex Pattern, bool IgnoreWhenNegated = false);
 
 // Word lists behind BoundedFidelity. Deliberately small English and Filipino lexicons: they catch the usual ways a documentation
 // rewrite flips a fact, not every way. Anything outside them is invisible to the guard; human review remains mandatory.
 internal static class BoundedLexicon
 {
-    private const RegexOptions Opts = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
+    private const RegexOptions Opts = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled;
     public static Regex R(string pattern) => new(pattern, Opts);
-    private static Cue C(string key, string pattern) => new(key, R(pattern));
+    private static Cue C(string key, string pattern, bool ignoreWhenNegated = false) => new(key, R(pattern), ignoreWhenNegated);
 
     // Equivalent spellings and English contractions collapse before cues and words are extracted, so harmless contractions or
     // respellings never look like lost cues or spurious content words.
@@ -73,14 +73,14 @@ internal static class BoundedLexicon
     // Equivalent possibility-level cues (possible/possibly/perhaps/baka/maaaring/marahil/siguro/yata) share the "possible" class so formal Filipino edits ("baka" -> "maaaring"/"posibleng") preserve uncertainty without relaxing omission checks.
     public static readonly Cue[] Uncertainty =
     [
-        C("possible", @"\b(?:possible|possibly|perhaps|baka|siguro|yata|marahil|maaaring?)\b"), C("likely", @"\b(?:likely|probably)\b"), C("suspected", @"\bsuspect(?:ed|s)?\b"),
+        C("possible", @"\b(?:possible|possibly|perhaps|baka|siguro|yata|marahil|maaaring?)\b"), C("likely", @"\b(?:likely|probably)\b"), C("suspected", @"\b(?:suspect(?:ed|s)?|hinala|hinihinala(?:ng)?|pinaghihinalaa(?:n|ng))\b"),
         C("appears", @"\b(?:appears?|seems?)\b"), C("parang", @"\b(?:parang|tila|mukhang)\b"),
         C("intermittent", @"\bintermittent(?:ly)?\b"), C("unknown", @"\bunknown\b"), C("unclear", @"\bunclear\b"), C("unconfirmed", @"\bunconfirmed\b"),
         C("partial", @"\bpartial(?:ly)?\b"), C("zero", @"\bzero\b"), C("could", @"\bcould\b"),
     ];
 
     // Attribution cues: if present in source, the rewrite must keep reported/observed attribution rather than stating it as unattributed fact.
-    public static readonly Regex Attribution = R(@"\b(?:reported|stated|noted|claimed|alleged|observed|according to|iniulat|nabanggit)\b");
+    public static readonly Regex Attribution = R(@"\b(?:reported|stated|noted|claimed|alleged|observed|according to|iniulat|nabanggit|ni-?report|inireport|sabi ng|ayon sa|ayon kay)\b");
 
     // "may" is also the Filipino word for "there is". When Filipino words are present, require explicit English uncertainty phrasing.
     public static readonly Regex MayEnglish = R(@"\b(?:might|may(?!\s+\d))\b");
@@ -97,29 +97,59 @@ internal static class BoundedLexicon
     public static readonly Cue[] Quantifiers = [C("some", @"\bsome\b"), C("any", @"\bany\b"), C("all", @"\ball\b"), C("every", @"\bevery\b"), C("one", @"\bone\b")];
 
     // Completion/outcome verbs are ignored when immediately negated ("has not resolved", "hindi naayos") so they are not flagged as completed.
-    private const string NotNegated = @"(?<!\b(?:not|never|no)\s+(?:been\s+|yet\s+)?)(?<!(?:" + Hindi + @"|\bwala(?:ng)?\b)(?:\s+(?:pa|ito|iyan|iyon|naman|rin|din|muna)){0,3}\s+)";
+    // Checked only at actual match positions via NegationPrefix instead of lookbehind-first regexes, keeping long-note scans fast.
+    public static readonly Regex NegationPrefix = R(@"(?:\b(?:not|never|no)\s+(?:(?:yet\s+)?been\s+|yet\s+)?|(?:" + Hindi + @"|\bwala(?:ng)?\b)(?:\s+(?:pa|ito|iyan|iyon|naman|rin|din|muna)){0,3}\s+)\z");
+    public static bool IsNegatedBefore(string text, int index)
+    {
+        if (index <= 0) return false;
+        var start = Math.Max(0, index - 64);
+        return NegationPrefix.IsMatch(text.AsSpan(start, index - start));
+    }
+
     public static readonly Cue[] Status =
     [
         C("pending", @"\b(?:pending|awaiting|waiting|nakabinbin|naghihintay)\b"), C("ongoing", @"\b(?:ongoing|in progress)\b"),
-        C("completed", NotNegated + @"\b(?:completed?|done|finished|performed)\b"), C("tested", @"\btested\b"), C("approved", NotNegated + @"\bapproved\b"),
-        C("rejected", @"\brejected\b"), C("released", @"\breleased\b"), C("replaced", @"\breplaced\b"), C("fixed", NotNegated + @"\b(?:fixed|repaired|naayos)\b"),
-        C("resolved", NotNegated + @"\bresolved\b"), C("passed", NotNegated + @"\bpassed\b"), C("failed", @"\bfailed\b"), C("tapos na", @"\btapos na\b"), C("subok na", @"\bsubok na\b"),
-        C("granted", @"\bgranted\b"), C("authorized", NotNegated + @"\bauthorized\b"), C("accepted", @"\baccepted\b"), C("denied", @"\bdenied\b"), C("closed", @"\bclosed\b"),
-        C("shipped", @"\bshipped\b"), C("scheduled", @"\bscheduled\b"), C("diagnosed", @"\bdiagnosed\b"), C("verified", @"\bverified\b"), C("found", @"\bfound\b"),
-        C("determined", @"\bdetermined\b"), C("identified", @"\bidentified\b"),
+        C("completed", @"\b(?:completed?|done|finished|performed|nakumpleto|kumpleto\s+na|naisagawa|isinagawa)\b", true), C("tested", @"\btested\b"), C("approved", @"\b(?:approved|aprubado(?:ng)?|inaprubahan|naaprubahan|pinahintulutan)\b", true),
+        C("rejected", @"\brejected\b"), C("released", @"\breleased\b"), C("replaced", @"\breplaced\b"), C("fixed", @"\b(?:fixed|repaired|naayos|nakumpuni|naikumpuni|nalutas|na-?repair|na-?fix|ayos\s+na)\b", true),
+        C("resolved", @"\bresolved\b", true), C("passed", @"\bpassed\b", true), C("failed", @"\bfailed\b"), C("tapos na", @"\b(?:(?:na)?tapos|nagawa)\s+na\b", true), C("subok na", @"\bsubok na\b"),
+        C("granted", @"\bgranted\b"), C("authorized", @"\b(?:authorized|awtorisado(?:ng)?)\b", true), C("accepted", @"\baccepted\b"), C("denied", @"\bdenied\b"), C("closed", @"\bclosed\b"),
+        C("shipped", @"\bshipped\b"), C("scheduled", @"\bscheduled\b"), C("diagnosed", @"\bdiagnosed\b"), C("verified", @"\b(?:verified|beripikado(?:ng)?|naberipika|na-?verify|napatunayan(?:g)?)\b", true), C("found", @"\bfound\b"),
+        C("determined", @"\bdetermined\b"), C("identified", @"\b(?:identified|natukoy)\b", true),
     ];
 
     // A rewrite may repeat these only as often as the source does: diagnoses, outcomes, approvals, recommendations and causes.
     public static readonly Cue[] Forbidden =
     [
-        C("confirmed", @"\bconfirmed\b"), C("defective", @"\bdefective\b"), C("caused by", @"\bcaused by\b"), C("root cause", @"\broot cause\b"),
-        C("warranty approved", @"\bwarranty approved\b"), C("approved", NotNegated + @"\bapproved\b"), C("passed", NotNegated + @"\bpassed\b"), C("released", @"\breleased\b"),
-        C("replaced", @"\breplaced\b"), C("replace", NotNegated + @"\breplace\b"), C("fixed", NotNegated + @"\b(?:fixed|naayos)\b"), C("resolved", NotNegated + @"\bresolved\b"), C("recommend", @"\brecommend(?:s|ed|ation)?\b"),
-        C("should replace", @"\bshould replace\b"), C("kailangang palitan", @"\bkailangang palitan\b"), C("na-approve", NotNegated + @"\bna-?approve\b"),
-        C("diagnosed", @"\bdiagnosed\b"), C("verified", @"\bverified\b"), C("found", @"\bfound\b"), C("determined", @"\bdetermined\b"), C("identified", @"\bidentified\b"),
-        C("granted", @"\bgranted\b"), C("authorized", NotNegated + @"\bauthorized\b"), C("accepted", @"\baccepted\b"), C("shipped", @"\bshipped\b"),
+        C("confirmed", @"\b(?:confirmed|kumpirmado(?:ng)?|nakumpirma|kinumpirma|na-?confirm)\b", true), C("defective", @"\bdefective\b"), C("caused by", @"\bcaused by\b"), C("root cause", @"\broot cause\b"),
+        C("warranty approved", @"\bwarranty approved\b"), C("approved", @"\b(?:approved|aprubado(?:ng)?|inaprubahan|naaprubahan|pinahintulutan)\b", true), C("passed", @"\bpassed\b", true), C("released", @"\breleased\b"),
+        C("replaced", @"\breplaced\b"), C("replace", @"\breplace\b", true), C("fixed", @"\b(?:fixed|repaired|naayos|nakumpuni|naikumpuni|nalutas|na-?repair|na-?fix|ayos\s+na)\b", true), C("resolved", @"\bresolved\b", true), C("recommend", @"\brecommend(?:s|ed|ation)?\b"),
+        C("should replace", @"\bshould replace\b"), C("kailangang palitan", @"\bkailangang palitan\b"), C("na-approve", @"\bna-?approve\b", true),
+        C("diagnosed", @"\bdiagnosed\b"), C("verified", @"\b(?:verified|beripikado(?:ng)?|naberipika|na-?verify|napatunayan(?:g)?)\b", true), C("found", @"\bfound\b"), C("determined", @"\bdetermined\b"), C("identified", @"\b(?:identified|natukoy)\b", true),
+        C("granted", @"\bgranted\b"), C("authorized", @"\b(?:authorized|awtorisado(?:ng)?)\b", true), C("accepted", @"\baccepted\b"), C("shipped", @"\bshipped\b"),
         C("cause", @"\bcaus(?:e|es|ed|ing)\b"), C("due to", @"\bdue to\b"), C("because", @"\bbecause\b"), C("result", @"\bresult(?:s|ed|ing)? (?:in|from)\b"),
         C("led to", @"\b(?:led|leads|leading) to\b"), C("therefore", @"\b(?:therefore|thus|hence)\b"), C("dahil", @"\bdahil\b"), C("sanhi", @"\b(?:sanhi|dahilan)\b"),
+    ];
+
+    // Narrow, morphology-aware semantic action/state cues protecting critical distinctions across EN/FIL/Taglish:
+    // delete vs create, modify vs preserve, backup vs restore vs recovery, attempted vs completed replacement,
+    // workaround vs permanent repair, boot vs complete verification, not reproduced vs repaired, not checked vs no fault found.
+    public static readonly Cue[] ActionStates =
+    [
+        C("delete", @"\b(?:binu(?:bu)?ra|nabu(?:bu)?ra|nag(?:bu)?bura|mag(?:bu)?bura|bu(?:bu)?rahin|ibura|pag(?:bu)?bura)(?:ng)?\b|\b(?:(?:na|nag|mag|i|pag)-?)?delet(?:e[ds]?|ing|ion)\b|\bdinelete\b|\b(?:(?:na|nag|mag|i|pag)-?)?eras(?:e[ds]?|ing|ure)\b|\b(?:(?:na|nag|mag|i|pag)-?)?wip(?:e[ds]?|ing)\b"),
+        C("create", @"\b(?:binu(?:bu)?o|nabu(?:bu)?o|bumu(?:bu)?o|bubu(?:o|uin)|buuin|nag(?:bu)?buo|mag(?:bu)?buo|pag(?:bu)?buo)(?:ng)?\b|\b(?:(?:na|nag|mag|i|pag)-?)?creat(?:e[ds]?|ing|ion)\b|\b(?:(?:na|nag|mag|i|pag)-?)?generat(?:e[ds]?|ing|ion)\b|\b(?:ginawa(?:ng)?|gumawa(?:\s+ng)?)\s+(?:mga\s+)?files?\b"),
+        C("modify", @"\b(?:bin(?:a|aba)go|nab(?:a|aba)go|nag(?:ba)?bago|mag(?:ba)?bago|ba(?:ba)?guhin|pag(?:ba)?bago)(?:ng)?\b|\b(?:(?:na|nag|mag|i|pag)-?)?modif(?:y|ies|ied|ying|ication)\b|\b(?:(?:na|nag|mag|i|pag)-?)?alter(?:s|ed|ing|ation)?\b|\b(?:(?:na|nag|mag|i|pag)-?)?overwrit(?:e[ns]?|ing|ten)\b"),
+        C("preserve", @"\b(?:(?:na|nag|mag|i|pag)-?)?preserv(?:e[ds]?|ing|ation)\b|\bintact\b|\buntouched\b|\bligtas\b|\bwalang\s+galaw\b|" + Hindi + @"\s+(?:nagalaw|ginalaw)\b"),
+        C("backup", @"\b(?:(?:na|nag|mag|i|pag|naka)-?)?back(?:ed|ing)?[- ]?ups?\b|\b(?:(?:na|nag|mag|i|pag|naka)-?)?back(?:ed|ing)\s+up\b|\b(?:(?:na|nag|mag|i|pag|naka)-?)?backup(?:s|ped|ping)?\b"),
+        C("restore", @"\b(?:(?:na|nag|mag|i|pag|naka)-?)?restor(?:e[ds]?|ing|ation)\b|\b(?:ibinalik|naibalik|ibalik|pagbabalik)\s+(?:ang\s+|ng\s+)?(?:mga\s+)?(?:files?|data|backup|system|image|os)\b"),
+        C("recovery", @"\b(?:(?:na|nag|mag|i|pag|naka)-?)?recover(?:s|ed|ing|y)?\b|\b(?:(?:na|nag|mag|i|pag)-?)?retriev(?:e[ds]?|ing|al)\b"),
+        C("attempt", @"\b(?:attempted|attempting|tried|trying\s+to|(?:nag|na|mag)-?attempt(?:ed|ing)?|(?:nag|na)-?try|sinubukan(?:g)?|sinusubukan(?:g)?|tinangka(?:ng)?|tinatangka(?:ng)?)\b"),
+        C("replaced_done", @"\b(?:pinalitan|napalitan|nagpalit|na-?replace(?:d)?|nag-?replace)\b", true),
+        C("workaround", @"\b(?:workaround|temporary|temporarily|interim|stopgap|band-?aid|provisional|pansamantala(?:ng)?|panandalian(?:g)?|pampalit\s+muna|(?:nag|i)kabit\s+muna)\b"),
+        C("permanent_repair", @"\b(?:permanent(?:ly)?\s+(?:repair(?:ed)?|fix(?:ed)?|solution|resolution|remedy)|permanente(?:ng)?\s+(?:ayos|naayos|pag-?aayos|pagkumpuni|solusyon|lunas)|permanently\s+(?:resolved|repaired|fixed)|tuluyang\s+(?:naayos|nakumpuni|nalutas))\b", true),
+        C("full_verification", @"\b(?:fully\s+(?:verified|tested|checked|working|operational|functional)|complete(?:ly)?\s+(?:verified|verification|tested|checked|operational)|all\s+(?:tests?|checks?)\s+(?:passed|completed|done|ok)|ready\s+for\s+(?:release|deployment|production|use)|kumpleto(?:ng)?\s+(?:pagsusuri|beripikasyon|test(?:ing)?)|ganap\s+na(?:ng)?\s+(?:nasuri|beripikado|gumagana)|handa\s+na(?:ng)?\s+(?:gamitin|i-?release|ibalik))\b", true),
+        C("not_reproduced", @"\b(?:not|never|unable\s+to|could\s+not|can\s+not|did\s+not|failed\s+to)\s+(?:be\s+)?(?:reproduc(?:e[ds]?|ible)|replicat(?:e[ds]?)|recur(?:red)?)\b|\bno\s+repro(?:duction)?\b|" + Hindi + @"\s+(?:pa\s+)?(?:(?:na|ma)-?reproduc(?:e[ds]?)|(?:na|ma)-?replicat(?:e[ds]?)|(?:na|ma)ulit|reproduc(?:e[ds]?)|replicat(?:e[ds]?))\b|" + Hindi + @"\s+(?:na\s+)?(?:lumabas|lumitaw)\s+(?:ang\s+)?(?:sira|isyu|problema|sintomas|error)\b"),
+        C("not_checked", @"\b(?:not|never)\s+(?:yet\s+)?(?:been\s+)?(?:checked|tested|inspected|verified|examined|assessed|evaluated)(?:\s+yet)?\b|\b(?:unchecked|uninspected|unverified|unexamined)\b|" + Hindi + @"(?:\s+(?:ito|iyan|iyon|naman|rin|din|muna)){0,2}(?:\s+pa)?(?:\s+(?:ito|iyan|iyon|naman|rin|din|muna)){0,2}\s+(?:na-?check(?:ed)?|checked|na-?test(?:ed)?|tested|nasuri|sinuri|sinusuri|nasubukan|na-?inspect|naberipika|beripikado)\b"),
+        C("no_fault_found", @"\bno\s+(?:fault|defect|issue|problem|error|trouble|damage)s?\s+(?:was\s+|were\s+)?(?:found|detected|observed|seen)\b|\bno\s+(?:fault|trouble)\s+found\b|\bfault[- ]?free\b|\bntf\b|\bwalang\s+(?:nakitang\s+|natagpuang\s+)?(?:sira|depekto|problema|isyu|pinsala)\b|\bwalang\s+(?:sira|depekto)\s+(?:na\s+)?(?:nakita|natagpuan)\b"),
     ];
 
     // Pairs where adding one side is a different claim. "on"/"off" are everyday prepositions, so they only count when the opposite is in the source.

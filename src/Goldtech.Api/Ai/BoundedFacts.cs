@@ -20,7 +20,7 @@ internal sealed partial class BoundedFacts
     [GeneratedRegex(@"\s", RegexOptions.CultureInvariant)] private static partial Regex Space();
 
     public List<string> Locked = [], Quantities = [], Signed_ = [], Symbols_ = [], NumberWords = [], Units = [], Dates = [], Roles = [], Bindings = [];
-    public List<string> Negation = [], Uncertainty = [], Modality = [], Quantifiers = [], Status = [], Proper = [], AllWords = [], Content = [], NoveltyContent = [];
+    public List<string> Negation = [], Uncertainty = [], Modality = [], Quantifiers = [], Status = [], ActionStates = [], Proper = [], AllWords = [], Content = [], NoveltyContent = [];
     public Dictionary<string, int> Forbidden = [];
     public HashSet<string> WordSet = [];
     public double? FilipinoShare;
@@ -117,7 +117,8 @@ internal sealed partial class BoundedFacts
         f.Modality = Repeated(norm, BoundedLexicon.Modality);
         f.Quantifiers = Repeated(norm, BoundedLexicon.Quantifiers);
         f.Status = Repeated(norm, BoundedLexicon.Status);
-        f.Forbidden = BoundedLexicon.Forbidden.ToDictionary(x => x.Key, x => x.Pattern.Matches(norm).Count);
+        f.ActionStates = BoundedLexicon.ActionStates.Where(c => CountMatches(norm, c) > 0).Select(c => c.Key).ToList();
+        f.Forbidden = BoundedLexicon.Forbidden.ToDictionary(x => x.Key, x => CountMatches(norm, x));
         f.Roles = BoundedLexicon.Role.Matches(norm).Select(m => m.Groups[1].Value).ToList();
         f.AllWords = words;
         f.WordSet = words.ToHashSet();
@@ -174,8 +175,17 @@ internal sealed partial class BoundedFacts
         return result;
     }
 
+    private static int CountMatches(string norm, Cue cue)
+    {
+        if (!cue.IgnoreWhenNegated) return cue.Pattern.Matches(norm).Count;
+        var count = 0;
+        foreach (Match m in cue.Pattern.Matches(norm))
+            if (!BoundedLexicon.IsNegatedBefore(norm, m.Index)) count++;
+        return count;
+    }
+
     private static List<string> Repeated(string norm, Cue[] cues) =>
-        cues.SelectMany(c => Enumerable.Repeat(c.Key, c.Pattern.Matches(norm).Count)).ToList();
+        cues.SelectMany(c => Enumerable.Repeat(c.Key, CountMatches(norm, c))).ToList();
 
     // First three letters of the month, so "15 March 2026" and "March 15, 2026" are the same date.
     private static List<string> FindDates(string text)

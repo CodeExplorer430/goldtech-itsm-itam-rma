@@ -12,7 +12,7 @@ spec = importlib.util.spec_from_file_location('harness', ROOT / 'scripts/run-ai-
 harness = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(harness)
 
-PINNED = {'provider': 'groq', 'model_id': 'qwen/qwen3.8-27b', 'edit_policy': 'bounded-v6', 'source_sha': 'a' * 40,
+PINNED = {'provider': 'groq', 'model_id': 'qwen/qwen3.8-27b', 'edit_policy': 'bounded-v7', 'source_sha': 'a' * 40,
           'prompt_sha256': 'b' * 64, 'checker_sha256': 'c' * 64, 'options_sha256': 'd' * 64}
 T0 = datetime(2026, 12, 12, 0, 0, tzinfo=timezone.utc)
 
