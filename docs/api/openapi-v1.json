@@ -8536,7 +8536,7 @@
           }
         }
       },
-      "DiagnosisCauseStatus": {
+      "DiagnosisCauseInput": {
         "enum": [
           "ConfirmedCause",
           "CauseUnconfirmed",
@@ -8544,7 +8544,16 @@
         ],
         "type": "string"
       },
-      "DiagnosisOutcomeStatus": {
+      "DiagnosisCauseStatus": {
+        "enum": [
+          "ConfirmedCause",
+          "CauseUnconfirmed",
+          "NotApplicable",
+          "LegacyUnknown"
+        ],
+        "type": "string"
+      },
+      "DiagnosisOutcomeInput": {
         "enum": [
           "VerifiedResolved",
           "WorkaroundApplied",
@@ -8553,10 +8562,22 @@
         ],
         "type": "string"
       },
+      "DiagnosisOutcomeStatus": {
+        "enum": [
+          "VerifiedResolved",
+          "WorkaroundApplied",
+          "NotReproduced",
+          "Unresolved",
+          "LegacyUnknown"
+        ],
+        "type": "string"
+      },
       "DiagnosisRequest": {
         "required": [
           "diagnosis",
-          "evidence"
+          "evidence",
+          "causeStatus",
+          "outcomeStatus"
         ],
         "type": "object",
         "properties": {
@@ -8573,12 +8594,10 @@
             "type": "string"
           },
           "causeStatus": {
-            "default": "ConfirmedCause",
-            "$ref": "#/components/schemas/DiagnosisCauseStatus"
+            "$ref": "#/components/schemas/DiagnosisCauseInput"
           },
           "outcomeStatus": {
-            "default": "VerifiedResolved",
-            "$ref": "#/components/schemas/DiagnosisOutcomeStatus"
+            "$ref": "#/components/schemas/DiagnosisOutcomeInput"
           }
         }
       },
