@@ -48,29 +48,30 @@ public sealed class AiPolicyWiringTests(PilotFixture f)
     private static string Status(JsonElement body) => body.GetProperty("status").GetString()!;
 
     [Theory]
-    [InlineData(null, "bounded-v5", BoundedOnly, "suggested")]       // configuration says nothing, the adapter used bounded
-    [InlineData("punctuation", "bounded-v5", BoundedOnly, "suggested")]
+    [InlineData(null, "bounded-v6", BoundedOnly, "suggested")]       // configuration says nothing, the adapter used bounded
+    [InlineData("punctuation", "bounded-v6", BoundedOnly, "suggested")]
     [InlineData("bounded", "punctuation-v1", BoundedOnly, "needs_clarification")] // the adapter used strict: a bounded rewrite must not pass
     [InlineData("bounded", null, BoundedOnly, "needs_clarification")]            // no provenance: strict
     [InlineData("bounded", "bounded-v1", BoundedOnly, "needs_clarification")]    // previous/unknown version: strict
     [InlineData("bounded", "bounded-v2", BoundedOnly, "needs_clarification")]    // previous version: strict
     [InlineData("bounded", "bounded-v3", BoundedOnly, "needs_clarification")]    // previous version: strict
     [InlineData("bounded", "bounded-v4", BoundedOnly, "needs_clarification")]    // previous version: strict
-    [InlineData("bounded", "Bounded-v5", BoundedOnly, "needs_clarification")]
+    [InlineData("bounded", "bounded-v5", BoundedOnly, "needs_clarification")]    // previous version: strict
+    [InlineData("bounded", "Bounded-v6", BoundedOnly, "needs_clarification")]
     [InlineData("bounded", "punctuation-v1", PunctuationOnly, "suggested")]
     public async Task TheCheckFollowsThePolicyOnProvenance(string? configured, string? used, string suggestion, string expected) =>
         Assert.Equal(expected, Status(await Post(configured, used, suggestion)));
 
     [Theory]
-    [InlineData("bounded-v5", "punctuation", BoundedOnly, "suggested")]   // a flip to the strict policy cannot reject a bounded draft already sent
-    [InlineData("bounded-v5", "semantic", BoundedOnly, "suggested")]      // a flip to garbage cannot turn it into a 503 (Post asserts 200)
+    [InlineData("bounded-v6", "punctuation", BoundedOnly, "suggested")]   // a flip to the strict policy cannot reject a bounded draft already sent
+    [InlineData("bounded-v6", "semantic", BoundedOnly, "suggested")]      // a flip to garbage cannot turn it into a 503 (Post asserts 200)
     [InlineData("punctuation-v1", "bounded", BoundedOnly, "needs_clarification")] // a flip to bounded cannot loosen the check
     [InlineData("punctuation-v1", "semantic", PunctuationOnly, "suggested")]
     public async Task ConfigurationChangingAfterTheSendChangesNothing(string used, string afterSend, string suggestion, string expected) =>
         Assert.Equal(expected, Status(await Post("bounded", used, suggestion, afterSend)));
 
     [Theory]
-    [InlineData("bounded-v5")]
+    [InlineData("bounded-v6")]
     [InlineData("punctuation-v1")]
     [InlineData(null)]
     public async Task AnOutputThatAddsCredentialsOrInstructionsIsRefusedUnderEveryPolicy(string? used)

@@ -101,23 +101,23 @@ export const RmaIntake: React.FC = () => {
       if (err instanceof ApiError) {
         if (err.status === 404) {
           setErrorMessage(
-            "Product service intake endpoint (POST /api/v1/product-service-cases) is not enabled on this backend instance (HTTP 404)."
+            "Customer product intake is not enabled on this server."
           );
         } else if (err.status === 403) {
           setErrorMessage(
             formatApiError(
               err,
-              "Permission denied (HTTP 403): ServiceStaff role is required to register RMA product intake."
+              "Service staff permission is required to record customer product intake."
             )
           );
         } else if (err.status === 401) {
-          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
+          setErrorMessage("Your session expired. Please sign in again.");
         } else {
-          setErrorMessage(formatApiError(err, "Failed to register RMA intake."));
+          setErrorMessage(formatApiError(err, "Could not save customer product intake."));
         }
       } else {
         setErrorMessage(
-          "Unable to reach the service desk API. Please retry shortly."
+          "Could not reach the server. Please try again shortly."
         );
       }
     } finally {
@@ -133,9 +133,9 @@ export const RmaIntake: React.FC = () => {
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
-          <h1 className="text-lg font-bold text-text-primary">Customer Product RMA Intake</h1>
+          <h1 className="text-lg font-bold text-text-primary">Customer Product Intake</h1>
           <p className="text-xs text-text-secondary">
-            Registers customer or retailer equipment for technical assessment. Case number and GT-RMA reference are server-issued.
+            Receive customer or retailer products for assessment. Case and return references are assigned automatically.
           </p>
         </div>
       </div>
@@ -147,8 +147,7 @@ export const RmaIntake: React.FC = () => {
         >
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
           <div>
-            <strong className="font-semibold">ServiceStaff Role Required:</strong> Your current session does not hold the{" "}
-            <span className="font-mono">ServiceStaff</span> role. Submitting this form will be rejected by server policy (HTTP 403).
+            <strong className="font-semibold">Service Staff Permission Required:</strong> Your account cannot record customer product intake.
           </div>
         </div>
       )}
@@ -175,7 +174,7 @@ export const RmaIntake: React.FC = () => {
             <span>Third-Party Customer Product Boundary</span>
           </div>
           <p className="text-3xs leading-relaxed">
-            This intake registry applies exclusively to customer and distributor equipment under product servicing. Company-owned IT hardware is managed separately under ITAM.
+            This intake form applies only to customer and retailer products sent in for service. Company-owned hardware is managed under Company Equipment.
           </p>
         </div>
 

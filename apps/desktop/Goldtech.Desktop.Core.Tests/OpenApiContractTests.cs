@@ -50,13 +50,14 @@ public class OpenApiContractTests
         foreach (var (path, method) in new[]
         {
             ("/api/v1/auth/login", "post"), ("/api/v1/auth/me", "get"), ("/api/v1/auth/logout", "post"),
-            ("/api/v1/tickets", "get"), ("/api/v1/tickets/{id}", "get"), ("/api/v1/tickets/{id}/history", "get"), ("/api/v1/tickets/{id}/diagnosis", "get"),
+            ("/api/v1/tickets", "get"), ("/api/v1/tickets/unassigned", "get"),
+            ("/api/v1/tickets/{id}", "get"), ("/api/v1/tickets/{id}/history", "get"), ("/api/v1/tickets/{id}/diagnosis", "get"),
         })
         {
             Assert.True(doc.GetProperty("paths").GetProperty(path).TryGetProperty(method, out _), $"{method} {path} missing");
         }
 
-        foreach (var command in new[] { "start", "worklogs", "findings", "diagnosis", "resolve" })
+        foreach (var command in new[] { "claim", "start", "worklogs", "findings", "pending", "diagnosis", "resolve" })
         {
             var headers = Headers(Op(doc, $"/api/v1/tickets/{{id}}/{command}", "post"));
             Assert.Contains("If-Match", headers);
@@ -65,6 +66,8 @@ public class OpenApiContractTests
 
         Assert.Contains("cursor", Headers(Op(doc, "/api/v1/tickets", "get")));
         Assert.Contains("limit", Headers(Op(doc, "/api/v1/tickets", "get")));
+        Assert.Contains("cursor", Headers(Op(doc, "/api/v1/tickets/unassigned", "get")));
+        Assert.Contains("limit", Headers(Op(doc, "/api/v1/tickets/unassigned", "get")));
     }
 
     [Fact]

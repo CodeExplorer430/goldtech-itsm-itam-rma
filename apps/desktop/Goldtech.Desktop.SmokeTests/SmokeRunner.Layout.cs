@@ -165,7 +165,7 @@ internal sealed partial class SmokeRunner
         queue.SelectedTicket ??= queue.Tickets.FirstOrDefault();
         await SettleAsync();
         var page = Descendants<QueuePage>(_window).FirstOrDefault();
-        var grid = Descendants<DataGrid>(_window).FirstOrDefault(g => AutomationProperties.GetName(g) == "Ticket queue");
+        var grid = Descendants<DataGrid>(_window).FirstOrDefault(g => AutomationProperties.GetName(g) == "Assigned jobs queue");
         var scroller = grid is null ? null : Descendants<ScrollViewer>(grid).FirstOrDefault();
         var pane = (page?.Content as Grid)?.Children.OfType<Border>().FirstOrDefault(b => Grid.GetColumn(b) == 2);
         if (grid is null || scroller is null || pane is null || grid.SelectedItem is null || grid.ActualHeight <= 20)

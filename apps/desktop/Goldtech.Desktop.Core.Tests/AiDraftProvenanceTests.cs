@@ -268,7 +268,7 @@ public class AiDraftProvenanceTests
     {
         var vm = NewEditor();
 
-        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, false, "qualified", "bounded-v5")));
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, false, "qualified", "bounded-v6")));
 
         foreach (var claim in new[] { "verified", "correct", "accurate", "safe", "approved", "certified" })
         {
@@ -287,13 +287,14 @@ public class AiDraftProvenanceTests
     }
 
     [Theory]
-    [InlineData("bounded-v5", true)]
+    [InlineData("bounded-v6", true)]
     [InlineData("punctuation-v1", false)]
+    [InlineData("bounded-v5", false)]
     [InlineData("bounded-v4", false)]
     [InlineData("bounded-v3", false)]
     [InlineData("bounded-v2", false)]
     [InlineData("bounded-v1", false)]
-    [InlineData("Bounded-v5", false)]
+    [InlineData("Bounded-v6", false)]
     [InlineData(null, false)]
     public async Task The_bounded_edit_policy_is_stated_plainly_and_only_when_exactly_bounded(string? policy, bool stated)
     {
@@ -309,14 +310,14 @@ public class AiDraftProvenanceTests
     {
         var vm = NewEditor();
 
-        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, false, "unqualified", "bounded-v5")));
+        await Request(vm, ApiResult<AiDraftResult>.Ok(new AiDraftResult(AiDraftStatus.Suggested, "Suggestion.", [], true, Echo, 7, false, "unqualified", "bounded-v6")));
 
         Assert.DoesNotContain("passed the documented", vm.ProcessingNotice, StringComparison.Ordinal);
         Assert.Contains("experimental and not qualified", vm.ProcessingNotice, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("""{"external":true,"qualification":"unqualified","editPolicy":"bounded-v5"}""", "unqualified", "bounded-v5")]
+    [InlineData("""{"external":true,"qualification":"unqualified","editPolicy":"bounded-v6"}""", "unqualified", "bounded-v6")]
     [InlineData("""{"external":true,"qualification":"qualified","editPolicy":"punctuation-v1"}""", "qualified", "punctuation-v1")]
     [InlineData("""{"external":true,"qualification":"qualified","editPolicy":null}""", "qualified", null)]
     [InlineData("""{"external":true,"qualification":"future-word","editPolicy":"future-v9","extra":1}""", "future-word", "future-v9")]

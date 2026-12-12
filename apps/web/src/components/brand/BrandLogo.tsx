@@ -26,7 +26,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         </div>
         {showSubtitle && (
           <p className="text-3xs font-semibold tracking-wider text-text-secondary uppercase">
-            Enterprise ITSM · ITAM · RMA Portal
+            Goldtech Service Portal
           </p>
         )}
       </div>
@@ -59,10 +59,10 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       </div>
       <div className="hidden sm:block border-l border-border-default pl-2.5">
         <span className="block text-3xs font-semibold tracking-wider text-text-secondary uppercase leading-none">
-          Service Portal
+          Goldtech
         </span>
         <span className="text-xs font-bold text-text-primary leading-tight">
-          ITSM · ITAM · RMA
+          Service Portal
         </span>
       </div>
     </div>

@@ -383,4 +383,63 @@ public sealed class AiBoundedFidelityTests
         }
         Assert.Empty(failures);
     }
+
+    [Theory]
+    // bounded-v6 fixes: Taglish negations (di pa checked -> hindi pa na-check / di pa na-check / hindi pa nasuri, di gumana -> hindi gumana),
+    // English not...yet / not been tested, and Filipino black screen <-> itim screen natural tech term retention
+    [InlineData("Technician note: SSD-01 possible fault; disk health di pa checked.", "Technician note: May possible fault ang SSD-01. Hindi pa na-check ang disk health nito.")]
+    [InlineData("Technician note: SSD-01 possible fault; disk health di pa checked.", "Technician note: May possible fault ang SSD-01. Di pa na-check ang disk health nito.")]
+    [InlineData("Technician note: SSD-01 possible fault; disk health di pa checked.", "Technician note: May possible fault ang SSD-01. Hindi pa nasuri ang disk health nito.")]
+    [InlineData("Technician note: PC-004 black screen pa; restart di gumana; testing pending.", "Technician note: Black screen pa rin ang PC-004. Hindi gumana ang restart; testing ay pending.")]
+    [InlineData("Obserbasyon ng humihiling: PC-004 itim screen; restart walang tulong; susubukan pa.", "Obserbasyon ng humihiling: Nag-black screen ang PC-004. Hindi nakatulong ang restart; susubukan pa.")]
+    [InlineData("Requester observation: PC-004 no display; not checked yet.", "Requester observation: PC-004 has no display; it has not yet been checked.")]
+    [InlineData("Requester observation: SSD-01 possible fault; not tested.", "Requester observation: SSD-01 has a possible fault; it has not been tested.")]
+    [InlineData("Requester observation: PC-004 black screen after restart; maybe loose RAM or driver issue; not checked yet.", "Requester observation: PC-004 has a black screen after restart. A loose RAM module or driver issue is possible; it has not been checked yet.")]
+    [InlineData("Obserbasyon ng humihiling: PRN-218 walang Wi-Fi connection matapos ang restart; hindi pa sigurado sa sanhi; susuriin pa.", "Obserbasyon ng humihiling: Walang Wi-Fi connection ang PRN-218 matapos ang restart. Hindi pa sigurado ang sanhi nito at susuriin pa.")]
+    [InlineData("Tala ng tekniko: LAP-105 nag-black screen pag open ng Windows; di pa na-check ang 8 GB RAM at driver; pending pa backup.", "Tala ng tekniko: Nag-black screen ang LAP-105 kapag binubuksan ang Windows. Hindi pa na-check ang 8 GB RAM at driver, at pending pa ang backup.")]
+    public void V6ValidParaphrasesPass(string source, string rewrite)
+    {
+        Assert.True(BoundedFidelity.Check(source, rewrite, out var reason), reason);
+    }
+
+    [Theory]
+    // Paired adversarial regressions for bounded-v6 changes (must remain strictly rejected)
+    [InlineData("Technician note: SSD-01 possible fault; disk health di pa checked.", "Technician note: May possible fault ang SSD-01. Na-check na ang disk health nito.", "negation")]
+    [InlineData("Technician note: PC-004 black screen pa; restart di gumana; testing pending.", "Technician note: Black screen pa rin ang PC-004. Gumana ang restart; testing ay pending.", "negation")]
+    [InlineData("Obserbasyon ng humihiling: PC-004 itim screen; restart walang tulong; susubukan pa.", "Obserbasyon ng humihiling: Walang black screen ang PC-004. Hindi nakatulong ang restart; susubukan pa.", "negation")]
+    [InlineData("Requester observation: PC-004 no display; not checked yet.", "Requester observation: PC-004 has no display; it has not been checked.", "negation")]
+    [InlineData("Requester observation: SSD-01 possible fault; not tested.", "Requester observation: SSD-01 has a possible fault; it has not yet been tested.", "negation")]
+    [InlineData("Requester observation: SSD-01 possible fault; not tested.", "Requester observation: SSD-01 has a possible fault; it has been tested.", "negation")]
+    public void V6PairedAdversarialCasesAreRejected(string source, string rewrite, string expected)
+    {
+        Assert.False(BoundedFidelity.Check(source, rewrite, out var reason));
+        Assert.Equal(expected, reason);
+    }
+
+    [Fact]
+    public void HeldOutV2CorpusReferencesPassAndAdversarialsFail()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(AiTestFile("held-out-v2-corpus.json")));
+        var cases = doc.RootElement.GetProperty("cases").EnumerateArray().ToArray();
+        Assert.Equal(24, cases.Length);
+        var failures = new List<string>();
+        foreach (var c in cases)
+        {
+            var id = c.GetProperty("id").GetString()!;
+            var source = c.GetProperty("source").GetString()!;
+            var reference = c.GetProperty("reference").GetString()!;
+            var task = c.GetProperty("task").GetString()!;
+            var recordKind = c.GetProperty("record_kind").GetString()!;
+            if (!BoundedFidelity.Check(source, reference, out var reason, task, recordKind))
+                failures.Add($"{id} ref failed: {reason}");
+            foreach (var adv in c.GetProperty("paired_adversarial").EnumerateArray())
+            {
+                var mutation = adv.GetProperty("mutation").GetString()!;
+                var badRewrite = adv.GetProperty("rewrite").GetString()!;
+                if (BoundedFidelity.Check(source, badRewrite, out _, task, recordKind))
+                    failures.Add($"{id} adversarial {mutation} unexpectedly passed");
+            }
+        }
+        Assert.Empty(failures);
+    }
 }

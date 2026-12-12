@@ -89,6 +89,8 @@ public class IntegrationTests(BackendFixture fx)
         Assert.Null(detail.ErrorMessage);
         Assert.Single(detail.WorkLogs);
 
+        detail.CauseStatus = TicketPresentation.ConfirmedCause;
+        detail.OutcomeStatus = TicketPresentation.VerifiedResolved;
         detail.DiagnosisText = "Faulty DIMM in slot 2.";
         detail.EvidenceText = "MemTest86 fails slot 2; slot 1 passes four loops.";
         await detail.SaveDiagnosisCommand.ExecuteAsync(null);

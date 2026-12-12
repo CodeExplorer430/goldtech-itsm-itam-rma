@@ -43,11 +43,43 @@ extension MobileApiServiceField on MobileApiService {
     );
   }
 
-  /// Fetches technician-scoped assigned assets from `GET /api/v1/assets?limit=25`
-  /// and maps persisted `AssetView` entries into field tasks.
-  Future<List<FieldTaskModel>> getFieldTasks() async {
+  /// Fetches a single technician-scoped asset record from `GET /api/v1/assets/{id}`.
+  Future<AssetModel> getAssetById(String assetId) async {
     final requestEpoch = _sessionEpoch;
-    final uri = Uri.parse('$baseUrl/api/v1/assets?limit=25');
+    final uri = Uri.parse('$baseUrl/api/v1/assets/${Uri.encodeComponent(assetId)}');
+    final response = await _send(
+      () => _client.get(uri, headers: _buildHeaders()),
+      timeout: const Duration(seconds: 30),
+      networkErrorMessage: 'Cannot reach asset service',
+    );
+
+    if (response.statusCode == 200) {
+      final data = _decodeJsonObject(response, 'asset detail');
+      try {
+        return AssetModel.fromJson(data);
+      } catch (e) {
+        throw ApiException(500, 'Malformed Response', 'Invalid AssetView payload: $e', 'malformed_json');
+      }
+    }
+
+    throw await _buildProblemException(
+      response,
+      fallbackTitle: 'Asset Refresh Failed',
+      fallbackCode: 'asset_refresh_failed',
+      requestEpoch: requestEpoch,
+    );
+  }
+
+  /// Fetches a cursor-paginated page of technician-scoped assigned assets from
+  /// `GET /api/v1/assets?limit=25[&after=<cursor>]`, preserving `nextCursor`.
+  Future<FieldTaskPage> getFieldTasksPage({String? after, int limit = 25}) async {
+    final requestEpoch = _sessionEpoch;
+    final queryParams = <String, String>{'limit': '$limit'};
+    final trimmedAfter = after?.trim();
+    if (trimmedAfter != null && trimmedAfter.isNotEmpty) {
+      queryParams['after'] = trimmedAfter;
+    }
+    final uri = Uri.parse('$baseUrl/api/v1/assets').replace(queryParameters: queryParams);
     final response = await _send(
       () => _client.get(uri, headers: _buildHeaders()),
       timeout: const Duration(seconds: 30),
@@ -60,10 +92,18 @@ extension MobileApiServiceField on MobileApiService {
       if (items is! List<dynamic>) {
         throw const ApiException(500, 'Malformed Response', 'AssetPage is missing items array.', 'malformed_json');
       }
+      final rawNextCursor = data['nextCursor'];
+      if (rawNextCursor != null && rawNextCursor is! String) {
+        throw const ApiException(500, 'Malformed Response', 'AssetPage has invalid nextCursor.', 'malformed_json');
+      }
+      final nextCursor = (rawNextCursor is String && rawNextCursor.trim().isNotEmpty)
+          ? rawNextCursor.trim()
+          : null;
       try {
-        return items
+        final tasks = items
             .map((e) => FieldTaskModel.fromAsset(AssetModel.fromJson(e as Map<String, dynamic>)))
             .toList();
+        return FieldTaskPage(items: tasks, nextCursor: nextCursor);
       } catch (e) {
         throw ApiException(500, 'Malformed Response', 'Invalid AssetView item in list: $e', 'malformed_json');
       }
@@ -75,6 +115,13 @@ extension MobileApiServiceField on MobileApiService {
       fallbackCode: 'asset_list_error',
       requestEpoch: requestEpoch,
     );
+  }
+
+  /// Fetches technician-scoped assigned assets from `GET /api/v1/assets?limit=25`
+  /// and maps persisted `AssetView` entries into field tasks.
+  Future<List<FieldTaskModel>> getFieldTasks({String? after}) async {
+    final page = await getFieldTasksPage(after: after);
+    return page.items;
   }
 
   /// Fetches immutable physical inspection records from `GET /api/v1/assets/{id}/inspections?limit=25`.

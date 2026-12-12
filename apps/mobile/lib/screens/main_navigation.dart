@@ -25,9 +25,9 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Sign Out of Terminal', style: TextStyle(fontSize: 16)),
+        title: const Text('Sign Out', style: TextStyle(fontSize: 16)),
         content: const Text(
-          'Are you sure you want to revoke this field session and return to the login screen?',
+          'Sign out of Goldtech Field and return to the login screen?',
           style: TextStyle(fontSize: 13),
         ),
         actions: [
@@ -94,11 +94,11 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Goldtech Field Terminal',
+              'Goldtech Field',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
             Text(
-              'Active Operator: $username',
+              'Signed in as: $username',
               style: TextStyle(
                 fontSize: 11,
                 color: colorScheme.onSurfaceVariant,
@@ -126,7 +126,7 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
                     NavigationRailDestination(
                       icon: Icon(Icons.assignment_outlined),
                       selectedIcon: Icon(Icons.assignment),
-                      label: Text('Field Tasks'),
+                      label: Text('Assigned Equipment'),
                     ),
                     NavigationRailDestination(
                       icon: Icon(Icons.qr_code_scanner_outlined),
@@ -150,7 +150,7 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
                 NavigationDestination(
                   icon: Icon(Icons.assignment_outlined),
                   selectedIcon: Icon(Icons.assignment),
-                  label: 'Field Tasks',
+                  label: 'Assigned Equipment',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.qr_code_scanner_outlined),

@@ -46,3 +46,16 @@ class FieldTaskModel {
     return FieldTaskModel.fromAsset(AssetModel.fromJson(json));
   }
 }
+
+/// Cursor-paginated page of assigned equipment returned by `GET /api/v1/assets`.
+class FieldTaskPage {
+  final List<FieldTaskModel> items;
+  final String? nextCursor;
+
+  const FieldTaskPage({
+    required this.items,
+    this.nextCursor,
+  });
+
+  bool get hasMore => nextCursor != null && nextCursor!.trim().isNotEmpty;
+}

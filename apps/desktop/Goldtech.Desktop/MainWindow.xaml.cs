@@ -1,10 +1,12 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.ViewModels;
 using Wpf.Ui.Controls;
 
@@ -189,6 +191,27 @@ public partial class MainWindow : FluentWindow
         if (Shell.SignOutCommand.CanExecute(null) && MayDiscard())
         {
             await Shell.SignOutCommand.ExecuteAsync(null);
+        }
+    }
+
+    private void OnRecordRequestWebClick(object sender, RoutedEventArgs e)
+    {
+        if (!Shell.CanOpenManualIntake || PortalLinks.TryValidateManualIntakeUri(Shell.ManualIntakeUri) is not { } safeUri)
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = safeUri.AbsoluteUri, UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            System.Windows.MessageBox.Show(
+                "Could not open the browser for manual intake. Open the Web Portal directly instead.",
+                "Goldtech Technical Service Workbench",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Warning);
         }
     }
 

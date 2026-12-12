@@ -18,10 +18,11 @@ public sealed partial class ShellViewModel : ObservableObject
     private Guid? _lastUserId;
     private string _signOutWarning = string.Empty;
 
-    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null, ServerActivity? activity = null)
+    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null, ServerActivity? activity = null, Uri? manualIntakeUri = null)
     {
         Activity = activity ?? new ServerActivity();
         Modules = modules ?? [];
+        ManualIntakeUri = PortalLinks.TryValidateManualIntakeUri(manualIntakeUri);
         Queue = queue;
         Detail = detail;
         Login = login;
@@ -31,12 +32,23 @@ public sealed partial class ShellViewModel : ObservableObject
         _auth = auth;
         queue.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(WorkQueueViewModel.Mode))
+            {
+                OpenWorkspaceCommand.NotifyCanExecuteChanged();
+                return;
+            }
+
             if (e.PropertyName != nameof(WorkQueueViewModel.SelectedTicket))
             {
                 return;
             }
 
             OpenWorkspaceCommand.NotifyCanExecuteChanged();
+            if (!_session.IsSignedIn)
+            {
+                return;
+            }
+
             if (queue.SelectedTicket is { } ticket && ticket.Id != Detail.Current?.Id)
             {
                 if (Detail.IsWriting || Detail.HasUnsavedInput)
@@ -54,6 +66,36 @@ public sealed partial class ShellViewModel : ObservableObject
                 _ = Detail.LoadCommand.ExecuteAsync(ticket.Id);
             }
         };
+        queue.TicketClaimed += (_, claimed) =>
+        {
+            var sessionGen = _session.Generation;
+            if (!_session.IsCurrentSession(sessionGen))
+            {
+                return;
+            }
+
+            if (Detail.IsWriting || Detail.HasUnsavedInput)
+            {
+                queue.StatusMessage = $"Claimed job {claimed.ShortId}. Save or clear the current ticket edits before opening it.";
+                return;
+            }
+
+            queue.ErrorMessage = null;
+            var match = queue.Tickets.FirstOrDefault(t => t.Id == claimed.Id);
+            if (match is not null)
+            {
+                queue.SelectedTicket = match;
+            }
+            else
+            {
+                _ = Detail.LoadCommand.ExecuteAsync(claimed.Id);
+            }
+
+            if (_session.IsCurrentSession(sessionGen))
+            {
+                Section = WorkbenchSection.Workspace;
+            }
+        };
         detail.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(TicketDetailViewModel.IsWriting) && !detail.IsWriting && queue.ErrorMessage == StillSavingMessage)
@@ -67,6 +109,7 @@ public sealed partial class ShellViewModel : ObservableObject
             {
                 OpenWorkspaceCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(ShowLogin));
+                OnPropertyChanged(nameof(CanOpenManualIntake));
                 OnPropertyChanged(nameof(LoginNotice));
                 OnPropertyChanged(nameof(UserLabel));
             }
@@ -92,6 +135,11 @@ public sealed partial class ShellViewModel : ObservableObject
 
     /// <summary>Where credentials are sent, shown on the sign-in screen so a wrong server is noticed.</summary>
     public string ServerLabel { get; }
+
+    /// <summary>Validated Web Portal manual-intake URL (WFA-05 / ADR-0002), or null if not configured safely.</summary>
+    public Uri? ManualIntakeUri { get; }
+
+    public bool CanOpenManualIntake => !ShowLogin && ManualIntakeUri is not null;
 
     /// <summary>Requests in flight, for the progress bar and the slow-server notice.</summary>
     public ServerActivity Activity { get; }
@@ -156,7 +204,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    private bool CanOpenWorkspace() => !ShowLogin && Queue.SelectedTicket is not null;
+    private bool CanOpenWorkspace() => !ShowLogin && Queue.IsAssignedMode && Queue.SelectedTicket is not null;
 
     /// <summary>
     /// True when closing the window or signing out would discard something the user typed. Read it at that moment; it raises no
@@ -184,6 +232,12 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private void OnSignedIn()
     {
+        var sessionGen = _session.Generation;
+        if (!_session.IsCurrentSession(sessionGen))
+        {
+            return;
+        }
+
         var user = _session.User!;
         if (_lastUserId is { } previous && previous != user.Id)
         {
@@ -193,7 +247,10 @@ public sealed partial class ShellViewModel : ObservableObject
         _lastUserId = user.Id;
         _signOutWarning = string.Empty;
         OnPropertyChanged(nameof(LoginNotice));
-        _ = Queue.RefreshCommand.ExecuteAsync(null);
+        if (_session.IsCurrentSession(sessionGen))
+        {
+            _ = Queue.RefreshCommand.ExecuteAsync(null);
+        }
     }
 
     /// <summary>How long Sign out waits for the server before signing out locally and saying it was not confirmed.</summary>
