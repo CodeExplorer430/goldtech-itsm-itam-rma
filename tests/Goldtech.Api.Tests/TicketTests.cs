@@ -105,11 +105,11 @@ public sealed partial class TicketTests(PilotFixture f)
             (tech, "start", new { text = "Internal start note" }, "InProgress"),
             (tech, "worklogs", new { text = "Cable inspected; not replaced." }, "InProgress"),
             (tech, "findings", new { text = "Loose test cable found." }, "InProgress"),
-            (tech, "diagnosis", new { diagnosis = "Loose connection", evidence = "Synthetic cable continuity result" }, "InProgress"),
+            (tech, "diagnosis", new { diagnosis = "Loose connection", evidence = "Synthetic cable continuity result", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, "InProgress"),
             (tech, "resolve", new { text = "Synthetic test outcome recorded by technician." }, "Resolved"),
             (requester, "reopen", new { }, "Assigned"),
             (tech, "start", new { }, "InProgress"),
-            (tech, "diagnosis", new { diagnosis = "Connection restored", evidence = "Second synthetic continuity check" }, "InProgress"),
+            (tech, "diagnosis", new { diagnosis = "Connection restored", evidence = "Second synthetic continuity check", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, "InProgress"),
             (tech, "resolve", new { text = "Second synthetic outcome." }, "Resolved"),
             (requester, "close", new { }, "Closed")
         };
@@ -316,7 +316,7 @@ public sealed partial class TicketTests(PilotFixture f)
         var (own, ownVersion) = await StartTicket(supervisor, supervisor, tech);
         var findings = await Post(tech, $"/api/v1/tickets/{own}/findings", new { text = "Internal finding" }, ownVersion);
         Assert.Equal(HttpStatusCode.OK, findings.StatusCode);
-        var diagnosis = await Post(tech, $"/api/v1/tickets/{own}/diagnosis", new { diagnosis = "Internal diagnosis", evidence = "Internal test result" }, findings.Headers.ETag!.ToString());
+        var diagnosis = await Post(tech, $"/api/v1/tickets/{own}/diagnosis", new { diagnosis = "Internal diagnosis", evidence = "Internal test result", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, findings.Headers.ETag!.ToString());
         Assert.Equal(HttpStatusCode.OK, diagnosis.StatusCode);
         var resolved = await Post(tech, $"/api/v1/tickets/{own}/resolve", new { text = "Public resolution" }, diagnosis.Headers.ETag!.ToString());
         Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);

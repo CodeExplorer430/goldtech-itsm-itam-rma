@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -55,8 +56,10 @@ public sealed class Diagnosis
     public Guid VerifiedBy { get; set; }
     public string Text { get; set; } = "";
     public string Evidence { get; set; } = "";
-    public string CauseStatus { get; set; } = "ConfirmedCause";
-    public string OutcomeStatus { get; set; } = "VerifiedResolved";
+    public string CauseStatus { get; set; } = "LegacyUnknown";
+    public string OutcomeStatus { get; set; } = "LegacyUnknown";
+    [JsonIgnore]
+    public bool ExplicitVerification { get; set; }
     public DateTimeOffset At { get; set; }
 }
 public sealed class SecurityEvent
@@ -102,8 +105,9 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
         b.Entity<Diagnosis>().HasOne<User>().WithMany().HasForeignKey(x => x.VerifiedBy).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().Property(x => x.Text).HasMaxLength(10000);
         b.Entity<Diagnosis>().Property(x => x.Evidence).HasMaxLength(10000);
-        b.Entity<Diagnosis>().Property(x => x.CauseStatus).HasMaxLength(32).HasDefaultValue("ConfirmedCause");
-        b.Entity<Diagnosis>().Property(x => x.OutcomeStatus).HasMaxLength(32).HasDefaultValue("VerifiedResolved");
+        b.Entity<Diagnosis>().Property(x => x.CauseStatus).HasMaxLength(32).HasDefaultValue("LegacyUnknown");
+        b.Entity<Diagnosis>().Property(x => x.OutcomeStatus).HasMaxLength(32).HasDefaultValue("LegacyUnknown");
+        b.Entity<Diagnosis>().Property(x => x.ExplicitVerification).HasDefaultValue(false);
         b.Entity<Ticket>().HasOne<Diagnosis>().WithMany().HasForeignKey(x => x.VerifiedDiagnosisId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Ticket>().Property(x => x.WorkCycle).HasDefaultValue(1);
         b.Entity<Ticket>().Property(x => x.Findings).HasMaxLength(10000);

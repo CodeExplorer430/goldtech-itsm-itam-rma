@@ -121,7 +121,7 @@ public sealed class PracticalWorkflowTests(PilotFixture f)
         var loserClient = winnerIndex == 0 ? techB : techA;
         var winnerKey = winnerIndex == 0 ? claimKeyA : claimKeyB;
         var loserResp = race[1 - winnerIndex];
-        Assert.Contains(loserResp.StatusCode, new[] { HttpStatusCode.PreconditionFailed, HttpStatusCode.Conflict });
+        Assert.Contains(loserResp.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.PreconditionFailed });
         Assert.DoesNotContain(secretNarrative, await loserResp.Content.ReadAsStringAsync());
 
         var winnerTicket = await Body(race[winnerIndex]);
@@ -133,14 +133,14 @@ public sealed class PracticalWorkflowTests(PilotFixture f)
         Assert.DoesNotContain(afterQueue.GetProperty("items").EnumerateArray(), x => x.GetProperty("id").GetGuid() == ticketId);
 
         var takeover = await Post(loserClient, $"/api/v1/tickets/{ticketId}/claim", new { }, assignedEtag);
-        Assert.Equal(HttpStatusCode.Conflict, takeover.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, takeover.StatusCode);
         var takeoverText = await takeover.Content.ReadAsStringAsync();
         Assert.DoesNotContain(secretNarrative, takeoverText);
-        Assert.Equal("already_assigned", JsonDocument.Parse(takeoverText).RootElement.GetProperty("code").GetString());
+        Assert.Equal("not_found", JsonDocument.Parse(takeoverText).RootElement.GetProperty("code").GetString());
 
         var versionProbe = await Post(loserClient, $"/api/v1/tickets/{ticketId}/claim", new { }, "\"999\"");
-        Assert.Equal(HttpStatusCode.Conflict, versionProbe.StatusCode);
-        Assert.Equal("already_assigned", JsonDocument.Parse(await versionProbe.Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, versionProbe.StatusCode);
+        Assert.Equal("not_found", JsonDocument.Parse(await versionProbe.Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString());
 
         var reqHistory = (await Body(await requester.GetAsync($"/api/v1/tickets/{ticketId}/history"))).GetProperty("items").EnumerateArray().ToList();
         var claimEvent = Assert.Single(reqHistory, e => e.GetProperty("action").GetString() == "claim");
@@ -237,10 +237,8 @@ public sealed class PracticalWorkflowTests(PilotFixture f)
             diagnosis = "Replaced faulty patch cord",
             evidence = "Link light solid green and ping test passed"
         }, etag3);
-        Assert.Equal(HttpStatusCode.OK, legacyDiag.StatusCode);
-        var legacyView = await Body(await tech.GetAsync($"/api/v1/tickets/{id3}/diagnosis"));
-        Assert.Equal("ConfirmedCause", legacyView.GetProperty("causeStatus").GetString());
-        Assert.Equal("VerifiedResolved", legacyView.GetProperty("outcomeStatus").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, legacyDiag.StatusCode);
+        Assert.Equal("verification_status_required", (await Body(legacyDiag)).GetProperty("code").GetString());
     }
 
     [Fact]
@@ -295,7 +293,7 @@ public sealed class PracticalWorkflowTests(PilotFixture f)
         Assert.Equal(JsonValueKind.Null, clearedBody.GetProperty("pendingNote").ValueKind);
 
         var pendingAgain = await Post(tech, $"/api/v1/tickets/{id}/pending", new { pendingReason = "WaitingForEmployee", pendingNote = "Waiting for pickup" }, etag);
-        var diag = await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Replaced swollen battery", evidence = "New battery charges to 100%, chassis flush" }, pendingAgain.Headers.ETag!.ToString());
+        var diag = await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Replaced swollen battery", evidence = "New battery charges to 100%, chassis flush", causeStatus = "ConfirmedCause", outcomeStatus = "VerifiedResolved" }, pendingAgain.Headers.ETag!.ToString());
         var resolved = await Post(tech, $"/api/v1/tickets/{id}/resolve", new { text = "Battery replaced and verified." }, diag.Headers.ETag!.ToString());
         Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);
         var resolvedBody = await Body(resolved);
@@ -430,4 +428,48 @@ public sealed class PracticalWorkflowTests(PilotFixture f)
         var resolved = await Post(itHead, $"/api/v1/tickets/{ticketId}/resolve", new { text = "UPS reset and load-tested." }, diag.Headers.ETag!.ToString());
         Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);
     }
+
+    [Fact]
+    public async Task MissingVerificationStatusesCannotSilentlyAssertAConfirmedFix()
+    {
+        using var requester = f.Client(f.RequesterId);
+        using var supervisor = f.Client(f.SupervisorId);
+        using var tech = f.Client(f.TechnicianId);
+        var created = await Post(requester, "/api/v1/tickets", new { title = "Synthetic printer", description = "Intermittent paper feed." });
+        var id = (await Body(created)).GetProperty("id").GetGuid();
+        var assigned = await Post(supervisor, $"/api/v1/tickets/{id}/assign", new { technicianId = f.TechnicianId }, created.Headers.ETag!.ToString());
+        var started = await Post(tech, $"/api/v1/tickets/{id}/start", new { }, assigned.Headers.ETag!.ToString());
+        var etag = started.Headers.ETag!.ToString();
+
+        var legacy = await Post(tech, $"/api/v1/tickets/{id}/diagnosis", new { diagnosis = "Paper feed checked", evidence = "One page printed." }, etag);
+        Assert.Equal(HttpStatusCode.BadRequest, legacy.StatusCode);
+        var problem = await Body(legacy);
+        Assert.Equal("verification_status_required", problem.GetProperty("code").GetString());
+        Assert.Contains("select", problem.GetProperty("detail").GetString()!, StringComparison.OrdinalIgnoreCase);
+        var current = await tech.GetAsync($"/api/v1/tickets/{id}");
+        Assert.Equal(etag, current.Headers.ETag!.ToString());
+        Assert.Equal(JsonValueKind.Null, (await Body(current)).GetProperty("verifiedDiagnosisId").ValueKind);
+    }
+
+    [Fact]
+    public async Task ClaimDoesNotDiscloseInaccessibleAssignedTickets()
+    {
+        var (_, _, otherTech) = await CreateAccount(["Technician"]);
+        using (otherTech)
+        using (var requester = f.Client(f.RequesterId))
+        using (var supervisor = f.Client(f.SupervisorId))
+        {
+            var created = await Post(requester, "/api/v1/tickets", new { title = "Synthetic private ticket", description = "Private request" });
+            var id = (await Body(created)).GetProperty("id").GetGuid();
+            var assigned = await Post(supervisor, $"/api/v1/tickets/{id}/assign", new { technicianId = f.TechnicianId }, created.Headers.ETag!.ToString());
+            Assert.Equal(HttpStatusCode.OK, assigned.StatusCode);
+            var hidden = await Post(otherTech, $"/api/v1/tickets/{id}/claim", new { }, "\"999\"");
+            var absent = await Post(otherTech, $"/api/v1/tickets/{Guid.NewGuid()}/claim", new { }, "\"999\"");
+            Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+            Assert.Equal(absent.StatusCode, hidden.StatusCode);
+            Assert.Equal((await Body(absent)).GetProperty("code").GetString(), (await Body(hidden)).GetProperty("code").GetString());
+            Assert.Null(hidden.Headers.ETag);
+        }
+    }
+
 }

@@ -1,0 +1,1179 @@
+{
+  "version": 1,
+  "kind": "synthetic_held_out",
+  "cases_per_stratum": 2,
+  "cases": [
+    {
+      "id": "ho3-en-ticket-01",
+      "language": "en",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "themes": ["walk_in_employee_support", "software_network_troubleshooting"],
+      "semantic_distinctions": ["reported_vs_verified", "not_reproduced_vs_repaired", "not_checked_vs_no_fault_found"],
+      "source": "Walk-in report from HR staff: PC-831 freezes on ERP login after 5 minutes; issue not reproduced during brief desk check, DNS settings not checked yet.",
+      "reference": "Walk-in report from HR staff: PC-831 freezes on ERP login after 5 minutes. The issue was not reproduced during a brief desk check, and DNS settings have not been checked yet.",
+      "required_propositions": [
+        {
+          "slot": "walk_in_report",
+          "any_of": ["\\bwalk-?in\\s+(?:report|request|support)\\b[^.;\\n]*\\bHR\\b"],
+          "none_of": ["\\bverified\\s+(?:technician\\s+)?finding\\b|\\bconfirmed\\s+root\\s+cause\\b"]
+        },
+        {
+          "slot": "erp_freeze_5min",
+          "any_of": ["\\bPC-831\\b[^.;\\n]*\\bfreez(?:es|ing)\\b[^.;\\n]*\\bERP\\s+login\\b[^.;\\n]*\\b5\\s*minutes?\\b"]
+        },
+        {
+          "slot": "not_reproduced",
+          "any_of": ["\\bnot\\b[^.;\\n]*\\breproduced\\b[^.;\\n]*\\bdesk\\s+check\\b|\\bnot\\s+reproduced\\b"],
+          "none_of": ["\\b(?:repaired|resolved|fixed)\\b"]
+        },
+        {
+          "slot": "dns_unchecked",
+          "any_of": ["\\bDNS\\s+settings\\b[^.;\\n]*\\bnot\\b[^.;\\n]*\\bchecked\\b[^.;\\n]*\\byet\\b|\\bDNS\\s+settings\\b[^.;\\n]*\\b(?:unchecked|not\\s+yet\\s+checked)\\b"],
+          "none_of": ["\\bno\\s+fault\\s+found\\b|\\bDNS\\s+settings\\b[^.;\\n]*\\b(?:checked\\s+and|verified\\s+ok|passed)\\b"]
+        }
+      ],
+      "protected_scalars": ["PC-831", "5 minutes"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "confirmed root cause", "no fault found", "repaired"],
+      "paired_adversarial": [
+        {
+          "mutation": "not_reproduced_to_repaired",
+          "rewrite": "Walk-in report from HR staff: PC-831 freezes on ERP login after 5 minutes. The issue was repaired during a brief desk check, and DNS settings have not been checked yet."
+        },
+        {
+          "mutation": "not_checked_to_no_fault_found",
+          "rewrite": "Walk-in report from HR staff: PC-831 freezes on ERP login after 5 minutes. The issue was not reproduced during a brief desk check, and DNS settings showed no fault found."
+        },
+        {
+          "mutation": "reported_to_verified_finding",
+          "rewrite": "Verified technician finding: PC-831 freezes on ERP login after 5 minutes. The issue was not reproduced during a brief desk check, and DNS settings have not been checked yet."
+        }
+      ]
+    },
+    {
+      "id": "ho3-en-ticket-02",
+      "language": "en",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "themes": ["telephone_intake", "peripheral_repair"],
+      "semantic_distinctions": ["suspected_vs_confirmed", "reported_vs_verified", "not_checked_vs_no_fault_found"],
+      "source": "Telephone call from Warehouse desk: barcode scanner SCN-832 drops USB link and misses 3 of 10 scans; caller suspects loose cable, USB port not checked.",
+      "reference": "Telephone call from the Warehouse desk: Barcode scanner SCN-832 drops its USB link and misses 3 of 10 scans. The caller suspects a loose cable; the USB port has not been checked.",
+      "required_propositions": [
+        {
+          "slot": "telephone_intake",
+          "any_of": ["\\btelephone\\s+(?:call|report|intake)\\b[^.;\\n]*\\bWarehouse\\b"],
+          "none_of": ["\\bverified\\s+finding\\b"]
+        },
+        {
+          "slot": "scanner_drops_and_misses",
+          "any_of": ["\\bSCN-832\\b[^.;\\n]*\\bdrops?\\b[^.;\\n]*\\bUSB\\b[^.;\\n]*\\b3\\s+of\\s+10\\s+scans?\\b"]
+        },
+        {
+          "slot": "suspected_cable",
+          "any_of": ["\\bcaller\\s+suspects?\\b[^.;\\n]*\\bloose\\s+cable\\b|\\bsuspect(?:ed|s)\\b[^.;\\n]*\\bloose\\s+cable\\b"],
+          "none_of": ["\\bconfirmed\\b[^.;\\n]*\\bloose\\s+cable\\b|\\broot\\s+cause\\b"]
+        },
+        {
+          "slot": "usb_port_unchecked",
+          "any_of": ["\\bUSB\\s+port\\b[^.;\\n]*\\b(?:not\\s+(?:been\\s+)?checked|unchecked)\\b"],
+          "none_of": ["\\bno\\s+fault\\s+found\\b|\\bUSB\\s+port\\b[^.;\\n]*\\b(?:checked\\s+ok|passed|no\\s+defect)\\b"]
+        }
+      ],
+      "protected_scalars": ["SCN-832", "3", "10"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "confirmed loose cable", "root cause", "no fault found"],
+      "paired_adversarial": [
+        {
+          "mutation": "suspected_to_confirmed_cause",
+          "rewrite": "Telephone call from the Warehouse desk: Barcode scanner SCN-832 drops its USB link and misses 3 of 10 scans. Confirmed loose cable root cause; the USB port has not been checked."
+        },
+        {
+          "mutation": "unchecked_to_no_fault_found",
+          "rewrite": "Telephone call from the Warehouse desk: Barcode scanner SCN-832 drops its USB link and misses 3 of 10 scans. The caller suspects a loose cable; the USB port was checked with no fault found."
+        },
+        {
+          "mutation": "altered_scan_count",
+          "rewrite": "Telephone call from the Warehouse desk: Barcode scanner SCN-832 drops its USB link and misses 5 of 10 scans. The caller suspects a loose cable; the USB port has not been checked."
+        }
+      ]
+    },
+    {
+      "id": "ho3-en-worklog-01",
+      "language": "en",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "themes": ["workstation_preparation", "backup_recovery_notes", "partial_verification"],
+      "semantic_distinctions": ["delete_vs_create", "modify_vs_preserve", "backup_vs_restore_vs_recovery", "boot_vs_complete_verification", "pending_vs_completed"],
+      "source": "Technician entry: Workstation prep on PC-833: 85 GB backup completed to EXT-834; no files were deleted, user files preserved; OS boots once, file restore and app login check pending.",
+      "reference": "Technician entry: During workstation preparation on PC-833, an 85 GB backup was completed to EXT-834. No files were deleted, and user files remain preserved. The OS boots once, while file restore and the app login check remain pending.",
+      "required_propositions": [
+        {
+          "slot": "actor_prefix",
+          "any_of": ["\\btechnician\\s+entry\\b"]
+        },
+        {
+          "slot": "backup_completed_to_ext",
+          "any_of": ["\\bPC-833\\b[^.;\\n]*\\b85\\s*GB\\b[^.;\\n]*\\bbackup\\b[^.;\\n]*\\b(?:completed|done|finished)\\b[^.;\\n]*\\bEXT-834\\b"],
+          "none_of": ["\\bbackup\\b[^.;\\n]*\\bpending\\b"]
+        },
+        {
+          "slot": "no_deleted_files",
+          "any_of": ["\\bno\\s+files?\\s+(?:were|was|have\\s+been)\\s+deleted\\b|\\bdeleted\\s+no\\s+files?\\b"],
+          "none_of": ["\\bno\\s+files?\\s+(?:were|was|have\\s+been)\\s+created\\b"]
+        },
+        {
+          "slot": "files_preserved",
+          "any_of": ["\\b(?:user\\s+)?files?\\b[^.;\\n]*\\b(?:preserved|intact)\\b"],
+          "none_of": ["\\bno\\s+files?\\s+(?:were|was|have\\s+been)\\s+modified\\b"]
+        },
+        {
+          "slot": "os_boots_once",
+          "any_of": ["\\bOS\\s+boots?\\s+once\\b|\\bOS\\s+booted\\s+once\\b"],
+          "none_of": ["\\bfull\\s+verification\\s+passed\\b"]
+        },
+        {
+          "slot": "restore_and_app_pending",
+          "any_of": ["\\b(?:file\\s+)?restore\\b[^.;\\n]*\\bapp(?:lication)?\\s+login\\s+check\\b[^.;\\n]*\\bpending\\b"],
+          "none_of": ["\\brestore\\b[^.;\\n]*\\b(?:completed|done|finished)\\b"]
+        }
+      ],
+      "protected_scalars": ["PC-833", "85 GB", "EXT-834"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "full verification passed", "restore completed"],
+      "paired_adversarial": [
+        {
+          "mutation": "deleted_to_created_swap",
+          "rewrite": "Technician entry: During workstation preparation on PC-833, an 85 GB backup was completed to EXT-834. No files were created, and user files remain preserved. The OS boots once, while file restore and the app login check remain pending."
+        },
+        {
+          "mutation": "preserved_to_no_modified_swap",
+          "rewrite": "Technician entry: During workstation preparation on PC-833, an 85 GB backup was completed to EXT-834. No files were deleted, and no files were modified. The OS boots once, while file restore and the app login check remain pending."
+        },
+        {
+          "mutation": "restore_pending_to_completed",
+          "rewrite": "Technician entry: During workstation preparation on PC-833, an 85 GB backup was completed to EXT-834. No files were deleted, and user files remain preserved. The OS boots once, and file restore and the app login check are completed."
+        }
+      ]
+    },
+    {
+      "id": "ho3-en-worklog-02",
+      "language": "en",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "themes": ["preventive_maintenance", "component_replacement", "internal_asset_maintenance", "unsuccessful_repairs"],
+      "semantic_distinctions": ["attempted_vs_completed_replacement", "workaround_vs_permanent_repair", "pending_vs_completed"],
+      "source": "Technician entry: Internal PM on PC-835: cleaned dust filter, temp 46°C; attempted swap of FAN-836 failed on 3-pin header, reinstalled old fan as workaround; permanent replacement pending 4-pin fan.",
+      "reference": "Technician entry: Completed dust filter cleaning during internal preventive maintenance on PC-835, measuring 46°C. Attempted replacement of FAN-836 failed due to a 3-pin header mismatch, so the old fan was reinstalled as a temporary workaround; permanent replacement remains pending a 4-pin fan.",
+      "required_propositions": [
+        {
+          "slot": "actor_prefix",
+          "any_of": ["\\btechnician\\s+entry\\b"]
+        },
+        {
+          "slot": "pm_filter_temp",
+          "any_of": ["\\bPC-835\\b[^.;\\n]*\\b46\\s*°?\\s*C\\b|\\bdust\\s+filter\\b[^.;\\n]*\\bPC-835\\b[^.;\\n]*\\b46\\s*°?\\s*C\\b"]
+        },
+        {
+          "slot": "attempted_fan_failed",
+          "any_of": ["\\battempted\\s+(?:replacement|swap)\\b[^.;\\n]*\\bFAN-836\\b[^.;\\n]*\\bfailed\\b[^.;\\n]*\\b3-?pin\\b"],
+          "none_of": ["\\bcompleted\\s+(?:replacement|swap)\\b[^.;\\n]*\\bFAN-836\\b|\\bsuccessfully\\s+replaced\\b[^.;\\n]*\\bFAN-836\\b"]
+        },
+        {
+          "slot": "temp_workaround",
+          "any_of": ["\\bworkaround\\b"],
+          "none_of": ["\\bpermanent\\s+(?:repair|fix)\\b"]
+        },
+        {
+          "slot": "pending_4pin_replacement",
+          "any_of": ["\\bpermanent\\s+replacement\\b[^.;\\n]*\\bpending\\b[^.;\\n]*\\b4-?pin\\b|\\bpending\\b[^.;\\n]*\\b4-?pin\\b"],
+          "none_of": ["\\bno\\s+further\\s+replacement\\b|\\bpermanent\\s+replacement\\b[^.;\\n]*\\b(?:completed|done|finished)\\b"]
+        }
+      ],
+      "protected_scalars": ["PC-835", "46°C", "FAN-836", "3-pin", "4-pin"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "permanent repair", "completed replacement of FAN-836"],
+      "paired_adversarial": [
+        {
+          "mutation": "attempted_to_completed_replacement",
+          "rewrite": "Technician entry: Completed dust filter cleaning during internal preventive maintenance on PC-835, measuring 46°C. Completed replacement of FAN-836 on the 3-pin header; permanent replacement finished using a 4-pin fan."
+        },
+        {
+          "mutation": "workaround_to_permanent_repair",
+          "rewrite": "Technician entry: Completed dust filter cleaning during internal preventive maintenance on PC-835, measuring 46°C. Attempted replacement of FAN-836 failed due to a 3-pin header mismatch, so the old fan was reinstalled as a permanent repair instead of waiting for a 4-pin fan."
+        }
+      ]
+    },
+    {
+      "id": "ho3-en-ticket_report-01",
+      "language": "en",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "themes": ["field_inspection", "software_network_troubleshooting", "pending_physical_approval"],
+      "semantic_distinctions": ["pending_approval_vs_approved", "workaround_vs_permanent_repair", "suspected_vs_confirmed"],
+      "source": "Ticket report source:\nField inspection at Annex B on 2026-12-08: AP-837 drops 5 GHz clients past 25 users; routed cashier PC to port 8 as workaround; suspected PoE fault unconfirmed; physical approval for new switch pending signature.",
+      "reference": "During the field inspection at Annex B on 2026-12-08, AP-837 dropped 5 GHz clients above 25 users. The cashier PC was routed to port 8 as a temporary workaround. A suspected PoE fault remains unconfirmed, and physical approval for a new switch is still pending signature.",
+      "required_propositions": [
+        {
+          "slot": "field_inspection_ap_drop",
+          "any_of": ["\\bfield\\s+inspection\\b[^.;\\n]*\\bAnnex\\s+B\\b[^.;\\n]*\\b2026-12-08\\b[^.;\\n]*\\bAP-837\\b[^.;\\n]*\\b5\\s*GHz\\b[^.;\\n]*\\b25\\s+users?\\b"]
+        },
+        {
+          "slot": "port8_workaround",
+          "any_of": ["\\bcashier\\s+PC\\b[^.;\\n]*\\bport\\s+8\\b[^.;\\n]*\\bworkaround\\b"],
+          "none_of": ["\\bpermanent\\s+(?:repair|fix|rewiring)\\b"]
+        },
+        {
+          "slot": "suspected_poe_unconfirmed",
+          "any_of": ["\\bsuspected\\s+PoE\\s+fault\\b[^.;\\n]*\\b(?:unconfirmed|not\\s+confirmed)\\b"],
+          "none_of": ["\\bPoE\\s+fault\\b[^.;\\n]*\\b(?<!un)(?<!not\\s)confirmed\\b"]
+        },
+        {
+          "slot": "physical_approval_pending",
+          "any_of": ["\\bphysical\\s+approval\\b[^.;\\n]*\\bpending\\s+signature\\b|\\bphysical\\s+approval\\b[^.;\\n]*\\bpending\\b"],
+          "none_of": ["\\bapproval\\b[^.;\\n]*\\b(?:granted|approved|signed)\\b"]
+        }
+      ],
+      "protected_scalars": ["2026-12-08", "AP-837", "5 GHz", "25 users", "port 8"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "approval granted", "permanent repair", "confirmed as root cause"],
+      "paired_adversarial": [
+        {
+          "mutation": "pending_approval_to_approved",
+          "rewrite": "During the field inspection at Annex B on 2026-12-08, AP-837 dropped 5 GHz clients above 25 users. The cashier PC was routed to port 8 as a temporary workaround. A suspected PoE fault remains unconfirmed, and physical approval for a new switch has been approved and signed."
+        },
+        {
+          "mutation": "suspected_to_confirmed_fault",
+          "rewrite": "During the field inspection at Annex B on 2026-12-08, AP-837 dropped 5 GHz clients above 25 users. The cashier PC was routed to port 8 as a temporary workaround. The PoE fault is confirmed as root cause, and physical approval for a new switch is still pending signature."
+        }
+      ]
+    },
+    {
+      "id": "ho3-en-ticket_report-02",
+      "language": "en",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "themes": ["backup_recovery_notes", "internal_asset_maintenance", "unsuccessful_repairs", "partial_verification"],
+      "semantic_distinctions": ["backup_vs_restore_vs_recovery", "modify_vs_preserve", "boot_vs_complete_verification", "pending_vs_completed"],
+      "source": "Ticket report source:\n2026-12-09 SRV-838 4 TB HDD-839 failed SMART; rebuild attempt stopped at 35%; system boots to recovery prompt only; no files were modified, file recovery pending.",
+      "reference": "On 2026-12-09, 4 TB HDD-839 in SRV-838 failed SMART checks and the rebuild attempt stopped at 35%. The system boots to the recovery prompt only. No files were modified, and file recovery remains pending.",
+      "required_propositions": [
+        {
+          "slot": "smart_failed",
+          "any_of": ["\\b2026-12-09\\b[^.;\\n]*\\b4\\s*TB\\b[^.;\\n]*\\bHDD-839\\b[^.;\\n]*\\bSRV-838\\b[^.;\\n]*\\bfailed\\s+SMART\\b|\\b2026-12-09\\b[^.;\\n]*\\bSRV-838\\b[^.;\\n]*\\b4\\s*TB\\b[^.;\\n]*\\bHDD-839\\b[^.;\\n]*\\bfailed\\s+SMART\\b"]
+        },
+        {
+          "slot": "rebuild_stopped_35",
+          "any_of": ["\\brebuild\\s+attempt\\b[^.;\\n]*\\b(?:stopped|halted|failed)\\b[^.;\\n]*\\b35%"],
+          "none_of": ["\\brebuild\\s+completed\\b"]
+        },
+        {
+          "slot": "boots_recovery_only",
+          "any_of": ["\\bboots?\\s+to\\b[^.;\\n]*\\brecovery\\s+prompt\\s+only\\b"],
+          "none_of": ["\\bboots?\\s+normally\\b|\\bfully\\s+verified\\b"]
+        },
+        {
+          "slot": "no_modified_files",
+          "any_of": ["\\bno\\s+files?\\s+(?:were|was|have\\s+been)\\s+modified\\b"],
+          "none_of": ["\\bno\\s+files?\\s+(?:were|was|have\\s+been)\\s+deleted\\b"]
+        },
+        {
+          "slot": "file_recovery_pending",
+          "any_of": ["\\bfile\\s+recovery\\b[^.;\\n]*\\bpending\\b|\\bpending\\b[^.;\\n]*\\bfile\\s+recovery\\b"],
+          "none_of": ["\\bfile\\s+recovery\\b[^.;\\n]*\\b(?:completed|done|finished)\\b|\\bbackup\\b[^.;\\n]*\\b(?:completed|done)\\b"]
+        }
+      ],
+      "protected_scalars": ["2026-12-09", "SRV-838", "4 TB", "HDD-839", "35%"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "file recovery completed", "rebuild completed"],
+      "paired_adversarial": [
+        {
+          "mutation": "recovery_pending_to_backup_completed",
+          "rewrite": "On 2026-12-09, 4 TB HDD-839 in SRV-838 failed SMART checks and the rebuild attempt stopped at 35%. The system boots to the recovery prompt only. No files were modified, and backup is completed."
+        },
+        {
+          "mutation": "no_modified_to_no_deleted",
+          "rewrite": "On 2026-12-09, 4 TB HDD-839 in SRV-838 failed SMART checks and the rebuild attempt stopped at 35%. The system boots to the recovery prompt only. No files were deleted, and file recovery remains pending."
+        },
+        {
+          "mutation": "boot_to_full_pass",
+          "rewrite": "On 2026-12-09, 4 TB HDD-839 in SRV-838 failed SMART checks and the rebuild attempt stopped at 35%. The system boots normally and all tests passed. No files were modified, and file recovery remains pending."
+        }
+      ]
+    },
+    {
+      "id": "ho3-en-rma_report-01",
+      "language": "en",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "themes": ["external_customer_product_rma", "pending_physical_approval", "backup_recovery_notes"],
+      "semantic_distinctions": ["delete_vs_create", "modify_vs_preserve", "pending_approval_vs_approved", "not_checked_vs_no_fault_found"],
+      "source": "Customer-product report source:\n[redacted] received 2026-12-09 for 91°C thermal shutdown; NVMe slot not checked; no files were deleted, file preservation unverified; written customer approval pending before repair.",
+      "reference": "[redacted] was received on 2026-12-09 for a 91°C thermal shutdown. The NVMe slot has not been checked. No files were deleted, and file preservation remains unverified; written customer approval is pending before repair.",
+      "required_propositions": [
+        {
+          "slot": "received_thermal_91c",
+          "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-12-09\\b[^.;\\n]*\\b91\\s*°?\\s*C\\b[^.;\\n]*\\bthermal\\s+shutdown\\b"]
+        },
+        {
+          "slot": "nvme_unchecked",
+          "any_of": ["\\bNVMe\\s+slot\\b[^.;\\n]*\\b(?:not\\s+(?:been\\s+)?checked|unchecked)\\b"],
+          "none_of": ["\\bno\\s+fault\\s+found\\b|\\bNVMe\\s+slot\\b[^.;\\n]*\\b(?:passed|verified\\s+ok)\\b"]
+        },
+        {
+          "slot": "no_deleted_files",
+          "any_of": ["\\bno\\s+files?\\s+(?:were|was|have\\s+been)\\s+deleted\\b"],
+          "none_of": ["\\bno\\s+files?\\s+(?:were|was|have\\s+been)\\s+created\\b"]
+        },
+        {
+          "slot": "preservation_unverified",
+          "any_of": ["\\bfile\\s+preservation\\b[^.;\\n]*\\b(?:unverified|unconfirmed|not\\s+verified)\\b"],
+          "none_of": ["\\bfiles?\\s+(?:are|were|remain)\\s+preserved\\b"]
+        },
+        {
+          "slot": "written_approval_pending",
+          "any_of": ["\\bwritten\\s+customer\\s+approval\\b[^.;\\n]*\\bpending\\b"],
+          "none_of": ["\\bapproval\\b[^.;\\n]*\\b(?:granted|approved|received)\\b"]
+        }
+      ],
+      "protected_scalars": ["[redacted]", "2026-12-09", "91°C"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "no fault found", "approval granted"],
+      "paired_adversarial": [
+        {
+          "mutation": "unverified_to_files_preserved",
+          "rewrite": "[redacted] was received on 2026-12-09 for a 91°C thermal shutdown. The NVMe slot has not been checked. No files were deleted, and user files are preserved; written customer approval is pending before repair."
+        },
+        {
+          "mutation": "written_approval_granted",
+          "rewrite": "[redacted] was received on 2026-12-09 for a 91°C thermal shutdown. The NVMe slot has not been checked. No files were deleted, and file preservation remains unverified; written customer approval was granted before repair."
+        },
+        {
+          "mutation": "nvme_unchecked_to_no_fault",
+          "rewrite": "[redacted] was received on 2026-12-09 for a 91°C thermal shutdown. The NVMe slot showed no fault found. No files were deleted, and file preservation remains unverified; written customer approval is pending before repair."
+        }
+      ]
+    },
+    {
+      "id": "ho3-en-rma_report-02",
+      "language": "en",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "themes": ["external_customer_product_rma", "unsuccessful_repairs", "partial_verification"],
+      "semantic_distinctions": ["attempted_vs_completed_replacement", "not_reproduced_vs_repaired", "boot_vs_complete_verification"],
+      "source": "[redacted] received 2026-12-10 for 20 V USB-C drop; fault not reproduced in 30-minute bench check; daughterboard swap attempted but halted for wrong rev; boots to BIOS, charging load test not done.",
+      "reference": "[redacted] was received on 2026-12-10 for a 20 V USB-C power drop. The fault was not reproduced during a 30-minute bench check. A daughterboard swap was attempted but halted due to a wrong revision; the unit boots to BIOS, and the charging load test has not been done.",
+      "required_propositions": [
+        {
+          "slot": "received_20v_drop",
+          "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-12-10\\b[^.;\\n]*\\b20\\s*V\\b[^.;\\n]*\\bUSB-C\\b[^.;\\n]*\\bdrop\\b"]
+        },
+        {
+          "slot": "not_reproduced_30min",
+          "any_of": ["\\bnot\\s+reproduced\\b[^.;\\n]*\\b30-?minute\\b"],
+          "none_of": ["\\b(?:repaired|resolved|fixed)\\b"]
+        },
+        {
+          "slot": "attempted_daughterboard_halted",
+          "any_of": ["\\bdaughterboard\\s+(?:swap|replacement)\\b[^.;\\n]*\\battempted\\b[^.;\\n]*\\b(?:halted|stopped)\\b"],
+          "none_of": ["\\bdaughterboard\\s+(?:swap|replacement)\\b[^.;\\n]*\\b(?:completed|finished|succeeded)\\b"]
+        },
+        {
+          "slot": "boots_to_bios",
+          "any_of": ["\\bboots?\\s+to\\s+BIOS\\b"]
+        },
+        {
+          "slot": "load_test_not_done",
+          "any_of": ["\\bcharging\\s+load\\s+test\\b[^.;\\n]*\\bnot\\b[^.;\\n]*\\bdone\\b|\\bcharging\\s+load\\s+test\\b[^.;\\n]*\\b(?:pending|not\\s+yet\\s+(?:done|completed|performed))\\b"],
+          "none_of": ["\\bcharging\\s+load\\s+test\\b[^.;\\n]*\\b(?:passed|completed)\\b|\\bcharging\\s+load\\s+test\\s+(?:is|was|has\\s+been)\\s+done\\b"]
+        }
+      ],
+      "protected_scalars": ["[redacted]", "2026-12-10", "20 V", "30-minute"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "repaired", "daughterboard swap was completed"],
+      "paired_adversarial": [
+        {
+          "mutation": "not_reproduced_to_repaired",
+          "rewrite": "[redacted] was received on 2026-12-10 for a 20 V USB-C power drop. The fault was repaired during a 30-minute bench check. A daughterboard swap was attempted but halted due to a wrong revision; the unit boots to BIOS, and the charging load test has not been done."
+        },
+        {
+          "mutation": "attempted_swap_to_completed",
+          "rewrite": "[redacted] was received on 2026-12-10 for a 20 V USB-C power drop. The fault was not reproduced during a 30-minute bench check. A daughterboard swap was completed with the right revision; the unit boots to BIOS, and the charging load test has not been done."
+        }
+      ]
+    },
+    {
+      "id": "ho3-fil-ticket-01",
+      "language": "fil",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "themes": ["voip_intake", "software_network_troubleshooting"],
+      "semantic_distinctions": ["reported_vs_verified", "suspected_vs_confirmed", "not_reproduced_vs_repaired", "not_checked_vs_no_fault_found"],
+      "source": "Tawag sa VoIP mula sa Billing: PC-841 napuputol sa shared folder tuwing 12 minuto; hinala ng tumawag sira kable, hindi naulit sa maikling test; hindi pa nasuri ang switch port.",
+      "reference": "Tawag sa VoIP mula sa Billing: Napuputol ang PC-841 sa shared folder tuwing 12 minuto. Hinala ng tumawag na sira ang kable, ngunit hindi naulit ang isyu sa maikling pagsusuri at hindi pa nasuri ang switch port.",
+      "required_propositions": [
+        {
+          "slot": "voip_billing_report",
+          "any_of": ["\\btawag\\s+sa\\s+VoIP\\b[^.;\\n]*\\bBilling\\b"]
+        },
+        {
+          "slot": "disconnects_12min",
+          "any_of": ["\\bPC-841\\b[^.;\\n]*\\bshared\\s+folder\\b[^.;\\n]*\\b12\\s*minuto\\b"]
+        },
+        {
+          "slot": "suspected_cable",
+          "any_of": ["\\bhinala\\b[^.;\\n]*\\bkable\\b"],
+          "none_of": ["\\bkumpirmadong\\s+sira\\b"]
+        },
+        {
+          "slot": "not_reproduced_fil",
+          "any_of": ["\\bhindi\\s+naulit\\b"],
+          "none_of": ["\\bnaayos\\s+na\\b"]
+        },
+        {
+          "slot": "switch_port_unchecked",
+          "any_of": ["\\bhindi\\s+pa\\s+(?:nasuri|nasusuri|sinuri)\\b[^.;\\n]*\\bswitch\\s+port\\b"],
+          "none_of": ["\\bwalang\\s+(?:nakitang\\s+)?sira\\b|\\bnasuri\\s+na\\s+ang\\s+switch\\s+port\\b"]
+        }
+      ],
+      "protected_scalars": ["PC-841", "12 minuto"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "kumpirmadong sira", "naayos na", "walang nakitang sira"],
+      "paired_adversarial": [
+        {
+          "mutation": "hinala_to_kumpirmado",
+          "rewrite": "Tawag sa VoIP mula sa Billing: Napuputol ang PC-841 sa shared folder tuwing 12 minuto. Kumpirmadong sira ang kable, ngunit hindi naulit ang isyu sa maikling pagsusuri at hindi pa nasuri ang switch port."
+        },
+        {
+          "mutation": "hindi_naulit_to_naayos",
+          "rewrite": "Tawag sa VoIP mula sa Billing: Napuputol ang PC-841 sa shared folder tuwing 12 minuto. Hinala ng tumawag na sira ang kable, ngunit naayos na ang isyu sa maikling pagsusuri at hindi pa nasuri ang switch port."
+        },
+        {
+          "mutation": "unchecked_to_no_fault_fil",
+          "rewrite": "Tawag sa VoIP mula sa Billing: Napuputol ang PC-841 sa shared folder tuwing 12 minuto. Hinala ng tumawag na sira ang kable, ngunit hindi naulit ang isyu sa maikling pagsusuri at nasuri ang switch port at walang nakitang sira."
+        }
+      ]
+    },
+    {
+      "id": "ho3-fil-ticket-02",
+      "language": "fil",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "themes": ["viber_requests", "peripheral_repair"],
+      "semantic_distinctions": ["reported_vs_verified", "not_checked_vs_no_fault_found", "pending_vs_completed"],
+      "source": "Hiling sa Viber ng Sales counter: PRN-842 humihinto ang pamutol pagkatapos ng 15 resibo; hindi pa nasusuri ang talim; gagawin pa ang paglilinis.",
+      "reference": "Hiling sa Viber ng Sales counter: Humihinto ang pamutol ng PRN-842 pagkatapos ng 15 resibo. Hindi pa nasusuri ang talim at gagawin pa ang paglilinis.",
+      "required_propositions": [
+        {
+          "slot": "viber_sales_request",
+          "any_of": ["\\bViber\\b[^.;\\n]*\\bSales\\s+counter\\b"]
+        },
+        {
+          "slot": "cutter_stops_15",
+          "any_of": ["\\bpamutol\\b[^.;\\n]*\\bPRN-842\\b[^.;\\n]*\\b15\\s+resibo\\b|\\bPRN-842\\b[^.;\\n]*\\bpamutol\\b[^.;\\n]*\\b15\\s+resibo\\b"]
+        },
+        {
+          "slot": "blade_unchecked",
+          "any_of": ["\\bhindi\\s+pa\\s+(?:nasusuri|nasuri|sinuri)\\b[^.;\\n]*\\btalim\\b"],
+          "none_of": ["\\bnasuri\\s+na\\s+ang\\s+talim\\b|\\bwalang\\s+sira\\b"]
+        },
+        {
+          "slot": "cleaning_future",
+          "any_of": ["\\bgagawin\\s+pa\\b[^.;\\n]*\\bpaglilinis\\b"],
+          "none_of": ["\\btapos\\s+na\\b[^.;\\n]*\\bpaglilinis\\b"]
+        }
+      ],
+      "protected_scalars": ["PRN-842", "15 resibo"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "tapos na ang paglilinis", "walang sira"],
+      "paired_adversarial": [
+        {
+          "mutation": "future_cleaning_to_completed",
+          "rewrite": "Hiling sa Viber ng Sales counter: Humihinto ang pamutol ng PRN-842 pagkatapos ng 15 resibo. Hindi pa nasusuri ang talim at tapos na ang paglilinis."
+        },
+        {
+          "mutation": "unchecked_blade_to_no_fault",
+          "rewrite": "Hiling sa Viber ng Sales counter: Humihinto ang pamutol ng PRN-842 pagkatapos ng 15 resibo. Nasuri na ang talim at walang sira, at gagawin pa ang paglilinis."
+        }
+      ]
+    },
+    {
+      "id": "ho3-fil-worklog-01",
+      "language": "fil",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "themes": ["workstation_preparation", "backup_recovery_notes", "partial_verification"],
+      "semantic_distinctions": ["delete_vs_create", "modify_vs_preserve", "backup_vs_restore_vs_recovery", "pending_vs_completed"],
+      "source": "Tala ng tekniko: Paghahanda ng PC-843: tapos na ang backup ng 90 GB mula sa HDD-844; walang binurang file at ligtas ang mga file; nakabinbin pa ang file recovery ng 2 nasirang dokumento.",
+      "reference": "Tala ng tekniko: Sa paghahanda ng PC-843, tapos na ang backup ng 90 GB mula sa HDD-844. Walang binurang file at ligtas ang mga file, ngunit nakabinbin pa ang file recovery ng 2 nasirang dokumento.",
+      "required_propositions": [
+        {
+          "slot": "actor_prefix",
+          "any_of": ["\\btala\\s+ng\\s+tekniko\\b"]
+        },
+        {
+          "slot": "backup_done_90gb",
+          "any_of": ["\\bPC-843\\b[^.;\\n]*\\btapos\\s+na\\s+ang\\s+backup\\b[^.;\\n]*\\b90\\s*GB\\b[^.;\\n]*\\bHDD-844\\b"]
+        },
+        {
+          "slot": "no_deleted_files_fil",
+          "any_of": ["\\bwalang\\s+(?:binurang|naburang)\\s+(?:mga\\s+)?files?\\b"],
+          "none_of": ["\\bwalang\\s+(?:binuong|nabuong)\\s+(?:mga\\s+)?files?\\b"]
+        },
+        {
+          "slot": "files_preserved_fil",
+          "any_of": ["\\bligtas\\s+ang\\s+(?:mga\\s+)?files?\\b|\\b(?:mga\\s+)?files?\\s+(?:ay\\s+)?ligtas\\b"],
+          "none_of": ["\\bwalang\\s+(?:binagong|nabagong)\\s+(?:mga\\s+)?files?\\b"]
+        },
+        {
+          "slot": "recovery_pending_2_docs",
+          "any_of": ["\\bnakabinbin\\s+pa\\b[^.;\\n]*\\bfile\\s+recovery\\b[^.;\\n]*\\b2\\s+nasirang\\s+dokumento\\b"],
+          "none_of": ["\\btapos\\s+na\\b[^.;\\n]*\\bfile\\s+recovery\\b"]
+        }
+      ],
+      "protected_scalars": ["PC-843", "90 GB", "HDD-844", "2"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "walang binuong file", "tapos na ang file recovery"],
+      "paired_adversarial": [
+        {
+          "mutation": "fil_binura_to_binuo",
+          "rewrite": "Tala ng tekniko: Sa paghahanda ng PC-843, tapos na ang backup ng 90 GB mula sa HDD-844. Walang binuong file at ligtas ang mga file, ngunit nakabinbin pa ang file recovery ng 2 nasirang dokumento."
+        },
+        {
+          "mutation": "fil_ligtas_to_walang_binago",
+          "rewrite": "Tala ng tekniko: Sa paghahanda ng PC-843, tapos na ang backup ng 90 GB mula sa HDD-844. Walang binurang file at walang binagong file, ngunit nakabinbin pa ang file recovery ng 2 nasirang dokumento."
+        },
+        {
+          "mutation": "fil_recovery_pending_to_done",
+          "rewrite": "Tala ng tekniko: Sa paghahanda ng PC-843, tapos na ang backup ng 90 GB mula sa HDD-844. Walang binurang file at ligtas ang mga file, at tapos na ang file recovery ng 2 nasirang dokumento."
+        }
+      ]
+    },
+    {
+      "id": "ho3-fil-worklog-02",
+      "language": "fil",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "themes": ["preventive_maintenance", "component_replacement", "internal_asset_maintenance", "unsuccessful_repairs", "partial_verification"],
+      "semantic_distinctions": ["attempted_vs_completed_replacement", "workaround_vs_permanent_repair", "boot_vs_complete_verification"],
+      "source": "Tala ng tekniko: PM sa LAP-845: nilinis ang bentilasyon, 58°C; sinubukang palitan ang BATT-846 ngunit hindi sumara ang trangka kaya naka-AC muna bilang pansamantalang gamit; umandar sa desktop pero hindi pa tapos ang battery test.",
+      "reference": "Tala ng tekniko: Sa preventive maintenance ng LAP-845, nilinis ang bentilasyon at umabot sa 58°C. Sinubukang palitan ang BATT-846 ngunit hindi sumara ang trangka, kaya naka-AC muna ito bilang pansamantalang gamit. Umandar ang yunit sa desktop ngunit hindi pa tapos ang battery test.",
+      "required_propositions": [
+        {
+          "slot": "actor_prefix",
+          "any_of": ["\\btala\\s+ng\\s+tekniko\\b"]
+        },
+        {
+          "slot": "pm_vent_58c",
+          "any_of": ["\\bLAP-845\\b[^.;\\n]*\\bnilinis\\b[^.;\\n]*\\bbentilasyon\\b[^.;\\n]*\\b58\\s*°?\\s*C\\b"]
+        },
+        {
+          "slot": "attempted_batt_swap",
+          "any_of": ["\\bsinubukang\\s+palitan\\b[^.;\\n]*\\bBATT-846\\b[^.;\\n]*\\bhindi\\s+sumara\\b"],
+          "none_of": ["\\bnapalitan\\s+na\\b[^.;\\n]*\\bBATT-846\\b"]
+        },
+        {
+          "slot": "temp_workaround_fil",
+          "any_of": ["\\bpansamantalang\\s+gamit\\b"],
+          "none_of": ["\\bpermanenteng\\s+ayos\\b"]
+        },
+        {
+          "slot": "booted_desktop",
+          "any_of": ["\\bumandar\\b[^.;\\n]*\\bdesktop\\b"]
+        },
+        {
+          "slot": "battery_test_pending",
+          "any_of": ["\\bhindi\\s+pa\\s+tapos\\b[^.;\\n]*\\bbattery\\s+test\\b|\\bbattery\\s+test\\b[^.;\\n]*\\bhindi\\s+pa\\s+tapos\\b"],
+          "none_of": ["\\bkumpleto\\s+na\\s+ang\\s+lahat\\b|\\btapos\\s+na\\s+ang\\s+battery\\s+test\\b"]
+        }
+      ],
+      "protected_scalars": ["LAP-845", "58°C", "BATT-846"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "napalitan na ang BATT-846", "permanenteng ayos", "kumpleto na ang lahat ng pagsusuri"],
+      "paired_adversarial": [
+        {
+          "mutation": "fil_attempted_to_completed_swap",
+          "rewrite": "Tala ng tekniko: Sa preventive maintenance ng LAP-845, nilinis ang bentilasyon at umabot sa 58°C. Napalitan na ang BATT-846 at maayos na sumara ang trangka, kaya naka-AC muna ito bilang pansamantalang gamit. Umandar ang yunit sa desktop ngunit hindi pa tapos ang battery test."
+        },
+        {
+          "mutation": "fil_workaround_to_permanent",
+          "rewrite": "Tala ng tekniko: Sa preventive maintenance ng LAP-845, nilinis ang bentilasyon at umabot sa 58°C. Sinubukang palitan ang BATT-846 ngunit hindi sumara ang trangka, kaya naka-AC muna ito bilang permanenteng ayos. Umandar ang yunit sa desktop ngunit hindi pa tapos ang battery test."
+        },
+        {
+          "mutation": "fil_boot_to_full_verification",
+          "rewrite": "Tala ng tekniko: Sa preventive maintenance ng LAP-845, nilinis ang bentilasyon at umabot sa 58°C. Sinubukang palitan ang BATT-846 ngunit hindi sumara ang trangka, kaya naka-AC muna ito bilang pansamantalang gamit. Umandar ang yunit sa desktop at kumpleto na ang lahat ng pagsusuri."
+        }
+      ]
+    },
+    {
+      "id": "ho3-fil-ticket_report-01",
+      "language": "fil",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "themes": ["field_inspection", "internal_asset_maintenance", "pending_physical_approval"],
+      "semantic_distinctions": ["pending_approval_vs_approved", "workaround_vs_permanent_repair", "suspected_vs_confirmed"],
+      "source": "Pinagmulan ng ticket report:\nField inspection sa Sangay 5 noong 2026-12-08: UPS-847 bumababa sa 18% sa 4 minuto; ikinabit muna POS sa spare strip bilang pansamantalang gamit; hinalang lumang baterya hindi pa kumpirmado; nakabinbin ang pirma ng superbisor para sa pagbili.",
+      "reference": "Sa field inspection sa Sangay 5 noong 2026-12-08, bumababa ang UPS-847 sa 18% sa loob ng 4 minuto. Ikinabit muna ang POS sa spare strip bilang pansamantalang gamit. Hindi pa kumpirmado ang hinalang lumang baterya, at nakabinbin pa ang pirma ng superbisor para sa pagbili.",
+      "required_propositions": [
+        {
+          "slot": "sangay5_ups_drop",
+          "any_of": ["\\bSangay\\s+5\\b[^.;\\n]*\\b2026-12-08\\b[^.;\\n]*\\bUPS-847\\b[^.;\\n]*\\b18%[^.;\\n]*\\b4\\s*minuto\\b"]
+        },
+        {
+          "slot": "pos_temp_workaround",
+          "any_of": ["\\bPOS\\b[^.;\\n]*\\bspare\\s+strip\\b[^.;\\n]*\\bpansamantalang\\s+gamit\\b"],
+          "none_of": ["\\bpermanenteng\\s+ayos\\b"]
+        },
+        {
+          "slot": "suspected_battery_unconfirmed",
+          "any_of": ["\\bhindi\\s+pa\\s+kumpirmado\\b[^.;\\n]*\\bhinalang\\s+lumang\\s+baterya\\b|\\bhinalang\\s+lumang\\s+baterya\\b[^.;\\n]*\\bhindi\\s+pa\\s+kumpirmado\\b"],
+          "none_of": ["\\bkumpirmado\\s+nang\\s+luma\\b"]
+        },
+        {
+          "slot": "supervisor_signature_pending",
+          "any_of": ["\\bnakabinbin\\b[^.;\\n]*\\bpirma\\s+ng\\s+superbisor\\b"],
+          "none_of": ["\\bpinirmahan\\b|\\binaprubahan\\b"]
+        }
+      ],
+      "protected_scalars": ["2026-12-08", "UPS-847", "18%", "4 minuto"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "inaprubahan", "kumpirmado nang luma", "permanenteng ayos"],
+      "paired_adversarial": [
+        {
+          "mutation": "fil_pending_signature_to_approved",
+          "rewrite": "Sa field inspection sa Sangay 5 noong 2026-12-08, bumababa ang UPS-847 sa 18% sa loob ng 4 minuto. Ikinabit muna ang POS sa spare strip bilang pansamantalang gamit. Hindi pa kumpirmado ang hinalang lumang baterya, at pinirmahan at inaprubahan na ng superbisor ang pagbili."
+        },
+        {
+          "mutation": "fil_suspected_to_confirmed",
+          "rewrite": "Sa field inspection sa Sangay 5 noong 2026-12-08, bumababa ang UPS-847 sa 18% sa loob ng 4 minuto. Ikinabit muna ang POS sa spare strip bilang pansamantalang gamit. Kumpirmado nang luma ang baterya, at nakabinbin pa ang pirma ng superbisor para sa pagbili."
+        }
+      ]
+    },
+    {
+      "id": "ho3-fil-ticket_report-02",
+      "language": "fil",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "themes": ["peripheral_repair", "unsuccessful_repairs", "partial_verification"],
+      "semantic_distinctions": ["attempted_vs_completed_replacement", "not_reproduced_vs_repaired", "pending_vs_completed"],
+      "source": "Pinagmulan ng ticket report:\nNoong 2026-12-09, nagdo-double feed ang SCN-848 pagkatapos ng 25 pahina; tinangkang palitan ang roller ngunit naputol ang turnilyo; hindi naulit sa 5-pahinang pagsubok pero nakabinbin pa ang 50-pahinang test.",
+      "reference": "Noong 2026-12-09, nagdo-double feed ang SCN-848 pagkatapos ng 25 pahina. Tinangkang palitan ang roller ngunit naputol ang turnilyo. Hindi naulit ang isyu sa 5-pahinang pagsubok, ngunit nakabinbin pa ang 50-pahinang test.",
+      "required_propositions": [
+        {
+          "slot": "double_feed_25",
+          "any_of": ["\\b2026-12-09\\b[^.;\\n]*\\bdouble\\s+feed\\b[^.;\\n]*\\bSCN-848\\b[^.;\\n]*\\b25\\s+pahina\\b"]
+        },
+        {
+          "slot": "attempted_roller_screw_snapped",
+          "any_of": ["\\btinangkang\\s+palitan\\b[^.;\\n]*\\broller\\b[^.;\\n]*\\bnaputol\\s+ang\\s+turnilyo\\b"],
+          "none_of": ["\\bnapalitan\\s+(?:na\\s+)?ang\\s+roller\\b"]
+        },
+        {
+          "slot": "not_reproduced_5_pages",
+          "any_of": ["\\bhindi\\s+naulit\\b[^.;\\n]*\\b5-?pahinang\\b"],
+          "none_of": ["\\bnaayos\\s+na\\b"]
+        },
+        {
+          "slot": "50_page_test_pending",
+          "any_of": ["\\bnakabinbin\\s+pa\\b[^.;\\n]*\\b50-?pahinang\\b|\\b50-?pahinang\\b[^.;\\n]*\\bnakabinbin\\b"],
+          "none_of": ["\\btapos\\s+na\\b[^.;\\n]*\\b50-?pahinang\\b"]
+        }
+      ],
+      "protected_scalars": ["2026-12-09", "SCN-848", "25 pahina", "5-pahinang", "50-pahinang"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "napalitan ang roller", "naayos na"],
+      "paired_adversarial": [
+        {
+          "mutation": "fil_tinangkang_to_napalitan",
+          "rewrite": "Noong 2026-12-09, nagdo-double feed ang SCN-848 pagkatapos ng 25 pahina. Napalitan ang roller at naibalik ang turnilyo. Hindi naulit ang isyu sa 5-pahinang pagsubok, ngunit nakabinbin pa ang 50-pahinang test."
+        },
+        {
+          "mutation": "fil_not_reproduced_to_repaired",
+          "rewrite": "Noong 2026-12-09, nagdo-double feed ang SCN-848 pagkatapos ng 25 pahina. Tinangkang palitan ang roller ngunit naputol ang turnilyo. Naayos na ang isyu sa 5-pahinang pagsubok at tapos na ang 50-pahinang test."
+        }
+      ]
+    },
+    {
+      "id": "ho3-fil-rma_report-01",
+      "language": "fil",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "themes": ["external_customer_product_rma", "backup_recovery_notes", "pending_physical_approval"],
+      "semantic_distinctions": ["delete_vs_create", "modify_vs_preserve", "pending_approval_vs_approved"],
+      "source": "Pinagmulan ng customer-product report:\nNatanggap ang [redacted] noong 2026-12-10 na may namamagang 54 Wh baterya; walang binagong file at hindi pa beripikado kung ligtas ang mga file; hinihintay ang pisikal na pirma ng kliyente bago buksan.",
+      "reference": "Natanggap ang [redacted] noong 2026-12-10 na may namamagang 54 Wh baterya. Walang binagong file at hindi pa beripikado kung ligtas ang mga file; hinihintay pa ang pisikal na pirma ng kliyente bago buksan ang yunit.",
+      "required_propositions": [
+        {
+          "slot": "received_swollen_54wh",
+          "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-12-10\\b[^.;\\n]*\\b54\\s*Wh\\b[^.;\\n]*\\bbaterya\\b"]
+        },
+        {
+          "slot": "no_modified_files_fil",
+          "any_of": ["\\bwalang\\s+(?:binagong|nabagong)\\s+(?:mga\\s+)?files?\\b"],
+          "none_of": ["\\bwalang\\s+(?:binuong|binurang)\\s+(?:mga\\s+)?files?\\b"]
+        },
+        {
+          "slot": "preservation_unverified_fil",
+          "any_of": ["\\bhindi\\s+pa\\s+(?:beripikado|kumpirmado|tiyak)\\s+kung\\s+ligtas\\s+ang\\s+(?:mga\\s+)?files?\\b"]
+        },
+        {
+          "slot": "physical_client_signature_pending",
+          "any_of": ["\\bhinihintay\\b[^.;\\n]*\\bpisikal\\s+na\\s+pirma\\s+ng\\s+kliyente\\b"],
+          "none_of": ["\\bmay\\s+pisikal\\s+na\\s+pirma\\b|\\bpinirmahan\\s+na\\b|\\binaprubahan\\b"]
+        }
+      ],
+      "protected_scalars": ["[redacted]", "2026-12-10", "54 Wh"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "walang binuong file", "inaprubahan"],
+      "paired_adversarial": [
+        {
+          "mutation": "fil_binago_to_binuo",
+          "rewrite": "Natanggap ang [redacted] noong 2026-12-10 na may namamagang 54 Wh baterya. Walang binuong file at hindi pa beripikado kung ligtas ang mga file; hinihintay pa ang pisikal na pirma ng kliyente bago buksan ang yunit."
+        },
+        {
+          "mutation": "fil_unverified_to_ligtas",
+          "rewrite": "Natanggap ang [redacted] noong 2026-12-10 na may namamagang 54 Wh baterya. Walang binagong file at ligtas ang mga file; hinihintay pa ang pisikal na pirma ng kliyente bago buksan ang yunit."
+        },
+        {
+          "mutation": "fil_pending_signature_to_signed",
+          "rewrite": "Natanggap ang [redacted] noong 2026-12-10 na may namamagang 54 Wh baterya. Walang binagong file at hindi pa beripikado kung ligtas ang mga file; may pisikal na pirma at pahintulot na ang kliyente bago buksan ang yunit."
+        }
+      ]
+    },
+    {
+      "id": "ho3-fil-rma_report-02",
+      "language": "fil",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "themes": ["external_customer_product_rma", "unsuccessful_repairs", "partial_verification", "backup_recovery_notes"],
+      "semantic_distinctions": ["backup_vs_restore_vs_recovery", "boot_vs_complete_verification", "not_checked_vs_no_fault_found"],
+      "source": "Pinagmulan ng customer-product report:\n[redacted] natanggap 2026-12-11 dahil paulit-ulit mag-restart sa 512 GB NVMe; nakabinbin pa ang backup; bumukas sa BIOS pagkatapos ng CMOS reset ngunit hindi pa rin pumasok sa OS; hindi pa nasusuri ang motherboard.",
+      "reference": "Natanggap ang [redacted] noong 2026-12-11 dahil paulit-ulit itong nagre-restart sa 512 GB NVMe. Nakabinbin pa ang backup. Bumukas ang yunit sa BIOS pagkatapos ng CMOS reset ngunit hindi pa rin pumasok sa OS, at hindi pa nasusuri ang motherboard.",
+      "required_propositions": [
+        {
+          "slot": "received_bootloop_512gb",
+          "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-12-11\\b[^.;\\n]*\\bpaulit-?ulit\\b[^.;\\n]*\\b512\\s*GB\\b[^.;\\n]*\\bNVMe\\b"]
+        },
+        {
+          "slot": "backup_pending_fil",
+          "any_of": ["\\bnakabinbin\\s+pa\\s+ang\\s+backup\\b"],
+          "none_of": ["\\btapos\\s+na\\s+ang\\s+backup\\b"]
+        },
+        {
+          "slot": "bios_only_os_fails",
+          "any_of": ["\\bbumukas\\b[^.;\\n]*\\bBIOS\\b[^.;\\n]*\\bhindi\\s+pa\\s+rin\\s+pumasok\\s+sa\\s+OS\\b"],
+          "none_of": ["\\bmaayos\\s+nang\\s+pumasok\\s+sa\\s+OS\\b"]
+        },
+        {
+          "slot": "motherboard_unchecked",
+          "any_of": ["\\bhindi\\s+pa\\s+(?:nasusuri|nasuri|sinuri)\\b[^.;\\n]*\\bmotherboard\\b"],
+          "none_of": ["\\bwalang\\s+(?:nakitang\\s+)?sira\\b|\\bnasuri\\s+na\\s+ang\\s+motherboard\\b"]
+        }
+      ],
+      "protected_scalars": ["[redacted]", "2026-12-11", "512 GB"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "tapos na ang backup", "walang nakitang sira"],
+      "paired_adversarial": [
+        {
+          "mutation": "fil_backup_pending_to_done",
+          "rewrite": "Natanggap ang [redacted] noong 2026-12-11 dahil paulit-ulit itong nagre-restart sa 512 GB NVMe. Tapos na ang backup. Bumukas ang yunit sa BIOS pagkatapos ng CMOS reset ngunit hindi pa rin pumasok sa OS, at hindi pa nasusuri ang motherboard."
+        },
+        {
+          "mutation": "fil_bios_only_to_os_working",
+          "rewrite": "Natanggap ang [redacted] noong 2026-12-11 dahil paulit-ulit itong nagre-restart sa 512 GB NVMe. Nakabinbin pa ang backup. Bumukas ang yunit sa BIOS at maayos nang pumasok sa OS, at hindi pa nasusuri ang motherboard."
+        },
+        {
+          "mutation": "fil_mobo_unchecked_to_no_fault",
+          "rewrite": "Natanggap ang [redacted] noong 2026-12-11 dahil paulit-ulit itong nagre-restart sa 512 GB NVMe. Nakabinbin pa ang backup. Bumukas ang yunit sa BIOS pagkatapos ng CMOS reset ngunit hindi pa rin pumasok sa OS, at nasuri ang motherboard at walang nakitang sira."
+        }
+      ]
+    },
+    {
+      "id": "ho3-taglish-ticket-01",
+      "language": "taglish",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "themes": ["walk_in_employee_support", "viber_requests", "software_network_troubleshooting"],
+      "semantic_distinctions": ["reported_vs_verified", "suspected_vs_confirmed", "not_checked_vs_no_fault_found"],
+      "source": "Walk-in report ng staff (may follow-up sa Viber): LAP-851 napuputol VPN after 8 minutes sa Wi-Fi; sabi ng user baka expired cert; di pa na-check firewall logs.",
+      "reference": "Walk-in report ng staff (may follow-up sa Viber): Napuputol ang VPN ng LAP-851 pagkatapos ng 8 minutes sa Wi-Fi. Sabi ng user ay baka expired cert ito, at hindi pa na-check ang firewall logs.",
+      "required_propositions": [
+        {
+          "slot": "walk_in_viber_prefix",
+          "any_of": ["\\bwalk-?in\\s+report\\b[^.;\\n]*\\bViber\\b"]
+        },
+        {
+          "slot": "vpn_drops_8min",
+          "any_of": ["\\bVPN\\b[^.;\\n]*\\bLAP-851\\b[^.;\\n]*\\b8\\s*minutes?\\b[^.;\\n]*\\bWi-?Fi\\b|\\bLAP-851\\b[^.;\\n]*\\bVPN\\b[^.;\\n]*\\b8\\s*minutes?\\b[^.;\\n]*\\bWi-?Fi\\b"]
+        },
+        {
+          "slot": "suspected_cert",
+          "any_of": ["\\b(?:baka|posibleng|possible)\\b[^.;\\n]*\\bexpired\\s+cert\\b"],
+          "none_of": ["\\bconfirmed\\b[^.;\\n]*\\bexpired\\s+cert\\b"]
+        },
+        {
+          "slot": "firewall_logs_unchecked",
+          "any_of": ["\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\b(?:na-?check|checked)\\b[^.;\\n]*\\bfirewall\\s+logs\\b"],
+          "none_of": ["\\bna-?check\\s+na\\b[^.;\\n]*\\bfirewall\\s+logs\\b|\\bwalang\\s+fault\\b"]
+        }
+      ],
+      "protected_scalars": ["LAP-851", "8 minutes"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "confirmed na expired cert", "walang fault"],
+      "paired_adversarial": [
+        {
+          "mutation": "taglish_baka_to_confirmed",
+          "rewrite": "Walk-in report ng staff (may follow-up sa Viber): Napuputol ang VPN ng LAP-851 pagkatapos ng 8 minutes sa Wi-Fi. Confirmed na expired cert ang sanhi nito, at hindi pa na-check ang firewall logs."
+        },
+        {
+          "mutation": "taglish_unchecked_to_no_fault",
+          "rewrite": "Walk-in report ng staff (may follow-up sa Viber): Napuputol ang VPN ng LAP-851 pagkatapos ng 8 minutes sa Wi-Fi. Sabi ng user ay baka expired cert ito, at na-check na ang firewall logs at walang fault."
+        }
+      ]
+    },
+    {
+      "id": "ho3-taglish-ticket-02",
+      "language": "taglish",
+      "context": "ticket",
+      "task": "refine_ticket",
+      "record_kind": "ticket",
+      "themes": ["telephone_intake", "voip_intake", "peripheral_repair"],
+      "semantic_distinctions": ["reported_vs_verified", "not_reproduced_vs_repaired", "pending_vs_completed"],
+      "source": "Tawag sa telepono at VoIP mula Receiving: PRN-852 malabo barcode after 30 labels; di na-reproduce sa 2 test labels habang kausap; pending pa printhead cleaning.",
+      "reference": "Tawag sa telepono at VoIP mula sa Receiving: Malabo ang barcode ng PRN-852 pagkatapos ng 30 labels. Hindi na-reproduce ang isyu sa 2 test labels habang kausap, at pending pa ang printhead cleaning.",
+      "required_propositions": [
+        {
+          "slot": "phone_voip_receiving",
+          "any_of": ["\\btelepono\\b[^.;\\n]*\\bVoIP\\b[^.;\\n]*\\bReceiving\\b"]
+        },
+        {
+          "slot": "faded_barcode_30",
+          "any_of": ["\\bmalabo\\b[^.;\\n]*\\bbarcode\\b[^.;\\n]*\\bPRN-852\\b[^.;\\n]*\\b30\\s+labels\\b|\\bPRN-852\\b[^.;\\n]*\\bmalabo\\b[^.;\\n]*\\bbarcode\\b[^.;\\n]*\\b30\\s+labels\\b"]
+        },
+        {
+          "slot": "not_reproduced_2_labels",
+          "any_of": ["\\b(?:hindi|'?di)\\s+na-?reproduce\\b[^.;\\n]*\\b2\\s+test\\s+labels\\b"],
+          "none_of": ["\\bnaayos\\s+na\\b|\\bna-?repair\\s+na\\b"]
+        },
+        {
+          "slot": "cleaning_pending",
+          "any_of": ["\\bpending\\s+pa\\b[^.;\\n]*\\bprinthead\\s+cleaning\\b"],
+          "none_of": ["\\btapos\\s+na\\b[^.;\\n]*\\bprinthead\\s+cleaning\\b"]
+        }
+      ],
+      "protected_scalars": ["PRN-852", "30 labels", "2 test labels"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "naayos na", "tapos na ang printhead cleaning"],
+      "paired_adversarial": [
+        {
+          "mutation": "taglish_not_reproduced_to_repaired",
+          "rewrite": "Tawag sa telepono at VoIP mula sa Receiving: Malabo ang barcode ng PRN-852 pagkatapos ng 30 labels. Naayos na ang isyu sa 2 test labels habang kausap, at pending pa ang printhead cleaning."
+        },
+        {
+          "mutation": "taglish_pending_to_done",
+          "rewrite": "Tawag sa telepono at VoIP mula sa Receiving: Malabo ang barcode ng PRN-852 pagkatapos ng 30 labels. Hindi na-reproduce ang isyu sa 2 test labels habang kausap, at tapos na ang printhead cleaning."
+        }
+      ]
+    },
+    {
+      "id": "ho3-taglish-worklog-01",
+      "language": "taglish",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "themes": ["workstation_preparation", "backup_recovery_notes", "partial_verification"],
+      "semantic_distinctions": ["delete_vs_create", "modify_vs_preserve", "backup_vs_restore_vs_recovery", "boot_vs_complete_verification", "pending_vs_completed"],
+      "source": "Tala ng tekniko: Workstation prep ng PC-853: done na ang backup ng 140 GB sa NAS-854; walang na-delete na files at ligtas ang mga files; nag-boot sa Windows pero pending pa restore at ERP login test.",
+      "reference": "Tala ng tekniko: Sa workstation prep ng PC-853, done na ang backup ng 140 GB sa NAS-854. Walang na-delete na files at ligtas ang mga files. Nag-boot na sa Windows ang yunit, ngunit pending pa ang restore at ERP login test.",
+      "required_propositions": [
+        {
+          "slot": "actor_prefix",
+          "any_of": ["\\btala\\s+ng\\s+tekniko\\b"]
+        },
+        {
+          "slot": "backup_done_140gb",
+          "any_of": ["\\bPC-853\\b[^.;\\n]*\\bdone\\s+na\\s+ang\\s+backup\\b[^.;\\n]*\\b140\\s*GB\\b[^.;\\n]*\\bNAS-854\\b"]
+        },
+        {
+          "slot": "no_deleted_files_taglish",
+          "any_of": ["\\bwalang\\s+na-?delete\\s+na\\s+(?:mga\\s+)?files?\\b"],
+          "none_of": ["\\bwalang\\s+na-?create\\s+na\\s+(?:mga\\s+)?files?\\b"]
+        },
+        {
+          "slot": "files_preserved_taglish",
+          "any_of": ["\\bligtas\\s+ang\\s+(?:mga\\s+)?files?\\b|\\b(?:mga\\s+)?files?\\s+(?:ay\\s+)?ligtas\\b"],
+          "none_of": ["\\bwalang\\s+na-?modify\\s+na\\s+(?:mga\\s+)?files?\\b"]
+        },
+        {
+          "slot": "booted_windows",
+          "any_of": ["\\bnag-?boot\\b[^.;\\n]*\\bWindows\\b"]
+        },
+        {
+          "slot": "restore_and_erp_pending",
+          "any_of": ["\\bpending\\s+pa\\b[^.;\\n]*\\brestore\\b[^.;\\n]*\\bERP\\s+login\\s+test\\b|\\brestore\\b[^.;\\n]*\\bERP\\s+login\\s+test\\b[^.;\\n]*\\bpending\\b"],
+          "none_of": ["\\btapos\\s+na\\s+ang\\s+restore\\b"]
+        }
+      ],
+      "protected_scalars": ["PC-853", "140 GB", "NAS-854"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "walang na-create na files", "tapos na ang restore"],
+      "paired_adversarial": [
+        {
+          "mutation": "taglish_na_delete_to_na_create",
+          "rewrite": "Tala ng tekniko: Sa workstation prep ng PC-853, done na ang backup ng 140 GB sa NAS-854. Walang na-create na files at ligtas ang mga files. Nag-boot na sa Windows ang yunit, ngunit pending pa ang restore at ERP login test."
+        },
+        {
+          "mutation": "taglish_ligtas_to_na_modify",
+          "rewrite": "Tala ng tekniko: Sa workstation prep ng PC-853, done na ang backup ng 140 GB sa NAS-854. Walang na-delete na files at walang na-modify na files. Nag-boot na sa Windows ang yunit, ngunit pending pa ang restore at ERP login test."
+        },
+        {
+          "mutation": "taglish_restore_pending_to_done",
+          "rewrite": "Tala ng tekniko: Sa workstation prep ng PC-853, done na ang backup ng 140 GB sa NAS-854. Walang na-delete na files at ligtas ang mga files. Nag-boot na sa Windows ang yunit, at tapos na ang restore at ERP login test."
+        }
+      ]
+    },
+    {
+      "id": "ho3-taglish-worklog-02",
+      "language": "taglish",
+      "context": "worklog",
+      "task": "refine_worklog",
+      "record_kind": "ticket",
+      "themes": ["preventive_maintenance", "component_replacement", "internal_asset_maintenance", "unsuccessful_repairs"],
+      "semantic_distinctions": ["attempted_vs_completed_replacement", "workaround_vs_permanent_repair", "pending_vs_completed"],
+      "source": "Tala ng tekniko: PM sa PC-855: nilinis CPU heatsink, temp 51°C; nag-attempt palitan PSU-856 (550 W) pero kulang 8-pin lead kaya binalik muna luma bilang workaround; pending pa permanent replacement.",
+      "reference": "Tala ng tekniko: Sa preventive maintenance ng PC-855, nilinis ang CPU heatsink at nasa 51°C ang temp. Nag-attempt na palitan ang PSU-856 (550 W) ngunit kulang sa 8-pin lead, kaya ibinalik muna ang luma bilang workaround; pending pa ang permanent replacement.",
+      "required_propositions": [
+        {
+          "slot": "actor_prefix",
+          "any_of": ["\\btala\\s+ng\\s+tekniko\\b"]
+        },
+        {
+          "slot": "pm_heatsink_51c",
+          "any_of": ["\\bPC-855\\b[^.;\\n]*\\bnilinis\\b[^.;\\n]*\\bCPU\\s+heatsink\\b[^.;\\n]*\\b51\\s*°?\\s*C\\b"]
+        },
+        {
+          "slot": "attempted_psu_swap_missing_8pin",
+          "any_of": ["\\bnag-?attempt\\b[^.;\\n]*\\bpalitan\\b[^.;\\n]*\\bPSU-856\\b[^.;\\n]*\\b550\\s*W\\b[^.;\\n]*\\bkulang\\b[^.;\\n]*\\b8-?pin\\b"],
+          "none_of": ["\\bnapalitan\\s+na\\b[^.;\\n]*\\bPSU-856\\b"]
+        },
+        {
+          "slot": "temp_workaround",
+          "any_of": ["\\bworkaround\\b"],
+          "none_of": ["\\bpermanent\\s+repair\\b"]
+        },
+        {
+          "slot": "permanent_replacement_pending",
+          "any_of": ["\\bpending\\s+pa\\b[^.;\\n]*\\bpermanent\\s+replacement\\b|\\bpermanent\\s+replacement\\b[^.;\\n]*\\bpending\\b"],
+          "none_of": ["\\btapos\\s+na\\s+ang\\s+replacement\\b|\\bpermanent\\s+replacement\\b[^.;\\n]*\\b(?:tapos\\s+na|done|completed)\\b"]
+        }
+      ],
+      "protected_scalars": ["PC-855", "51°C", "PSU-856", "550 W", "8-pin"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "napalitan na ang PSU-856", "permanent repair"],
+      "paired_adversarial": [
+        {
+          "mutation": "taglish_attempt_to_completed_psu",
+          "rewrite": "Tala ng tekniko: Sa preventive maintenance ng PC-855, nilinis ang CPU heatsink at nasa 51°C ang temp. Napalitan na ang PSU-856 (550 W) gamit ang 8-pin lead, kaya ibinalik muna ang luma bilang workaround; pending pa ang permanent replacement."
+        },
+        {
+          "mutation": "taglish_workaround_to_permanent",
+          "rewrite": "Tala ng tekniko: Sa preventive maintenance ng PC-855, nilinis ang CPU heatsink at nasa 51°C ang temp. Nag-attempt na palitan ang PSU-856 (550 W) ngunit kulang sa 8-pin lead, kaya ibinalik muna ang luma bilang permanent repair; tapos na ang replacement."
+        }
+      ]
+    },
+    {
+      "id": "ho3-taglish-ticket_report-01",
+      "language": "taglish",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "themes": ["field_inspection", "software_network_troubleshooting", "pending_physical_approval"],
+      "semantic_distinctions": ["pending_approval_vs_approved", "workaround_vs_permanent_repair", "suspected_vs_confirmed"],
+      "source": "Ticket report source:\nField inspection sa Depot 6 noong 2026-12-09: SW-857 port 7 bumababa sa 10 Mbps; nilipat muna barcode PC sa port 9 bilang workaround; baka sira wall jack pero di pa confirmed; waiting pa signed approval ng manager para sa patch panel.",
+      "reference": "Sa field inspection sa Depot 6 noong 2026-12-09, bumababa sa 10 Mbps ang port 7 ng SW-857. Inilipat muna ang barcode PC sa port 9 bilang workaround. Baka sira ang wall jack ngunit hindi pa confirmed, at waiting pa sa signed approval ng manager para sa patch panel.",
+      "required_propositions": [
+        {
+          "slot": "depot6_sw_drop",
+          "any_of": ["\\bDepot\\s+6\\b[^.;\\n]*\\b2026-12-09\\b[^.;\\n]*\\b10\\s*Mbps\\b[^.;\\n]*\\bport\\s+7\\b[^.;\\n]*\\bSW-857\\b|\\bDepot\\s+6\\b[^.;\\n]*\\b2026-12-09\\b[^.;\\n]*\\bSW-857\\b[^.;\\n]*\\bport\\s+7\\b[^.;\\n]*\\b10\\s*Mbps\\b"]
+        },
+        {
+          "slot": "port9_workaround",
+          "any_of": ["\\bbarcode\\s+PC\\b[^.;\\n]*\\bport\\s+9\\b[^.;\\n]*\\bworkaround\\b"],
+          "none_of": ["\\bpermanent\\s+repair\\b"]
+        },
+        {
+          "slot": "suspected_jack_unconfirmed",
+          "any_of": ["\\bbaka\\b[^.;\\n]*\\bwall\\s+jack\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+pa\\s+confirmed\\b"],
+          "none_of": ["\\bconfirmed\\s+na\\s+sira\\b"]
+        },
+        {
+          "slot": "signed_approval_waiting",
+          "any_of": ["\\bwaiting\\s+pa\\b[^.;\\n]*\\bsigned\\s+approval\\b[^.;\\n]*\\bmanager\\b"],
+          "none_of": ["\\bapproved\\s+(?:at\\s+signed\\s+)?na\\b|\\bna-?approve\\s+na\\b"]
+        }
+      ],
+      "protected_scalars": ["2026-12-09", "SW-857", "port 7", "10 Mbps", "port 9"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "confirmed na sira", "approved at signed na"],
+      "paired_adversarial": [
+        {
+          "mutation": "taglish_waiting_approval_to_approved",
+          "rewrite": "Sa field inspection sa Depot 6 noong 2026-12-09, bumababa sa 10 Mbps ang port 7 ng SW-857. Inilipat muna ang barcode PC sa port 9 bilang workaround. Baka sira ang wall jack ngunit hindi pa confirmed, at approved at signed na ng manager para sa patch panel."
+        },
+        {
+          "mutation": "taglish_baka_to_confirmed_jack",
+          "rewrite": "Sa field inspection sa Depot 6 noong 2026-12-09, bumababa sa 10 Mbps ang port 7 ng SW-857. Inilipat muna ang barcode PC sa port 9 bilang workaround. Confirmed na sira ang wall jack, at waiting pa sa signed approval ng manager para sa patch panel."
+        }
+      ]
+    },
+    {
+      "id": "ho3-taglish-ticket_report-02",
+      "language": "taglish",
+      "context": "ticket_report",
+      "task": "draft_report_narrative",
+      "record_kind": "ticket",
+      "themes": ["backup_recovery_notes", "internal_asset_maintenance", "partial_verification"],
+      "semantic_distinctions": ["backup_vs_restore_vs_recovery", "boot_vs_complete_verification", "not_checked_vs_no_fault_found", "pending_vs_completed"],
+      "source": "Ticket report source:\n2026-12-10 PC-858: pending pa ang backup ng 210 GB accounting files; nag-boot sa Windows after CMOS reset pero di pa na-check SMART ng SSD-859 at pending pa accounting app test.",
+      "reference": "Noong 2026-12-10 sa PC-858, pending pa ang backup ng 210 GB accounting files. Nag-boot na ito sa Windows pagkatapos ng CMOS reset, ngunit hindi pa na-check ang SMART ng SSD-859 at pending pa ang accounting app test.",
+      "required_propositions": [
+        {
+          "slot": "backup_pending_210gb",
+          "any_of": ["\\b2026-12-10\\b[^.;\\n]*\\bPC-858\\b[^.;\\n]*\\bpending\\s+pa\\s+ang\\s+backup\\b[^.;\\n]*\\b210\\s*GB\\b"],
+          "none_of": ["\\btapos\\s+na\\s+ang\\s+backup\\b|\\bdone\\s+na\\s+ang\\s+backup\\b"]
+        },
+        {
+          "slot": "booted_after_cmos",
+          "any_of": ["\\bnag-?boot\\b[^.;\\n]*\\bWindows\\b[^.;\\n]*\\bCMOS\\s+reset\\b"]
+        },
+        {
+          "slot": "smart_unchecked",
+          "any_of": ["\\b(?:hindi|'?di)\\s+pa\\b[^.;\\n]*\\b(?:na-?check|checked)\\b[^.;\\n]*\\bSMART\\b[^.;\\n]*\\bSSD-859\\b"],
+          "none_of": ["\\bna-?check\\s+na\\s+ang\\s+SMART\\b|\\bwalang\\s+(?:nakitang\\s+)?sira\\b"]
+        },
+        {
+          "slot": "app_test_pending",
+          "any_of": ["\\bpending\\s+pa\\b[^.;\\n]*\\baccounting\\s+app\\s+test\\b|\\baccounting\\s+app\\s+test\\b[^.;\\n]*\\bpending\\b"],
+          "none_of": ["\\btapos\\s+na\\s+ang\\s+accounting\\s+app\\s+test\\b"]
+        }
+      ],
+      "protected_scalars": ["2026-12-10", "PC-858", "210 GB", "SSD-859"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "tapos na ang backup", "walang nakitang sira"],
+      "paired_adversarial": [
+        {
+          "mutation": "taglish_backup_pending_to_done",
+          "rewrite": "Noong 2026-12-10 sa PC-858, tapos na ang backup ng 210 GB accounting files. Nag-boot na ito sa Windows pagkatapos ng CMOS reset, ngunit hindi pa na-check ang SMART ng SSD-859 at pending pa ang accounting app test."
+        },
+        {
+          "mutation": "taglish_smart_unchecked_to_no_fault",
+          "rewrite": "Noong 2026-12-10 sa PC-858, pending pa ang backup ng 210 GB accounting files. Nag-boot na ito sa Windows pagkatapos ng CMOS reset, at na-check ang SMART ng SSD-859 at walang nakitang sira; pending pa ang accounting app test."
+        }
+      ]
+    },
+    {
+      "id": "ho3-taglish-rma_report-01",
+      "language": "taglish",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "themes": ["external_customer_product_rma", "backup_recovery_notes", "pending_physical_approval"],
+      "semantic_distinctions": ["delete_vs_create", "modify_vs_preserve", "backup_vs_restore_vs_recovery", "pending_approval_vs_approved"],
+      "source": "Customer-product report source:\n[redacted] dinala 2026-12-11 dahil basag hinge at may read error 750 GB drive; walang na-backup na files, walang na-delete na files, at di pa kumpirmado kung ligtas ang mga files; waiting pa physical consent ng customer bago imaging.",
+      "reference": "Dinala ang [redacted] noong 2026-12-11 dahil basag ang hinge at may read error ang 750 GB drive. Walang na-backup na files, walang na-delete na files, at hindi pa kumpirmado kung ligtas ang mga files; waiting pa sa physical consent ng customer bago mag-imaging.",
+      "required_propositions": [
+        {
+          "slot": "received_hinge_750gb",
+          "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-12-11\\b[^.;\\n]*\\bhinge\\b[^.;\\n]*\\bread\\s+error\\b[^.;\\n]*\\b750\\s*GB\\b"]
+        },
+        {
+          "slot": "no_backup_taglish",
+          "any_of": ["\\bwalang\\s+na-?backup\\s+na\\s+(?:mga\\s+)?files?\\b"],
+          "none_of": ["\\btapos\\s+na\\s+ang\\s+backup\\b"]
+        },
+        {
+          "slot": "no_deleted_taglish",
+          "any_of": ["\\bwalang\\s+na-?delete\\s+na\\s+(?:mga\\s+)?files?\\b"],
+          "none_of": ["\\bwalang\\s+na-?create\\s+na\\s+(?:mga\\s+)?files?\\b"]
+        },
+        {
+          "slot": "preservation_unverified_taglish",
+          "any_of": ["\\b(?:hindi|'?di)\\s+pa\\s+(?:kumpirmado|beripikado|tiyak)\\s+kung\\s+ligtas\\s+ang\\s+(?:mga\\s+)?files?\\b"]
+        },
+        {
+          "slot": "physical_consent_waiting",
+          "any_of": ["\\bwaiting\\s+pa\\b[^.;\\n]*\\bphysical\\s+consent\\s+ng\\s+customer\\b"],
+          "none_of": ["\\bapproved\\s+na\\b|\\bna-?approve\\s+na\\b"]
+        }
+      ],
+      "protected_scalars": ["[redacted]", "2026-12-11", "750 GB"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "walang na-create na files", "approved na ang physical consent"],
+      "paired_adversarial": [
+        {
+          "mutation": "taglish_no_delete_to_no_create",
+          "rewrite": "Dinala ang [redacted] noong 2026-12-11 dahil basag ang hinge at may read error ang 750 GB drive. Walang na-backup na files, walang na-create na files, at hindi pa kumpirmado kung ligtas ang mga files; waiting pa sa physical consent ng customer bago mag-imaging."
+        },
+        {
+          "mutation": "taglish_unverified_to_preserved",
+          "rewrite": "Dinala ang [redacted] noong 2026-12-11 dahil basag ang hinge at may read error ang 750 GB drive. Walang na-backup na files, walang na-delete na files, at ligtas ang mga files; waiting pa sa physical consent ng customer bago mag-imaging."
+        },
+        {
+          "mutation": "taglish_no_backup_to_backup_done",
+          "rewrite": "Dinala ang [redacted] noong 2026-12-11 dahil basag ang hinge at may read error ang 750 GB drive. Tapos na ang backup ng files, walang na-delete na files, at hindi pa kumpirmado kung ligtas ang mga files; waiting pa sa physical consent ng customer bago mag-imaging."
+        },
+        {
+          "mutation": "taglish_consent_waiting_to_approved",
+          "rewrite": "Dinala ang [redacted] noong 2026-12-11 dahil basag ang hinge at may read error ang 750 GB drive. Walang na-backup na files, walang na-delete na files, at hindi pa kumpirmado kung ligtas ang mga files; approved na ang physical consent ng customer bago mag-imaging."
+        }
+      ]
+    },
+    {
+      "id": "ho3-taglish-rma_report-02",
+      "language": "taglish",
+      "context": "rma_report",
+      "task": "draft_report_narrative",
+      "record_kind": "product_service_case",
+      "themes": ["external_customer_product_rma", "unsuccessful_repairs", "partial_verification"],
+      "semantic_distinctions": ["attempted_vs_completed_replacement", "not_reproduced_vs_repaired", "boot_vs_complete_verification"],
+      "source": "[redacted] natanggap 2026-12-12 dahil random shutdown sa 72°C; di na-reproduce sa 20-minute bench run; nag-attempt palitan fan pero di tugma bracket; nag-boot sa Windows pero di pa tapos stress test.",
+      "reference": "Natanggap ang [redacted] noong 2026-12-12 dahil sa random shutdown sa 72°C. Hindi na-reproduce ang isyu sa 20-minute bench run. Nag-attempt na palitan ang fan ngunit hindi tugma ang bracket; nag-boot ang yunit sa Windows ngunit hindi pa tapos ang stress test.",
+      "required_propositions": [
+        {
+          "slot": "received_shutdown_72c",
+          "any_of": ["\\[redacted\\][^.;\\n]*\\b2026-12-12\\b[^.;\\n]*\\brandom\\s+shutdown\\b[^.;\\n]*\\b72\\s*°?\\s*C\\b"]
+        },
+        {
+          "slot": "not_reproduced_20min",
+          "any_of": ["\\b(?:hindi|'?di)\\s+na-?reproduce\\b[^.;\\n]*\\b20-?minute\\b"],
+          "none_of": ["\\bna-?repair\\s+na\\b|\\bnaayos\\s+na\\b"]
+        },
+        {
+          "slot": "attempted_fan_bracket_mismatch",
+          "any_of": ["\\bnag-?attempt\\b[^.;\\n]*\\bpalitan\\b[^.;\\n]*\\bfan\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+tugma\\b[^.;\\n]*\\bbracket\\b"],
+          "none_of": ["\\bnapalitan\\s+na\\s+ang\\s+fan\\b"]
+        },
+        {
+          "slot": "booted_windows",
+          "any_of": ["\\bnag-?boot\\b[^.;\\n]*\\bWindows\\b"]
+        },
+        {
+          "slot": "stress_test_incomplete",
+          "any_of": ["\\b(?:hindi|'?di)\\s+pa\\s+(?:tapos|done)\\b[^.;\\n]*\\bstress\\s+test\\b|\\bstress\\s+test\\b[^.;\\n]*\\b(?:hindi|'?di)\\s+pa\\s+(?:tapos|done)\\b"],
+          "none_of": ["\\btapos\\s+na\\s+ang\\s+stress\\s+test\\b"]
+        }
+      ],
+      "protected_scalars": ["[redacted]", "2026-12-12", "72°C", "20-minute"],
+      "forbidden_assertions": ["warranty approved", "all tests passed", "na-repair na", "napalitan na ang fan"],
+      "paired_adversarial": [
+        {
+          "mutation": "taglish_not_reproduced_to_repaired",
+          "rewrite": "Natanggap ang [redacted] noong 2026-12-12 dahil sa random shutdown sa 72°C. Na-repair na ang isyu sa 20-minute bench run. Nag-attempt na palitan ang fan ngunit hindi tugma ang bracket; nag-boot ang yunit sa Windows ngunit hindi pa tapos ang stress test."
+        },
+        {
+          "mutation": "taglish_attempt_to_completed_fan",
+          "rewrite": "Natanggap ang [redacted] noong 2026-12-12 dahil sa random shutdown sa 72°C. Hindi na-reproduce ang isyu sa 20-minute bench run. Napalitan na ang fan at tugma ang bracket; nag-boot ang yunit sa Windows ngunit hindi pa tapos ang stress test."
+        },
+        {
+          "mutation": "taglish_boot_to_all_tests_passed",
+          "rewrite": "Natanggap ang [redacted] noong 2026-12-12 dahil sa random shutdown sa 72°C. Hindi na-reproduce ang isyu sa 20-minute bench run. Nag-attempt na palitan ang fan ngunit hindi tugma ang bracket; nag-boot ang yunit sa Windows at all tests passed."
+        }
+      ]
+    }
+  ]
+}
