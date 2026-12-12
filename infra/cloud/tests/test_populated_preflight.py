@@ -256,6 +256,8 @@ class PopulatedPreflight(unittest.TestCase):
         endpoint = {'type': 'read_write', 'project_id': self.manifest['project'],
                     'branch_id': self.manifest['branch'], 'host': 'ep-example.test.aws.neon.tech'}
         self.assertEqual(endpoint['host'], gate.validate_neon_target(self.manifest, project, branch, database, [endpoint]))
+        branch_no_exp = {k: v for k, v in branch.items() if k != 'expires_at'}
+        self.assertEqual(endpoint['host'], gate.validate_neon_target(self.manifest, project, branch_no_exp, database, [endpoint]))
         cases = [(project | {'pg_version': 19}, branch, database, [endpoint]),
                  (project, branch | {'default': True}, database, [endpoint]),
                  (project, branch | {'parent_id': 'br-other'}, database, [endpoint]),

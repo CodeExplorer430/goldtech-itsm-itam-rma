@@ -221,6 +221,26 @@ class ReleaseTests(unittest.TestCase):
             self.release.validate_target_binding('render')
         self.release.validate_target_binding('vercel')
 
+    def test_request_retries_only_idempotent_gets_on_transient_errors(self):
+        import urllib.error
+        from unittest.mock import MagicMock
+        resp = MagicMock()
+        resp.__enter__.return_value = resp
+        resp.__exit__.return_value = False
+        resp.headers = {'Content-Type': 'application/json'}
+        resp.read.return_value = b'{"ok":true}'
+        opener = MagicMock()
+        opener.open.side_effect = [urllib.error.URLError('timeout'), resp]
+        with patch.object(self.release.urllib.request, 'build_opener', return_value=opener), \
+                patch.object(self.release.time, 'sleep'):
+            self.assertEqual({'ok': True}, self.release.request('https://api.example/x'))
+            self.assertEqual(2, opener.open.call_count)
+            opener.open.reset_mock()
+            opener.open.side_effect = urllib.error.URLError('timeout')
+            with self.assertRaises(urllib.error.URLError):
+                self.release.request('https://api.example/x', data={'k': 'v'})
+            self.assertEqual(1, opener.open.call_count)
+
 
 if __name__ == '__main__':
     unittest.main()

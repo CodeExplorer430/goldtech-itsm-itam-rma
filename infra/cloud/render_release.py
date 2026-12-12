@@ -11,14 +11,15 @@ import urllib.request
 from infra.cloud.release import NoRedirect, request, validate_origin
 
 NAME = 'goldtech-synthetic-preview'
+POPULATED_NAME = 'goldtech-service-portal'
 SERVICE_ID = r'srv-[a-z0-9]+'
 DEPLOY_ID = r'dep-[a-z0-9]+'
 ACTIVE = {'created', 'queued', 'build_in_progress', 'pre_deploy_in_progress', 'update_in_progress'}
 
 
-def validate_service(service, workspace, service_id=None):
+def validate_service(service, workspace, service_id=None, *, expected_name=NAME):
     details = service['serviceDetails']
-    if (service['name'] != NAME or service['ownerId'] != workspace or service['type'] != 'web_service'
+    if (service['name'] != expected_name or service['ownerId'] != workspace or service['type'] != 'web_service'
             or service['autoDeploy'] != 'no' or not re.fullmatch(SERVICE_ID, service['id'])
             or (service_id is not None and service['id'] != service_id)
             or any(details.get(key) != val for key, val in {
@@ -41,10 +42,11 @@ def validate_deploy(deploy, deploy_id, image):
 
 
 class Render:
-    def __init__(self, workspace):
+    def __init__(self, workspace, *, expected_name=NAME):
         if not re.fullmatch(r'(?:tea|usr|ws)-[a-z0-9]+', workspace):
             raise ValueError('Supply the approved Render workspace ID')
         self.workspace = workspace
+        self.expected_name = expected_name
         self.token = os.environ['RENDER_API_KEY']
 
     def api(self, path, data=None, method=None):
@@ -54,7 +56,7 @@ class Render:
         if not re.fullmatch(SERVICE_ID, service_id):
             raise ValueError('Invalid Render service ID')
         service = self.api(f'/services/{service_id}')
-        origin = validate_service(service, self.workspace, service_id)
+        origin = validate_service(service, self.workspace, service_id, expected_name=self.expected_name)
         if self.api(f'/services/{service_id}/custom-domains?limit=1'):
             raise ValueError('Custom domains are outside the approved Render configuration')
         groups = self.api('/env-groups?' + urllib.parse.urlencode(dict(limit=100, ownerId=self.workspace)))

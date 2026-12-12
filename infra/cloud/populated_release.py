@@ -42,7 +42,7 @@ from infra.cloud.populated_recovery import (
 )
 from infra.cloud.registry_release import verify_image
 from infra.cloud.release import request, verify_main
-from infra.cloud.render_release import Render, Smoke
+from infra.cloud.render_release import POPULATED_NAME, Render, Smoke
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -421,7 +421,7 @@ def main():
         preflight.confirm_release(args.confirm_commitment, commitment)
         contract, _ = barrier.read_contract(args.barrier_contract)
         recovery_plan, _ = read_recovery_plan(args.recovery_plan, manifest)
-        render = Render(manifest['workspace'])
+        render = Render(manifest['workspace'], expected_name=POPULATED_NAME)
         session_app_name = 'goldtech-populated-' + secrets.token_hex(16)
         owner_env = {
             'PGHOST': os.environ['GOLDTECH_OWNER_PGHOST'], 'PGPORT': '5432',
