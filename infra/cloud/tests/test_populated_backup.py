@@ -196,7 +196,11 @@ class EncryptedBackupBundle(unittest.TestCase):
             if name == 'pg_dump': return self.database
             if name == 'pg_dumpall': return self.roles
             raise AssertionError('Unexpected command')
-        with patch.object(backup, 'collect_bounded', side_effect=collect):
+        fake_tools = {'pg_dump': '/usr/lib/postgresql/18/bin/pg_dump',
+                      'pg_dumpall': '/usr/lib/postgresql/18/bin/pg_dumpall',
+                      'psql': '/usr/lib/postgresql/18/bin/psql'}
+        with patch.object(backup, '_postgres_tools', return_value=fake_tools), \
+                patch.object(backup, 'collect_bounded', side_effect=collect):
             backup.capture(owner, self.manifest, self.provider, self.archive, self.key)
         self.assertEqual((self.database, self.roles), backup.open_bundle(self.archive, self.key, self.binding))
         dump = next(c for c in calls if Path(c[0]).name == 'pg_dump' and '--version' not in c)
@@ -220,7 +224,11 @@ class EncryptedBackupBundle(unittest.TestCase):
             if command[-1] == '--version': return (name + ' (PostgreSQL) 18.7').encode()
             return {'psql': b'goldtech_synthetic_owner|goldtech_synthetic|18|off',
                     'pg_dump': self.database, 'pg_dumpall': self.roles}[name]
+        fake_tools = {'pg_dump': '/usr/lib/postgresql/18/bin/pg_dump',
+                      'pg_dumpall': '/usr/lib/postgresql/18/bin/pg_dumpall',
+                      'psql': '/usr/lib/postgresql/18/bin/psql'}
         with patch.dict(os.environ, {'SYNTHETIC_PRIVATE_TOKEN': 'do-not-inherit'}), \
+                patch.object(backup, '_postgres_tools', return_value=fake_tools), \
                 patch.object(backup, 'collect_bounded', side_effect=collect):
             backup.capture(owner, self.manifest, self.provider, self.archive, self.key)
         for command, environment in calls:
@@ -240,7 +248,11 @@ class EncryptedBackupBundle(unittest.TestCase):
                 self.key.write_text(secrets.token_hex(32))
                 return self.database
             return self.roles
-        with patch.object(backup, 'collect_bounded', side_effect=collect):
+        fake_tools = {'pg_dump': '/usr/lib/postgresql/18/bin/pg_dump',
+                      'pg_dumpall': '/usr/lib/postgresql/18/bin/pg_dumpall',
+                      'psql': '/usr/lib/postgresql/18/bin/psql'}
+        with patch.object(backup, '_postgres_tools', return_value=fake_tools), \
+                patch.object(backup, 'collect_bounded', side_effect=collect):
             with self.assertRaises(ValueError):
                 backup.capture(owner, self.manifest, self.provider, self.archive, self.key)
         self.assertFalse(self.archive.exists())
@@ -254,10 +266,20 @@ class EncryptedBackupBundle(unittest.TestCase):
             if command[-1] == '--version': return (name + ' (PostgreSQL) 18.7').encode()
             return {'psql': b'goldtech_synthetic_owner|goldtech_synthetic|18|off',
                     'pg_dump': self.database, 'pg_dumpall': self.roles}[name]
-        with patch.object(backup, 'collect_bounded', side_effect=collect):
+        fake_tools = {'pg_dump': '/usr/lib/postgresql/18/bin/pg_dump',
+                      'pg_dumpall': '/usr/lib/postgresql/18/bin/pg_dumpall',
+                      'psql': '/usr/lib/postgresql/18/bin/psql'}
+        with patch.object(backup, '_postgres_tools', return_value=fake_tools), \
+                patch.object(backup, 'collect_bounded', side_effect=collect):
             with self.assertRaises(ValueError):
                 backup.capture(owner, self.manifest, self.provider, self.archive, self.key)
         self.assertFalse(self.archive.exists())
 
+
+    def test_postgres_tools_rejects_untrusted_directory(self):
+        fake_dir = os.stat_result((stat.S_IFDIR | 0o777, 1, 1, 1, 0, 0, 0, 0, 0, 0))
+        with patch.object(backup.os, 'stat', return_value=fake_dir):
+            with self.assertRaises(ValueError):
+                backup._postgres_tools()
 
 if __name__ == '__main__': unittest.main()
