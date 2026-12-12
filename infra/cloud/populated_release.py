@@ -224,7 +224,11 @@ def _deploy_under_barrier(render, exec_sql, contract, manifest, image, ledger, p
     service_state, _ = render.service(service_id)
     if (service_state.get('suspended') == 'suspended'
             and service_state.get('imagePath') != image and hasattr(render, 'api')):
-        render.api(f'/services/{service_id}', {'imagePath': image}, method='PATCH')
+        image_patch = {'imagePath': image}
+        cred_id = (service_state.get('registryCredential') or {}).get('id')
+        if cred_id:
+            image_patch['registryCredentialId'] = cred_id
+        render.api(f'/services/{service_id}', {'image': image_patch}, method='PATCH')
     barrier._enable_runtime_db(exec_sql, session_app_name=session_app_name)
     return render.deploy(service_id, image, canary_env, ledger, phase)
 

@@ -467,6 +467,32 @@ class PopulatedReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.validate_scan_file(bad_scan, hashlib.sha256(raw).hexdigest())
 
+    def test_deploy_under_barrier_patches_nested_image_and_optional_credential(self):
+        class ApiRender(FakeRender):
+            def __init__(self, manifest, host, cred):
+                super().__init__(manifest, host)
+                self.suspended, self.cred, self.patches = 'suspended', cred, []
+            def service(self, service_id):
+                svc, origin = super().service(service_id)
+                if self.cred is not None:
+                    svc['registryCredential'] = self.cred
+                return svc, origin
+            def api(self, path, data=None, method=None):
+                if method == 'PUT' and path.endswith('/env-vars'):
+                    self.env = {item['key']: item['value'] for item in data}
+                elif method == 'PATCH':
+                    self.patches.append((path, data))
+                    self.image = data['image']['imagePath']
+        exp = '2026-12-12T07:00:00+00:00'
+        for cred, expected_img in (
+            ({'id': 'rgc-example123'}, {'imagePath': self.candidate_image, 'registryCredentialId': 'rgc-example123'}),
+            (None, {'imagePath': self.candidate_image}),
+        ):
+            r = ApiRender(self.manifest, self.host, cred)
+            release._deploy_under_barrier(r, self.db.exec_sql, self.contract, self.manifest,
+                                          self.candidate_image, self.ledger, 'populated', canary_expires_at=exp)
+            self.assertEqual([(f"/services/{self.manifest['service']}", {'image': expected_img})], r.patches)
+
 
 if __name__ == '__main__':
     unittest.main()
