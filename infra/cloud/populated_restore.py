@@ -39,7 +39,7 @@ _RUNTIME_FLAGS = frozenset({
     'NOSUPERUSER', 'NOINHERIT', 'NOCREATEROLE', 'NOCREATEDB',
     'LOGIN', 'NOLOGIN', 'NOREPLICATION', 'NOBYPASSRLS',
 })
-_OWNER_FLAGS = _RUNTIME_FLAGS | frozenset({'INHERIT', 'CREATEROLE', 'CREATEDB'})
+_OWNER_FLAGS = _RUNTIME_FLAGS | frozenset({'INHERIT', 'CREATEROLE', 'CREATEDB', 'REPLICATION', 'BYPASSRLS'})
 _SAFE_ROLE_PARAMS = frozenset({'statement_timeout', 'idle_in_transaction_session_timeout', 'timezone', 'TimeZone'})
 
 

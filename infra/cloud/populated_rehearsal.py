@@ -368,7 +368,8 @@ def run_neon_branch_rehearsal(ledger, manifest, contract, recovery_plan, *,
             raise ValueError('Invalid canary event fields for Neon rehearsal')
         actor_id = exec_sql(
             'SELECT "Id"::text FROM public."AspNetUsers" '
-            f'WHERE "NormalizedEmail" = upper(\'{canary_account}\') LIMIT 1;'
+            f'WHERE "NormalizedUserName" = upper(\'{canary_account}\') '
+            f'OR "NormalizedEmail" = upper(\'{canary_account}\') LIMIT 1;'
         ).strip()
         if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', actor_id):
             raise ValueError('Canary account not found in Neon rehearsal database')

@@ -48,10 +48,10 @@ def _table_hash(exec_sql, source_sql):
     return json.loads(exec_sql(f"""
         SELECT json_build_object(
             'row_count', count(*),
-            'sha256', encode(sha256(coalesce(string_agg(h, E'\\n' ORDER BY h), '')::bytea), 'hex')
+            'sha256', encode(sha256(convert_to(coalesce(string_agg(h, E'\\n' ORDER BY h), ''), 'UTF8')), 'hex')
         )::text
         FROM (
-            SELECT encode(sha256(row_to_json(t)::text::bytea), 'hex') AS h
+            SELECT encode(sha256(convert_to(row_to_json(t)::text, 'UTF8')), 'hex') AS h
             FROM {source_sql} t
         ) s;
     """))

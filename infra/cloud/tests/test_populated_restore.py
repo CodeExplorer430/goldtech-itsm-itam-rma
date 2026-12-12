@@ -251,6 +251,30 @@ class PopulatedRestoreTests(unittest.TestCase):
                 restore.verify_restore(self.archive, self.key, self.binding)
         self.assertTrue(any(c[:3] == ['docker', 'rm', '-fv'] and fake_id in c for c in commands))
 
+    def test_sanitize_roles_sql_allows_neon_owner_replication_bypassrls_and_utf8_snapshot(self):
+        owner_roles = SAMPLE_ROLES.replace(
+            b'ALTER ROLE goldtech_synthetic_owner WITH NOSUPERUSER INHERIT CREATEROLE CREATEDB LOGIN NOREPLICATION NOBYPASSRLS;',
+            b'ALTER ROLE goldtech_synthetic_owner WITH NOSUPERUSER INHERIT CREATEROLE CREATEDB LOGIN REPLICATION BYPASSRLS;',
+        )
+        sanitized, _ = restore.sanitize_roles_sql(owner_roles)
+        self.assertIn(
+            'ALTER ROLE "goldtech_synthetic_owner" WITH NOSUPERUSER INHERIT CREATEROLE CREATEDB LOGIN REPLICATION BYPASSRLS;',
+            sanitized.decode('utf-8'),
+        )
+        with self.assertRaises(ValueError):
+            restore.sanitize_roles_sql(SAMPLE_ROLES.replace(b'NOREPLICATION NOBYPASSRLS;', b'REPLICATION NOBYPASSRLS;'))
+        queries = []
+        base_runner = self._fake_snapshot_sql()
+
+        def recording_runner(q):
+            queries.append(q)
+            return base_runner(q)
+
+        restore.capture_snapshot(recording_runner)
+        hash_queries = [q for q in queries if 'row_count' in q]
+        self.assertTrue(hash_queries)
+        self.assertTrue(all("convert_to(" in q and "::text::bytea" not in q for q in hash_queries))
+
 
 if __name__ == '__main__':
     unittest.main()
