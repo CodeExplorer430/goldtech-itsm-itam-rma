@@ -18,7 +18,7 @@ namespace Goldtech.Api.Tests;
 public sealed class AiRefusalLogTests(PilotFixture f)
 {
     private const string Source = AiDiagnosticsLogTests.SourceMarker + ": PC-004 black screen after restart, tests pending.";
-    private static readonly string[] Reasons = ["size", "characters", "length", "locked_tokens", "quantities", "symbols", "quantity_order", "dates", "chronology", "binding", "negation", "uncertainty", "modality", "quantifiers", "status", "forbidden_assertion", "antonym", "actors", "language", "novelty", "dropped_content"];
+    private static readonly string[] Reasons = ["size", "characters", "length", "locked_tokens", "quantities", "symbols", "quantity_order", "dates", "chronology", "binding", "negation", "uncertainty", "modality", "quantifiers", "status", "forbidden_assertion", "antonym", "action_state", "actors", "language", "novelty", "dropped_content"];
 
     private sealed class Provider(string suggestion, string status = "suggested") : HttpMessageHandler
     {

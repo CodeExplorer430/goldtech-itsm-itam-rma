@@ -39,6 +39,7 @@ public static partial class BoundedFidelity
         {
             if (BoundedLexicon.Forbidden.Any(c => c.Pattern.IsMatch(word))) overlaps.Add((word, "Forbidden"));
             if (BoundedLexicon.Status.Any(c => c.Pattern.IsMatch(word))) overlaps.Add((word, "Status"));
+            if (BoundedLexicon.ActionStates.Any(c => c.Pattern.IsMatch(word))) overlaps.Add((word, "ActionStates"));
             if (antonymWords.Contains(word)) overlaps.Add((word, "Antonyms"));
             if (BoundedLexicon.Negation.Any(c => c.Pattern.IsMatch(word))) overlaps.Add((word, "Negation"));
             if (BoundedLexicon.Uncertainty.Any(c => c.Pattern.IsMatch(word)) || BoundedLexicon.MayEnglish.IsMatch(word)) overlaps.Add((word, "Uncertainty"));
@@ -89,6 +90,7 @@ public static partial class BoundedFidelity
         if (!Same(s.Status, d.Status)) return "status";
         if (d.Forbidden.Any(x => x.Value > s.Forbidden.GetValueOrDefault(x.Key))) return "forbidden_assertion";
         if (AddsAnAntonym(s, d)) return "antonym";
+        if (!Same(s.ActionStates, d.ActionStates)) return "action_state";
         if (!RolesPreserved(s.Roles, d.Roles, isRmaReportContext) || !ProperNamesKept(s, d)) return "actors";
         if (!LanguageKept(s, d)) return "language";
         var known = s.Content.ToHashSet();

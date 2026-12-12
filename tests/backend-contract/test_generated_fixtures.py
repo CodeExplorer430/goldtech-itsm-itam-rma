@@ -34,6 +34,18 @@ class GeneratedFixtureTests(unittest.TestCase):
             for secret in ('accesstoken', 'password', 'bearer '):
                 self.assertNotIn(secret, text)
 
+    def test_verification_requires_explicit_statuses_in_contract_and_capture(self):
+        request_schema = self.contract['components']['schemas']['DiagnosisRequest']
+        self.assertTrue({'causeStatus', 'outcomeStatus'} <= set(request_schema['required']))
+        attempts = [e for e in self.capture['exchanges']
+                    if e['request']['method'] == 'POST' and e['request']['path'].endswith('/diagnosis')]
+        missing = next(e for e in attempts if 'causeStatus' not in e['request']['body'])
+        self.assertEqual(400, missing['response']['status'])
+        self.assertEqual('verification_status_required', missing['response']['body']['code'])
+        self.assertTrue(any(e['response']['status'] == 200 and
+                            {'causeStatus', 'outcomeStatus'} <= e['request']['body'].keys()
+                            for e in attempts))
+
     def test_negative_cases_replay_and_blank_signature_fields(self):
         exchanges = self.capture['exchanges']
         for status in (404, 409, 412):

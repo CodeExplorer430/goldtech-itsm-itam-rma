@@ -331,7 +331,8 @@ def ticket_seed(api, users, supervisor, technicians):
             if ticket['verifiedDiagnosisId'] is None:
                 ticket = api.write(path + '/diagnosis', technician,
                                    dict(diagnosis='Bench test isolated the issue to the selected workstation.',
-                                        evidence='Comparison on the spare workstation passed the scripted check.'),
+                                        evidence='Comparison on the spare workstation passed the scripted check.',
+                                        causeStatus='CauseUnconfirmed', outcomeStatus='WorkaroundApplied'),
                                    f'diagnosis-{i}', ticket)
             ticket = api.write(path + '/resolve', technician, dict(text=resolution), f'resolve-{i}', ticket)
         if depth == 4 and ticket['status'] == 'Resolved' and any(

@@ -54,6 +54,9 @@ Local smoke should publish only a disposable loopback port. Start a fresh Postgr
 
 ## Durable workstation release
 
+**Populated staging safety:** This lane targets an older synthetic staging environment and assumes an empty database before initializing identities and running its seed. Do not run it unchanged against the current populated portal database. First review an incremental release path bound to the actual service and database, with a restored backup, a disposable populated-branch rehearsal and verified runtime grants. Do not run initialization, seed, or a destructive schema downgrade on the populated target. Rolling back to an API image that ignores diagnosis-verification provenance can allow unverified historical outcomes to resolve tickets; use a reviewed compatible image or suspend service until recovery is verified.
+
+
 Issue #43 authorizes the reviewed local operator lane. Use its exact merged commit and fresh disposable workflow dispatch. Build from a clean checkout and publish a single linux/amd64 manifest to `ghcr.io/codeexplorer430/goldtech-staging`. Use same-source API and portal inputs with `Dockerfile.render`, set the OCI revision label to the merged commit, and compare the pushed digest with the image config ID captured from the build. Sign in to Docker with the approved package credential. Keep the registry private and use a Render registry credential with pull-only access.
 
 Use one mode 0700 workstation state root outside the repository, a mode 0700 release subdirectory, and a separately stored 32-byte key in a mode 0600 file. Supply `GH_TOKEN`, `GHCR_USERNAME`, `GHCR_TOKEN`, `RENDER_API_KEY`, and the approved `GOLDTECH_RENDER_WORKSPACE` via local credential storage. Resolve Neon credentials through the authenticated local CLI. Never put credentials on a command line. Create an expiring `goldtech-release-qa-*` child of `br-cold-surf-bi7vni8w` while the durable child is empty. Record its branch ID.

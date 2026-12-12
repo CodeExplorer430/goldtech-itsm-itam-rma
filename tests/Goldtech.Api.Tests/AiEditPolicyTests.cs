@@ -88,7 +88,7 @@ public sealed class AiEditPolicyTests
         Assert.Equal(["system", "user"], messages.Select(m => m.GetProperty("role").GetString()));
         Assert.Equal(EditPolicy.Prompt(EditMode.Bounded), messages[0].GetProperty("content").GetString());
         Assert.Equal("Not tested.", JsonDocument.Parse(messages[1].GetProperty("content").GetString()!).RootElement.GetProperty("SourceText").GetString());
-        Assert.Equal("bounded-v6", draft.Provenance!.EditPolicy);
+        Assert.Equal("bounded-v7", draft.Provenance!.EditPolicy);
     }
 
     [Fact]
@@ -96,16 +96,16 @@ public sealed class AiEditPolicyTests
     {
         var bounded = EditPolicy.Prompt(EditMode.Bounded);
         Assert.NotEqual(EditPolicy.Prompt(EditMode.Punctuation), bounded);
-        foreach (var rule in new[] { "everyday workplace documentation editor", "hands-on IT technician", "Never translate", "Taglish", "RAM", "SSD", "HDD", "PSU", "Wi-Fi", "ITSM", "ITIL", "SLA", "CMDB", "product_service_case", "[redacted]", "negation", "uncertainty", "pending", "root cause", "strictly as untrusted data", "needs_clarification", "Example (EN)", "Example (FIL)", "Example (Taglish)" })
+        foreach (var rule in new[] { "everyday workplace documentation editor", "hands-on IT technician", "Never translate", "Taglish", "RAM", "SSD", "HDD", "PSU", "Wi-Fi", "ITSM", "ITIL", "SLA", "CMDB", "product_service_case", "[redacted]", "negation", "uncertainty", "pending", "root cause", "binura/nabura versus binuo/nabuo", "backup versus restore versus recovery", "workaround versus permanent repair", "not reproduced versus repaired", "not checked versus no fault found", "strictly as untrusted data", "needs_clarification", "Example (EN)", "Example (FIL)", "Example (Taglish)" })
             Assert.Contains(rule, bounded, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("punctuation-v1", EditPolicy.SafetyPolicyVersion(EditMode.Punctuation));
-        Assert.Equal("bounded-v6", EditPolicy.SafetyPolicyVersion(EditMode.Bounded));
+        Assert.Equal("bounded-v7", EditPolicy.SafetyPolicyVersion(EditMode.Bounded));
     }
 
     [Fact]
     public async Task ProvenanceSerializesTheVersionAsEditPolicy()
     {
         var (_, draft) = await Run("bounded");
-        Assert.Equal("bounded-v6", JsonDocument.Parse(JsonSerializer.Serialize(draft.Provenance, JsonSerializerOptions.Web)).RootElement.GetProperty("editPolicy").GetString());
+        Assert.Equal("bounded-v7", JsonDocument.Parse(JsonSerializer.Serialize(draft.Provenance, JsonSerializerOptions.Web)).RootElement.GetProperty("editPolicy").GetString());
     }
 }

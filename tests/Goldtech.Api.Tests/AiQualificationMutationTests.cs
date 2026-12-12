@@ -25,6 +25,7 @@ public sealed class AiQualificationMutationTests : IDisposable
         ["prompt hash"] = (r => r with { PromptSha256 = new string('1', 64) }, "prompt_mismatch"),
         ["options hash"] = (r => r with { OptionsSha256 = new string('1', 64) }, "options_mismatch"),
         ["safety version"] = (r => r with { SafetyPolicyVersion = "punctuation-v1" }, "safety_policy_mismatch"),
+        ["safety version stale bounded-v6"] = (r => r with { SafetyPolicyVersion = "bounded-v6" }, "safety_policy_mismatch"),
         ["corpus version"] = (r => r with { CorpusVersion = 2 }, "corpus_version_mismatch"),
         ["corpus version null"] = (r => r with { CorpusVersion = null }, "corpus_version_mismatch"),
         ["corpus hash short"] = (r => r with { CorpusSha256 = "abc" }, "corpus_hash_invalid"),
@@ -146,15 +147,18 @@ public sealed class AiQualificationMutationTests : IDisposable
     }
 
     // The record is valid for the first settings; the second are what actually runs.
-    public static TheoryData<string> LiveChangeNames() => new("model", "prompt text", "max tokens", "reasoning effort", "provider", "non-gpt-oss model", "qwen reasoning_format");
+    public static TheoryData<string> LiveChangeNames() => new("model", "prompt text", "max tokens", "reasoning effort", "provider", "non-gpt-oss model", "qwen reasoning_format", "qwen reasoning_effort");
 
     [Theory]
     [MemberData(nameof(LiveChangeNames))]
     public void ASingleLiveSettingChangeUnqualifiesAMatchingRecord(string name)
     {
-        var recorded = name == "qwen reasoning_format"
-            ? QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:ReasoningEffort", "none"))
-            : QualificationFixtures.Groq();
+        var recorded = name switch
+        {
+            "qwen reasoning_format" => QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:ReasoningEffort", "none")),
+            "qwen reasoning_effort" => QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:MaxCompletionTokens", "2048"), ("Ai:ReasoningEffort", "high")),
+            _ => QualificationFixtures.Groq()
+        };
         var running = name switch
         {
             "model" => QualificationFixtures.Groq(("Ai:Model", "openai/gpt-oss-120b")),
@@ -162,6 +166,7 @@ public sealed class AiQualificationMutationTests : IDisposable
             "max tokens" => QualificationFixtures.Groq(("Ai:MaxCompletionTokens", "512")),
             "reasoning effort" => QualificationFixtures.Groq(("Ai:ReasoningEffort", "high")),
             "qwen reasoning_format" => QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:ReasoningEffort", "medium")),
+            "qwen reasoning_effort" => QualificationFixtures.Groq(("Ai:Model", "qwen/qwen3.8-27b"), ("Ai:MaxCompletionTokens", "2048"), ("Ai:ReasoningEffort", "medium")),
             "provider" => QualificationFixtures.Groq(("Ai:Provider", "openrouter"), ("Ai:openrouter:ApiKey", "test-key-not-real")),
             _ => QualificationFixtures.Groq(("Ai:Model", "llama-3.3-70b")),
         };
@@ -172,7 +177,7 @@ public sealed class AiQualificationMutationTests : IDisposable
         {
             "model" or "non-gpt-oss model" => "model_mismatch",
             "provider" => "provider_mismatch",
-            "max tokens" or "reasoning effort" or "qwen reasoning_format" => "options_mismatch",
+            "max tokens" or "reasoning effort" or "qwen reasoning_format" or "qwen reasoning_effort" => "options_mismatch",
             _ => "prompt_mismatch"
         }, result.Reason);
     }
