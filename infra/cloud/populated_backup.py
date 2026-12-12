@@ -15,6 +15,7 @@ import signal
 import stat
 import subprocess
 import tarfile
+import tempfile
 import time
 
 from infra.cloud.durable_evidence import canonical
@@ -232,18 +233,27 @@ def _check_key(file, directory, name, secret):
 
 def _crypt(secret, data, decrypt=False):
     read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
+    env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'}
     try:
         os.write(write_fd, secret)
         os.close(write_fd); write_fd = -1
-        command = ['/usr/bin/gpg', '--batch', '--no-options', '--no-tty', '--no-symkey-cache',
-                   '--pinentry-mode', 'loopback', '--passphrase-fd', str(read_fd),
-                   '--max-output', str(2 * LIMIT + 1024 * 1024)]
-        command += ['--decrypt'] if decrypt else ['--symmetric', '--cipher-algo', 'AES256', '--compress-algo', 'none']
-        try:
-            result = subprocess.run(command, input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                    pass_fds=(read_fd,), timeout=300, env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'})
-        except (OSError, subprocess.TimeoutExpired):
-            raise ValueError('Backup cryptography did not complete') from None
+        with tempfile.TemporaryDirectory(prefix='goldtech-gpg-') as gnupg_dir:
+            os.chmod(gnupg_dir, 0o700)
+            command = ['/usr/bin/gpg', '--batch', '--no-options', '--no-tty', '--no-symkey-cache',
+                       '--homedir', gnupg_dir, '--pinentry-mode', 'loopback',
+                       '--passphrase-fd', str(read_fd), '--max-output', str(2 * LIMIT + 1024 * 1024)]
+            command += ['--decrypt'] if decrypt else ['--symmetric', '--cipher-algo', 'AES256', '--compress-algo', 'none']
+            try:
+                result = subprocess.run(command, input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                        pass_fds=(read_fd,), timeout=300, env=env)
+            except (OSError, subprocess.TimeoutExpired):
+                raise ValueError('Backup cryptography did not complete') from None
+            finally:
+                try:
+                    subprocess.run(['/usr/bin/gpgconf', '--homedir', gnupg_dir, '--kill', 'gpg-agent'],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, env=env)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
     finally:
         os.close(read_fd)
         if write_fd != -1:
