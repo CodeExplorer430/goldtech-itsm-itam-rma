@@ -310,7 +310,8 @@ class PopulatedRehearsalTests(unittest.TestCase):
         self.assertIn(229, state['ids'])
         self.assertIn(230, state['ids'])
         self.assertTrue(any('SELECT count(*) FROM public."Events" WHERE "Id" = 230;' in q for q in sql_calls))
-        with patch.object(rehearsal.release, 'repo_migrations', return_value=list(self.manifest['expected_migrations'])):
+        with patch.object(rehearsal.backup, '_postgres_tools', side_effect=FileNotFoundError('/usr/lib/postgresql/18')), \
+                patch.object(rehearsal.release, 'repo_migrations', return_value=list(self.manifest['expected_migrations'])):
             with self.assertRaises(ValueError):
                 rehearsal.run_neon_branch_rehearsal(
                     self.ledger, self.manifest, self.contract, self.recovery_plan,

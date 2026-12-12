@@ -331,6 +331,14 @@ def run_neon_branch_rehearsal(ledger, manifest, contract, recovery_plan, *,
     validate_disposable_neon_branch(branch, manifest)
     if owner_env.get('PGHOST') != expected_host:
         raise ValueError('Disposable Neon rehearsal PGHOST does not match branch direct endpoint')
+    missing_migrations = release.compute_missing_migrations(
+        manifest['expected_migrations'], release.repo_migrations(release.ROOT),
+    )
+    if not missing_migrations:
+        raise ValueError('Candidate release has no missing migrations to rehearse')
+    canary_account = contract['canary_accounts'][0]
+    if not re.fullmatch(r'[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', canary_account):
+        raise ValueError('Invalid canary account email for Neon rehearsal')
     session_app_name = 'goldtech-populated-' + secrets.token_hex(16)
     exec_sql = release._owner_sql_runner(owner_env, session_app_name=session_app_name)
     runtime_env = owner_env | {'PGUSER': restore.RUNTIME, 'PGPASSWORD': runtime_password}
@@ -352,15 +360,6 @@ def run_neon_branch_rehearsal(ledger, manifest, contract, recovery_plan, *,
             migrate_runner(manifest['candidate_image'], owner_env)
         else:
             release._apply_ef_migration(manifest['candidate_image'], owner_env)
-
-    missing_migrations = release.compute_missing_migrations(
-        manifest['expected_migrations'], release.repo_migrations(release.ROOT),
-    )
-    if not missing_migrations:
-        raise ValueError('Candidate release has no missing migrations to rehearse')
-    canary_account = contract['canary_accounts'][0]
-    if not re.fullmatch(r'[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', canary_account):
-        raise ValueError('Invalid canary account email for Neon rehearsal')
 
     def insert_event(ticket_id, action, text):
         if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', ticket_id):
