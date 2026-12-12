@@ -3,52 +3,158 @@ import { Server, UserCheck, LogOut, Shield, Menu, X, Moon, Sun } from "lucide-re
 import { useAuth } from "../../lib/auth-context";
 import { useTheme } from "../../lib/theme-context";
 import { checkApiHealth, HealthResponse } from "../../lib/api";
+import { getLastApiSuccessAt, subscribeApiReachability } from "../../lib/api-client";
 import { useAutoRefresh } from "../../lib/use-auto-refresh";
 import { BrandLogo } from "../brand/BrandLogo";
+
+export const RECENT_TRAFFIC_GRACE_MS = 45_000;
+export const HEALTHY_POLL_INTERVAL_MS = 60_000;
+export const RECOVERY_POLL_INTERVAL_MS = 15_000;
+
+export interface ApiHealthTrackerState {
+  health: HealthResponse | null;
+  failureCount: number;
+  lastReachableAt: number | null;
+}
+
+const LIVE_TRAFFIC_HEALTH: HealthResponse = {
+  service: "api",
+  status: "Online",
+  phase: "live",
+};
+
+export function createInitialHealthState(
+  lastApiSuccessAt: number | null,
+  now = Date.now()
+): ApiHealthTrackerState {
+  if (lastApiSuccessAt !== null && now - lastApiSuccessAt <= RECENT_TRAFFIC_GRACE_MS) {
+    return {
+      health: LIVE_TRAFFIC_HEALTH,
+      failureCount: 0,
+      lastReachableAt: lastApiSuccessAt,
+    };
+  }
+  return {
+    health: null,
+    failureCount: 0,
+    lastReachableAt: lastApiSuccessAt,
+  };
+}
+
+export function applyLiveTrafficSuccess(
+  state: ApiHealthTrackerState,
+  timestamp: number
+): ApiHealthTrackerState {
+  return {
+    health: state.health ?? LIVE_TRAFFIC_HEALTH,
+    failureCount: 0,
+    lastReachableAt: timestamp,
+  };
+}
+
+export function applyHealthProbeSuccess(
+  _state: ApiHealthTrackerState,
+  res: HealthResponse,
+  now = Date.now()
+): ApiHealthTrackerState {
+  return {
+    health: res,
+    failureCount: 0,
+    lastReachableAt: now,
+  };
+}
+
+export function applyHealthProbeFailure(
+  state: ApiHealthTrackerState,
+  now = Date.now()
+): ApiHealthTrackerState {
+  const nextFailureCount = state.failureCount + 1;
+  const trafficIsStale =
+    state.lastReachableAt === null || now - state.lastReachableAt > RECENT_TRAFFIC_GRACE_MS;
+
+  if (nextFailureCount >= 2 && trafficIsStale) {
+    return {
+      health: null,
+      failureCount: nextFailureCount,
+      lastReachableAt: state.lastReachableAt,
+    };
+  }
+
+  return {
+    health: state.health,
+    failureCount: nextFailureCount,
+    lastReachableAt: state.lastReachableAt,
+  };
+}
+
+export function formatHealthDisplayStatus(health: HealthResponse): string {
+  return health.status === "up" || health.status === "Online" ? "Online" : health.status;
+}
 
 interface HeaderProps {
   onToggleMobileMenu?: () => void;
   isMobileMenuOpen?: boolean;
+  initialHealthState?: ApiHealthTrackerState;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   onToggleMobileMenu,
   isMobileMenuOpen = false,
+  initialHealthState,
 }) => {
   const { session, logout, isSupervisor, isTechnician } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [isCheckingHealth, setIsCheckingHealth] = useState(true);
+  const [healthState, setHealthState] = useState<ApiHealthTrackerState>(
+    () => initialHealthState ?? createInitialHealthState(getLastApiSuccessAt())
+  );
+  const [isProbeInFlight, setIsProbeInFlight] = useState(false);
 
   const probeHealth = useCallback(() => {
-    setIsCheckingHealth(true);
+    setIsProbeInFlight(true);
     return checkApiHealth()
-      .then((res) => setHealth(res))
-      .catch(() => setHealth(null))
-      .finally(() => setIsCheckingHealth(false));
+      .then((res) => {
+        setHealthState((prev) => applyHealthProbeSuccess(prev, res, Date.now()));
+      })
+      .catch(() => {
+        setHealthState((prev) => applyHealthProbeFailure(prev, Date.now()));
+      })
+      .finally(() => {
+        setIsProbeInFlight(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeApiReachability((ts) => {
+      setHealthState((prev) => applyLiveTrafficSuccess(prev, ts));
+    });
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
     void probeHealth();
   }, [probeHealth, session?.id]);
 
-  // Retry every 5s when unreachable (e.g. cold-start wake), otherwise refresh every 30s.
+  // Poll every 60s when healthy, or 15s when recovering (within Render health rate budget).
   useAutoRefresh(probeHealth, {
-    intervalMs: health ? 30000 : 5000,
-    enabled: !isCheckingHealth,
+    intervalMs: healthState.health ? HEALTHY_POLL_INTERVAL_MS : RECOVERY_POLL_INTERVAL_MS,
+    enabled: !isProbeInFlight,
   });
 
   const themeToggleLabel =
     theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
 
+  const { health, failureCount } = healthState;
+  const isUnreachable = !health && !isProbeInFlight && failureCount >= 2;
+  const isChecking = !health && !isUnreachable;
+
   const statusDotClass = health
     ? "bg-status-success"
-    : isCheckingHealth
+    : isChecking
       ? "bg-text-secondary/60 animate-pulse"
       : "bg-status-warning";
 
   return (
-    <header className="sticky top-0 z-40 flex h-14 w-full items-center justify-between border-b border-border-default bg-surface-pure/95 px-4 sm:px-6 backdrop-blur-xs">
+    <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-border-default bg-surface-pure/95 px-4 sm:px-6 backdrop-blur-xs">
       <div className="flex items-center gap-2 sm:gap-3">
         {onToggleMobileMenu && (
           <button
@@ -65,13 +171,13 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
-        {/* Backend health probe (auto-retries on wake; click to re-check) */}
+        {/* Backend health probe (informed by live API traffic; click to re-check) */}
         <button
           type="button"
           onClick={() => void probeHealth()}
           title="Re-check API status"
           aria-label="Re-check API status"
-          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-border-default bg-surface-secondary hover:bg-surface-hover transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
+          className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-border-default bg-surface-secondary hover:bg-surface-hover transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
         >
           <span
             className={`h-2 w-2 rounded-full shrink-0 ${statusDotClass}`}
@@ -80,8 +186,10 @@ export const Header: React.FC<HeaderProps> = ({
           <Server className="h-3 w-3 text-text-secondary" aria-hidden="true" />
           <span className="text-text-secondary">API:</span>
           {health ? (
-            <span className="text-status-success font-semibold">{health.status}</span>
-          ) : isCheckingHealth ? (
+            <span className="text-status-success font-semibold">
+              {formatHealthDisplayStatus(health)}
+            </span>
+          ) : isChecking ? (
             <span className="text-text-secondary font-medium">Checking...</span>
           ) : (
             <span className="text-status-warning font-medium">Unreachable</span>

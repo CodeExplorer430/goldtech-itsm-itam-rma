@@ -65,8 +65,9 @@ describe("Theme, collapsible sidebar, and left-aligned workspace layout", () => 
 
   it("renders TicketCreate with left-aligned workspace layout without max-w-2xl mx-auto", () => {
     const html = renderWrapped(<TicketCreate />, "/tickets/new");
-    expect(html).toContain("max-w-5xl");
+    expect(html).toContain("w-full");
     expect(html).not.toContain("max-w-2xl mx-auto");
+    expect(html).not.toContain("max-w-5xl");
     expect(html).toContain("Requester Context");
     expect(html).toContain("Pre-Send AI Processing Boundary Notice");
   });

@@ -46,7 +46,7 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
   };
 
   return (
-    <>
+    <div className="w-full space-y-4">
       {errorMessage && (
         <div
           role="alert"
@@ -82,7 +82,7 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
               key={item.id}
               className="rounded-lg border border-border-default bg-surface-pure p-3 space-y-2"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold text-brand-primary">
                   {item.id.slice(0, 8)}...
                 </span>
@@ -120,7 +120,7 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2 border-t border-border-default/60 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-default/60 pt-2">
                 <span className="text-3xs text-text-secondary">
                   {new Date(item.createdAt).toLocaleString()}
                 </span>
@@ -205,7 +205,7 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
                         <span>{item.id.slice(0, 8)}...</span>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 font-medium text-text-primary max-w-sm truncate">
+                    <td className="px-4 py-2.5 font-medium text-text-primary max-w-xs md:max-w-md xl:max-w-xl truncate">
                       {item.title}
                     </td>
                     <td className="px-4 py-2.5">
@@ -258,6 +258,6 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
           </table>
         </div>
       </div>
-    </>
+    </div>
   );
 };

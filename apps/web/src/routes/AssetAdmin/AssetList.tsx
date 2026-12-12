@@ -125,7 +125,7 @@ export const AssetList: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="w-full space-y-4">
       {/* View Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -179,8 +179,8 @@ export const AssetList: React.FC = () => {
       )}
 
       {/* Filters and Search Bar */}
-      <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between rounded-xl border border-border-default bg-surface-pure p-3">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between rounded-xl border border-border-default bg-surface-pure p-3">
+        <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-text-secondary" />
           <input
             type="text"
@@ -287,7 +287,7 @@ export const AssetList: React.FC = () => {
                       <td className="py-3 px-4">
                         <div className="font-medium text-text-primary">{asset.description}</div>
                         {asset.specifications && (
-                          <div className="text-3xs text-text-secondary truncate max-w-xs">
+                          <div className="text-3xs text-text-secondary truncate max-w-xs xl:max-w-lg">
                             {asset.specifications}
                           </div>
                         )}

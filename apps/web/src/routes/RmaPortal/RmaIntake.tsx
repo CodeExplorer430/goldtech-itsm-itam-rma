@@ -126,7 +126,7 @@ export const RmaIntake: React.FC = () => {
   };
 
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="w-full space-y-5">
       {/* Header */}
       <div className="flex items-center gap-3">
         <Link to="/rma" aria-label="Back to RMA Desk" className="text-text-secondary hover:text-text-primary">
@@ -162,23 +162,13 @@ export const RmaIntake: React.FC = () => {
         </div>
       )}
 
-      {/* Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6"
-      >
-        {/* Domain Isolation Notice */}
-        <div className="rounded-lg border border-brand-primary/20 bg-surface-secondary p-3.5 text-xs text-text-secondary space-y-1">
-          <div className="flex items-center gap-1.5 font-semibold text-text-primary">
-            <ShieldCheck className="h-3.5 w-3.5 text-brand-primary" />
-            <span>Third-Party Customer Product Boundary</span>
-          </div>
-          <p className="text-3xs leading-relaxed">
-            This intake form applies only to customer and retailer products sent in for service. Company-owned hardware is managed under Company Equipment.
-          </p>
-        </div>
-
-        {/* Customer Reference */}
+      {/* Form & Domain Boundary Context */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-8 space-y-4 rounded-xl border border-border-default bg-surface-pure p-5 sm:p-6"
+        >
+          {/* Customer Reference */}
         <div className="space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-1.5">
             <User className="h-3.5 w-3.5" />
@@ -326,7 +316,7 @@ export const RmaIntake: React.FC = () => {
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-default">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border-default">
           <Link to="/rma" className={buttonVariants({ variant: "outline", size: "sm" })}>
             Cancel
           </Link>
@@ -342,6 +332,19 @@ export const RmaIntake: React.FC = () => {
           </Button>
         </div>
       </form>
+
+        <aside className="lg:col-span-4 space-y-4">
+          <div className="rounded-xl border border-brand-primary/20 bg-surface-secondary p-4 text-xs text-text-secondary space-y-1.5">
+            <div className="flex items-center gap-1.5 font-semibold text-text-primary">
+              <ShieldCheck className="h-3.5 w-3.5 text-brand-primary shrink-0" />
+              <span>Third-Party Customer Product Boundary</span>
+            </div>
+            <p className="text-3xs leading-relaxed">
+              This intake form applies only to customer and retailer products sent in for service. Company-owned hardware is managed under Company Equipment.
+            </p>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 };

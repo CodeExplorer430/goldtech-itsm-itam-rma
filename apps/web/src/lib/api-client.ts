@@ -131,6 +131,37 @@ let cachedCsrfToken: string | null = null;
 let isFetchingCsrf = false;
 let csrfFetchPromise: Promise<string> | null = null;
 
+type ApiReachabilityListener = (timestamp: number) => void;
+const reachabilityListeners = new Set<ApiReachabilityListener>();
+let lastApiSuccessAt: number | null = null;
+
+export function markApiReachable(timestamp = Date.now()): void {
+  lastApiSuccessAt = timestamp;
+  for (const listener of reachabilityListeners) {
+    try {
+      listener(timestamp);
+    } catch {
+      // Isolate listener errors so API responses never fail.
+    }
+  }
+}
+
+export function subscribeApiReachability(listener: ApiReachabilityListener): () => void {
+  reachabilityListeners.add(listener);
+  return () => {
+    reachabilityListeners.delete(listener);
+  };
+}
+
+export function getLastApiSuccessAt(): number | null {
+  return lastApiSuccessAt;
+}
+
+export function resetApiReachabilityForTests(): void {
+  lastApiSuccessAt = null;
+  reachabilityListeners.clear();
+}
+
 let onUnauthorizedCallback: (() => void) | null = null;
 
 export function setOnUnauthorizedCallback(cb: () => void) {
@@ -156,6 +187,10 @@ export async function fetchCsrfToken(): Promise<string> {
         headers: { Accept: "application/json" },
         credentials: "include",
       });
+
+      if (response.status < 500) {
+        markApiReachable();
+      }
 
       if (!response.ok) {
         throw new Error(`Failed to fetch CSRF token: HTTP ${response.status}`);
@@ -338,6 +373,10 @@ export async function apiClient<T>(
       credentials: "include",
       signal: combinedSignal,
     });
+
+    if (response.status < 500) {
+      markApiReachable();
+    }
 
     if (response.status === 401) {
       if (onUnauthorizedCallback) onUnauthorizedCallback();

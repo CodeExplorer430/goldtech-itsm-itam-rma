@@ -122,11 +122,11 @@ export const RmaList: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="w-full space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold text-text-primary">Customer Product Service</h1>
             <span className="text-3xs text-brand-primary bg-surface-secondary border border-border-default px-2 py-0.5 rounded-full font-semibold">
               Customer / Retailer Owned
@@ -137,7 +137,7 @@ export const RmaList: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -174,8 +174,8 @@ export const RmaList: React.FC = () => {
       )}
 
       {/* Search and Filters */}
-      <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between rounded-xl border border-border-default bg-surface-pure p-3">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between rounded-xl border border-border-default bg-surface-pure p-3">
+        <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-text-secondary" />
           <input
             type="text"
@@ -187,7 +187,7 @@ export const RmaList: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Filter className="h-3.5 w-3.5 text-text-secondary" />
           <select
             aria-label="Filter RMA cases by status"
@@ -283,7 +283,7 @@ export const RmaList: React.FC = () => {
                         </div>
                       </td>
                       <td
-                        className="py-3 px-4 max-w-xs truncate text-text-secondary text-3xs"
+                        className="py-3 px-4 max-w-xs xl:max-w-lg truncate text-text-secondary text-3xs"
                         title={item.case.reportedIssue}
                       >
                         {item.case.reportedIssue}
