@@ -239,7 +239,7 @@ class PopulatedRehearsalTests(unittest.TestCase):
                     'public_has_connect': False, 'non_operator_sessions': 0,
                     'prepared_xacts': 0, 'unexpected_login_connectors': 0,
                 })
-            if 'NormalizedEmail' in query:
+            if 'NormalizedUserName' in query and 'NormalizedEmail' in query:
                 return '10000000-0000-4000-8000-000000000001'
             if 'WITH ins AS (INSERT INTO public."Events"' in query:
                 state['next_id'] += 1
