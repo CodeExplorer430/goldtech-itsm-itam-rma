@@ -53,7 +53,7 @@ export const RmaReleaseExecutionPanel: React.FC<{
     <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3 print:hidden">
       <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
         <ShieldCheck className="h-3.5 w-3.5" />
-        <span>Return Release Execution (ServiceStaff)</span>
+        <span>Customer Return Release</span>
       </h2>
 
       {svcCase.status === "Released" ? (
@@ -103,7 +103,7 @@ export const RmaReleaseExecutionPanel: React.FC<{
                 htmlFor="external-approval-input"
                 className="block text-3xs font-semibold text-text-primary mb-1"
               >
-                External Paper Approval Reference{" "}
+                External Approval Reference{" "}
                 <span className="text-status-danger">*</span>
               </label>
               <input
@@ -128,7 +128,7 @@ export const RmaReleaseExecutionPanel: React.FC<{
               className="gap-1.5 bg-brand-primary"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Commit Product Release</span>
+              <span>Record Product Release</span>
             </Button>
           </div>
         </form>
@@ -149,7 +149,7 @@ export const RmaHistoryPanel: React.FC<{ history: ProductServiceEvent[] }> = ({
   <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
     <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
       <Clock className="h-3.5 w-3.5" />
-      <span>Immutable Service Event History ({history.length})</span>
+      <span>Service Activity Log ({history.length})</span>
     </h2>
     {history.length === 0 ? (
       <p className="text-3xs text-text-secondary">No service events recorded yet.</p>

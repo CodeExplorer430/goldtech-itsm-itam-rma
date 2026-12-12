@@ -127,15 +127,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const navContent = (
     <nav className="space-y-5 flex-1 overflow-y-auto" aria-label="Portal Navigation">
-      {/* Helpdesk Section */}
+      {/* Support Section */}
       <div>
         <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-          Service Desk
+          Support
         </p>
         <div className="space-y-0.5">
           <NavLink to="/" end className={navItemClass} onClick={handleLinkClick}>
             <LifeBuoy className="h-4 w-4 shrink-0" />
-            <span>Ticket Queue</span>
+            <span>Support Requests</span>
           </NavLink>
           <NavLink to="/tickets/new" className={navItemClass} onClick={handleLinkClick}>
             <FilePlus className="h-4 w-4 shrink-0" />
@@ -144,21 +144,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {canAssistedIntake && (
             <NavLink to="/manual-intake" className={navItemClass} onClick={handleLinkClick}>
               <PhoneCall className="h-4 w-4 shrink-0" />
-              <span>Assisted Intake</span>
+              <span>Record Request</span>
             </NavLink>
           )}
         </div>
       </div>
 
-      {/* Asset Management Section */}
+      {/* Company Equipment Section */}
       <div>
         <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-          IT Assets (ITAM)
+          Company Equipment
         </p>
         <div className="space-y-0.5">
           <NavLink to="/assets" end className={navItemClass} onClick={handleLinkClick}>
             <HardDrive className="h-4 w-4 shrink-0 text-current opacity-75 group-[.active]:opacity-100" />
-            <span>Asset Registry</span>
+            <span>Equipment List</span>
           </NavLink>
           <NavLink to="/assets/labels" className={navItemClass} onClick={handleLinkClick}>
             <Clock className="h-4 w-4 shrink-0 text-current opacity-75 group-[.active]:opacity-100" />
@@ -167,28 +167,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
-      {/* Customer RMA Section */}
+      {/* Customer Product Service Section */}
       <div>
         <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-          Customer RMA
+          Customer Product Service
         </p>
         <div className="space-y-0.5">
           <NavLink to="/rma" end className={navItemClass} onClick={handleLinkClick}>
             <PackageCheck className="h-4 w-4 shrink-0 text-current opacity-75 group-[.active]:opacity-100" />
-            <span>RMA Case Desk</span>
+            <span>Customer Cases</span>
           </NavLink>
         </div>
       </div>
 
-      {/* Reports Section */}
+      {/* Summary Section */}
       <div>
         <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-          Governance
+          Summary
         </p>
         <div className="space-y-0.5">
           <NavLink to="/reports" className={navItemClass} onClick={handleLinkClick}>
             <BarChart3 className="h-4 w-4 shrink-0" />
-            <span>Operational Status</span>
+            <span>Service Summary</span>
           </NavLink>
         </div>
       </div>

@@ -8,6 +8,10 @@ public sealed partial class AssetRepairViewModel
 {
     private bool IsSessionActive => _session?.IsSignedIn ?? true;
 
+    private bool IsCurrentSession(long sessionGen) => _session is null || _session.IsCurrentSession(sessionGen);
+
+    private bool IsSameGeneration(long sessionGen) => _session is null || _session.Generation == sessionGen;
+
     private void ForgetExpiredSession()
     {
         if (ApiError.SaysSessionExpired(ErrorMessage))
@@ -35,6 +39,9 @@ public sealed partial class AssetRepairViewModel
         else
         {
             _loadCts?.Cancel(); // nothing more is read behind the sign-in screen
+            IsLoading = false;
+            IsListLoading = false;
+            Change?.ResetTransientActivity();
         }
 
         Change?.SubmitCommand.NotifyCanExecuteChanged();

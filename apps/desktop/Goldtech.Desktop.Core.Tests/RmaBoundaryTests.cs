@@ -138,7 +138,7 @@ public class RmaBoundaryTests
     public async Task A_failing_real_adapter_shows_an_error_and_never_demo_cases()
     {
         using var http = StubHandler.Client(new StubHandler(_ => throw new HttpRequestException("offline")));
-        var root = (RmaWorkbenchViewModel)RmaAssessmentModule.Create(demo: false, new SessionState(), http).Content;
+        var root = (RmaWorkbenchViewModel)RmaAssessmentModule.Create(demo: false, TestSupport.SignedInTechnician(), http).Content;
 
         await root.RefreshCommand.ExecuteAsync(null);
 

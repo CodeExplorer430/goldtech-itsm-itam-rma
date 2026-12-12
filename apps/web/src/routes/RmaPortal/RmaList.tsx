@@ -47,23 +47,23 @@ export const RmaList: React.FC = () => {
 
       if (err instanceof ApiError) {
         if (err.status === 401) {
-          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
+          setErrorMessage("Your session expired. Please sign in again.");
         } else if (err.status === 403) {
           setErrorMessage(
             formatApiError(
               err,
-              "Permission denied (HTTP 403): You lack permission to list RMA service cases."
+              "You do not have permission to view customer product service cases."
             )
           );
         } else if (err.status === 404) {
           setErrorMessage(
-            "Product service cases endpoint (GET /api/v1/product-service-cases) is not enabled on this backend instance (HTTP 404)."
+            "Customer product service is not enabled on this server."
           );
         } else {
-          setErrorMessage(formatApiError(err, "Failed to load product service cases."));
+          setErrorMessage(formatApiError(err, "Could not load customer service cases."));
         }
       } else {
-        setErrorMessage("Unable to reach the product service case endpoint.");
+        setErrorMessage("Could not reach the server to load customer service cases.");
       }
     } finally {
       setIsLoading(false);
@@ -112,13 +112,13 @@ export const RmaList: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-text-primary">Customer Product Service &amp; RMA</h1>
+            <h1 className="text-xl font-bold text-text-primary">Customer Product Service</h1>
             <span className="text-3xs text-brand-primary bg-surface-secondary border border-border-default px-2 py-0.5 rounded-full font-semibold">
-              Third-Party / Customer Owned
+              Customer / Retailer Owned
             </span>
           </div>
           <p className="text-xs text-text-secondary mt-0.5">
-            Customer and retailer product servicing desk. Distinct from internal company IT assets.
+            Customer and retailer product intake, assessment, and return. Kept separate from company equipment.
           </p>
         </div>
 

@@ -45,7 +45,7 @@ export const LoginForm: React.FC = () => {
               One accountable service record across every Goldtech operation.
             </p>
             <p className="mt-4 max-w-[48ch] text-sm leading-6 text-[#d5e7f8]">
-              Sign in to manage employee support tickets, Goldtech-owned hardware custody and QR labels, and isolated customer product RMA cases.
+              Sign in to manage employee support requests, company equipment custody and QR labels, and customer product service cases.
             </p>
           </div>
 
@@ -56,7 +56,7 @@ export const LoginForm: React.FC = () => {
             </p>
             <p className="flex items-center gap-2.5">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#d8ba68]" aria-hidden="true" />
-              <span>Role-scoped access · HttpOnly SameSite=Strict session cookies · CSRF verified</span>
+              <span>Authorized staff only</span>
             </p>
           </div>
         </section>
@@ -68,10 +68,10 @@ export const LoginForm: React.FC = () => {
               <BrandLogo variant="auth" />
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-text-primary leading-tight mt-3 lg:mt-0">
-              Service Portal Sign In
+              Sign in
             </h1>
             <p className="text-xs text-text-secondary mt-1">
-              Role-Scoped Identity &amp; Session Gateway
+              Goldtech Service Portal
             </p>
           </div>
 
@@ -88,7 +88,7 @@ export const LoginForm: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="auth-username" className="block text-xs font-semibold text-text-primary mb-1">
-                Operator Username
+                Username
               </label>
               <div className="relative">
                 <User className="absolute left-3 top-2.5 h-4 w-4 text-text-secondary" aria-hidden="true" />
@@ -97,7 +97,7 @@ export const LoginForm: React.FC = () => {
                   type="text"
                   required
                   autoComplete="username"
-                  placeholder="e.g. sales-01@goldtech.example"
+                  placeholder="Enter your username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full rounded-lg border border-border-default bg-white pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/60 transition-[border-color,box-shadow] duration-150 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
@@ -107,7 +107,7 @@ export const LoginForm: React.FC = () => {
 
             <div>
               <label htmlFor="auth-password" className="block text-xs font-semibold text-text-primary mb-1">
-                Account Password
+                Password
               </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-2.5 h-4 w-4 text-text-secondary" aria-hidden="true" />
@@ -131,13 +131,12 @@ export const LoginForm: React.FC = () => {
               className="w-full mt-2 gap-2 bg-brand-primary hover:bg-brand-primary-hover text-white h-10 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
-              <span>Sign In to Service Portal</span>
+              <span>Sign in</span>
             </Button>
           </form>
 
-          <div className="mt-6 pt-4 border-t border-border-default text-3xs text-text-secondary text-center space-y-1">
-            <p>SameSite=Strict HttpOnly session cookie · Anti-forgery CSRF verification</p>
-            <p className="text-text-secondary/80">Authorized internal operations and client RMA intake only.</p>
+          <div className="mt-6 pt-4 border-t border-border-default text-3xs text-text-secondary text-center">
+            <p>Authorized staff only.</p>
           </div>
         </div>
       </div>

@@ -86,6 +86,8 @@ public class TicketDetailViewModelTests
     public async Task Resolve_needs_saved_diagnosis_with_evidence_then_summary_then_succeeds()
     {
         var vm = await OpenAsync(DemoTicketApi.InProgressTicketId);
+        vm.CauseStatus = TicketPresentation.ConfirmedCause;
+        vm.OutcomeStatus = TicketPresentation.VerifiedResolved;
         vm.DiagnosisText = "Failed network card";
         Assert.False(vm.SaveDiagnosisCommand.CanExecute(null)); // evidence missing
         vm.EvidenceText = "Link LED dead, card not enumerated";
@@ -107,6 +109,8 @@ public class TicketDetailViewModelTests
     public async Task Saving_new_findings_clears_verification_and_blocks_resolve_again()
     {
         var vm = await OpenAsync(DemoTicketApi.InProgressTicketId);
+        vm.CauseStatus = TicketPresentation.ConfirmedCause;
+        vm.OutcomeStatus = TicketPresentation.VerifiedResolved;
         vm.DiagnosisText = "Bad NIC";
         vm.EvidenceText = "Not enumerated";
         await vm.SaveDiagnosisCommand.ExecuteAsync(null);
@@ -124,6 +128,8 @@ public class TicketDetailViewModelTests
     public async Task Unsaved_diagnosis_edits_block_resolve()
     {
         var vm = await OpenAsync(DemoTicketApi.InProgressTicketId);
+        vm.CauseStatus = TicketPresentation.ConfirmedCause;
+        vm.OutcomeStatus = TicketPresentation.VerifiedResolved;
         vm.DiagnosisText = "Bad NIC";
         vm.EvidenceText = "Not enumerated";
         await vm.SaveDiagnosisCommand.ExecuteAsync(null);

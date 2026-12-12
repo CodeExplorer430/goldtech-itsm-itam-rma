@@ -100,7 +100,7 @@
                      MinWidth="150" Margin="0,0,16,0">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
-                <Setter Property="Text" Value="Work queue" />
+                <Setter Property="Text" Value="Assigned jobs" />
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding ShowWorkspace}" Value="True">
                     <Setter Property="Text" Value="Ticket workspace" />
@@ -119,6 +119,10 @@
           </StackPanel>
           <ui:Button Content="Save findings (Ctrl+S)" Command="{Binding SaveFindingsShortcutCommand}" AutomationProperties.Name="Save findings"
                      Visibility="{Binding ShowWorkspace, Converter={StaticResource BoolToVisibility}}" />
+          <Button Content="Record request (Web)" Click="OnRecordRequestWebClick" Margin="8,0,0,0"
+                  IsEnabled="{Binding CanOpenManualIntake}"
+                  ToolTip="Open the Web Portal manual intake form in your default browser"
+                  AutomationProperties.Name="Record request (Web)" />
         </StackPanel>
       </DockPanel>
     </Border>
@@ -143,10 +147,10 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel>
             <Button Style="{StaticResource NavItem}" Command="{Binding ShowQueueSectionCommand}" local:Nav.IsCurrent="{Binding ShowQueue}"
-                    ToolTip="Work queue (Alt+Q)" AutomationProperties.Name="Navigate to work queue">
+                    ToolTip="Assigned jobs (Alt+Q)" AutomationProperties.Name="Navigate to assigned jobs">
               <StackPanel Orientation="Horizontal">
                 <ui:SymbolIcon Symbol="TaskListSquareLtr24" FontSize="18" />
-                <TextBlock Text="Work queue" Style="{StaticResource NavLabel}" />
+                <TextBlock Text="Assigned jobs" Style="{StaticResource NavLabel}" />
               </StackPanel>
             </Button>
             <Button Style="{StaticResource NavItem}" Command="{Binding OpenWorkspaceCommand}" local:Nav.IsCurrent="{Binding ShowWorkspace}"

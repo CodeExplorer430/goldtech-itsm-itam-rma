@@ -56,6 +56,8 @@ public class TicketUnansweredWriteTests
 
     private void TypeDiagnosis()
     {
+        _detail.CauseStatus = TicketPresentation.ConfirmedCause;
+        _detail.OutcomeStatus = TicketPresentation.VerifiedResolved;
         _detail.DiagnosisText = "Failed fan";
         _detail.EvidenceText = "No rotation under load";
     }

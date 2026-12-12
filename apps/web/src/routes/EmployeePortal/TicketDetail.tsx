@@ -10,13 +10,16 @@ import {
   RotateCcw,
   Check,
   FileText,
+  Tag,
+  MapPin,
+  Building2,
+  PauseCircle,
 } from "lucide-react";
 import {
   Diagnosis,
   HistoryPage,
   Ticket,
   TicketEvent,
-  TicketStatus,
 } from "../../lib/types";
 import {
   apiClient,
@@ -27,51 +30,60 @@ import {
   resolvePendingCommandKey,
   shouldRotateCommandKey,
 } from "../../lib/api-client";
+import { CHANNEL_LABELS, formatPendingReasonLabel } from "../../lib/directory";
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button, buttonVariants } from "../../components/ui/Button";
+import { TicketAssignCard } from "./TicketAssignCard";
 import { TicketTechnicalPanel } from "./TicketTechnicalPanel";
 import {
   canPerformTechnicianActions,
   canReadTicketTechnical,
   formatTicketCommandError,
+  formatTicketLoadError,
   getTicketEventDisplay,
+  getTicketStatusBadgeMeta,
+  isValidDiagnosisPayload,
 } from "./ticketVisibility";
 
 export {
   formatTicketFindings,
   canReadTicketTechnical,
   canPerformTechnicianActions,
+  formatClaimCommandError,
+  formatTicketCommandError,
+  formatTicketLoadError,
   getTicketEventDisplay,
   getVisibleTechnicalSummary,
+  isValidDiagnosisPayload,
 } from "./ticketVisibility";
 
-type TicketBadgeVariant = NonNullable<React.ComponentProps<typeof Badge>["variant"]>;
+export interface TicketDetailProps {
+  initialTicket?: Ticket | null;
+  initialDiagnosis?: Diagnosis | null;
+  initialHistory?: TicketEvent[];
+}
 
-const STATUS_BADGE_MAP: Record<TicketStatus, { variant: TicketBadgeVariant; label: string }> = {
-  Open: { variant: "info", label: "Open" },
-  Assigned: { variant: "warning", label: "Assigned" },
-  InProgress: { variant: "warning", label: "In Progress" },
-  Resolved: { variant: "success", label: "Resolved" },
-  Closed: { variant: "neutral", label: "Closed" },
-};
-
-export const TicketDetail: React.FC = () => {
+export const TicketDetail: React.FC<TicketDetailProps> = ({
+  initialTicket = null,
+  initialDiagnosis = null,
+  initialHistory = [],
+}) => {
   const { id } = useParams<{ id: string }>();
-  const { session } = useAuth();
+  const { session, isSupervisor } = useAuth();
 
-  const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
-  const [history, setHistory] = useState<TicketEvent[]>([]);
+  const [ticket, setTicket] = useState<Ticket | null>(initialTicket);
+  const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(initialDiagnosis);
+  const [history, setHistory] = useState<TicketEvent[]>(initialHistory);
   const [historyNextCursor, setHistoryNextCursor] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(initialTicket === null);
   const [isLoadingMoreHistory, setIsLoadingMoreHistory] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
 
-  // Stable pending command idempotency key across retries of the exact same command/version/payload
   const pendingCommandRef = useRef<PendingCommandKeyState | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const fetchTicketData = useCallback(async () => {
     if (!id) return;
@@ -87,12 +99,11 @@ export const TicketDetail: React.FC = () => {
       setHistory(historyRes.data.items);
       setHistoryNextCursor(historyRes.data.nextCursor ?? null);
 
-      // Never call /diagnosis for requesters or unassigned technicians; backend enforces 403.
       const technicalAccess = canReadTicketTechnical(session, ticketRes.data);
       if (technicalAccess && ticketRes.data.verifiedDiagnosisId) {
         try {
           const diagRes = await apiClient<Diagnosis>(`/api/v1/tickets/${id}/diagnosis`);
-          setDiagnosis(diagRes.data && typeof diagRes.data.id === "string" ? diagRes.data : null);
+          setDiagnosis(isValidDiagnosisPayload(diagRes.data) ? diagRes.data : null);
         } catch (diagErr) {
           if (diagErr instanceof ApiError && (diagErr.status === 403 || diagErr.status === 404)) {
             setDiagnosis(null);
@@ -104,7 +115,7 @@ export const TicketDetail: React.FC = () => {
         setDiagnosis(null);
       }
     } catch (err) {
-      setErrorMsg(formatApiError(err, "Failed to retrieve ticket record from server."));
+      setErrorMsg(formatTicketLoadError(err));
     } finally {
       setIsLoading(false);
     }
@@ -132,7 +143,7 @@ export const TicketDetail: React.FC = () => {
         historyRes.data.items.length === 0 || returnedNextCursor === historyNextCursor;
       setHistoryNextCursor(stuckOrEmpty ? null : returnedNextCursor);
     } catch (err) {
-      setErrorMsg(formatApiError(err, "Failed to retrieve additional audit history."));
+      setErrorMsg(formatApiError(err, "Could not load more activity log entries."));
     } finally {
       setIsLoadingMoreHistory(false);
     }
@@ -143,7 +154,8 @@ export const TicketDetail: React.FC = () => {
   }, [fetchTicketData]);
 
   const handleCommand = async (commandUrl: string, body: unknown = {}): Promise<boolean> => {
-    if (!ticket) return false;
+    if (!ticket || isSubmittingRef.current) return false;
+    isSubmittingRef.current = true;
     setIsSubmittingAction(true);
     setErrorMsg(null);
     setActionSuccessMsg(null);
@@ -161,7 +173,7 @@ export const TicketDetail: React.FC = () => {
       });
 
       pendingCommandRef.current = null;
-      setActionSuccessMsg("Operation committed successfully.");
+      setActionSuccessMsg("Changes saved.");
       await fetchTicketData();
       return true;
     } catch (err) {
@@ -171,6 +183,7 @@ export const TicketDetail: React.FC = () => {
       setErrorMsg(formatTicketCommandError(err));
       return false;
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmittingAction(false);
     }
   };
@@ -179,7 +192,7 @@ export const TicketDetail: React.FC = () => {
     return (
       <div className="py-16 text-center">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-primary border-t-transparent mx-auto" />
-        <p className="mt-2 text-xs text-text-secondary">Loading ticket #{id}...</p>
+        <p className="mt-2 text-xs text-text-secondary">Loading support request...</p>
       </div>
     );
   }
@@ -188,12 +201,12 @@ export const TicketDetail: React.FC = () => {
     return (
       <div className="max-w-2xl mx-auto py-12 text-center space-y-3">
         <AlertCircle className="mx-auto h-8 w-8 text-status-danger" />
-        <h2 className="text-base font-bold text-text-primary">Ticket Not Found or Inaccessible</h2>
+        <h2 className="text-base font-bold text-text-primary">Support Request Not Found</h2>
         <p className="text-xs text-text-secondary">
-          {errorMsg || "The requested ticket ID does not exist or you lack visibility."}
+          {errorMsg || "This support request does not exist or is not accessible to your account."}
         </p>
         <Link to="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Back to Queue
+          Back to Support Requests
         </Link>
       </div>
     );
@@ -201,24 +214,35 @@ export const TicketDetail: React.FC = () => {
 
   const canReadTechnical = canReadTicketTechnical(session, ticket);
   const canOperateTechnical = canPerformTechnicianActions(session, ticket);
+  const canSupervisorAssign =
+    isSupervisor &&
+    (ticket.status === "Open" || ticket.status === "Assigned" || ticket.status === "InProgress");
   const isRequesterOwner = Boolean(session?.id && ticket.requesterId === session.id);
-  const statusBadge = STATUS_BADGE_MAP[ticket.status];
+  const statusBadge = getTicketStatusBadgeMeta(ticket.status);
+  const hasOptionalContext = Boolean(
+    ticket.equipmentReference || ticket.location || ticket.department
+  );
 
   return (
     <div className="max-w-3xl mx-auto space-y-4">
       <div className="flex items-center justify-between">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary">
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Ticket Queue</span>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring rounded"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Back to Support Requests</span>
         </Link>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-3xs text-text-secondary tabular-nums">ETag: &quot;{ticket.version}&quot;</span>
+          <span className="font-mono text-3xs text-text-secondary tabular-nums">
+            Record version v{ticket.version}
+          </span>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => fetchTicketData()}
-            title="Sync latest state"
-            aria-label="Sync latest state"
+            title="Refresh latest details"
+            aria-label="Refresh latest details"
           >
             <RefreshCw className="h-3 w-3" aria-hidden="true" />
           </Button>
@@ -226,69 +250,148 @@ export const TicketDetail: React.FC = () => {
       </div>
 
       {errorMsg && (
-        <div role="alert" className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <div>{errorMsg}</div>
         </div>
       )}
 
       {actionSuccessMsg && (
         <div className="flex items-start gap-2 rounded-md border border-status-success/30 bg-status-success/10 p-3 text-xs text-status-success">
-          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <div>{actionSuccessMsg}</div>
         </div>
       )}
 
-      {/* Ticket Details Card */}
+      {/* Support Request Details Card */}
       <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default pb-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-bold text-brand-primary">{ticket.id}</span>
-            {statusBadge ? <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge> : <Badge variant="default">{ticket.status}</Badge>}
-            <span className="font-mono text-3xs px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
-              Channel: {ticket.sourceChannel}
+            <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
+            <span className="text-3xs px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
+              Channel: {CHANNEL_LABELS[ticket.sourceChannel] ?? ticket.sourceChannel}
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-3xs text-text-secondary">
-            <Clock className="h-3 w-3" />
-            <span>Created {new Date(ticket.createdAt).toLocaleString()}</span>
+            <Clock className="h-3 w-3" aria-hidden="true" />
+            <span>Recorded {new Date(ticket.createdAt).toLocaleString()}</span>
           </div>
         </div>
 
         <h1 className="text-base font-bold text-text-primary">{ticket.title}</h1>
 
+        {/* Pending Next Action Banner */}
+        {ticket.pendingReason && (
+          <div className="rounded-lg border border-status-warning/35 bg-status-warning/10 p-3 text-xs space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <PauseCircle className="h-4 w-4 text-status-warning shrink-0" aria-hidden="true" />
+              <span className="font-semibold text-text-primary">Pending next action:</span>
+              <Badge variant="warning">
+                {formatPendingReasonLabel(ticket.pendingReason)}
+              </Badge>
+            </div>
+            {canReadTechnical && ticket.pendingNote && (
+              <p className="text-3xs text-text-primary pl-6 whitespace-pre-wrap">
+                {ticket.pendingNote}
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-xs">
           <div>
-            <span className="text-3xs uppercase font-semibold text-text-secondary block">Reported By</span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">
+              Reported By
+            </span>
             <div className="flex items-center gap-1 text-text-primary mt-0.5">
-              <User className="h-3.5 w-3.5 text-text-secondary" />
+              <User className="h-3.5 w-3.5 text-text-secondary" aria-hidden="true" />
               <span className="truncate">{ticket.reportedBy}</span>
             </div>
           </div>
           <div>
-            <span className="text-3xs uppercase font-semibold text-text-secondary block">Assigned Technician</span>
-            <span className="font-mono text-xs text-text-primary mt-0.5 block truncate">{ticket.technicianId || "Unassigned"}</span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">
+              Assigned Technician
+            </span>
+            <span className="font-mono text-xs text-text-primary mt-0.5 block truncate">
+              {ticket.technicianId || "Unassigned"}
+            </span>
           </div>
           <div>
-            <span className="text-3xs uppercase font-semibold text-text-secondary block">Requester UUID</span>
-            <span className="font-mono text-3xs text-text-secondary mt-0.5 block truncate">{ticket.requesterId}</span>
+            <span className="text-3xs uppercase font-semibold text-text-secondary block">
+              Requester Account
+            </span>
+            <span className="font-mono text-3xs text-text-secondary mt-0.5 block truncate">
+              {ticket.requesterId}
+            </span>
           </div>
         </div>
+
+        {hasOptionalContext && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-border-default text-xs">
+            {ticket.equipmentReference && (
+              <div>
+                <span className="text-3xs uppercase font-semibold text-text-secondary block">
+                  Equipment / Service Tag
+                </span>
+                <div className="flex items-center gap-1 text-text-primary font-mono mt-0.5">
+                  <Tag className="h-3 w-3 text-text-secondary shrink-0" aria-hidden="true" />
+                  <span className="truncate">{ticket.equipmentReference}</span>
+                </div>
+              </div>
+            )}
+            {ticket.location && (
+              <div>
+                <span className="text-3xs uppercase font-semibold text-text-secondary block">
+                  Location
+                </span>
+                <div className="flex items-center gap-1 text-text-primary mt-0.5">
+                  <MapPin className="h-3 w-3 text-text-secondary shrink-0" aria-hidden="true" />
+                  <span className="truncate">{ticket.location}</span>
+                </div>
+              </div>
+            )}
+            {ticket.department && (
+              <div>
+                <span className="text-3xs uppercase font-semibold text-text-secondary block">
+                  Department
+                </span>
+                <div className="flex items-center gap-1 text-text-primary mt-0.5">
+                  <Building2 className="h-3 w-3 text-text-secondary shrink-0" aria-hidden="true" />
+                  <span className="truncate">{ticket.department}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Description Section */}
+      {/* Reported Problem Section */}
       <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-2">
         <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-          Reported Problem Narrative
+          Reported Problem
         </h2>
         <div className="rounded-lg bg-canvas p-3 text-xs leading-relaxed text-text-primary whitespace-pre-wrap font-sans border border-border-default">
           {ticket.description}
         </div>
       </div>
 
+      {/* Supervisor Assignment / Handover Card */}
+      {canSupervisorAssign && (
+        <TicketAssignCard
+          ticketId={ticket.id}
+          currentTechnicianId={ticket.technicianId}
+          isSubmitting={isSubmittingAction}
+          onAssign={(url, body) => handleCommand(url, body)}
+        />
+      )}
+
       <TicketTechnicalPanel
         ticket={ticket}
-        diagnosis={diagnosis}
+        diagnosis={canReadTechnical ? diagnosis : null}
         canReadTechnical={canReadTechnical}
         canOperateTechnical={canOperateTechnical}
         isSubmittingAction={isSubmittingAction}
@@ -299,11 +402,11 @@ export const TicketDetail: React.FC = () => {
       {ticket.status === "Resolved" && (
         <div className="rounded-xl border border-status-success/30 bg-status-success/5 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-xs font-bold text-status-success">Technician Resolved Issue</h3>
+            <h3 className="text-xs font-bold text-status-success">Support Request Resolved</h3>
             <p className="text-3xs text-text-secondary mt-0.5">
               {isRequesterOwner
-                ? "Please verify workstation operations and either close or reopen this ticket."
-                : "Awaiting requester confirmation to close or reopen this ticket."}
+                ? "Please check your equipment and either close this request or reopen it if the issue continues."
+                : "Waiting for the requester to confirm and close or reopen this request."}
             </p>
           </div>
           {isRequesterOwner && (
@@ -315,8 +418,8 @@ export const TicketDetail: React.FC = () => {
                 isLoading={isSubmittingAction}
                 className="gap-1 border-status-warning text-status-warning hover:bg-status-warning/10"
               >
-                <RotateCcw className="h-3 w-3" />
-                <span>Reopen Ticket</span>
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Reopen Request</span>
               </Button>
               <Button
                 variant="primary"
@@ -325,7 +428,7 @@ export const TicketDetail: React.FC = () => {
                 isLoading={isSubmittingAction}
                 className="gap-1 bg-status-success hover:bg-emerald-700"
               >
-                <Check className="h-3 w-3" />
+                <Check className="h-3 w-3" aria-hidden="true" />
                 <span>Confirm &amp; Close</span>
               </Button>
             </div>
@@ -333,15 +436,15 @@ export const TicketDetail: React.FC = () => {
         </div>
       )}
 
-      {/* Retained Chronological Audit History */}
+      {/* Activity Log */}
       <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
-          <FileText className="h-3.5 w-3.5" />
-          <span>Retained Audit History (Immutable Log)</span>
+          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Activity Log</span>
         </h2>
 
         {history.length === 0 ? (
-          <p className="text-3xs text-text-secondary py-2">No history recorded yet.</p>
+          <p className="text-3xs text-text-secondary py-2">No activity recorded yet.</p>
         ) : (
           <div className="space-y-2 border-l-2 border-border-default pl-3 ml-2">
             {history.map((event) => {
@@ -378,7 +481,7 @@ export const TicketDetail: React.FC = () => {
               isLoading={isLoadingMoreHistory}
               className="text-xs"
             >
-              Load More History
+              Load More Activity
             </Button>
           </div>
         )}

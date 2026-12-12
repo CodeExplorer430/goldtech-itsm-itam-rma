@@ -1,29 +1,55 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { PhoneCall, ShieldAlert, CheckCircle, Send, AlertCircle } from "lucide-react";
+import {
+  PhoneCall,
+  ShieldAlert,
+  CheckCircle,
+  Send,
+  AlertCircle,
+  ChevronDown,
+  ChevronUp,
+  Info,
+} from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
 import {
   apiClient,
-  ApiError,
   buildCommandFingerprint,
+  formatApiError,
   PendingCommandKeyState,
   resolvePendingCommandKey,
   shouldRotateCommandKey,
 } from "../../lib/api-client";
-import { IntakeChannel, Ticket } from "../../lib/types";
+import { CHANNEL_LABELS, formatDirectoryEntryLabel } from "../../lib/directory";
+import { CreateTicketRequest, DirectoryEntry, IntakeChannel, Ticket } from "../../lib/types";
 import { Button } from "../../components/ui/Button";
+import { UserDirectoryPicker } from "../../components/common/UserDirectoryPicker";
 
-export const ManualIntakeForm: React.FC = () => {
+const MANUAL_CHANNELS: IntakeChannel[] = ["Phone", "VoIP", "Viber", "WalkIn"];
+
+export interface ManualIntakeFormProps {
+  initialShowOptionalDetails?: boolean;
+}
+
+export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
+  initialShowOptionalDetails = false,
+}) => {
   const navigate = useNavigate();
-  const { isSupervisor, isTechnician } = useAuth();
+  const { session, isSupervisor, isTechnician } = useAuth();
   const canIntake = isSupervisor || isTechnician;
 
-  const [channel, setChannel] = useState<IntakeChannel>("Viber");
+  const [channel, setChannel] = useState<IntakeChannel>("Phone");
   const [requesterId, setRequesterId] = useState("");
+  const [selectedRequester, setSelectedRequester] = useState<DirectoryEntry | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [showOptionalDetails, setShowOptionalDetails] = useState(initialShowOptionalDetails);
+  const [equipmentReference, setEquipmentReference] = useState("");
+  const [location, setLocation] = useState("");
+  const [department, setDepartment] = useState("");
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedTicket, setSubmittedTicket] = useState<Ticket | null>(null);
+  const [submittedRequesterLabel, setSubmittedRequesterLabel] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pendingKey, setPendingKey] = useState<PendingCommandKeyState | null>(null);
 
@@ -32,13 +58,13 @@ export const ManualIntakeForm: React.FC = () => {
       <div className="max-w-xl mx-auto py-12">
         <div className="rounded-xl border border-status-warning/30 bg-status-warning/5 p-6 text-center space-y-3">
           <ShieldAlert className="mx-auto h-8 w-8 text-status-warning" />
-          <h2 className="text-sm font-bold text-text-primary">Operator Intake Permission Required</h2>
+          <h2 className="text-sm font-bold text-text-primary">Staff Access Required</h2>
           <p className="text-xs text-text-secondary leading-relaxed">
-            Recording manual requests on behalf of other employees or via non-Web channels (Phone, Viber, Walk-In, VoIP) is restricted to authenticated Technicians and Supervisors.
+            Recording phone, VoIP, Viber, or walk-in support requests is limited to technicians and supervisors.
           </p>
           <div className="pt-2">
             <Button variant="outline" size="sm" onClick={() => navigate("/")}>
-              Return to Ticket Queue
+              Back to Support Requests
             </Button>
           </div>
         </div>
@@ -46,29 +72,41 @@ export const ManualIntakeForm: React.FC = () => {
     );
   }
 
+  const resetForm = () => {
+    setSubmittedTicket(null);
+    setSubmittedRequesterLabel("");
+    setTitle("");
+    setDescription("");
+    setRequesterId("");
+    setSelectedRequester(null);
+    setEquipmentReference("");
+    setLocation("");
+    setDepartment("");
+    setShowOptionalDetails(false);
+    setErrorMsg(null);
+    setPendingKey(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!title.trim() || !description.trim()) {
-      setErrorMsg("Title and description are required.");
+    const trimmedTitle = title.trim();
+    const trimmedDesc = description.trim();
+    if (!trimmedTitle || !trimmedDesc) {
+      setErrorMsg("Problem summary and what was reported are required.");
       return;
     }
 
-    const payload: {
-      title: string;
-      description: string;
-      sourceChannel: IntakeChannel;
-      requesterId?: string;
-    } = {
-      title: title.trim(),
-      description: description.trim(),
+    const payload: CreateTicketRequest = {
+      title: trimmedTitle,
+      description: trimmedDesc,
       sourceChannel: channel,
+      ...(requesterId.trim() ? { requesterId: requesterId.trim() } : {}),
+      ...(equipmentReference.trim() ? { equipmentReference: equipmentReference.trim() } : {}),
+      ...(location.trim() ? { location: location.trim() } : {}),
+      ...(department.trim() ? { department: department.trim() } : {}),
     };
-
-    if (requesterId.trim()) {
-      payload.requesterId = requesterId.trim();
-    }
 
     const fingerprint = buildCommandFingerprint("/api/v1/tickets", null, payload);
     const nextKeyState = resolvePendingCommandKey(pendingKey, fingerprint);
@@ -82,17 +120,20 @@ export const ManualIntakeForm: React.FC = () => {
         idempotencyKey: nextKeyState.key,
       });
 
+      const requesterSummary = selectedRequester
+        ? formatDirectoryEntryLabel(selectedRequester)
+        : session?.username
+          ? `${session.username} (signed-in staff)`
+          : "Signed-in staff account";
+
+      setSubmittedRequesterLabel(requesterSummary);
       setSubmittedTicket(res.data);
       setPendingKey(null);
     } catch (err) {
       if (shouldRotateCommandKey(err)) {
         setPendingKey(null);
       }
-      if (err instanceof ApiError) {
-        setErrorMsg(`[${err.code || "Error"}] ${err.problem.detail || err.problem.title}`);
-      } else {
-        setErrorMsg("Failed to communicate with the ticket creation endpoint.");
-      }
+      setErrorMsg(formatApiError(err, "Could not save the support request. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -102,54 +143,97 @@ export const ManualIntakeForm: React.FC = () => {
     <div className="max-w-2xl mx-auto space-y-4">
       <div>
         <div className="flex items-center gap-2">
-          <PhoneCall className="h-5 w-5 text-brand-primary" />
-          <h1 className="text-lg font-bold text-text-primary">Operator-Assisted Service Intake</h1>
+          <PhoneCall className="h-5 w-5 text-brand-primary" aria-hidden="true" />
+          <h1 className="text-lg font-bold text-text-primary">Record Phone or Walk-In Request</h1>
         </div>
         <p className="text-xs text-text-secondary mt-0.5">
-          Record informal requests from phone, VoIP, Viber, or walk-in inquiries directly into the database.
+          Log an employee support request received by phone, VoIP, Viber, or walk-in.
         </p>
       </div>
+
+      {!submittedTicket && (
+        <div
+          role="note"
+          className="flex items-start gap-2 rounded-lg border border-brand-primary/20 bg-surface-secondary p-3 text-xs text-text-secondary"
+        >
+          <Info className="h-4 w-4 shrink-0 text-brand-primary mt-0.5" aria-hidden="true" />
+          <span>
+            Check existing requests before recording a duplicate; retries are protected automatically.
+          </span>
+        </div>
+      )}
 
       {errorMsg && (
         <div
           role="alert"
           className="flex items-start gap-2 rounded-md border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
         >
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <div>{errorMsg}</div>
         </div>
       )}
 
       {submittedTicket ? (
-        <div className="rounded-xl border border-status-success/30 bg-status-success/5 p-6 text-center space-y-3">
-          <CheckCircle className="mx-auto h-8 w-8 text-status-success" />
-          <h2 className="text-sm font-bold text-text-primary">Ticket Successfully Registered in Monolith</h2>
-          <p className="font-mono text-xs text-text-secondary">UUID: {submittedTicket.id}</p>
-          <div className="flex justify-center gap-2 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => { setSubmittedTicket(null); setTitle(""); setDescription(""); setRequesterId(""); }}>
-              Record Another
+        <div className="rounded-xl border border-status-success/30 bg-status-success/5 p-6 space-y-4">
+          <div className="text-center space-y-1.5">
+            <CheckCircle className="mx-auto h-8 w-8 text-status-success" aria-hidden="true" />
+            <h2 className="text-base font-bold text-text-primary">Support request recorded</h2>
+            <p className="text-xs text-text-secondary">{submittedTicket.title}</p>
+          </div>
+
+          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-border-default bg-surface-pure p-3.5 text-xs">
+            <div>
+              <dt className="text-3xs font-semibold uppercase text-text-secondary">Reference</dt>
+              <dd className="font-mono font-semibold text-brand-primary mt-0.5 break-all">
+                {submittedTicket.id}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-3xs font-semibold uppercase text-text-secondary">Channel</dt>
+              <dd className="font-medium text-text-primary mt-0.5">
+                {CHANNEL_LABELS[submittedTicket.sourceChannel] ?? submittedTicket.sourceChannel}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-3xs font-semibold uppercase text-text-secondary">Requester</dt>
+              <dd className="font-medium text-text-primary mt-0.5 truncate">
+                {submittedRequesterLabel || submittedTicket.reportedBy}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="flex flex-wrap justify-center gap-2 pt-1">
+            <Button variant="secondary" size="sm" onClick={resetForm}>
+              Record another request
             </Button>
-            <Button variant="primary" size="sm" onClick={() => navigate(`/tickets/${submittedTicket.id}`)}>
-              View Created Ticket
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => navigate(`/tickets/${submittedTicket.id}`)}
+            >
+              Open support request
             </Button>
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6 shadow-2xs">
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-5 sm:p-6 shadow-2xs"
+        >
           {/* Channel Selector */}
           <div>
             <span
               id="manual-intake-channel-label"
               className="block text-xs font-semibold text-text-primary mb-1.5"
             >
-              Intake Channel <span className="text-status-danger">*</span>
+              How the request arrived <span className="text-status-danger">*</span>
             </span>
             <div
               role="group"
               aria-labelledby="manual-intake-channel-label"
-              className="grid grid-cols-4 gap-2"
+              className="grid grid-cols-2 sm:grid-cols-4 gap-2"
             >
-              {(["Phone", "Viber", "WalkIn", "VoIP"] as IntakeChannel[]).map((c) => (
+              {MANUAL_CHANNELS.map((c) => (
                 <button
                   type="button"
                   key={c}
@@ -161,68 +245,168 @@ export const ManualIntakeForm: React.FC = () => {
                       : "border-border-default bg-canvas text-text-primary hover:bg-surface-secondary"
                   }`}
                 >
-                  <span>{c === "WalkIn" ? "Walk-In" : c}</span>
+                  <span>{CHANNEL_LABELS[c]}</span>
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Target Requester UUID */}
-          <div>
-            <label htmlFor="manual-requester-id" className="block text-xs font-semibold text-text-primary mb-1">
-              Beneficiary Requester UUID (Optional)
-            </label>
-            <input
-              id="manual-requester-id"
-              type="text"
-              placeholder="Leave blank to record under supervisor account..."
-              value={requesterId}
-              onChange={(e) => setRequesterId(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary font-mono focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
-            />
-          </div>
+          {/* Searchable Requester Picker */}
+          <UserDirectoryPicker
+            id="manual-requester-id"
+            kind="requesters"
+            label="Requesting employee (optional)"
+            value={requesterId}
+            selectedEntry={selectedRequester}
+            onChange={(nextId, entry) => {
+              setRequesterId(nextId);
+              setSelectedRequester(entry);
+            }}
+            helperText="Leave blank to record under your signed-in staff account."
+          />
 
-          {/* Title */}
+          {/* Problem Summary */}
           <div>
-            <label htmlFor="manual-ticket-title" className="block text-xs font-semibold text-text-primary mb-1">
-              Problem Summary <span className="text-status-danger">*</span>
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="manual-ticket-title"
+                className="block text-xs font-semibold text-text-primary"
+              >
+                Problem summary <span className="text-status-danger">*</span>
+              </label>
+              <span className="text-3xs text-text-secondary font-mono tabular-nums">
+                {title.length}/200
+              </span>
+            </div>
             <input
               id="manual-ticket-title"
               type="text"
               required
               maxLength={200}
-              placeholder="e.g. Workstation 4 continuous stationery jamming"
+              placeholder="e.g. Workstation 4 printer keeps jamming"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
-          {/* Description */}
+          {/* What Was Reported */}
           <div>
-            <label htmlFor="manual-ticket-desc" className="block text-xs font-semibold text-text-primary mb-1">
-              Caller Narrative & Symptoms <span className="text-status-danger">*</span>
+            <label
+              htmlFor="manual-ticket-desc"
+              className="block text-xs font-semibold text-text-primary mb-1"
+            >
+              What was reported <span className="text-status-danger">*</span>
             </label>
             <textarea
               id="manual-ticket-desc"
               required
-              rows={5}
+              rows={4}
               maxLength={10000}
-              placeholder="Record the caller's verbatim statement and observed symptoms..."
+              placeholder="Write what the employee reported and any error message seen..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring font-sans"
             />
           </div>
 
-          <div className="flex items-center justify-between pt-3 border-t border-border-default">
-            <span className="text-3xs text-text-secondary">
-              Mutating commands require Idempotency-Key and X-CSRF-TOKEN.
-            </span>
-            <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting} className="gap-1.5 bg-brand-primary">
-              <Send className="h-3.5 w-3.5" />
-              <span>Persist Assisted Request</span>
+          {/* Collapsible Optional Details */}
+          <div className="rounded-lg border border-border-default bg-canvas">
+            <button
+              type="button"
+              aria-expanded={showOptionalDetails}
+              aria-controls="manual-optional-details"
+              onClick={() => setShowOptionalDetails((prev) => !prev)}
+              className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-text-primary hover:bg-surface-secondary/60 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
+            >
+              <span>Optional details (equipment, location, department)</span>
+              {showOptionalDetails ? (
+                <ChevronUp className="h-4 w-4 text-text-secondary" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-text-secondary" aria-hidden="true" />
+              )}
+            </button>
+
+            {showOptionalDetails && (
+              <div
+                id="manual-optional-details"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-border-default p-3.5"
+              >
+                <div>
+                  <label
+                    htmlFor="manual-equipment-ref"
+                    className="block text-3xs font-semibold text-text-primary mb-1"
+                  >
+                    Equipment / Service Tag
+                  </label>
+                  <input
+                    id="manual-equipment-ref"
+                    type="text"
+                    maxLength={120}
+                    placeholder="e.g. GT-IT-0012"
+                    value={equipmentReference}
+                    onChange={(e) => setEquipmentReference(e.target.value)}
+                    className="w-full rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="manual-location"
+                    className="block text-3xs font-semibold text-text-primary mb-1"
+                  >
+                    Location
+                  </label>
+                  <input
+                    id="manual-location"
+                    type="text"
+                    maxLength={120}
+                    placeholder="e.g. Packing Bay 2"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    className="w-full rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="manual-department"
+                    className="block text-3xs font-semibold text-text-primary mb-1"
+                  >
+                    Department
+                  </label>
+                  <input
+                    id="manual-department"
+                    type="text"
+                    maxLength={120}
+                    placeholder="e.g. Warehouse"
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    className="w-full rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-default">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate("/")}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={isSubmitting}
+              className="gap-1.5 bg-brand-primary"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Record support request</span>
             </Button>
           </div>
         </form>

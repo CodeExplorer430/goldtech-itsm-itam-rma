@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   CaseDto,
+  DirectoryEntry,
   ProductServiceEvent,
   ServiceCommand,
   ServiceHistoryPage,
@@ -30,6 +31,7 @@ import {
 import { useAuth } from "../../lib/auth-context";
 import { Badge } from "../../components/ui/Badge";
 import { Button, buttonVariants } from "../../components/ui/Button";
+import { UserDirectoryPicker } from "../../components/common/UserDirectoryPicker";
 import {
   RmaHistoryPanel,
   RmaPrintableReportCard,
@@ -52,6 +54,7 @@ export const RmaRelease: React.FC = () => {
 
   // Supervisor technician assignment
   const [technicianId, setTechnicianId] = useState("");
+  const [selectedTechEntry, setSelectedTechEntry] = useState<DirectoryEntry | null>(null);
   const [isAssigning, setIsAssigning] = useState(false);
   const pendingAssignKeyRef = useRef<PendingCommandKeyState | null>(null);
 
@@ -100,19 +103,19 @@ export const RmaRelease: React.FC = () => {
       if (err instanceof ApiError) {
         if (err.status === 404) {
           setErrorMessage(
-            `RMA Service Case "${id}" not found or outside your resource scope (HTTP 404).`
+            "This customer service case was not found or is not accessible to your account."
           );
         } else if (err.status === 403) {
           setErrorMessage(
-            formatApiError(err, `Unauthorized (HTTP 403) to view service case "${id}".`)
+            formatApiError(err, "You do not have permission to view this service case.")
           );
         } else if (err.status === 401) {
-          setErrorMessage("Authentication required (HTTP 401). Please sign in again.");
+          setErrorMessage("Your session expired. Please sign in again.");
         } else {
-          setErrorMessage(formatApiError(err, `Failed to load service case "${id}".`));
+          setErrorMessage(formatApiError(err, "Could not load this service case."));
         }
       } else {
-        setErrorMessage(`Unable to reach service case endpoint for "${id}".`);
+        setErrorMessage("Could not reach the server to load this service case.");
       }
     } finally {
       setIsLoading(false);
@@ -131,7 +134,7 @@ export const RmaRelease: React.FC = () => {
 
     const trimmedTech = technicianId.trim();
     if (!trimmedTech) {
-      setActionErrorMsg("Technician UUID is required to assign a service case.");
+      setActionErrorMsg("Please select an enabled technician to assign this case.");
       return;
     }
 
@@ -265,7 +268,7 @@ export const RmaRelease: React.FC = () => {
               </h1>
               <RmaStatusBadge status={svcCase.status} />
               <span className="font-mono text-3xs text-text-secondary tabular-nums">
-                Case #{svcCase.number} &middot; ETag: &quot;{svcCase.version}&quot;
+                Case #{svcCase.number} &middot; Record version v{svcCase.version}
               </span>
             </div>
             <p className="text-xs text-text-secondary">
@@ -330,13 +333,13 @@ export const RmaRelease: React.FC = () => {
                 <span className="font-mono font-medium text-text-primary">{product.serialNumber}</span>
               </div>
               <div>
-                <span className="block text-3xs text-text-secondary">Received At (UTC)</span>
+                <span className="block text-3xs text-text-secondary">Received</span>
                 <span className="text-text-primary">
                   {new Date(svcCase.receivedAt).toLocaleString()}
                 </span>
               </div>
               <div>
-                <span className="block text-3xs text-text-secondary">Assigned Technician UUID</span>
+                <span className="block text-3xs text-text-secondary">Assigned Technician</span>
                 <span className="font-mono text-3xs text-text-primary break-all">
                   {svcCase.technicianId || "Unassigned"}
                 </span>
@@ -359,28 +362,35 @@ export const RmaRelease: React.FC = () => {
             <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3 print:hidden">
               <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
                 <Wrench className="h-3.5 w-3.5" />
-                <span>Technician Assignment (Supervisor)</span>
+                <span>Assign Technician</span>
               </h2>
-              <form onSubmit={handleAssignTechnician} className="flex flex-col sm:flex-row gap-2">
-                <input
+              <form onSubmit={handleAssignTechnician} className="space-y-3">
+                <UserDirectoryPicker
                   id="rma-assign-technician"
-                  aria-label="Enabled Technician UUID"
-                  type="text"
-                  required
-                  placeholder="Enter enabled Technician UUID..."
+                  kind="technicians"
+                  label="Technician"
                   value={technicianId}
-                  onChange={(e) => setTechnicianId(e.target.value)}
-                  className="flex-1 rounded-md border border-border-default bg-white px-3 py-1.5 text-xs font-mono text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  selectedEntry={selectedTechEntry}
+                  onChange={(nextId, entry) => {
+                    setTechnicianId(nextId);
+                    setSelectedTechEntry(entry);
+                  }}
+                  required
+                  allowClear={false}
+                  helperText="Select an enabled technician to assess this customer product."
                 />
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  isLoading={isAssigning}
-                  className="bg-brand-primary"
-                >
-                  Assign Technician
-                </Button>
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    disabled={!technicianId.trim()}
+                    isLoading={isAssigning}
+                    className="bg-brand-primary"
+                  >
+                    Assign Technician
+                  </Button>
+                </div>
               </form>
             </div>
           )}
