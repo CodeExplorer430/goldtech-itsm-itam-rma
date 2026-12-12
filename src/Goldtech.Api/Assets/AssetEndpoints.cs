@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Goldtech.Api.Data;
 using Goldtech.Api.Identity;
+using Goldtech.Api.Security;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -59,7 +60,7 @@ public static class AssetEndpoints
         }).Produces<AssetHistoryPage>();
         group.MapPost("", async (RegisterAsset input, Database db, HttpContext c) =>
         {
-            if (string.IsNullOrWhiteSpace(input.Description) || input.Description.Length > 200 || input.Specifications is null || input.Specifications.Length > 10000 || string.IsNullOrWhiteSpace(input.Condition) || input.Condition.Length > 100 || string.IsNullOrWhiteSpace(input.Location) || input.Location.Length > 200) return Error(400, "invalid_asset");
+            if (string.IsNullOrWhiteSpace(input.Description) || input.Description.Length > 200 || input.Specifications is null || input.Specifications.Length > 10000 || string.IsNullOrWhiteSpace(input.Condition) || input.Condition.Length > 100 || string.IsNullOrWhiteSpace(input.Location) || input.Location.Length > 200 || InputText.HasAnyNul(input.Description, input.Specifications, input.Condition, input.Location)) return Error(400, "invalid_asset");
             return await Execute(db, c, "asset/create", input, null, async () =>
             {
                 var sequence = await db.Database.SqlQueryRaw<long>("SELECT nextval('\"AssetServiceTags\"') AS \"Value\"").SingleAsync(c.RequestAborted);
@@ -70,7 +71,7 @@ public static class AssetEndpoints
         }).RequireAuthorization(p => p.RequireRole("AssetAdmin")).Produces<AssetView>(201);
         group.MapPost("/{id:guid}/custody", async (Guid id, TransferCustody input, Database db, HttpContext c) =>
         {
-            if (input.Note?.Length > 2000) return Error(400, "invalid_note");
+            if (input.Note?.Length > 2000 || InputText.HasNul(input.Note)) return Error(400, "invalid_note");
             return await Execute(db, c, $"asset/{id}/custody", input, id, async () =>
             {
                 var asset = await Editable(db, c, id);
@@ -81,7 +82,7 @@ public static class AssetEndpoints
         }).RequireAuthorization(p => p.RequireRole("AssetAdmin")).Produces<AssetView>();
         group.MapPost("/{id:guid}/technician-assignment", async (Guid id, AssignAssetTechnician input, Database db, HttpContext c) =>
         {
-            if (input.Note?.Length > 2000) return Error(400, "invalid_note");
+            if (input.Note?.Length > 2000 || InputText.HasNul(input.Note)) return Error(400, "invalid_note");
             return await Execute(db, c, $"asset/{id}/technician", input, id, async () =>
             {
                 var asset = await Editable(db, c, id);
@@ -105,15 +106,20 @@ public static class AssetEndpoints
     }
     internal static void History(Database db, HttpContext c, InternalAsset a, string action, Guid? previous, Guid? next, string? note) => db.Add(new AssetHistory { AssetId = a.Id, ActorId = Actor(c), Action = action, PreviousUserId = previous, NewUserId = next, Note = note, Version = a.Version, At = DateTimeOffset.UtcNow });
     internal sealed class AssetError(int status, string code) : Exception(code) { public int Status { get; } = status; }
-    internal static async Task<IResult> Execute(Database db, HttpContext c, string operation, object input, Guid? id, Func<Task<InternalAsset>> mutate)
+    internal static async Task<IResult> Execute(Database db, HttpContext c, string operation, object input, Guid? id, Func<Task<InternalAsset>> mutate, Func<InternalAsset, IResult?>? authorize = null)
     {
         var key = c.Request.Headers["Idempotency-Key"].ToString();
-        if (string.IsNullOrWhiteSpace(key) || key.Length > 128) return Error(400, "idempotency_key_required");
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 128 || InputText.HasNul(key)) return Error(400, "idempotency_key_required");
         var actor = Actor(c); var hash = SessionAuth.Hash(JsonSerializer.Serialize(input) + c.Request.Headers.IfMatch);
         await using var tx = await db.Database.BeginTransactionAsync(c.RequestAborted);
         var lockId = BitConverter.ToInt64(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{actor}/{operation}/{key}")));
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockId})", c.RequestAborted);
-        if (id.HasValue && !await Visible(db, c).AnyAsync(a => a.Id == id, c.RequestAborted)) return Error(404, "not_found");
+        if (id.HasValue)
+        {
+            var current = await Visible(db, c).AsNoTracking().SingleOrDefaultAsync(a => a.Id == id.Value, c.RequestAborted);
+            if (current is null) return Error(404, "not_found");
+            if (authorize?.Invoke(current) is { } denied) return denied;
+        }
         var prior = await db.Commands.SingleOrDefaultAsync(r => r.ActorId == actor && r.Operation == operation && r.Key == key, c.RequestAborted);
         if (prior is not null && prior.ExpiresAt > DateTimeOffset.UtcNow)
         {

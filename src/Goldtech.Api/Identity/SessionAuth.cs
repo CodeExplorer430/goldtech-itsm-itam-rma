@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Goldtech.Api.Data;
+using Goldtech.Api.Security;
 
 namespace Goldtech.Api.Identity;
 
@@ -46,7 +47,7 @@ public static class IdentityEndpoints
             Results.Ok(new { token = csrf.GetAndStoreTokens(ctx).RequestToken })).RequireAuthorization();
         app.MapPost("/api/v1/auth/login", async (LoginRequest input, HttpContext ctx, UserManager<User> users, SignInManager<User> signin, Database db) =>
         {
-            if (string.IsNullOrWhiteSpace(input.Username) || input.Username.Length > 256 || string.IsNullOrEmpty(input.Password) || input.Password.Length > 1024)
+            if (string.IsNullOrWhiteSpace(input.Username) || input.Username.Length > 256 || string.IsNullOrEmpty(input.Password) || input.Password.Length > 1024 || InputText.HasAnyNul(input.Username, input.Password))
                 return Results.Problem(statusCode: 400, title: "Invalid login input");
             // Login CSRF: browsers must send the configured same-origin Origin header.
             if (input.UseCookies && ctx.Request.Headers.Origin != $"{ctx.Request.Scheme}://{ctx.Request.Host}")

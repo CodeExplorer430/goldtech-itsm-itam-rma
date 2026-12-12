@@ -1,8 +1,10 @@
 using System.Net;
 using Goldtech.Api;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -35,6 +37,35 @@ public class ProxyTests
         Assert.Equal(scheme, context.Request.Scheme);
         Assert.Equal(expectedHost, context.Request.Host.Value);
     }
+
+    [Theory]
+    [InlineData("192.0.2.2", "203.0.113.50", "203.0.113.50")]
+    [InlineData("192.0.2.2", "198.51.100.9, 203.0.113.50", "203.0.113.50")]
+    [InlineData("192.0.2.3", "203.0.113.50", "192.0.2.3")]
+    public async Task SingleHopXForwardedForIsTrustedOnlyFromKnownProxyAndIgnoresSpoofedHeaders(string peer, string xff, string expectedRemoteIp)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["StagingProxy:Address"] = "192.0.2.2",
+            ["StagingProxy:Host"] = "staging.example"
+        }).Build();
+        var options = StagingProxy.CreateOptions(config);
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse(peer);
+        context.Request.Scheme = "http";
+        context.Request.Host = new HostString("api:8080");
+        context.Request.Headers["X-Forwarded-Proto"] = "https";
+        context.Request.Headers["X-Forwarded-Host"] = "staging.example";
+        context.Request.Headers["X-Forwarded-For"] = xff;
+        context.Request.Headers["X-Real-IP"] = "198.51.100.77";
+        context.Request.Headers["True-Client-IP"] = "198.51.100.88";
+
+        using var logger = LoggerFactory.Create(_ => { });
+        await new ForwardedHeadersMiddleware(_ => Task.CompletedTask, logger, Options.Create(options)).Invoke(context);
+
+        Assert.Equal(IPAddress.Parse(expectedRemoteIp), context.Connection.RemoteIpAddress);
+    }
+
     [Fact]
     public void PortIsExcludedFromFrameworkHostAllowlist()
     {
@@ -45,6 +76,7 @@ public class ProxyTests
         }).Build();
         Assert.Equal(new[] { "localhost" }, StagingProxy.CreateOptions(config).AllowedHosts);
     }
+
     [Theory]
     [InlineData("", "staging.example")]
     [InlineData("192.0.2.2", "*")]
@@ -57,5 +89,79 @@ public class ProxyTests
             ["StagingProxy:Host"] = host
         }).Build();
         Assert.Throws<InvalidOperationException>(() => StagingProxy.CreateOptions(config));
+    }
+}
+
+[Collection("PostgreSQL")]
+public sealed class StagingProxyRateLimitTests : IDisposable
+{
+    private readonly Dictionary<string, string?> _previousEnvironment = new();
+
+    private void SetEnvironment(string name, string value)
+    {
+        _previousEnvironment.TryAdd(name, Environment.GetEnvironmentVariable(name));
+        Environment.SetEnvironmentVariable(name, value);
+    }
+
+    public void Dispose()
+    {
+        foreach (var (name, value) in _previousEnvironment)
+            Environment.SetEnvironmentVariable(name, value);
+    }
+
+    [Fact]
+    public async Task StagingProxyPartitionsLoginRateLimitBySingleHopForwardedClientIp()
+    {
+        SetEnvironment("StagingProxy__Address", "192.0.2.2");
+        SetEnvironment("StagingProxy__Host", "proxy.example");
+        using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+        });
+
+        async Task<(int Status, string Body, bool HasRetryAfter, bool IsHttps, IPAddress? RemoteIp)> Attempt(string forwardedFor)
+        {
+            var ctx = await app.Server.SendAsync(c =>
+            {
+                c.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.2");
+                c.Request.Scheme = "http";
+                c.Request.Host = new HostString("proxy.example");
+                c.Request.Headers["X-Forwarded-Proto"] = "https";
+                c.Request.Headers["X-Forwarded-Host"] = "proxy.example";
+                c.Request.Headers["X-Forwarded-For"] = forwardedFor;
+                var payload = "{\"username\":\"\",\"password\":\"\"}"u8.ToArray();
+                c.Request.Method = "POST";
+                c.Request.Path = "/api/v1/auth/login/";
+                c.Request.ContentType = "application/json";
+                c.Request.ContentLength = payload.Length;
+                c.Request.Body = new MemoryStream(payload);
+            });
+            using var reader = new StreamReader(ctx.Response.Body);
+            return (ctx.Response.StatusCode, await reader.ReadToEndAsync(), ctx.Response.Headers.ContainsKey("Retry-After"), ctx.Request.IsHttps, ctx.Connection.RemoteIpAddress);
+        }
+
+        // Spoofed left-hand IP rotates every attempt, but ForwardLimit=1 pins all 10 attempts to real client 203.0.113.10.
+        for (var i = 0; i < 10; i++)
+        {
+            var (status, body, _, isHttps, remoteIp) = await Attempt($"198.51.100.{i}, 203.0.113.10");
+            Assert.True(isHttps);
+            Assert.Equal(IPAddress.Parse("203.0.113.10"), remoteIp);
+            Assert.Equal(400, status);
+            Assert.DoesNotContain("https_required", body);
+        }
+
+        var (blockedStatus, blockedBody, hasRetryAfter, blockedHttps, blockedIp) = await Attempt("198.51.100.99, 203.0.113.10");
+        Assert.True(blockedHttps);
+        Assert.Equal(IPAddress.Parse("203.0.113.10"), blockedIp);
+        Assert.Equal(429, blockedStatus);
+        Assert.True(hasRetryAfter);
+        Assert.Contains("rate_limited", blockedBody);
+
+        // Different real client behind the same proxy still gets its own login window.
+        var (otherStatus, otherBody, _, otherHttps, otherIp) = await Attempt("203.0.113.11");
+        Assert.True(otherHttps);
+        Assert.Equal(IPAddress.Parse("203.0.113.11"), otherIp);
+        Assert.Equal(400, otherStatus);
+        Assert.DoesNotContain("https_required", otherBody);
     }
 }

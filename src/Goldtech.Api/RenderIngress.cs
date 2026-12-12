@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Goldtech.Api.Security;
 
 namespace Goldtech.Api;
 
@@ -9,9 +10,19 @@ public sealed class RenderIngress
     // One window shared by all sources. A password check costs about 0.1 core-second, so 30 a minute
     // stays near half of a 0.1-CPU instance and far above a demo's few eight-hour sign-ins.
     public const int LoginsPerMinute = 30;
-    public const int HealthRequestsPerMinute = 60;
     public const int PortalRequestsPerMinute = 120;
+    public const int AnonymousApiRequestsPerMinute = 60;
     public const int ApiRequestsPerMinute = 240;
+    public const int AuthenticatedUserRequestsPerMinute = 120;
+    public const int AiRequestsPerMinute = 20;
+    public const int ReportRequestsPerMinute = 30;
+    public const int DefaultCredentialedPreAuthPerMinute = 600;
+    public const int DefaultGlobalAuthenticatedPerMinute = 1000;
+
+    public const string ContentSecurityPolicy =
+        "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; form-action 'self'";
+
+    public const string PermissionsPolicy = "camera=(), microphone=(), geolocation=()";
 
     private readonly string _host;
 
@@ -28,9 +39,9 @@ public sealed class RenderIngress
     {
         var request = context.Request;
         var https = request.Headers["X-Forwarded-Proto"] == "https";
-        // Platform health probes carry the configured Host but are not assumed to carry forwarding headers.
+        // Platform health probes carry the configured Host on exact /health/live or /health/ready without forwarding headers.
         if (!string.Equals(request.Host.Value, _host, StringComparison.OrdinalIgnoreCase) ||
-            !https && !request.Path.StartsWithSegments("/health"))
+            (!https && !IsHealthProbePath(request.Path)))
         {
             context.Response.StatusCode = StatusCodes.Status421MisdirectedRequest;
             return;
@@ -41,37 +52,70 @@ public sealed class RenderIngress
             request.Headers.Remove(name);
         context.Response.Headers.XContentTypeOptions = "nosniff";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
+        context.Response.Headers["Permissions-Policy"] = PermissionsPolicy;
         context.Response.Headers.CacheControl = "no-store";
         // This host only: no includeSubDomains or preload for a name we may not own beyond the staging service.
         context.Response.Headers.StrictTransportSecurity = "max-age=31536000";
-        context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
+        context.Response.Headers.ContentSecurityPolicy = ContentSecurityPolicy;
         await next();
     });
 
-    // Global shared buckets partition public Render traffic strictly by route class without trusting
-    // unvalidated Cookie/Authorization headers. POST /api/v1/auth/login delegates to its 30/min policy.
+    // Global shared buckets partition public Render traffic before authentication.
+    // Exact GET/HEAD /health/live and /health/ready are exempt (relying on zero-I/O liveness and single-flight ReadinessProbe).
+    // Unmatched /health/* paths and anonymous /api/* traffic share the anonymous bucket so they cannot starve probes or signed-in users.
+    // Normalized POST /api/v1/auth/login delegates to its dedicated 30/min policy.
     public static RateLimitPartition<string> CreateGlobalPartition(HttpContext context)
     {
-        var path = context.Request.Path;
-        if (HttpMethods.IsPost(context.Request.Method) &&
-            string.Equals(path.Value, "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase))
+        if (IsHealthProbeRequest(context))
+            return RateLimitPartition.GetNoLimiter("render-health-probe");
+
+        if (IsLoginPost(context))
             return RateLimitPartition.GetNoLimiter("render-login-delegated");
 
+        var path = context.Request.Path;
         if (path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
-            return FixedWindow("render-health", HealthRequestsPerMinute);
+            return ApiRateLimiting.FixedWindow("render-api-anon", AnonymousApiRequestsPerMinute);
 
         if (path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
-            return FixedWindow("render-api", ApiRequestsPerMinute);
+        {
+            if (!HasSessionCredentials(context))
+                return ApiRateLimiting.FixedWindow("render-api-anon", AnonymousApiRequestsPerMinute);
+            return ApiRateLimiting.FixedWindow("render-api-credentialed", ApiRequestsPerMinute);
+        }
 
-        return FixedWindow("render-portal", PortalRequestsPerMinute);
+        return ApiRateLimiting.FixedWindow("render-portal", PortalRequestsPerMinute);
     }
 
-    private static RateLimitPartition<string> FixedWindow(string partitionKey, int permitLimit) =>
-        RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = permitLimit,
-            Window = TimeSpan.FromMinutes(1)
-        });
+    public static string NormalizePath(PathString path)
+    {
+        var value = path.Value;
+        if (string.IsNullOrEmpty(value)) return "/";
+        var trimmed = value.TrimEnd('/');
+        return trimmed.Length == 0 ? "/" : trimmed;
+    }
+
+    public static bool IsHealthProbePath(PathString path)
+    {
+        var normalized = NormalizePath(path);
+        return string.Equals(normalized, "/health/live", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(normalized, "/health/ready", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsHealthProbeRequest(HttpContext context) =>
+        (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
+        IsHealthProbePath(context.Request.Path);
+
+    public static bool IsLoginPost(HttpContext context) =>
+        HttpMethods.IsPost(context.Request.Method) &&
+        string.Equals(NormalizePath(context.Request.Path), "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase);
+
+    public static bool HasSessionCredentials(HttpContext context)
+    {
+        var authorization = context.Request.Headers.Authorization.ToString();
+        if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && authorization.Length > 7)
+            return true;
+        return !string.IsNullOrEmpty(context.Request.Cookies["__Host-Goldtech"]);
+    }
 
     private static bool IsUntrusted(string header) =>
         header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||

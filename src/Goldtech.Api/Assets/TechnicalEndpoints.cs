@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Goldtech.Api.Data;
+using Goldtech.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace Goldtech.Api.Assets;
@@ -22,8 +23,7 @@ public static class TechnicalEndpoints
         var group = app.MapGroup("/api/v1/assets").WithTags("Asset technical history").RequireAuthorization();
         group.MapPost("/{id:guid}/inspections", async (Guid id, InspectAsset input, Database db, HttpContext c) =>
         {
-            if (string.IsNullOrWhiteSpace(input.Observation) || input.Observation.Length > 4000 || string.IsNullOrWhiteSpace(input.ConditionObserved) || input.ConditionObserved.Length > 100) return AssetEndpoints.Error(400, "invalid_inspection");
-            if (!await IsTechnician(db, c, id)) return await Denied(db, c, id);
+            if (string.IsNullOrWhiteSpace(input.Observation) || input.Observation.Length > 4000 || string.IsNullOrWhiteSpace(input.ConditionObserved) || input.ConditionObserved.Length > 100 || InputText.HasAnyNul(input.Observation, input.ConditionObserved)) return AssetEndpoints.Error(400, "invalid_inspection");
             return await AssetEndpoints.Execute(db, c, $"asset/{id}/inspection", input, id, async () =>
             {
                 var asset = await TechnicalAsset(db, c, id);
@@ -32,7 +32,7 @@ public static class TechnicalEndpoints
                 await db.SaveChangesAsync(c.RequestAborted);
                 AssetEndpoints.History(db, c, asset, "inspection", null, null, $"inspection:{inspection.Id}");
                 return asset;
-            });
+            }, asset => RequireAssignedTechnician(c, asset));
         }).Produces<AssetView>();
         group.MapGet("/{id:guid}/inspections", async (Guid id, Database db, HttpContext c, long? after, int? limit) =>
         {
@@ -44,8 +44,7 @@ public static class TechnicalEndpoints
         group.MapPost("/{id:guid}/component-changes", async (Guid id, ChangeComponent input, Database db, HttpContext c) =>
         {
             var install = input.InstalledComponentId.HasValue || input.NewComponent is not null;
-            if (string.IsNullOrWhiteSpace(input.Notes) || input.Notes.Length > 2000 || (!input.RemovedInstallationId.HasValue && !install) || (input.InstalledComponentId.HasValue && input.NewComponent is not null) || (install && (string.IsNullOrWhiteSpace(input.Slot) || input.Slot.Length > 100)) || (input.NewComponent is not null && (string.IsNullOrWhiteSpace(input.NewComponent.Category) || input.NewComponent.Category.Length > 100 || input.NewComponent.SerialNumber?.Length > 200))) return AssetEndpoints.Error(400, "invalid_component_change");
-            if (!await IsTechnician(db, c, id)) return await Denied(db, c, id);
+            if (string.IsNullOrWhiteSpace(input.Notes) || input.Notes.Length > 2000 || (!input.RemovedInstallationId.HasValue && !install) || (input.InstalledComponentId.HasValue && input.NewComponent is not null) || (install && (string.IsNullOrWhiteSpace(input.Slot) || input.Slot.Length > 100)) || (input.NewComponent is not null && (string.IsNullOrWhiteSpace(input.NewComponent.Category) || input.NewComponent.Category.Length > 100 || input.NewComponent.SerialNumber?.Length > 200)) || InputText.HasAnyNul(input.Notes, input.Slot, input.NewComponent?.Category, input.NewComponent?.SerialNumber)) return AssetEndpoints.Error(400, "invalid_component_change");
             return await AssetEndpoints.Execute(db, c, $"asset/{id}/component-change", input, id, async () =>
             {
                 var asset = await TechnicalAsset(db, c, id); var actor = AssetEndpoints.Actor(c); var at = DateTimeOffset.UtcNow;
@@ -83,7 +82,7 @@ public static class TechnicalEndpoints
                 await db.SaveChangesAsync(c.RequestAborted);
                 AssetEndpoints.History(db, c, asset, "component_change", null, null, $"component_change:{change.Id}");
                 return asset;
-            });
+            }, asset => RequireAssignedTechnician(c, asset));
         }).Produces<AssetView>();
         group.MapGet("/{id:guid}/components", async (Guid id, Database db, HttpContext c, Guid? after, int? limit) =>
         {
@@ -102,8 +101,10 @@ public static class TechnicalEndpoints
             return Results.Ok(new ComponentChangePage(rows.Take(size).ToList(), rows.Count > size ? rows[size - 1].Id : null));
         }).Produces<ComponentChangePage>();
     }
-    private static Task<bool> IsTechnician(Database db, HttpContext c, Guid id) => db.Set<InternalAsset>().AnyAsync(a => a.Id == id && a.TechnicianId == AssetEndpoints.Actor(c) && c.User.IsInRole("Technician"), c.RequestAborted);
-    private static async Task<IResult> Denied(Database db, HttpContext c, Guid id) => AssetEndpoints.Error(await AssetEndpoints.Visible(db, c).AnyAsync(a => a.Id == id, c.RequestAborted) ? 403 : 404, "technician_required");
+    private static IResult? RequireAssignedTechnician(HttpContext c, InternalAsset asset) =>
+        c.User.IsInRole("Technician") && asset.TechnicianId == AssetEndpoints.Actor(c)
+            ? null
+            : AssetEndpoints.Error(403, "technician_required");
     private static async Task<InternalAsset> TechnicalAsset(Database db, HttpContext c, Guid id)
     {
         var asset = await AssetEndpoints.Editable(db, c, id);

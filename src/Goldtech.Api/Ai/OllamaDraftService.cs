@@ -45,7 +45,7 @@ public sealed partial class OllamaDraftService(HttpClient http, IConfiguration c
     }
     public async Task<ModelDraft> DraftAsync(DraftInput input, CancellationToken ct)
     {
-        var resolved = DraftProvider.Resolve(config);
+        var resolved = DraftProvider.Resolve(config, host);
         var (provider, model, external, endpoint, key, spec, _, _, policy) = resolved;
         // Checked against the very values the text is sent with, so a settings reload cannot slip between the two.
         // Consent is an extra condition only: Resolve has already applied every server flag.

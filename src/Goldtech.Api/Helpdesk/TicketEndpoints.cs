@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Goldtech.Api.Data;
 using Goldtech.Api.Identity;
+using Goldtech.Api.Security;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -140,6 +141,7 @@ public static class TicketEndpoints
             if (!ValidOrigin(input.DraftOrigin)) return Error(400, "invalid_draft_origin");
             if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 200
                 || string.IsNullOrWhiteSpace(input.Description) || input.Description.Length > 10000
+                || InputText.HasAnyNul(input.Title, input.Description)
                 || !TicketRules.SourceChannels.Contains(input.SourceChannel)
                 || !TicketRules.TryNormalizeOptionalContext(input.EquipmentReference, out var equipmentReference)
                 || !TicketRules.TryNormalizeOptionalContext(input.Location, out var location)
@@ -173,7 +175,7 @@ public static class TicketEndpoints
 
         g.MapPost("/{id:guid}/claim", async (Guid id, ClaimRequest input, HttpContext c, Database db) =>
         {
-            if (input.Note?.Length > 10000) return Error(400, "invalid_text");
+            if (input.Note?.Length > 10000 || InputText.HasNul(input.Note)) return Error(400, "invalid_text");
             if (!c.User.IsInRole("Technician")) return Error(403, "claim_forbidden");
             return await Execute(c, db, $"{id}/claim", input, async () =>
             {
@@ -208,7 +210,7 @@ public static class TicketEndpoints
 
         g.MapPost("/{id:guid}/findings", async (Guid id, FindingsRequest input, HttpContext c, Database db) =>
         {
-            if (string.IsNullOrWhiteSpace(input.Text) || input.Text.Length > 10000) return Error(400, "invalid_text");
+            if (string.IsNullOrWhiteSpace(input.Text) || input.Text.Length > 10000 || InputText.HasNul(input.Text)) return Error(400, "invalid_text");
             return await Execute(c, db, $"{id}/findings", input, async () =>
             {
                 var ticket = await TechnicalTicket(id, c, db);
@@ -224,7 +226,7 @@ public static class TicketEndpoints
         {
             if (input.PendingReason is not null && !TicketRules.PendingReasons.Contains(input.PendingReason))
                 return Error(400, "invalid_pending_reason");
-            if (input.PendingNote?.Length > 1000) return Error(400, "invalid_text");
+            if (input.PendingNote?.Length > 1000 || InputText.HasNul(input.PendingNote)) return Error(400, "invalid_text");
             var normalizedNote = input.PendingReason is null || string.IsNullOrWhiteSpace(input.PendingNote)
                 ? null
                 : input.PendingNote.Trim();
@@ -242,7 +244,8 @@ public static class TicketEndpoints
         g.MapPost("/{id:guid}/diagnosis", async (Guid id, DiagnosisRequest input, HttpContext c, Database db) =>
         {
             if (string.IsNullOrWhiteSpace(input.Diagnosis) || input.Diagnosis.Length > 10000
-                || string.IsNullOrWhiteSpace(input.Evidence) || input.Evidence.Length > 10000)
+                || string.IsNullOrWhiteSpace(input.Evidence) || input.Evidence.Length > 10000
+                || InputText.HasAnyNul(input.Diagnosis, input.Evidence))
                 return Error(400, "invalid_diagnosis");
             return await Execute(c, db, $"{id}/diagnosis", input, async () =>
             {
@@ -277,7 +280,7 @@ public static class TicketEndpoints
             g.MapPost("/{id:guid}/" + op, async (Guid id, TicketCommand input, HttpContext c, Database db) =>
             {
                 if (input.DraftOrigin is not null && (op != "worklogs" || !ValidOrigin(input.DraftOrigin))) return Error(400, "invalid_draft_origin");
-                if (input.Text?.Length > 10000) return Error(400, "invalid_text");
+                if (input.Text?.Length > 10000 || InputText.HasNul(input.Text)) return Error(400, "invalid_text");
                 return await Execute(c, db, $"{id}/{op}", input, async () =>
                 {
                     var ticket = await Visible(db, c).SingleOrDefaultAsync(t => t.Id == id, c.RequestAborted) ?? throw new CommandError(404, "not_found");
@@ -337,7 +340,7 @@ public static class TicketEndpoints
     }
 
     private static bool ValidOrigin(DraftOriginInput? origin) =>
-        origin is null || (origin.ReviewAccepted && !string.IsNullOrWhiteSpace(origin.SourceText) && origin.SourceText.Length <= 4000);
+        origin is null || (origin.ReviewAccepted && !string.IsNullOrWhiteSpace(origin.SourceText) && origin.SourceText.Length <= 4000 && !InputText.HasNul(origin.SourceText));
 
     private static void PreserveOrigin(Database db, Ticket ticket, Guid actor, string operation, string accepted, DraftOriginInput? origin)
     {
@@ -417,7 +420,7 @@ public static class TicketEndpoints
         bool requireVisibleBeforeMutate = true)
     {
         var key = c.Request.Headers["Idempotency-Key"].ToString();
-        if (string.IsNullOrWhiteSpace(key) || key.Length > 128) return Error(400, "idempotency_key_required");
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 128 || InputText.HasNul(key)) return Error(400, "idempotency_key_required");
         var actor = Actor(c);
         var hash = (input is DiagnosisRequest ? "v2:" : "") + SessionAuth.Hash(JsonSerializer.Serialize(input) + c.Request.Headers.IfMatch);
         await using var transaction = await db.Database.BeginTransactionAsync(c.RequestAborted);
