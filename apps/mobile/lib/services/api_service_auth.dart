@@ -224,7 +224,13 @@ extension MobileApiServiceAuth on MobileApiService {
     }
 
     if (response.statusCode == 401) {
-      throw await _buildProblemException(response, fallbackTitle: 'Invalid Credentials', fallbackCode: 'invalid_credentials', revokeSessionOn401: false);
+      throw await _buildProblemException(
+        response,
+        fallbackTitle: 'Invalid Credentials',
+        fallbackDetail: 'Invalid username or password, or account temporarily locked. Use your full @goldtech.example email.',
+        fallbackCode: 'invalid_credentials',
+        revokeSessionOn401: false,
+      );
     }
     throw await _buildProblemException(response, fallbackTitle: 'Authentication Error', fallbackCode: 'auth_error', revokeSessionOn401: false);
   }

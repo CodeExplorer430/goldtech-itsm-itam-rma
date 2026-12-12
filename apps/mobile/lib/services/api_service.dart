@@ -159,6 +159,7 @@ class MobileApiService {
   Future<ApiException> _buildProblemException(
     http.Response response, {
     required String fallbackTitle,
+    String? fallbackDetail,
     required String fallbackCode,
     bool revokeSessionOn401 = true,
     int? requestEpoch,
@@ -171,14 +172,16 @@ class MobileApiService {
     }
 
     String title = fallbackTitle;
-    String? detail;
+    String? detail = fallbackDetail;
     String code = fallbackCode;
 
     switch (response.statusCode) {
       case 401:
-        title = 'Session Expired';
-        detail = 'Please re-authenticate your technician session.';
-        code = 'unauthenticated';
+        if (revokeSessionOn401) {
+          title = 'Session Expired';
+          detail = 'Please re-authenticate your technician session.';
+          code = 'unauthenticated';
+        }
       case 403:
         title = 'Access Forbidden';
         detail = 'You do not have permission for this operation.';

@@ -11,6 +11,7 @@ import {
 import { CaseDto, CasePage, ProductServiceStatus } from "../../lib/types";
 import { apiClient, ApiError, formatApiError } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
+import { useAutoRefresh } from "../../lib/use-auto-refresh";
 import { Badge } from "../../components/ui/Badge";
 import { Button, buttonVariants } from "../../components/ui/Button";
 
@@ -19,13 +20,16 @@ export const RmaList: React.FC = () => {
   const [cases, setCases] = useState<CaseDto[]>([]);
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadedMore, setHasLoadedMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
-  const loadRmaCases = useCallback(async (afterCursor?: number) => {
-    setIsLoading(true);
-    setErrorMessage(null);
+  const loadRmaCases = useCallback(async (afterCursor?: number, silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+      setErrorMessage(null);
+    }
 
     try {
       const params = new URLSearchParams({ limit: "25" });
@@ -38,41 +42,52 @@ export const RmaList: React.FC = () => {
       setCases((prev) =>
         afterCursor !== undefined && afterCursor !== null ? [...prev, ...items] : items
       );
+      setHasLoadedMore(afterCursor !== undefined && afterCursor !== null);
       setNextCursor(res.data.nextCursor ?? null);
+      setErrorMessage(null);
     } catch (err) {
-      if (afterCursor === undefined || afterCursor === null) {
-        setCases([]);
-        setNextCursor(null);
-      }
-
-      if (err instanceof ApiError) {
-        if (err.status === 401) {
-          setErrorMessage("Your session expired. Please sign in again.");
-        } else if (err.status === 403) {
-          setErrorMessage(
-            formatApiError(
-              err,
-              "You do not have permission to view customer product service cases."
-            )
-          );
-        } else if (err.status === 404) {
-          setErrorMessage(
-            "Customer product service is not enabled on this server."
-          );
-        } else {
-          setErrorMessage(formatApiError(err, "Could not load customer service cases."));
+      if (!silent) {
+        if (afterCursor === undefined || afterCursor === null) {
+          setCases([]);
+          setNextCursor(null);
         }
-      } else {
-        setErrorMessage("Could not reach the server to load customer service cases.");
+
+        if (err instanceof ApiError) {
+          if (err.status === 401) {
+            setErrorMessage("Your session expired. Please sign in again.");
+          } else if (err.status === 403) {
+            setErrorMessage(
+              formatApiError(
+                err,
+                "You do not have permission to view customer product service cases."
+              )
+            );
+          } else if (err.status === 404) {
+            setErrorMessage(
+              "Customer product service is not enabled on this server."
+            );
+          } else {
+            setErrorMessage(formatApiError(err, "Could not load customer service cases."));
+          }
+        } else {
+          setErrorMessage("Could not reach the server to load customer service cases.");
+        }
       }
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadRmaCases();
   }, [loadRmaCases]);
+
+  useAutoRefresh(() => loadRmaCases(undefined, true), {
+    intervalMs: 30000,
+    enabled: !isLoading && !hasLoadedMore,
+  });
 
   const filteredCases = cases.filter((item) => {
     const q = searchTerm.trim().toLowerCase();
