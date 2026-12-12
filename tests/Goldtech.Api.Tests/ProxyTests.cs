@@ -1,5 +1,6 @@
 using System.Net;
 using Goldtech.Api;
+using Goldtech.Api.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -75,6 +76,39 @@ public class ProxyTests
             ["StagingProxy:Host"] = "localhost:3000"
         }).Build();
         Assert.Equal(new[] { "localhost" }, StagingProxy.CreateOptions(config).AllowedHosts);
+    }
+
+    [Fact]
+    public void PeerAddressNormalizationMasksIpv6To64MapsIpv4MappedIpv6AndBoundsStripes()
+    {
+        var ipv6A = IPAddress.Parse("2001:db8:abcd:0012::1");
+        var ipv6B = IPAddress.Parse("2001:db8:abcd:0012:ffff:ffff:ffff:ffff");
+        var ipv6OtherPrefix = IPAddress.Parse("2001:db8:abcd:0013::1");
+
+        Assert.Equal("2001:db8:abcd:12::/64", ApiRateLimiting.NormalizePeerAddress(ipv6A));
+        Assert.Equal(ApiRateLimiting.NormalizePeerAddress(ipv6A), ApiRateLimiting.NormalizePeerAddress(ipv6B));
+        Assert.Equal(ApiRateLimiting.PeerPartitionKey("login", ipv6A), ApiRateLimiting.PeerPartitionKey("login", ipv6B));
+        Assert.Equal("2001:db8:abcd:13::/64", ApiRateLimiting.NormalizePeerAddress(ipv6OtherPrefix));
+
+        var ipv4 = IPAddress.Parse("203.0.113.10");
+        var ipv4Mapped = IPAddress.Parse("::ffff:203.0.113.10");
+        Assert.Equal("203.0.113.10", ApiRateLimiting.NormalizePeerAddress(ipv4));
+        Assert.Equal("203.0.113.10", ApiRateLimiting.NormalizePeerAddress(ipv4Mapped));
+        Assert.Equal(ApiRateLimiting.PeerPartitionKey("anon", ipv4), ApiRateLimiting.PeerPartitionKey("anon", ipv4Mapped));
+        Assert.Equal("unknown", ApiRateLimiting.NormalizePeerAddress(null));
+
+        // Rotating 10,000 distinct IPv4 and IPv6 /64 peers stays strictly bounded by PeerRateLimitStripes (4096).
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < 5000; i++)
+        {
+            var v4 = IPAddress.Parse($"198.51.{i / 256}.{i % 256}");
+            var v6 = IPAddress.Parse($"2001:db8:{i / 256:x}:{i % 256:x}::1");
+            Assert.InRange(ApiRateLimiting.PeerStripe("anon", v4), 0, ApiRateLimiting.PeerRateLimitStripes - 1);
+            Assert.InRange(ApiRateLimiting.PeerStripe("anon", v6), 0, ApiRateLimiting.PeerRateLimitStripes - 1);
+            keys.Add(ApiRateLimiting.PeerPartitionKey("anon", v4));
+            keys.Add(ApiRateLimiting.PeerPartitionKey("anon", v6));
+        }
+        Assert.True(keys.Count <= ApiRateLimiting.PeerRateLimitStripes);
     }
 
     [Theory]

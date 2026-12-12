@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Goldtech.Api.Data;
+using Goldtech.Api.Security;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -150,6 +151,30 @@ public sealed class ReadinessProbeTests
     {
         Assert.True(ReadinessProbe.HealthcheckTimeout >= TimeSpan.FromSeconds(6));
         Assert.True(ReadinessProbe.HealthcheckTimeout >= ReadinessProbe.ProbeTimeout);
+    }
+
+    [Fact]
+    public void ActiveSessionRateLimitIndexBoundsEntriesAndEvictsExpired()
+    {
+        var time = new SteppingTimeProvider(new DateTimeOffset(2026, 12, 12, 5, 0, 0, TimeSpan.Zero));
+        var index = new ActiveSessionRateLimitIndex(time);
+        var soon = time.GetUtcNow().AddMinutes(1);
+        var later = time.GetUtcNow().AddHours(1);
+
+        index.Track("soon-token", soon);
+        Assert.True(index.IsKnownActive("soon-token"));
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        Assert.False(index.IsKnownActive("soon-token"));
+
+        for (var i = 0; i < ActiveSessionRateLimitIndex.MaxEntries + 25; i++)
+            index.Track($"token-{i}", later.AddSeconds(i));
+
+        Assert.True(index.Count <= ActiveSessionRateLimitIndex.MaxEntries);
+        var newest = $"token-{ActiveSessionRateLimitIndex.MaxEntries + 24}";
+        Assert.True(index.IsKnownActive(newest));
+        index.Remove(newest);
+        Assert.False(index.IsKnownActive(newest));
     }
 }
 
@@ -302,35 +327,123 @@ public sealed class RenderRateLimitTests(PilotFixture f) : IDisposable
     }
 
     [Fact]
-    public async Task FakeCredentialsAreCappedAndNonPostLoginHitsAnonymousBucket()
+    public async Task FakeBearerAndCookieFloodCannotStarveAuthenticatedApiUsersAndEvictsOnLogout()
     {
         using var app = CreateApp();
-        using var client = Client(app);
+        using var floodClient = Client(app);
+        using var bearerClient = Client(app);
+        using var cookieClient = Client(app);
 
-        for (var i = 0; i < RenderIngress.AnonymousApiRequestsPerMinute; i++)
+        var bearerToken = await SignInFreshUser(bearerClient);
+        bearerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+
+        // Also sign in a cookie-authenticated user to prove cookie sessions survive fake-cookie floods too.
+        using (var scope = f.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+            var cookieUser = new User { Id = Guid.NewGuid(), UserName = $"rl-cookie-{Guid.NewGuid():N}" };
+            Assert.True((await users.CreateAsync(cookieUser, PilotFixture.Password)).Succeeded);
+            Assert.True((await users.AddToRoleAsync(cookieUser, "Requester")).Succeeded);
+            cookieClient.DefaultRequestHeaders.Add("Origin", "https://rl-staging.example");
+            var cookieLogin = await cookieClient.PostAsJsonAsync("/api/v1/auth/login", new { username = cookieUser.UserName, password = PilotFixture.Password, useCookies = true });
+            Assert.Equal(HttpStatusCode.OK, cookieLogin.StatusCode);
+            var sessionCookie = cookieLogin.Headers.GetValues("Set-Cookie").Single(x => x.StartsWith("__Host-Goldtech=", StringComparison.Ordinal)).Split(';')[0];
+            cookieClient.DefaultRequestHeaders.Add("Cookie", sessionCookie);
+        }
+
+        // Send 150 random fake Bearer + 150 random fake cookie requests (300 total > 240).
+        var saw429 = false;
+        for (var i = 0; i < 300; i++)
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, i == 0 ? "/api/v1/auth/login" : "/api/v1/tickets");
-            var res = await client.SendAsync(req);
-            Assert.Equal(i == 0 ? HttpStatusCode.NotFound : HttpStatusCode.Unauthorized, res.StatusCode);
+            if (i % 2 == 0)
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", $"fake-bearer-{Guid.NewGuid():N}");
+            else
+                req.Headers.Add("Cookie", $"__Host-Goldtech=fake-cookie-{Guid.NewGuid():N}");
+            using var res = await floodClient.SendAsync(req);
+            if (res.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                if (!saw429) await AssertRateLimitedProblemAsync(res);
+                saw429 = true;
+            }
+            else
+            {
+                Assert.Equal(i == 0 ? HttpStatusCode.NotFound : HttpStatusCode.Unauthorized, res.StatusCode);
+            }
         }
-        await AssertRateLimitedProblemAsync(await client.GetAsync("/api/v1/auth/login"));
+        Assert.True(saw429, "Expected fake credential flood to hit anonymous rate limit.");
 
-        for (var i = 0; i < RenderIngress.ApiRequestsPerMinute; i++)
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/tickets");
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "invalid-token");
-            Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(req)).StatusCode);
-        }
-        using var blockedCred = new HttpRequestMessage(HttpMethod.Get, "/api/v1/tickets");
-        blockedCred.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "invalid-token");
-        await AssertRateLimitedProblemAsync(await client.SendAsync(blockedCred));
+        // Both legitimate signed-in users remain completely unstarved.
+        Assert.Equal(HttpStatusCode.OK, (await bearerClient.GetAsync("/api/v1/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bearerClient.GetAsync("/api/v1/tickets")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cookieClient.GetAsync("/api/v1/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cookieClient.GetAsync("/api/v1/tickets")).StatusCode);
+
+        // Logging out immediately evicts the revoked session hash back into the exhausted anonymous bucket.
+        Assert.Equal(HttpStatusCode.NoContent, (await bearerClient.PostAsJsonAsync("/api/v1/auth/logout", new { })).StatusCode);
+        await AssertRateLimitedProblemAsync(await bearerClient.GetAsync("/api/v1/auth/me"));
 
         // POST /api/v1/auth/login remains isolated in its dedicated login window.
         using var postLogin = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
         {
             Content = new StringContent("{}", Encoding.UTF8, "application/json")
         };
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(postLogin)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await floodClient.SendAsync(postLogin)).StatusCode);
+    }
+
+    [Fact]
+    public async Task MultiSlashLoginAndHealthPathsDoNotBypassRateLimitingOrHttps()
+    {
+        using var app = CreateApp();
+        using var plainHttpClient = Client(app, proto: null);
+        using var httpsClient = Client(app);
+
+        // Multi-slash health paths are NOT valid platform probes: plain HTTP must be rejected with 421.
+        Assert.Equal(HttpStatusCode.MisdirectedRequest, (await plainHttpClient.GetAsync("/health/live//")).StatusCode);
+        Assert.Equal(HttpStatusCode.MisdirectedRequest, (await plainHttpClient.GetAsync("/health/ready//")).StatusCode);
+
+        // Multi-slash POST /api/v1/auth/login// and GET /health/ready// must NOT bypass rate limiting.
+        var sawLoginMultiSlash429 = false;
+        var sawHealthMultiSlash429 = false;
+        for (var i = 0; i < RenderIngress.AnonymousApiRequestsPerMinute + 10; i++)
+        {
+            if (i % 2 == 0)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login//")
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json")
+                };
+                using var res = await httpsClient.SendAsync(req);
+                if (res.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    if (!sawLoginMultiSlash429) await AssertRateLimitedProblemAsync(res);
+                    sawLoginMultiSlash429 = true;
+                }
+                else
+                {
+                    Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+                }
+            }
+            else
+            {
+                using var res = await httpsClient.GetAsync("/health/ready//");
+                if (res.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    if (!sawHealthMultiSlash429) await AssertRateLimitedProblemAsync(res);
+                    sawHealthMultiSlash429 = true;
+                }
+                else
+                {
+                    Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+                }
+            }
+        }
+        Assert.True(sawLoginMultiSlash429, "Expected POST /api/v1/auth/login// to be rate-limited.");
+        Assert.True(sawHealthMultiSlash429, "Expected GET /health/ready// to be rate-limited.");
+
+        // Exact health probes stay unaffected.
+        Assert.Equal(HttpStatusCode.OK, (await plainHttpClient.GetAsync("/health/live")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await plainHttpClient.GetAsync("/health/ready")).StatusCode);
     }
 
     [Fact]

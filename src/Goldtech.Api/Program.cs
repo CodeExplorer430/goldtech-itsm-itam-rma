@@ -38,6 +38,8 @@ builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.S
 var renderIngress = builder.Configuration.GetSection("RenderIngress").Exists() ? new RenderIngress(builder.Configuration) : null;
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ReadinessProbe>();
+var activeSessionIndex = new ActiveSessionRateLimitIndex(TimeProvider.System);
+builder.Services.AddSingleton(activeSessionIndex);
 builder.Services.AddSingleton(sp => new AuthenticatedRateLimiter(sp.GetRequiredService<IConfiguration>(), renderIngress is not null));
 // Behind Render no source address is trustworthy, so one window covers everyone and Identity lockout covers each account.
 builder.Services.AddRateLimiter(o =>
@@ -46,9 +48,9 @@ builder.Services.AddRateLimiter(o =>
     o.OnRejected = (context, cancellationToken) => ApiRateLimiting.WriteRejectedAsync(context.HttpContext, context.Lease, cancellationToken);
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
         renderIngress is not null
-            ? RenderIngress.CreateGlobalPartition
-            : ApiRateLimiting.CreateDefaultGlobalPartition(builder.Configuration));
-    o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(renderIngress is null ? c.Connection.RemoteIpAddress?.ToString() ?? "unknown" : "render", _ => new FixedWindowRateLimiterOptions { PermitLimit = renderIngress is null ? 10 : RenderIngress.LoginsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+            ? RenderIngress.CreateGlobalPartition(activeSessionIndex)
+            : ApiRateLimiting.CreateDefaultGlobalPartition(builder.Configuration, activeSessionIndex));
+    o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(renderIngress is null ? ApiRateLimiting.PeerPartitionKey("login", c.Connection.RemoteIpAddress) : "render", _ => new FixedWindowRateLimiterOptions { PermitLimit = renderIngress is null ? 10 : RenderIngress.LoginsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c => { c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier; c.ProblemDetails.Extensions.TryAdd("code", $"http_{c.ProblemDetails.Status}"); });
 builder.Services.AddPilotOpenApi();

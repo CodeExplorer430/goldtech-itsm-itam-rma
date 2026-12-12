@@ -1,11 +1,109 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.RateLimiting;
 
 namespace Goldtech.Api.Security;
 
+// Bounded in-memory index of active session token SHA-256 hashes used ONLY as a pre-auth
+// rate-limit routing hint so unknown/fake credentials cannot starve signed-in users.
+// Never grants authentication: SessionAuth still verifies every request against PostgreSQL.
+public sealed class ActiveSessionRateLimitIndex(TimeProvider timeProvider)
+{
+    public const int MaxEntries = 4096;
+
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _active = new(StringComparer.Ordinal);
+    private readonly object _evictLock = new();
+
+    public void Track(string tokenHash, DateTimeOffset expiresAt)
+    {
+        var now = timeProvider.GetUtcNow();
+        if (string.IsNullOrEmpty(tokenHash) || expiresAt <= now)
+            return;
+
+        if (!_active.ContainsKey(tokenHash) && _active.Count >= MaxEntries)
+            PruneOrEvict(now);
+
+        _active[tokenHash] = expiresAt;
+    }
+
+    public void Remove(string tokenHash)
+    {
+        if (!string.IsNullOrEmpty(tokenHash))
+            _active.TryRemove(tokenHash, out _);
+    }
+
+    public bool IsKnownActive(string tokenHash)
+    {
+        if (string.IsNullOrEmpty(tokenHash) || !_active.TryGetValue(tokenHash, out var expiresAt))
+            return false;
+
+        if (expiresAt > timeProvider.GetUtcNow())
+            return true;
+
+        _active.TryRemove(tokenHash, out _);
+        return false;
+    }
+
+    public int Count => _active.Count;
+
+    private void PruneOrEvict(DateTimeOffset now)
+    {
+        lock (_evictLock)
+        {
+            if (_active.Count < MaxEntries)
+                return;
+
+            foreach (var entry in _active)
+            {
+                if (entry.Value <= now)
+                    _active.TryRemove(entry.Key, out _);
+            }
+
+            if (_active.Count < MaxEntries)
+                return;
+
+            var toRemove = _active.Count - MaxEntries + 1;
+            foreach (var key in _active.OrderBy(e => e.Value).Take(toRemove).Select(e => e.Key).ToArray())
+                _active.TryRemove(key, out _);
+        }
+    }
+}
+
 public static class ApiRateLimiting
 {
+    public const int PeerRateLimitStripes = 4096;
+
+    public static string NormalizePeerAddress(IPAddress? address)
+    {
+        if (address is null)
+            return "unknown";
+        if (address.IsIPv4MappedToIPv6)
+            address = address.MapToIPv4();
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            Span<byte> bytes = stackalloc byte[16];
+            address.TryWriteBytes(bytes, out _);
+            bytes[8..].Clear();
+            return $"{new IPAddress(bytes)}/64";
+        }
+        return address.ToString();
+    }
+
+    public static int PeerStripe(string bucket, IPAddress? address)
+    {
+        var normalized = NormalizePeerAddress(address);
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{bucket}:{normalized}"));
+        return (int)(BitConverter.ToUInt32(hash, 0) % (uint)PeerRateLimitStripes);
+    }
+
+    public static string PeerPartitionKey(string bucket, IPAddress? address) =>
+        $"{bucket}:{PeerStripe(bucket, address)}";
+
     public static async ValueTask WriteRejectedAsync(HttpContext context, RateLimitLease lease, CancellationToken cancellationToken)
     {
         var retryAfterSeconds = 60;
@@ -22,10 +120,11 @@ public static class ApiRateLimiting
         ).ExecuteAsync(context);
     }
 
-    public static Func<HttpContext, RateLimitPartition<string>> CreateDefaultGlobalPartition(IConfiguration configuration)
+    public static Func<HttpContext, RateLimitPartition<string>> CreateDefaultGlobalPartition(
+        IConfiguration configuration,
+        ActiveSessionRateLimitIndex sessionIndex)
     {
         var anonLimit = ReadPositiveInt(configuration, "RateLimits:AnonymousPerMinute", RenderIngress.AnonymousApiRequestsPerMinute);
-        var credLimit = ReadPositiveInt(configuration, "RateLimits:CredentialedPreAuthPerMinute", RenderIngress.DefaultCredentialedPreAuthPerMinute);
         return context =>
         {
             if (RenderIngress.IsHealthProbeRequest(context))
@@ -34,17 +133,18 @@ public static class ApiRateLimiting
             if (RenderIngress.IsLoginPost(context))
                 return RateLimitPartition.GetNoLimiter("login-delegated");
 
-            var peer = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             var path = context.Request.Path;
-
             if (path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
-                return FixedWindow($"anon:{peer}", anonLimit);
+                return FixedWindow(PeerPartitionKey("anon", context.Connection.RemoteIpAddress), anonLimit);
 
             if (path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
             {
-                if (!RenderIngress.HasSessionCredentials(context))
-                    return FixedWindow($"anon:{peer}", anonLimit);
-                return FixedWindow($"cred:{peer}", credLimit);
+                if (RenderIngress.TryExtractSessionTokenHash(context, out var tokenHash) &&
+                    sessionIndex.IsKnownActive(tokenHash))
+                {
+                    return RateLimitPartition.GetNoLimiter("api-known-session");
+                }
+                return FixedWindow(PeerPartitionKey("anon", context.Connection.RemoteIpAddress), anonLimit);
             }
 
             return RateLimitPartition.GetNoLimiter("default-non-api");
