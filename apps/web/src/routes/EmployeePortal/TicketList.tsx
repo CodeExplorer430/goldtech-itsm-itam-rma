@@ -239,7 +239,7 @@ export const TicketList: React.FC<TicketListProps> = ({
             onClick={() => setActiveTab("assigned")}
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring ${
               activeTab === "assigned"
-                ? "bg-surface-pure text-brand-primary shadow-2xs"
+                ? "bg-surface-pure text-brand-primary border border-border-default"
                 : "text-text-secondary hover:text-text-primary"
             }`}
           >
@@ -252,7 +252,7 @@ export const TicketList: React.FC<TicketListProps> = ({
             onClick={() => setActiveTab("unassigned")}
             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring ${
               activeTab === "unassigned"
-                ? "bg-surface-pure text-brand-primary shadow-2xs"
+                ? "bg-surface-pure text-brand-primary border border-border-default"
                 : "text-text-secondary hover:text-text-primary"
             }`}
           >
@@ -279,7 +279,7 @@ export const TicketList: React.FC<TicketListProps> = ({
       )}
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center gap-2 bg-surface-pure p-2 rounded-lg border border-border-default shadow-2xs">
+      <div className="flex flex-col sm:flex-row items-center gap-2 bg-surface-pure p-2 rounded-lg border border-border-default">
         <div className="relative flex-1 w-full">
           <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-text-secondary" aria-hidden="true" />
           <input
@@ -347,7 +347,7 @@ export const TicketList: React.FC<TicketListProps> = ({
                 <Link
                   key={ticket.id}
                   to={`/tickets/${ticket.id}`}
-                  className="block rounded-lg border border-border-default bg-surface-pure p-3 shadow-2xs hover:border-brand-primary transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  className="block rounded-lg border border-border-default bg-surface-pure p-3 hover:border-brand-primary transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <span className="font-mono text-xs font-semibold text-brand-primary">
@@ -383,7 +383,7 @@ export const TicketList: React.FC<TicketListProps> = ({
           </div>
 
           {/* High-Density Data Table (>= sm screens) */}
-          <div className="hidden sm:block rounded-lg border border-border-default bg-surface-pure overflow-hidden shadow-2xs">
+          <div className="hidden sm:block rounded-lg border border-border-default bg-surface-pure overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-text-primary">
                 <thead className="bg-surface-secondary border-b border-border-default text-3xs uppercase font-bold text-text-secondary h-8">
@@ -421,7 +421,7 @@ export const TicketList: React.FC<TicketListProps> = ({
                     </tr>
                   ) : (
                     filtered.map((ticket) => (
-                      <tr key={ticket.id} className="hover:bg-canvas transition-colors h-9">
+                      <tr key={ticket.id} className="hover:bg-surface-hover/50 transition-colors h-9">
                         <td className="px-4 py-2 font-mono font-semibold text-brand-primary">
                           <Link
                             to={`/tickets/${ticket.id}`}
@@ -474,7 +474,7 @@ export const TicketList: React.FC<TicketListProps> = ({
 
       {/* Cursor Pagination Button (visible on both mobile < sm and desktop >= sm) */}
       {activeNextCursor && (
-        <div className="rounded-lg border border-border-default bg-surface-pure p-2.5 text-center shadow-2xs">
+        <div className="rounded-lg border border-border-default bg-surface-pure p-2.5 text-center">
           <Button
             variant="outline"
             size="sm"

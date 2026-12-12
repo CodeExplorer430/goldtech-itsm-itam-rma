@@ -80,7 +80,7 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
           filtered.map((item) => (
             <div
               key={item.id}
-              className="rounded-lg border border-border-default bg-surface-pure p-3 shadow-2xs space-y-2"
+              className="rounded-lg border border-border-default bg-surface-pure p-3 space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold text-brand-primary">
@@ -155,7 +155,7 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
       </div>
 
       {/* Desktop Data Table (>= sm screens) */}
-      <div className="hidden sm:block rounded-lg border border-border-default bg-surface-pure overflow-hidden shadow-2xs">
+      <div className="hidden sm:block rounded-lg border border-border-default bg-surface-pure overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-text-primary">
             <thead className="bg-surface-secondary border-b border-border-default text-3xs uppercase font-bold text-text-secondary h-8">
@@ -192,7 +192,7 @@ export const UnassignedQueueView: React.FC<UnassignedQueueViewProps> = ({
                 </tr>
               ) : (
                 filtered.map((item) => (
-                  <tr key={item.id} className="hover:bg-canvas transition-colors">
+                  <tr key={item.id} className="hover:bg-surface-hover/50 transition-colors">
                     <td className="px-4 py-2.5 font-mono font-semibold text-brand-primary whitespace-nowrap">
                       {isSupervisor ? (
                         <Link

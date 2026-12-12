@@ -1,17 +1,13 @@
 import {
   ArrowRight,
   Building2,
-  ExternalLink,
   Info,
-  LifeBuoy,
   Menu,
-  MonitorCog,
-  Smartphone,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ApplicationCarousel } from "../components/ApplicationCarousel";
 import { BrandLogo } from "../components/BrandLogo";
-import { DownloadPanel } from "../components/DownloadPanel";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useReveal } from "../hooks/useReveal";
 import { fetchReleaseManifest, getArtifact, isSafeDistributionUrl } from "../services/releaseManifest";
@@ -150,7 +146,7 @@ export function LandingPage() {
       <main id="main-content" tabIndex={-1} className="relative z-10 focus:outline-none">
         {/* Hero Section */}
         <section id="system" className="relative overflow-hidden">
-          <div className="mx-auto grid min-h-[540px] max-w-[1440px] items-start gap-14 px-5 pt-8 pb-12 sm:px-8 sm:pt-10 sm:pb-14 lg:grid-cols-[minmax(0,0.9fr)_minmax(520px,1.1fr)] lg:px-12">
+          <div className="mx-auto grid min-h-[540px] max-w-[1440px] items-start gap-12 px-5 pt-8 pb-12 sm:px-8 sm:pt-12 sm:pb-16 lg:grid-cols-[minmax(0,0.92fr)_minmax(500px,1.08fr)] lg:gap-14 lg:px-12">
             <div className="landing-hero-copy max-w-2xl">
               <h1 className="landing-enter-1 text-5xl leading-[0.98] font-semibold tracking-[-0.035em] text-balance text-ink sm:text-6xl xl:text-[5.25rem]">
                 IT support made easier to track.
@@ -181,25 +177,25 @@ export function LandingPage() {
 
             {/* Visual Hero Service Record */}
             <div className="landing-enter-4 relative mx-auto w-full max-w-[680px] pb-8 sm:pb-12 lg:mt-5">
-              <div className="absolute top-8 -right-5 bottom-0 left-10 rounded-2xl border border-gold-ink/20 bg-gold" aria-hidden="true" />
-              <div className="relative overflow-hidden rounded-2xl border border-brand/20 bg-brand-strong p-6 text-on-brand shadow-xl">
+              <div className="absolute top-8 right-0 bottom-0 left-8 rounded-2xl border border-gold-ink/20 bg-gold sm:-right-4 sm:left-10" aria-hidden="true" />
+              <div className="landing-hero-card relative overflow-hidden rounded-2xl bg-brand-strong p-6 text-on-brand">
                 <div className="flex items-center justify-between gap-4 border-b border-on-brand/15 pb-4">
                   <div>
                     <p className="text-sm font-semibold">Example support record</p>
-                    <p className="mt-0.5 font-mono text-xs text-on-brand-muted">TCK-2026-0042 · Hardware Support</p>
+                    <p className="mt-0.5 font-mono text-xs text-on-brand-muted tabular-nums">TCK-2026-0042 · Hardware Support</p>
                   </div>
                   <span className="rounded-full bg-on-brand/15 px-3 py-1 text-xs font-semibold">Assigned</span>
                 </div>
-                <div className="grid gap-5 py-6 sm:grid-cols-[minmax(0,1fr)_180px]">
+                <div className="grid gap-5 py-6 sm:grid-cols-[minmax(0,1fr)_184px]">
                   <div>
-                    <h2 className="text-2xl font-semibold tracking-[-0.02em]">Workstation powers on but no display</h2>
+                    <h2 className="text-2xl font-semibold tracking-[-0.02em] text-balance">Workstation powers on but no display</h2>
                     <p className="mt-2 text-sm leading-6 text-on-brand-muted">
                       An employee reports a display problem by phone. IT records the request and adds findings and repair notes as work progresses.
                     </p>
                   </div>
                   <div className="rounded-xl bg-surface p-4 text-ink">
                     <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Example equipment</p>
-                    <p className="mt-1 font-mono text-xs font-semibold text-brand">GT-AST-00042</p>
+                    <p className="mt-1 font-mono text-xs font-semibold text-brand tabular-nums">GT-AST-00042</p>
                     <p className="mt-1 text-xs text-ink-muted">Dell OptiPlex 7010 SFF</p>
                     <span className="mt-2 inline-block rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-semibold text-warning">In repair</span>
                   </div>
@@ -218,69 +214,23 @@ export function LandingPage() {
         <section
           id="apps"
           ref={appsReveal.ref}
-          className={`landing-reveal py-16 ${appsReveal.visible ? "is-visible" : ""}`}
+          className={`landing-reveal py-16 sm:py-20 ${appsReveal.visible ? "is-visible" : ""}`}
         >
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-            <div className="mb-10 max-w-2xl">
-              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+            <div className="mb-8 max-w-2xl sm:mb-10">
+              <h2 className="text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
                 Three applications, one set of records
               </h2>
-              <p className="mt-3 text-base text-ink-muted">
+              <p className="mt-3 text-base leading-7 text-ink-muted">
                 Use the web portal for requests and equipment records, Windows for repair work, and Android for on-site equipment checks. Downloads include SHA-256 checksums.
               </p>
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-3">
-              {/* Web Portal Card */}
-              <article className="landing-interactive-card flex flex-col justify-between rounded-2xl border border-line bg-surface p-6">
-                <div>
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-11 items-center justify-center rounded-xl bg-surface-secondary text-brand">
-                      <LifeBuoy className="size-5" aria-hidden="true" />
-                    </span>
-                    <div>
-                      <h3 className="text-lg font-semibold">Web Service Portal</h3>
-                      <p className="text-xs text-ink-muted">Browser · Web Application</p>
-                    </div>
-                  </div>
-                  <p className="mt-4 text-sm leading-6 text-ink-muted">
-                    Submit or record support requests, check their progress, register company equipment, print QR labels, and record customer product service and returns.
-                  </p>
-                </div>
-                <div className="mt-6 border-t border-line pt-4">
-                  <a
-                    href={PORTAL_URL}
-                    className="landing-primary-action inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-hover"
-                  >
-                    Open Web Portal <ExternalLink className="size-4" aria-hidden="true" />
-                  </a>
-                </div>
-              </article>
-
-              {/* Windows & Android Packages */}
-              <div className="space-y-4 lg:col-span-2">
-                <DownloadPanel
-                  icon={MonitorCog}
-                  title="Technician Service Workbench"
-                  platform="Windows"
-                  description="See assigned repair jobs, record checks and actual work done, update component history, assess customer products, and print service reports."
-                  wide={true}
-                  packages={[
-                    { type: "zip", label: "Portable ZIP", artifact: windowsZip },
-                  ]}
-                />
-
-                <DownloadPanel
-                  icon={Smartphone}
-                  title="Goldtech Field"
-                  platform="Android"
-                  description="Scan equipment QR labels, view assigned equipment and its details, and record on-site checks or maintenance observations."
-                  packages={[
-                    { type: "apk", label: "Evaluation APK", artifact: androidApk },
-                  ]}
-                />
-              </div>
-            </div>
+            <ApplicationCarousel
+              portalUrl={PORTAL_URL}
+              windowsZip={windowsZip}
+              androidApk={androidApk}
+            />
           </div>
         </section>
 
@@ -288,14 +238,14 @@ export function LandingPage() {
         <section
           id="workflow"
           ref={workflowReveal.ref}
-          className={`landing-reveal landing-translucent-surface border-y border-line py-16 ${workflowReveal.visible ? "is-visible" : ""}`}
+          className={`landing-reveal landing-translucent-surface border-y border-line py-16 sm:py-20 ${workflowReveal.visible ? "is-visible" : ""}`}
         >
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-            <div className="mb-10 max-w-2xl">
-              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+            <div className="mb-8 max-w-2xl sm:mb-10">
+              <h2 className="text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
                 How everyday IT work is recorded
               </h2>
-              <p className="mt-3 text-base text-ink-muted">
+              <p className="mt-3 text-base leading-7 text-ink-muted">
                 Employees can still ask for help the usual way. IT records requests and work in the system so the next person can see what has been done and what is pending.
               </p>
             </div>
@@ -311,7 +261,7 @@ export function LandingPage() {
                       <span className="flex size-10 items-center justify-center rounded-xl bg-surface-secondary text-brand">
                         <Icon className="size-5" aria-hidden="true" />
                       </span>
-                      <span className="rounded-full bg-gold-soft px-2.5 py-1 font-mono text-xs font-semibold text-gold-ink">
+                      <span className="rounded-full bg-gold-soft px-2.5 py-1 font-mono text-xs font-semibold text-gold-ink tabular-nums">
                         Step {step} · {platform}
                       </span>
                     </div>
@@ -325,20 +275,20 @@ export function LandingPage() {
         </section>
 
         {/* Separate Records for Different Kinds of Work */}
-        <section id="boundaries" className="landing-boundary-surface py-16 text-on-brand">
+        <section id="boundaries" className="landing-boundary-surface py-16 text-on-brand sm:py-20">
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-            <div className="mb-12 max-w-2xl">
-              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+            <div className="mb-10 max-w-2xl sm:mb-12">
+              <h2 className="text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
                 Separate records for different kinds of work
               </h2>
-              <p className="mt-3 text-base text-on-brand-muted">
+              <p className="mt-3 text-base leading-7 text-on-brand-muted">
                 Employee support, company equipment and customer-owned products have distinct records and access permissions.
               </p>
             </div>
 
             <div className="grid gap-6 md:grid-cols-3">
               {RECORD_BOUNDARIES.map(({ icon: Icon, title, detail }) => (
-                <article key={title} className="rounded-2xl border border-on-brand/15 bg-on-brand/5 p-6">
+                <article key={title} className="rounded-2xl border border-on-brand/15 bg-on-brand/6 p-6">
                   <div className="flex items-center gap-3">
                     <span className="flex size-11 items-center justify-center rounded-xl bg-on-brand/10 text-gold">
                       <Icon className="size-5" aria-hidden="true" />
@@ -356,19 +306,19 @@ export function LandingPage() {
         <section
           id="roles"
           ref={rolesReveal.ref}
-          className={`landing-reveal py-16 ${rolesReveal.visible ? "is-visible" : ""}`}
+          className={`landing-reveal py-16 sm:py-20 ${rolesReveal.visible ? "is-visible" : ""}`}
         >
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-            <div className="mb-10 max-w-2xl">
-              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+            <div className="mb-8 max-w-2xl sm:mb-10">
+              <h2 className="text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
                 Who uses the system
               </h2>
-              <p className="mt-3 text-base text-ink-muted">
+              <p className="mt-3 text-base leading-7 text-ink-muted">
                 These are application permissions, not new job positions. Authorized staff may perform more than one role. Paper signatures and purchase approvals remain part of the existing process.
               </p>
             </div>
 
-            <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+            <div className="landing-carousel overflow-x-auto rounded-2xl border border-line bg-surface">
               <table
                 className="w-full min-w-[680px] border-collapse text-left text-sm"
                 aria-label="Application roles and responsibilities"
@@ -401,14 +351,14 @@ export function LandingPage() {
         <section
           id="security"
           ref={securityReveal.ref}
-          className={`landing-reveal landing-translucent-surface border-t border-line py-16 ${securityReveal.visible ? "is-visible" : ""}`}
+          className={`landing-reveal landing-translucent-surface border-t border-line py-16 sm:py-20 ${securityReveal.visible ? "is-visible" : ""}`}
         >
           <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-            <div className="mb-10 max-w-2xl">
-              <h2 className="text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+            <div className="mb-8 max-w-2xl sm:mb-10">
+              <h2 className="text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
                 Access, notes and everyday fit
               </h2>
-              <p className="mt-3 text-base text-ink-muted">
+              <p className="mt-3 text-base leading-7 text-ink-muted">
                 Access is limited to authorized staff and records. Changes are traceable, note-writing help stays human-reviewed, and required paper approvals remain outside the software.
               </p>
             </div>

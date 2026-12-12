@@ -237,7 +237,7 @@ export const UserDirectoryPicker: React.FC<UserDirectoryPickerProps> = ({
             setIsOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          className="w-full rounded-md border border-border-default bg-white pl-8 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring disabled:opacity-60"
+          className="w-full rounded-md border border-border-default bg-surface-pure pl-8 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring disabled:opacity-60"
         />
 
         {isOpen && !disabled && (

@@ -179,7 +179,7 @@ export const AssetList: React.FC = () => {
       )}
 
       {/* Filters and Search Bar */}
-      <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between rounded-xl border border-border-default bg-surface-pure p-3 shadow-2xs">
+      <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between rounded-xl border border-border-default bg-surface-pure p-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-text-secondary" />
           <input
@@ -202,7 +202,7 @@ export const AssetList: React.FC = () => {
             aria-label="Filter assets by condition"
             value={conditionFilter}
             onChange={(e) => setConditionFilter(e.target.value)}
-            className="rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+            className="rounded-md border border-border-default bg-surface-pure px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
           >
             <option value="all">All Conditions</option>
             {conditions.map((cond) => (
@@ -215,7 +215,7 @@ export const AssetList: React.FC = () => {
       </div>
 
       {/* High-Density Data Grid */}
-      <div className="overflow-hidden rounded-xl border border-border-default bg-surface-pure shadow-2xs">
+      <div className="overflow-hidden rounded-xl border border-border-default bg-surface-pure">
         {isLoading && assets.length === 0 ? (
           <div className="py-16 text-center">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-primary border-t-transparent mx-auto" />

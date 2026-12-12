@@ -167,7 +167,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
         <>
           {/* Summary Grid */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
+            <div className="rounded-xl border border-border-default bg-surface-pure p-4">
               <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
                 <span>Open Requests</span>
                 <Clock className="h-3.5 w-3.5 text-brand-primary" />
@@ -178,7 +178,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
               <span className="text-3xs text-text-secondary">Waiting for assignment</span>
             </div>
 
-            <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
+            <div className="rounded-xl border border-border-default bg-surface-pure p-4">
               <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
                 <span>In Progress</span>
                 <AlertTriangle className="h-3.5 w-3.5 text-status-warning" />
@@ -189,7 +189,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
               <span className="text-3xs text-text-secondary">Assigned to a technician</span>
             </div>
 
-            <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
+            <div className="rounded-xl border border-border-default bg-surface-pure p-4">
               <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
                 <span>Resolved</span>
                 <CheckCircle2 className="h-3.5 w-3.5 text-status-success" />
@@ -200,7 +200,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
               <span className="text-3xs text-text-secondary">Waiting for requester confirmation</span>
             </div>
 
-            <div className="rounded-xl border border-border-default bg-surface-pure p-4 shadow-2xs">
+            <div className="rounded-xl border border-border-default bg-surface-pure p-4">
               <div className="flex items-center justify-between text-3xs text-text-secondary font-bold uppercase tracking-wider">
                 <span>Closed</span>
                 <ShieldCheck className="h-3.5 w-3.5 text-text-secondary" />
@@ -213,7 +213,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
           </div>
 
           {/* Channel Breakdown */}
-          <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+          <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
               How Requests Arrived
             </h2>

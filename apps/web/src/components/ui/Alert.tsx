@@ -17,20 +17,20 @@ export const Alert: React.FC<AlertProps> = ({
 }) => {
   const configs = {
     info: {
-      container: "bg-sky-50 border-sky-200 text-sky-900",
-      icon: <Info className="h-5 w-5 text-sky-600 mt-0.5 shrink-0" />,
+      container: "bg-tint-info-bg border-tint-info-border text-tint-info-text",
+      icon: <Info className="h-5 w-5 text-status-info mt-0.5 shrink-0" aria-hidden="true" />,
     },
     success: {
-      container: "bg-emerald-50 border-emerald-200 text-emerald-900",
-      icon: <CheckCircle2 className="h-5 w-5 text-emerald-600 mt-0.5 shrink-0" />,
+      container: "bg-tint-success-bg border-tint-success-border text-tint-success-text",
+      icon: <CheckCircle2 className="h-5 w-5 text-status-success mt-0.5 shrink-0" aria-hidden="true" />,
     },
     warning: {
-      container: "bg-amber-50 border-amber-200 text-amber-900",
-      icon: <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />,
+      container: "bg-tint-warning-bg border-tint-warning-border text-tint-warning-text",
+      icon: <AlertTriangle className="h-5 w-5 text-status-warning mt-0.5 shrink-0" aria-hidden="true" />,
     },
     error: {
-      container: "bg-rose-50 border-rose-200 text-rose-900",
-      icon: <AlertCircle className="h-5 w-5 text-rose-600 mt-0.5 shrink-0" />,
+      container: "bg-tint-danger-bg border-tint-danger-border text-tint-danger-text",
+      icon: <AlertCircle className="h-5 w-5 text-status-danger mt-0.5 shrink-0" aria-hidden="true" />,
     },
   };
 

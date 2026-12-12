@@ -199,8 +199,8 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
 
   if (!ticket) {
     return (
-      <div className="max-w-2xl mx-auto py-12 text-center space-y-3">
-        <AlertCircle className="mx-auto h-8 w-8 text-status-danger" />
+      <div className="max-w-2xl py-12 space-y-3">
+        <AlertCircle className="h-8 w-8 text-status-danger" />
         <h2 className="text-base font-bold text-text-primary">Support Request Not Found</h2>
         <p className="text-xs text-text-secondary">
           {errorMsg || "This support request does not exist or is not accessible to your account."}
@@ -224,7 +224,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
   );
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4">
+    <div className="max-w-5xl space-y-4">
       <div className="flex items-center justify-between">
         <Link
           to="/"
@@ -267,7 +267,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
       )}
 
       {/* Support Request Details Card */}
-      <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+      <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-bold text-brand-primary">{ticket.id}</span>
@@ -370,7 +370,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
       </div>
 
       {/* Reported Problem Section */}
-      <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-2">
+      <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-2">
         <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
           Reported Problem
         </h2>
@@ -426,7 +426,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
                 size="sm"
                 onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/close`)}
                 isLoading={isSubmittingAction}
-                className="gap-1 bg-status-success hover:bg-emerald-700"
+                className="gap-1 bg-status-success-solid hover:bg-status-success-hover"
               >
                 <Check className="h-3 w-3" aria-hidden="true" />
                 <span>Confirm &amp; Close</span>
@@ -437,7 +437,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
       )}
 
       {/* Activity Log */}
-      <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+      <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
           <FileText className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Activity Log</span>

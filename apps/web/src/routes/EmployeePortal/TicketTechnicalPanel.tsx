@@ -82,7 +82,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+        <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             {isLegacyUnverified ? "Findings & Recorded Outcome" : "Findings & Verified Outcome"}
           </h2>
@@ -152,7 +152,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
       )}
 
       {canReadTechnical && canOperateTechnical && (
-        <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+        <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
             Technician Actions
           </h2>
@@ -188,7 +188,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                     placeholder="Record what was checked or tested..."
                     value={worklogText}
                     onChange={(e) => setWorklogText(e.target.value)}
-                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                    className="flex-1 rounded-md border border-border-default bg-canvas px-2.5 py-1 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   />
                   <Button
                     variant="outline"
@@ -224,7 +224,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                     placeholder="Summarize the resolution or outcome..."
                     value={resolutionText}
                     onChange={(e) => setResolutionText(e.target.value)}
-                    className="flex-1 rounded-md border border-border-default px-2.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                    className="flex-1 rounded-md border border-border-default bg-canvas px-2.5 py-1 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   />
                   <Button
                     variant="primary"
@@ -232,7 +232,7 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                     disabled={!resolutionText.trim()}
                     onClick={handleResolveTicket}
                     isLoading={isSubmittingAction}
-                    className="bg-status-success hover:bg-emerald-700"
+                    className="bg-status-success-solid hover:bg-status-success-hover"
                   >
                     Resolve Request
                   </Button>

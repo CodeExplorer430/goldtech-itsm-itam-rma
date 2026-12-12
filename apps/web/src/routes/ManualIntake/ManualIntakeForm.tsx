@@ -55,7 +55,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
 
   if (!canIntake) {
     return (
-      <div className="max-w-xl mx-auto py-12">
+      <div className="max-w-xl py-12">
         <div className="rounded-xl border border-status-warning/30 bg-status-warning/5 p-6 text-center space-y-3">
           <ShieldAlert className="mx-auto h-8 w-8 text-status-warning" />
           <h2 className="text-sm font-bold text-text-primary">Staff Access Required</h2>
@@ -140,7 +140,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4">
+    <div className="max-w-4xl space-y-4">
       <div>
         <div className="flex items-center gap-2">
           <PhoneCall className="h-5 w-5 text-brand-primary" aria-hidden="true" />
@@ -218,7 +218,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
       ) : (
         <form
           onSubmit={handleSubmit}
-          className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-5 sm:p-6 shadow-2xs"
+          className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-5 sm:p-6"
         >
           {/* Channel Selector */}
           <div>
@@ -286,7 +286,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
               placeholder="e.g. Workstation 4 printer keeps jamming"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
@@ -306,7 +306,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
               placeholder="Write what the employee reported and any error message seen..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring font-sans"
+              className="w-full rounded-md border border-border-default bg-canvas p-3 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring font-sans"
             />
           </div>
 
@@ -346,7 +346,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
                     placeholder="e.g. GT-IT-0012"
                     value={equipmentReference}
                     onChange={(e) => setEquipmentReference(e.target.value)}
-                    className="w-full rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                    className="w-full rounded-md border border-border-default bg-surface-pure px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   />
                 </div>
 
@@ -364,7 +364,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
                     placeholder="e.g. Packing Bay 2"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    className="w-full rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                    className="w-full rounded-md border border-border-default bg-surface-pure px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   />
                 </div>
 
@@ -382,7 +382,7 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
                     placeholder="e.g. Warehouse"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
-                    className="w-full rounded-md border border-border-default bg-white px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                    className="w-full rounded-md border border-border-default bg-surface-pure px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
                   />
                 </div>
               </div>

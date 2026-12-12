@@ -231,8 +231,8 @@ export const RmaRelease: React.FC = () => {
 
   if (!caseDto) {
     return (
-      <div className="max-w-md mx-auto py-16 text-center space-y-3">
-        <ShieldCheck className="h-10 w-10 text-status-danger mx-auto" />
+      <div className="max-w-md py-16 space-y-3">
+        <ShieldCheck className="h-10 w-10 text-status-danger" />
         <h2 className="text-base font-bold text-text-primary">Case Not Found or Inaccessible</h2>
         <p className="text-xs text-text-secondary">
           {errorMessage || `No case found with identifier ${id}.`}
@@ -250,7 +250,7 @@ export const RmaRelease: React.FC = () => {
   const canRelease = isServiceStaff && svcCase.status === "Assessed";
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
+    <div className="max-w-6xl space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -317,7 +317,7 @@ export const RmaRelease: React.FC = () => {
         {/* Left 2 Columns: Intake, Assessment, Actions, History */}
         <div className="lg:col-span-2 space-y-4">
           {/* Intake & Product Details */}
-          <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+          <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
               <PackageCheck className="h-3.5 w-3.5" />
               <span>Intake &amp; Customer Product Details</span>
@@ -359,7 +359,7 @@ export const RmaRelease: React.FC = () => {
 
           {/* Supervisor Assignment */}
           {canAssign && (
-            <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3 print:hidden">
+            <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3 print:hidden">
               <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
                 <Wrench className="h-3.5 w-3.5" />
                 <span>Assign Technician</span>
@@ -396,7 +396,7 @@ export const RmaRelease: React.FC = () => {
           )}
 
           {/* Technical Assessment Read-Only Summary */}
-          <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+          <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
               <FileText className="h-3.5 w-3.5" />
               <span>Technical Assessment Summary (Read-Only)</span>

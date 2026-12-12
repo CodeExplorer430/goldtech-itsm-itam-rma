@@ -41,7 +41,7 @@ export const TicketAssignCard: React.FC<TicketAssignCardProps> = ({
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3"
+      className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3"
     >
       <div className="flex items-center gap-1.5 border-b border-border-default pb-2">
         <UserCog className="h-4 w-4 text-brand-primary" aria-hidden="true" />
@@ -80,7 +80,7 @@ export const TicketAssignCard: React.FC<TicketAssignCardProps> = ({
             placeholder="Add context for the assigned technician..."
             value={handoverNote}
             onChange={(e) => setHandoverNote(e.target.value)}
-            className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+            className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
           />
           <p className="text-3xs text-text-secondary mt-1.5">
             Handover notes stay internal to technical staff.

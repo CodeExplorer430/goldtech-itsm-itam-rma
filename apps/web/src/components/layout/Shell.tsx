@@ -1,15 +1,43 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { useAuth } from "../../lib/auth-context";
 import { LoginForm } from "../auth/LoginForm";
 
+export const SIDEBAR_COLLAPSED_STORAGE_KEY = "goldtech-web-sidebar-collapsed";
+
+function readInitialSidebarCollapsed(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 export const Shell: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() =>
+    readInitialSidebarCollapsed()
+  );
   const [slowWarmup, setSlowWarmup] = useState(false);
   const location = useLocation();
+
+  const handleToggleSidebarCollapse = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
+        } catch {
+          // Ignore storage write errors.
+        }
+      }
+      return next;
+    });
+  }, []);
 
   // Close mobile drawer upon navigating
   useEffect(() => {
@@ -61,15 +89,17 @@ export const Shell: React.FC = () => {
         isMobileMenuOpen={mobileMenuOpen}
       />
 
-      <div className="flex flex-1">
+      <div className="flex flex-1 min-w-0">
         <Sidebar
           isOpen={mobileMenuOpen}
           onClose={() => setMobileMenuOpen(false)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={handleToggleSidebarCollapse}
         />
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 p-3 sm:p-5 md:p-6 max-w-7xl mx-auto w-full overflow-x-hidden"
+          className="flex-1 min-w-0 px-4 py-5 sm:px-6 lg:px-8 max-w-[1480px] w-full overflow-x-hidden"
         >
           <div key={location.pathname} className="route-stage-enter">
             <Outlet />

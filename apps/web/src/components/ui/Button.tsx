@@ -5,7 +5,7 @@ export type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "gh
 export type ButtonSize = "sm" | "md" | "lg";
 
 const baseStyles =
-  "inline-flex items-center justify-center font-medium rounded-md transition-[background-color,border-color,color,transform,box-shadow] duration-150 active:scale-[0.985] focus:outline-none focus:ring-2 focus:ring-focus-ring focus:ring-offset-1 disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+  "inline-flex items-center justify-center font-medium rounded-md transition-[background-color,border-color,color,transform,box-shadow] duration-150 active:scale-[0.985] focus:outline-none focus:ring-2 focus:ring-focus-ring focus:ring-offset-1 focus:ring-offset-canvas disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
 
 const sizeStyles: Record<ButtonSize, string> = {
   sm: "px-2.5 py-1 text-xs h-7",
@@ -14,12 +14,12 @@ const sizeStyles: Record<ButtonSize, string> = {
 };
 
 const variantStyles: Record<ButtonVariant, string> = {
-  primary: "bg-brand-primary text-white hover:bg-brand-primary-hover shadow-2xs",
-  secondary: "bg-surface-secondary text-text-primary hover:bg-border-default/60 border border-border-default",
+  primary: "bg-brand-primary text-white hover:bg-brand-primary-hover",
+  secondary: "bg-surface-secondary text-text-primary hover:bg-surface-hover border border-border-default",
   outline: "border border-border-default bg-surface-pure text-text-primary hover:bg-surface-secondary",
-  danger: "bg-status-danger text-white hover:bg-red-700",
+  danger: "bg-status-danger-solid text-white hover:bg-status-danger-hover",
   ghost: "text-text-primary hover:bg-surface-secondary",
-  gold: "bg-[#765a09] text-white hover:bg-[#5a4300]",
+  gold: "bg-brand-gold-solid text-white hover:bg-brand-gold-hover",
 };
 
 export function buttonVariants({

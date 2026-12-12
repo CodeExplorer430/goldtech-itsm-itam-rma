@@ -7,7 +7,9 @@ import {
   PackageCheck,
   BarChart3,
   FilePlus,
-  Clock,
+  QrCode,
+  PanelLeftClose,
+  PanelLeftOpen,
   X,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
@@ -20,11 +22,27 @@ const FOCUSABLE_SELECTOR =
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+}
+
+interface NavItemConfig {
+  to: string;
+  label: string;
+  end?: boolean;
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+}
+
+interface NavSectionConfig {
+  heading: string;
+  items: NavItemConfig[];
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   isOpen = false,
   onClose,
+  collapsed = false,
+  onToggleCollapse,
 }) => {
   const { isSupervisor, isTechnician } = useAuth();
   const canAssistedIntake = isSupervisor || isTechnician;
@@ -113,95 +131,134 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [isOpen]);
 
-  const navItemClass = ({ isActive }: { isActive: boolean }) =>
-    clsx(
-      "group flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-focus-ring",
-      isActive
-        ? "active bg-brand-primary text-white shadow-2xs font-semibold"
-        : "text-text-primary hover:bg-surface-secondary"
-    );
+  const sections: NavSectionConfig[] = [
+    {
+      heading: "Support",
+      items: [
+        { to: "/", label: "Support Requests", end: true, icon: LifeBuoy },
+        { to: "/tickets/new", label: "New Request", icon: FilePlus },
+        ...(canAssistedIntake
+          ? [{ to: "/manual-intake", label: "Record Request", icon: PhoneCall }]
+          : []),
+      ],
+    },
+    {
+      heading: "Company Equipment",
+      items: [
+        { to: "/assets", label: "Equipment List", end: true, icon: HardDrive },
+        { to: "/assets/labels", label: "QR Labels", icon: QrCode },
+      ],
+    },
+    {
+      heading: "Customer Product Service",
+      items: [{ to: "/rma", label: "Customer Cases", end: true, icon: PackageCheck }],
+    },
+    {
+      heading: "Summary",
+      items: [{ to: "/reports", label: "Service Summary", icon: BarChart3 }],
+    },
+  ];
+
+  const getNavItemClass =
+    (isCollapsed: boolean) =>
+    ({ isActive }: { isActive: boolean }) =>
+      clsx(
+        "group flex items-center rounded-md text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-focus-ring",
+        isCollapsed ? "justify-center px-0 py-2.5" : "gap-2.5 px-3 py-2",
+        isActive
+          ? "active bg-brand-primary text-white font-semibold"
+          : "text-text-primary hover:bg-surface-secondary"
+      );
 
   const handleLinkClick = () => {
     onClose?.();
   };
 
-  const navContent = (
-    <nav className="space-y-5 flex-1 overflow-y-auto" aria-label="Portal Navigation">
-      {/* Support Section */}
-      <div>
-        <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-          Support
-        </p>
-        <div className="space-y-0.5">
-          <NavLink to="/" end className={navItemClass} onClick={handleLinkClick}>
-            <LifeBuoy className="h-4 w-4 shrink-0" />
-            <span>Support Requests</span>
-          </NavLink>
-          <NavLink to="/tickets/new" className={navItemClass} onClick={handleLinkClick}>
-            <FilePlus className="h-4 w-4 shrink-0" />
-            <span>New Request</span>
-          </NavLink>
-          {canAssistedIntake && (
-            <NavLink to="/manual-intake" className={navItemClass} onClick={handleLinkClick}>
-              <PhoneCall className="h-4 w-4 shrink-0" />
-              <span>Record Request</span>
-            </NavLink>
+  const renderNavContent = (isCollapsed: boolean) => (
+    <nav
+      className={clsx(
+        "flex-1 overflow-y-auto overflow-x-hidden",
+        isCollapsed ? "space-y-3" : "space-y-5"
+      )}
+      aria-label="Portal Navigation"
+    >
+      {sections.map((section, idx) => (
+        <div key={section.heading}>
+          {isCollapsed ? (
+            idx > 0 && (
+              <div
+                className="mx-2 mb-3 border-t border-border-default"
+                aria-hidden="true"
+              />
+            )
+          ) : (
+            <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5 whitespace-nowrap">
+              {section.heading}
+            </p>
           )}
+          <div className="space-y-0.5">
+            {section.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  title={item.label}
+                  aria-label={item.label}
+                  className={getNavItemClass(isCollapsed)}
+                  onClick={handleLinkClick}
+                >
+                  <Icon
+                    className="h-4 w-4 shrink-0 text-current opacity-85 group-[.active]:opacity-100"
+                    aria-hidden={true}
+                  />
+                  {!isCollapsed && <span className="truncate">{item.label}</span>}
+                </NavLink>
+              );
+            })}
+          </div>
         </div>
-      </div>
-
-      {/* Company Equipment Section */}
-      <div>
-        <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-          Company Equipment
-        </p>
-        <div className="space-y-0.5">
-          <NavLink to="/assets" end className={navItemClass} onClick={handleLinkClick}>
-            <HardDrive className="h-4 w-4 shrink-0 text-current opacity-75 group-[.active]:opacity-100" />
-            <span>Equipment List</span>
-          </NavLink>
-          <NavLink to="/assets/labels" className={navItemClass} onClick={handleLinkClick}>
-            <Clock className="h-4 w-4 shrink-0 text-current opacity-75 group-[.active]:opacity-100" />
-            <span>QR Labels</span>
-          </NavLink>
-        </div>
-      </div>
-
-      {/* Customer Product Service Section */}
-      <div>
-        <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-          Customer Product Service
-        </p>
-        <div className="space-y-0.5">
-          <NavLink to="/rma" end className={navItemClass} onClick={handleLinkClick}>
-            <PackageCheck className="h-4 w-4 shrink-0 text-current opacity-75 group-[.active]:opacity-100" />
-            <span>Customer Cases</span>
-          </NavLink>
-        </div>
-      </div>
-
-      {/* Summary Section */}
-      <div>
-        <p className="px-3 text-3xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-          Summary
-        </p>
-        <div className="space-y-0.5">
-          <NavLink to="/reports" className={navItemClass} onClick={handleLinkClick}>
-            <BarChart3 className="h-4 w-4 shrink-0" />
-            <span>Service Summary</span>
-          </NavLink>
-        </div>
-      </div>
+      ))}
     </nav>
   );
 
   return (
     <>
-      {/* Desktop Static Sidebar */}
-      <aside className="hidden md:flex w-56 border-r border-border-default bg-surface-pure p-3 shrink-0 flex-col justify-between min-h-[calc(100vh-3.5rem)]">
-        {navContent}
-        <div className="pt-3 border-t border-border-default px-2 text-3xs text-text-secondary">
-          <p className="font-semibold text-text-primary">Goldtech Service Portal</p>
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        className={clsx(
+          "hidden md:flex border-r border-border-default bg-surface-pure shrink-0 flex-col justify-between min-h-[calc(100vh-3.5rem)] transition-[width] duration-200",
+          collapsed ? "w-16 p-2" : "w-60 p-3"
+        )}
+      >
+        {renderNavContent(collapsed)}
+
+        <div
+          className={clsx(
+            "pt-3 border-t border-border-default flex items-center gap-2",
+            collapsed ? "justify-center" : "justify-between px-1"
+          )}
+        >
+          {!collapsed && (
+            <p className="text-3xs font-semibold text-text-secondary truncate">
+              Goldtech Service Portal
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-secondary hover:text-text-primary transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
       </aside>
 
@@ -215,7 +272,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           {/* Backdrop */}
           <div
-            className="drawer-backdrop-enter fixed inset-0 bg-text-primary/40 backdrop-blur-2xs"
+            className="drawer-backdrop-enter fixed inset-0 bg-black/50 backdrop-blur-2xs"
             onClick={onClose}
             aria-hidden="true"
           />
@@ -238,7 +295,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              {navContent}
+              {renderNavContent(false)}
             </div>
 
             <div className="pt-3 border-t border-border-default text-3xs text-text-secondary">

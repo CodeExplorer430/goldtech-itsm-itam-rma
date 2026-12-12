@@ -10,12 +10,12 @@ interface BadgeProps {
 export const Badge: React.FC<BadgeProps> = ({ children, variant = "default", className }) => {
   const variantStyles = {
     default: "bg-surface-secondary text-text-primary border-border-default",
-    success: "bg-status-success/10 text-status-success border-status-success/20",
-    warning: "bg-status-warning/10 text-status-warning border-status-warning/20",
-    danger: "bg-status-danger/10 text-status-danger border-status-danger/20",
-    info: "bg-brand-primary/10 text-brand-primary border-brand-primary/20",
-    gold: "bg-brand-gold-soft text-[#765a09] border-brand-gold/40",
-    neutral: "bg-surface-secondary text-text-secondary border-border-default",
+    success: "bg-tint-success-bg text-status-success border-tint-success-border",
+    warning: "bg-tint-warning-bg text-status-warning border-tint-warning-border",
+    danger: "bg-tint-danger-bg text-status-danger border-tint-danger-border",
+    info: "bg-tint-info-bg text-tint-info-text border-tint-info-border",
+    gold: "bg-brand-gold-soft text-brand-gold-text border-brand-gold/40",
+    neutral: "bg-tint-neutral-bg text-tint-neutral-text border-tint-neutral-border",
   };
 
   return (

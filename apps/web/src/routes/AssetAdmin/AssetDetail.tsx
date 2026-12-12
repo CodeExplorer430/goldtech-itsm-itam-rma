@@ -269,8 +269,8 @@ export const AssetDetail: React.FC = () => {
 
   if (!asset) {
     return (
-      <div className="max-w-md mx-auto py-16 text-center space-y-3">
-        <ShieldAlert className="h-10 w-10 text-status-danger mx-auto" />
+      <div className="max-w-md py-16 space-y-3">
+        <ShieldAlert className="h-10 w-10 text-status-danger" />
         <h2 className="text-base font-bold text-text-primary">Equipment Not Found</h2>
         <p className="text-xs text-text-secondary">
           {errorMessage || "No matching equipment record was found."}
@@ -285,7 +285,7 @@ export const AssetDetail: React.FC = () => {
   const validToken = isAssetAdmin && isValidQrToken(asset.qrToken) ? asset.qrToken : null;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
+    <div className="max-w-6xl space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -349,7 +349,7 @@ export const AssetDetail: React.FC = () => {
         {/* Left 2 Columns */}
         <div className="lg:col-span-2 space-y-4">
           {/* Core Asset Specifications */}
-          <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+          <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
               <Cpu className="h-3.5 w-3.5" />
               <span>Hardware Profile &amp; Specifications</span>
@@ -387,7 +387,7 @@ export const AssetDetail: React.FC = () => {
           </div>
 
           {/* Custody & Technician Assignment */}
-          <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-4">
+          <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
               <Building className="h-3.5 w-3.5" />
               <span>Custody &amp; Technician Assignment</span>
