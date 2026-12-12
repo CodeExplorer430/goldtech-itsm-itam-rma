@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from infra.cloud.durable_evidence import canonical, private_file
 from infra.cloud.migration_artifact import validate_migrations
 from infra.cloud.operator_preflight import TARGET
+from infra.cloud.populated_lock import KEEPALIVE_ENV, open_advisory_lock
 from scripts.seed_neon_target import neon_get, resolve
 
 SPEC = importlib.util.spec_from_file_location('neon_rehearsal', Path(__file__).with_name('neon-operations.py'))
@@ -171,23 +172,17 @@ def migrate(image, owner):
     ops.migrate(SimpleNamespace(image=image), owner)
 
 
+DURABLE_ADVISORY_LOCK_ID = 429030432624171311
+
+
 @contextmanager
-def lock(owner):
+def lock(owner, *, exec_sql=None):
     # Session lock spans backup, EF, seed and deploy despite their separate SQL connections.
-    with subprocess.Popen(['psql', '-XqwAt', '-v', 'ON_ERROR_STOP=1'],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          text=True, env=ops.pg_env(owner)) as session:
-        try:
-            session.stdin.write('SELECT pg_try_advisory_lock(429030432624171311);\n')
-            session.stdin.flush()
-            with selectors.DefaultSelector() as selector:
-                selector.register(session.stdout, selectors.EVENT_READ)
-                if not selector.select(timeout=30) or session.stdout.readline().strip() != 't':
-                    raise ValueError('Another durable operation is active or the database lock is unavailable')
-            yield
-        finally:
-            session.terminate()
-            try:
-                session.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                session.kill()
+    with open_advisory_lock(
+        'psql',
+        ops.pg_env(owner) | KEEPALIVE_ENV,
+        DURABLE_ADVISORY_LOCK_ID,
+        exec_sql=exec_sql,
+        unavailable_message='Another durable operation is active or the database lock is unavailable',
+    ) as guard:
+        yield guard

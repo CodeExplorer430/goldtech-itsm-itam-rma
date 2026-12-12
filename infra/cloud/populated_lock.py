@@ -1,0 +1,151 @@
+"""PostgreSQL session advisory lock with libpq TCP keepalives and active liveness checks."""
+from contextlib import contextmanager
+import io
+import selectors
+import subprocess
+
+KEEPALIVE_ENV = {
+    'PGKEEPALIVES': '1',
+    'PGKEEPALIVES_IDLE': '30',
+    'PGKEEPALIVES_INTERVAL': '10',
+    'PGKEEPALIVES_COUNT': '3',
+}
+
+
+def advisory_lock_oid_pair(lock_id):
+    """Split a 64-bit PostgreSQL advisory lock key into pg_locks (classid, objid)."""
+    if type(lock_id) is not int or lock_id < 0 or lock_id >= (1 << 63):
+        raise ValueError('Invalid PostgreSQL advisory lock identifier')
+    return (lock_id >> 32) & 0xFFFFFFFF, lock_id & 0xFFFFFFFF
+
+
+def _read_line_with_timeout(stream, timeout):
+    try:
+        stream.fileno()
+    except (AttributeError, io.UnsupportedOperation, ValueError):
+        return stream.readline()
+    with selectors.DefaultSelector() as selector:
+        selector.register(stream, selectors.EVENT_READ)
+        if not selector.select(timeout=timeout):
+            return None
+        return stream.readline()
+
+
+class AdvisoryLockGuard:
+    """Fail-closed liveness guard for a PostgreSQL session advisory lock.
+
+    Never reconnects after lock loss; callers must abort immediately if assert_held() fails.
+    """
+
+    def __init__(self, session, lock_id, *, backend_pid=None, session_app_name=None,
+                 exec_sql=None, heartbeat_timeout=10):
+        self._session = session
+        self.lock_id = lock_id
+        self.backend_pid = backend_pid
+        self.session_app_name = session_app_name
+        self._exec_sql = exec_sql
+        self._heartbeat_timeout = heartbeat_timeout
+        self._classid, self._objid = advisory_lock_oid_pair(lock_id)
+        self._closed = False
+        self._lost = False
+
+    def mark_closed(self):
+        self._closed = True
+
+    def assert_held(self, *, exec_sql=None):
+        """Verify lock process liveness, TCP responsiveness (SELECT 1), and pg_locks ownership."""
+        if self._closed or self._lost:
+            raise ValueError('Database advisory lock is closed or lost; aborting fail-closed')
+        if self._session.poll() is not None:
+            self._lost = True
+            raise ValueError('Database advisory lock session exited; aborting fail-closed')
+        query = (
+            'SELECT CASE WHEN (SELECT 1) = 1 AND EXISTS ('
+            'SELECT 1 FROM pg_locks '
+            "WHERE locktype = 'advisory' "
+            'AND pid = pg_backend_pid() '
+            'AND granted '
+            'AND objsubid = 1 '
+            f'AND classid = {self._classid}::oid '
+            f'AND objid = {self._objid}::oid'
+            ") THEN 't' ELSE 'f' END;\n"
+        )
+        try:
+            self._session.stdin.write(query)
+            self._session.stdin.flush()
+            line = _read_line_with_timeout(self._session.stdout, self._heartbeat_timeout)
+        except (BrokenPipeError, OSError, ValueError):
+            self._lost = True
+            raise ValueError('Database advisory lock connection failed; aborting fail-closed') from None
+        if line is None or line.strip() != 't' or self._session.poll() is not None:
+            self._lost = True
+            raise ValueError('Database advisory lock lost or pg_locks ownership missing; aborting fail-closed')
+        checker = exec_sql if exec_sql is not None else self._exec_sql
+        if checker is not None and self.backend_pid is not None:
+            if type(self.backend_pid) is not int or self.backend_pid < 1:
+                self._lost = True
+                raise ValueError('Invalid advisory lock backend PID')
+            owner_check = checker(
+                'SELECT EXISTS ('
+                'SELECT 1 FROM pg_locks '
+                "WHERE locktype = 'advisory' "
+                f'AND pid = {self.backend_pid} '
+                'AND granted '
+                'AND objsubid = 1 '
+                f'AND classid = {self._classid}::oid '
+                f'AND objid = {self._objid}::oid'
+                ');'
+            )
+            if str(owner_check).strip() != 't':
+                self._lost = True
+                raise ValueError('Database advisory lock missing from pg_locks; aborting fail-closed')
+        return True
+
+
+@contextmanager
+def open_advisory_lock(psql_bin, env, lock_id, *, session_app_name=None, exec_sql=None,
+                       acquire_timeout=30, heartbeat_timeout=10,
+                       unavailable_message='Database advisory lock is unavailable'):
+    """Acquire a PostgreSQL session advisory lock with TCP keepalives and yield an AdvisoryLockGuard."""
+    advisory_lock_oid_pair(lock_id)
+    lock_env = dict(env) | KEEPALIVE_ENV
+    if session_app_name is not None:
+        lock_env['PGAPPNAME'] = session_app_name
+    with subprocess.Popen(
+        [psql_bin, '-XqwAt', '-v', 'ON_ERROR_STOP=1'],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, env=lock_env,
+    ) as session:
+        guard = None
+        try:
+            session.stdin.write(
+                f"SELECT pg_try_advisory_lock({lock_id})::text || '|' || pg_backend_pid()::text;\n"
+            )
+            session.stdin.flush()
+            raw = _read_line_with_timeout(session.stdout, acquire_timeout)
+            if raw is None:
+                raise ValueError(unavailable_message)
+            text = raw.strip()
+            if '|' in text:
+                locked, pid_str = text.split('|', 1)
+                if locked != 't' or not pid_str.isdigit():
+                    raise ValueError(unavailable_message)
+                backend_pid = int(pid_str)
+            elif text == 't':
+                backend_pid = None
+            else:
+                raise ValueError(unavailable_message)
+            guard = AdvisoryLockGuard(
+                session, lock_id, backend_pid=backend_pid,
+                session_app_name=session_app_name, exec_sql=exec_sql,
+                heartbeat_timeout=heartbeat_timeout,
+            )
+            yield guard
+        finally:
+            if guard is not None:
+                guard.mark_closed()
+            session.terminate()
+            try:
+                session.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                session.kill()

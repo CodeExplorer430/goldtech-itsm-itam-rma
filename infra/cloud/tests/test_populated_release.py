@@ -61,10 +61,11 @@ class FakeRender:
     def deploy(self, service_id, image, settings, ledger, phase):
         if self.fail_deploy:
             raise ValueError('Simulated Render deployment failure')
-        self.image = image
-        self.env = dict(settings)
-        self.suspended = 'not_suspended'
-        self.deploy_id = {'populated': 'dep-new999', 'recovery': 'dep-rec999', 'release': 'dep-rel999'}.get(phase, 'dep-999')
+        self.image, self.env, self.suspended = image, dict(settings), 'not_suspended'
+        self.deploy_id = {
+            'populated-closed': 'dep-closed999', 'populated': 'dep-new999',
+            'recovery-closed': 'dep-recclosed999', 'recovery': 'dep-rec999', 'release': 'dep-rel999',
+        }.get(phase, 'dep-999')
         return self.deploy_id
 
 
@@ -80,23 +81,17 @@ class FakeDatabase:
 
     def exec_sql(self, query):
         if 'ALTER ROLE goldtech_runtime NOLOGIN' in query:
-            self.runtime_can_login = False
-            self.runtime_has_connect = False
-            self.public_has_connect = False
+            self.runtime_can_login = self.runtime_has_connect = self.public_has_connect = False
             return ''
         if 'ALTER ROLE goldtech_runtime LOGIN' in query:
-            self.runtime_can_login = True
-            self.runtime_has_connect = True
+            self.runtime_can_login = self.runtime_has_connect = True
             self.public_has_connect = False
             return ''
         if 'runtime_can_login' in query:
             return json.dumps({
-                'runtime_can_login': self.runtime_can_login,
-                'runtime_has_connect': self.runtime_has_connect,
-                'public_has_connect': self.public_has_connect,
-                'non_operator_sessions': self.non_operator_sessions,
-                'prepared_xacts': 0,
-                'unexpected_login_connectors': 0,
+                'runtime_can_login': self.runtime_can_login, 'runtime_has_connect': self.runtime_has_connect,
+                'public_has_connect': self.public_has_connect, 'non_operator_sessions': self.non_operator_sessions,
+                'prepared_xacts': 0, 'unexpected_login_connectors': 0,
             })
         if 'pg_attribute' in query:
             return json.dumps([
@@ -306,15 +301,16 @@ class PopulatedReleaseTests(unittest.TestCase):
         self.assertEqual([self.missing_migration], mg['applied_migrations'])
         self.assertEqual('suspended', self.render.suspended)
 
+        ok_smoke = make_rehearsal_smoke(self.render)
         dp = release.cmd_deploy(
             self.ledger, self.manifest, self.commitment, self.contract,
             render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
+            smoke_factory=ok_smoke,
         )
         self.assertEqual('dep-new999', dp['deploy_id'])
+        self.assertEqual('dep-closed999', dp['closed_deploy_id'])
         self.assertEqual('canary', self.ledger.read('barrier')['state'])
         self.assertEqual('canary', self.render.env['MaintenanceBarrier__Mode'])
-
-        ok_smoke = make_rehearsal_smoke(self.render)
 
         vf = release.cmd_verify(
             self.ledger, self.manifest, self.commitment, self.contract,
@@ -370,11 +366,13 @@ class PopulatedReleaseTests(unittest.TestCase):
         )
 
         # 2. Deployment failure re-engages barrier
+        ok_smoke = make_rehearsal_smoke(self.render)
         self.render.fail_deploy = True
         with self.assertRaises(ValueError):
             release.cmd_deploy(
                 self.ledger, self.manifest, self.commitment, self.contract,
                 render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
+                smoke_factory=ok_smoke,
             )
         self.assertEqual('engaged', self.ledger.read('barrier')['state'])
         self.assertEqual('suspended', self.render.suspended)
@@ -385,12 +383,13 @@ class PopulatedReleaseTests(unittest.TestCase):
         release.cmd_deploy(
             self.ledger, self.manifest, self.commitment, self.contract,
             render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
+            smoke_factory=ok_smoke,
         )
 
         # 3. Acceptance failure re-engages barrier and blocks complete
         class FailingSmoke:
             def __init__(self, origin): pass
-            def wait_ready(self): raise ValueError('Readiness probe 503')
+            def wait_ready(self, **kwargs): raise ValueError('Readiness probe 503')
 
         with self.assertRaises(ValueError):
             release.cmd_verify(
@@ -468,30 +467,32 @@ class PopulatedReleaseTests(unittest.TestCase):
             release.validate_scan_file(bad_scan, hashlib.sha256(raw).hexdigest())
 
     def test_deploy_under_barrier_patches_nested_image_and_optional_credential(self):
-        class ApiRender(FakeRender):
-            def __init__(self, manifest, host, cred):
-                super().__init__(manifest, host)
-                self.suspended, self.cred, self.patches = 'suspended', cred, []
-            def service(self, service_id):
-                svc, origin = super().service(service_id)
-                if self.cred is not None:
-                    svc['registryCredential'] = self.cred
-                return svc, origin
-            def api(self, path, data=None, method=None):
-                if method == 'PUT' and path.endswith('/env-vars'):
-                    self.env = {item['key']: item['value'] for item in data}
-                elif method == 'PATCH':
-                    self.patches.append((path, data))
-                    self.image = data['image']['imagePath']
-        exp = '2026-12-12T07:00:00+00:00'
-        for cred, expected_img in (
+        from infra.cloud.tests._stateful_render_sim import StatefulRenderSimulator, TrackedDatabase
+
+        for idx, (cred, expected_img) in enumerate((
             ({'id': 'rgc-example123'}, {'imagePath': self.candidate_image, 'registryCredentialId': 'rgc-example123'}),
             (None, {'imagePath': self.candidate_image}),
-        ):
-            r = ApiRender(self.manifest, self.host, cred)
-            release._deploy_under_barrier(r, self.db.exec_sql, self.contract, self.manifest,
-                                          self.candidate_image, self.ledger, 'populated', canary_expires_at=exp)
-            self.assertEqual([(f"/services/{self.manifest['service']}", {'image': expected_img})], r.patches)
+        )):
+            timeline, patches = [], []
+            sim = StatefulRenderSimulator(self.manifest, self.host, TrackedDatabase(self.expected_migrations, timeline), timeline)
+            sim.suspended = 'suspended'
+            orig_api = sim.api
+            def wrapped_api(path, data=None, method=None, _o=orig_api, _c=cred, _p=patches):
+                if path == f"/services/{self.manifest['service']}" and method is None:
+                    svc = _o(path, data, method)
+                    svc.pop('registryCredential', None) if _c is None else svc.__setitem__('registryCredential', _c)
+                    return svc
+                if method == 'PATCH':
+                    _p.append((path, data))
+                return _o(path, data, method)
+            sim.api = wrapped_api
+            dep_id = sim.deploy(
+                self.manifest['service'], self.candidate_image,
+                sim.configured_env | barrier.barrier_env_vars(self.contract, 'closed', '2026-12-12T07:00:00+00:00'),
+                self.ledger, f'patchtest-{idx}',
+            )
+            self.assertTrue(dep_id.startswith('dep-sim'))
+            self.assertEqual([(f"/services/{self.manifest['service']}", {'image': expected_img})], patches)
 
 
 if __name__ == '__main__':

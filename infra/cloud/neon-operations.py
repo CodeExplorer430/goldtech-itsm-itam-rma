@@ -212,21 +212,73 @@ def backup_restore(config, archive, passphrase, *, verify_data=False):
     return hashlib.sha256(archive.read_bytes()).hexdigest()
 
 
+def _terminate_migration_backend(config, mig_app_name):
+    require(re.fullmatch(r'goldtech-mig-[0-9a-f]{32}', mig_app_name), 'Invalid migration application_name')
+    sql(config, f"""
+        SELECT pg_terminate_backend(pid, 5000)
+        FROM pg_stat_activity
+        WHERE datname = '{DATABASE}'
+          AND pid <> pg_backend_pid()
+          AND usename = '{OWNER}'
+          AND application_name = '{mig_app_name}';
+    """, "Terminate timed-out rehearsal migration backend")
+
+
 def migrate(args, config):
+    nonce = secrets.token_hex(16)
+    container_name = "goldtech-mig-" + nonce
+    mig_app_name = container_name
     escaped = {k: '"' + v.replace('"', '""') + '"' for k, v in config.items()}
     conn = (f'Host={escaped["PGHOST"]};Database={DATABASE};Username={OWNER};'
-            f'Password={escaped["PGPASSWORD"]};SSL Mode=VerifyFull;Channel Binding=Require;'
+            f'Password={escaped["PGPASSWORD"]};Application Name={mig_app_name};'
+            'SSL Mode=VerifyFull;Channel Binding=Require;'
             'GSS Encryption Mode=Disable;Include Error Detail=false')
     env = pg_env({}) | {"ConnectionStrings__Database": conn, "StagingRuntimeRole": "true"}
-    if args.image:
-        require(re.fullmatch(r"[a-z0-9./_-]+@sha256:[a-f0-9]{64}", args.image),
-                "Expected an immutable migration image reference")
-        command = ["docker", "run", "--rm", "--entrypoint", "dotnet",
-                   "-e", "ConnectionStrings__Database", "-e", "StagingRuntimeRole",
-                   args.image, "Goldtech.Api.dll", "--migrate"]
-    else:
-        command = ["dotnet", str(args.dll.resolve()), "--migrate"]
-    run(command, "EF migration and runtime grants", env=env)
+    if not args.image:
+        run(["dotnet", str(args.dll.resolve()), "--migrate"], "EF migration and runtime grants", env=env)
+        return
+    require(re.fullmatch(r"[a-z0-9./_-]+@sha256:[a-f0-9]{64}", args.image),
+            "Expected an immutable migration image reference")
+    label = "goldtech.migration-run"
+    container_id = None
+    failed_or_interrupted = False
+    try:
+        created = run(
+            ["docker", "create", "--name", container_name,
+             "--label", "goldtech.operation=neon-rehearsal-migrate",
+             "--label", f"{label}={nonce}",
+             "--entrypoint", "dotnet",
+             "-e", "ConnectionStrings__Database", "-e", "StagingRuntimeRole",
+             args.image, "Goldtech.Api.dll", "--migrate"],
+            "Create EF migration container", env=env, timeout=60,
+        ).decode("ascii").strip()
+        require(re.fullmatch(r"[0-9a-f]{64}", created), "Migration container returned an invalid ID")
+        container_id = created
+        run(["docker", "start", "-a", container_id], "EF migration and runtime grants", env=env, timeout=300)
+    except BaseException:
+        failed_or_interrupted = True
+        raise
+    finally:
+        target = container_id
+        if target is None:
+            try:
+                matches = run(
+                    ["docker", "ps", "-aq", "--no-trunc", "--filter", f"label={label}={nonce}"],
+                    "Find migration container", env=env, timeout=30,
+                ).decode("ascii").splitlines()
+                if len(matches) == 1 and re.fullmatch(r"[0-9a-f]{64}", matches[0]):
+                    target = matches[0]
+            except RehearsalError:
+                pass
+        try:
+            run(["docker", "rm", "-fv", target or container_name], "Migration container cleanup", env=env, timeout=60)
+        except RehearsalError:
+            pass
+        if failed_or_interrupted:
+            try:
+                _terminate_migration_backend(config, mig_app_name)
+            except RehearsalError:
+                pass
 
 
 def runtime_assertions(runtime):

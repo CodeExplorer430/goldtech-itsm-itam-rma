@@ -3,148 +3,62 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
-from pathlib import Path
 import re
-import selectors
-import subprocess
 
 from infra.cloud import populated_backup as backup
-from infra.cloud.durable_evidence import canonical
-from infra.cloud.migration_artifact import unique_fields
-from infra.cloud.populated_preflight import target_digest, validate_manifest
-from infra.cloud.populated_recovery import verify_open_edge
-from infra.cloud.render_release import Smoke
+from infra.cloud.populated_barrier_contract import (
+    ALLOWED_OPERATIONS,
+    CONTRACT_FIELDS,
+    CONTRACT_PREFIX,
+    DATABASE,
+    OWNER,
+    RUNTIME,
+    _bind_contract,
+    _parse_instant,
+    barrier_env_vars,
+    contract_digest,
+    read_contract,
+    strip_barrier_env_vars,
+    validate_canary_request,
+    validate_contract,
+)
+from infra.cloud.populated_lock import AdvisoryLockGuard, KEEPALIVE_ENV, open_advisory_lock
+from infra.cloud.populated_recovery import (
+    terminate_migration_backend,
+    verify_canary_edge,
+    verify_closed_edge,
+    verify_open_edge,
+)
+from infra.cloud.render_release import Smoke, validate_deploy
 
-CONTRACT_PREFIX = b'goldtech-populated-barrier-v1\0'
 POPULATED_ADVISORY_LOCK_ID = 738192045618293041
-DATABASE = 'goldtech_synthetic'
-OWNER = 'goldtech_synthetic_owner'
-RUNTIME = 'goldtech_runtime'
-ALLOWED_OPERATIONS = frozenset({
-    'read_ticket', 'record_work_log', 'verify_diagnosis', 'read_asset', 'read_rma',
-})
 EXPECTED_ADMIN_ROLES = (
     OWNER, 'postgres', 'cloud_admin', 'neon_superuser', 'neon_service', 'neon_monitoring',
 )
-CONTRACT_FIELDS = frozenset({
-    'version', 'target_sha256', 'service_id', 'database', 'owner_role', 'runtime_role',
-    'max_duration_seconds', 'canary_accounts', 'canary_ticket_ids', 'allowed_canary_operations',
-    'deny_ordinary_login', 'deny_unrelated_writes', 'rbac_csrf_enforced', 'fail_closed_on_expiry',
-})
-_UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-_EMAIL_RE = re.compile(r'^[a-z0-9._-]+@goldtech\.example$')
 _APP_NAME_RE = re.compile(r'^goldtech-populated-[0-9a-f]{32}$')
+
+
+class ContainmentError(ValueError):
+    """Critical operator error raised when fail-closed barrier containment fails."""
+
+    def __init__(self, message, *, root_error=None, containment_outcome=None):
+        super().__init__(message)
+        self.root_error = root_error
+        self.containment_outcome = containment_outcome
 
 
 def _utc(value=None):
     return value or datetime.now(timezone.utc)
 
 
-def _parse_instant(value):
-    if not isinstance(value, str):
-        raise ValueError('Barrier timestamp missing')
-    try:
-        instant = datetime.fromisoformat(value.replace('Z', '+00:00'))
-    except ValueError:
-        raise ValueError('Invalid barrier timestamp') from None
-    if instant.tzinfo is None:
-        raise ValueError('Barrier timestamp must include timezone')
-    return instant
-
-
-def validate_contract(contract):
-    """Validate and return the deterministic SHA-256 digest of a barrier contract."""
-    if not isinstance(contract, dict) or set(contract) != CONTRACT_FIELDS:
-        raise ValueError('Require the exact maintenance barrier contract fields')
-    if (type(contract['version']) is not int or contract['version'] != 1
-            or not isinstance(contract['target_sha256'], str)
-            or not re.fullmatch(r'[0-9a-f]{64}', contract['target_sha256'])
-            or not isinstance(contract['service_id'], str)
-            or not re.fullmatch(r'srv-[a-z0-9]+', contract['service_id'])
-            or contract['database'] != DATABASE
-            or contract['owner_role'] != OWNER
-            or contract['runtime_role'] != RUNTIME
-            or type(contract['max_duration_seconds']) is not int
-            or not 60 <= contract['max_duration_seconds'] <= 14400
-            or contract['deny_ordinary_login'] is not True
-            or contract['deny_unrelated_writes'] is not True
-            or contract['rbac_csrf_enforced'] is not True
-            or contract['fail_closed_on_expiry'] is not True):
-        raise ValueError('Invalid maintenance barrier contract')
-    accounts = contract['canary_accounts']
-    tickets = contract['canary_ticket_ids']
-    ops = contract['allowed_canary_operations']
-    if (not isinstance(accounts, list) or not accounts or accounts != sorted(set(accounts))
-            or any(not isinstance(a, str) or not _EMAIL_RE.fullmatch(a) for a in accounts)
-            or not isinstance(tickets, list) or not tickets or tickets != sorted(set(tickets))
-            or any(not isinstance(t, str) or not _UUID_RE.fullmatch(t) for t in tickets)
-            or not isinstance(ops, list) or not ops or ops != sorted(set(ops))
-            or any(not isinstance(op, str) or op not in ALLOWED_OPERATIONS for op in ops)):
-        raise ValueError('Invalid scoped canary policy in maintenance barrier contract')
-    return hashlib.sha256(CONTRACT_PREFIX + canonical(contract)).hexdigest()
-
-
-def contract_digest(contract):
-    return validate_contract(contract)
-
-
-def read_contract(path):
-    with backup.open_private_input(Path(path)) as file:
-        raw = file.read(65537)
-    if len(raw) > 65536:
-        raise ValueError('Barrier contract is too large')
-    contract = json.loads(raw, object_pairs_hook=unique_fields)
-    return contract, validate_contract(contract)
-
-
-def barrier_env_vars(contract, mode, expires_at):
-    """Build exact Render environment variables for server-side MaintenanceBarrierMiddleware."""
-    validate_contract(contract)
-    _parse_instant(expires_at)
-    if mode == 'closed':
-        return {
-            'MaintenanceBarrier__Mode': 'closed',
-            'MaintenanceBarrier__ExpiresAt': expires_at,
-        }
-    if mode == 'canary':
-        return {
-            'MaintenanceBarrier__Mode': 'canary',
-            'MaintenanceBarrier__ExpiresAt': expires_at,
-            'MaintenanceBarrier__CanaryAccounts': ','.join(contract['canary_accounts']),
-            'MaintenanceBarrier__CanaryTicketIds': ','.join(contract['canary_ticket_ids']),
-            'MaintenanceBarrier__AllowedOperations': ','.join(contract['allowed_canary_operations']),
-        }
-    raise ValueError('Unsupported server-side maintenance barrier mode')
-
-
-def strip_barrier_env_vars(environment):
-    return {
-        k: v for k, v in environment.items()
-        if not k.replace('__', ':').casefold().startswith('maintenancebarrier:')
-    }
-
-
-def _apply_render_env(render, service_id, settings):
-    if hasattr(render, 'api'):
-        render.api(
-            f'/services/{service_id}/env-vars',
-            [{'key': k, 'value': v} for k, v in settings.items()],
-            method='PUT',
-        )
-        if render.environment(service_id) != settings:
-            raise ValueError('Render environment update did not match expected barrier state')
-    elif hasattr(render, 'set_environment'):
-        render.set_environment(service_id, settings)
-
-
-def _bind_contract(contract, manifest):
-    validate_manifest(manifest)
-    digest = validate_contract(contract)
-    if (digest != manifest['barrier_contract_sha256']
-            or contract['target_sha256'] != target_digest(manifest)
-            or contract['service_id'] != manifest['service']):
-        raise ValueError('Maintenance barrier contract does not match the approved release')
-    return digest
+def _sanitize_error(error):
+    if error is None:
+        return None
+    if isinstance(error, ContainmentError) and error.root_error is not None:
+        error = error.root_error
+    if isinstance(error, ValueError):
+        return f'{type(error).__name__}: {error}'
+    return type(error).__name__
 
 
 def _inspect_db_barrier(exec_sql, *, session_app_name=None, allow_runtime_connect=False):
@@ -189,7 +103,9 @@ def _inspect_db_barrier(exec_sql, *, session_app_name=None, allow_runtime_connec
     return state
 
 
-def _enforce_db_lock(exec_sql, *, session_app_name=None):
+def _enforce_db_lock(exec_sql, *, session_app_name=None, migration_app_name=None):
+    if migration_app_name is not None:
+        terminate_migration_backend(exec_sql, migration_app_name)
     exec_sql(f"""
         REVOKE CONNECT, TEMPORARY ON DATABASE {DATABASE} FROM PUBLIC;
         REVOKE CONNECT, TEMPORARY ON DATABASE {DATABASE} FROM {RUNTIME};
@@ -223,58 +139,148 @@ def _enable_runtime_db(exec_sql, *, session_app_name=None):
 
 
 @contextmanager
-def db_advisory_lock(owner_env, *, session_app_name):
-    """Hold a distinct PostgreSQL session advisory lock across an incremental operator run."""
+def db_advisory_lock(owner_env, *, session_app_name, exec_sql=None):
+    """Hold a distinct PostgreSQL session advisory lock with keepalives and liveness checks."""
     if not isinstance(session_app_name, str) or not _APP_NAME_RE.fullmatch(session_app_name):
         raise ValueError('Invalid operator session application_name nonce')
     binaries = backup._postgres_tools()
     env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'} | owner_env | {
         'PGCONNECT_TIMEOUT': owner_env.get('PGCONNECT_TIMEOUT', '20'),
         'PGAPPNAME': session_app_name,
-    }
-    with subprocess.Popen(
-        [binaries['psql'], '-XqwAt', '-v', 'ON_ERROR_STOP=1'],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        text=True, env=env,
-    ) as session:
-        try:
-            session.stdin.write(f'SELECT pg_try_advisory_lock({POPULATED_ADVISORY_LOCK_ID});\n')
-            session.stdin.flush()
-            with selectors.DefaultSelector() as selector:
-                selector.register(session.stdout, selectors.EVENT_READ)
-                if not selector.select(timeout=30) or session.stdout.readline().strip() != 't':
-                    raise ValueError('Another populated operator run holds the database advisory lock')
-            yield
-        finally:
-            session.terminate()
-            try:
-                session.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                session.kill()
+    } | KEEPALIVE_ENV
+    with open_advisory_lock(
+        binaries['psql'], env, POPULATED_ADVISORY_LOCK_ID,
+        session_app_name=session_app_name, exec_sql=exec_sql,
+        unavailable_message='Another populated operator run holds the database advisory lock',
+    ) as guard:
+        yield guard
 
 
-def engage_barrier(ledger, render, exec_sql, contract, manifest, *, now=None, session_app_name=None):
-    """Lock DB runtime FIRST, then suspend Render, and record signed barrier state."""
-    digest = _bind_contract(contract, manifest)
-    instant = _utc(now)
-    service_id = manifest['service']
-    db_state = _enforce_db_lock(exec_sql, session_app_name=session_app_name)
-    render.set_suspended(service_id, True)
-    service, _ = render.service(service_id)
-    if service.get('suspended') != 'suspended':
-        raise ValueError('Render service is not suspended for maintenance barrier')
-    expires = instant + timedelta(seconds=contract['max_duration_seconds'])
+def _prior_barrier_window(ledger, digest, contract, service_id, instant):
+    try:
+        prior = ledger.read('barrier')
+        if (prior.get('contract_sha256') == digest
+                and prior.get('target_sha256') == contract['target_sha256']
+                and prior.get('service_id') == service_id
+                and 'engaged_at' in prior and 'expires_at' in prior):
+            return prior['engaged_at'], prior['expires_at']
+    except (FileNotFoundError, ValueError):
+        pass
+    return instant.isoformat(), (instant + timedelta(seconds=contract['max_duration_seconds'])).isoformat()
+
+
+def _write_containment_record(ledger, digest, contract, service_id, engaged_at, expires_at, instant, *,
+                              state, outcome, reason, root_error, db_state, db_err, suspend_err):
+    db_lock_ok = db_err is None
+    render_suspend_ok = suspend_err is None
     record = {
-        'state': 'engaged',
+        'state': state,
         'contract_sha256': digest,
         'target_sha256': contract['target_sha256'],
         'service_id': service_id,
-        'engaged_at': instant.isoformat(),
-        'expires_at': expires.isoformat(),
-        'render_suspended': True,
-        'runtime_blocked': True,
-        'active_non_operator_sessions': db_state['non_operator_sessions'],
+        'engaged_at': engaged_at,
+        'expires_at': expires_at,
+        'render_suspended': render_suspend_ok,
+        'runtime_blocked': db_lock_ok,
+        'db_lock_ok': db_lock_ok,
+        'render_suspend_ok': render_suspend_ok,
+        'active_non_operator_sessions': db_state['non_operator_sessions'] if db_state else None,
         'canary_mode': False,
+        'reengaged_reason': str(reason),
+        'root_error': _sanitize_error(root_error),
+        'containment_outcome': outcome,
+        'db_lock_error': _sanitize_error(db_err),
+        'render_suspend_error': _sanitize_error(suspend_err),
+        'faulted_at': instant.isoformat(),
+    }
+    ledger.write('barrier', record)
+    return record
+
+
+def contain_fault(ledger, render, exec_sql, contract, manifest, *, reason, root_error=None,
+                  now=None, session_app_name=None, migration_app_name=None,
+                  contained_state='faulted'):
+    """Attempt fail-closed DB lock + Render suspend, persist explicit ledger state, never swallow failures."""
+    digest = _bind_contract(contract, manifest)
+    instant = _utc(now)
+    service_id = manifest['service']
+    db_state, db_err, suspend_err = None, None, None
+    try:
+        db_state = _enforce_db_lock(
+            exec_sql, session_app_name=session_app_name, migration_app_name=migration_app_name,
+        )
+    except Exception as exc:
+        db_err = exc
+    try:
+        render.set_suspended(service_id, True)
+        service, _ = render.service(service_id)
+        if service.get('suspended') != 'suspended':
+            raise ValueError('Render service failed to reach suspended state during containment')
+    except Exception as exc:
+        suspend_err = exc
+    if db_err is None and suspend_err is None:
+        state, outcome = contained_state, 'contained'
+    elif db_err is not None and suspend_err is not None:
+        state, outcome = 'containment_failed', 'db_lock_and_render_suspend_failed'
+    elif suspend_err is not None:
+        state, outcome = 'containment_failed', 'render_suspend_failed'
+    else:
+        state, outcome = 'containment_failed', 'db_lock_failed'
+    engaged_at, expires_at = _prior_barrier_window(ledger, digest, contract, service_id, instant)
+    record = _write_containment_record(
+        ledger, digest, contract, service_id, engaged_at, expires_at, instant,
+        state=state, outcome=outcome, reason=reason, root_error=root_error,
+        db_state=db_state, db_err=db_err, suspend_err=suspend_err,
+    )
+    if state == 'containment_failed':
+        raise ContainmentError(
+            f'CRITICAL: Maintenance barrier containment failed ({outcome}) during {reason}',
+            root_error=root_error, containment_outcome=outcome,
+        ) from (suspend_err or db_err)
+    return record
+
+
+def _assert_live_deploy_digest(render, service_id, deploy_id, image):
+    if not hasattr(render, 'current'):
+        return
+    live = [item for item in render.current(service_id) if item.get('status') == 'live']
+    if len(live) != 1:
+        raise ValueError('Expected exactly one live Render deployment for barrier transition')
+    validate_deploy(live[0], deploy_id, image)
+
+
+def engage_barrier(ledger, render, exec_sql, contract, manifest, *, now=None,
+                   session_app_name=None, lock_guard=None):
+    """Lock DB runtime FIRST, then suspend Render, and record signed barrier state."""
+    digest = _bind_contract(contract, manifest)
+    if lock_guard is not None:
+        lock_guard.assert_held()
+    instant = _utc(now)
+    service_id = manifest['service']
+    db_state = _enforce_db_lock(exec_sql, session_app_name=session_app_name)
+    expires = instant + timedelta(seconds=contract['max_duration_seconds'])
+    try:
+        render.set_suspended(service_id, True)
+        service, _ = render.service(service_id)
+        if service.get('suspended') != 'suspended':
+            raise ValueError('Render service is not suspended for maintenance barrier')
+    except Exception as exc:
+        _write_containment_record(
+            ledger, digest, contract, service_id, instant.isoformat(), expires.isoformat(), instant,
+            state='containment_failed', outcome='render_suspend_failed',
+            reason='engage_barrier_suspend_failed', root_error=exc,
+            db_state=db_state, db_err=None, suspend_err=exc,
+        )
+        raise ContainmentError(
+            'CRITICAL: DB locked but Render service suspension failed while engaging barrier',
+            root_error=exc, containment_outcome='render_suspend_failed',
+        ) from exc
+    record = {
+        'state': 'engaged', 'contract_sha256': digest,
+        'target_sha256': contract['target_sha256'], 'service_id': service_id,
+        'engaged_at': instant.isoformat(), 'expires_at': expires.isoformat(),
+        'render_suspended': True, 'runtime_blocked': True,
+        'active_non_operator_sessions': db_state['non_operator_sessions'], 'canary_mode': False,
     }
     ledger.write('barrier', record)
     return record
@@ -282,7 +288,7 @@ def engage_barrier(ledger, render, exec_sql, contract, manifest, *, now=None, se
 
 def verify_barrier(ledger, render, exec_sql, contract, manifest, *,
                    allow_canary=False, now=None, session_app_name=None):
-    """Fail closed if the maintenance barrier is missing, expired, tampered, or lost live."""
+    """Fail closed if the maintenance barrier is missing, expired, tampered, faulted, or lost live."""
     digest = _bind_contract(contract, manifest)
     instant = _utc(now)
     try:
@@ -301,7 +307,7 @@ def verify_barrier(ledger, render, exec_sql, contract, manifest, *,
     db_state = _inspect_db_barrier(exec_sql, session_app_name=session_app_name, allow_runtime_connect=allow_canary)
     if not allow_canary:
         if state != 'engaged':
-            raise ValueError('Maintenance barrier is not in engaged state')
+            raise ValueError(f'Maintenance barrier is not in engaged state (state={state})')
         if (service.get('suspended') != 'suspended'
                 or db_state['runtime_can_login'] is not False
                 or db_state['runtime_has_connect'] is not False
@@ -312,7 +318,7 @@ def verify_barrier(ledger, render, exec_sql, contract, manifest, *,
             raise ValueError('Live maintenance barrier state lost or unverifiable')
         return record
     if state != 'canary':
-        raise ValueError('Maintenance barrier is not in scoped canary verification state')
+        raise ValueError(f'Maintenance barrier is not in scoped canary verification state (state={state})')
     canary_expires = _parse_instant(record.get('canary_expires_at'))
     if instant >= canary_expires or canary_expires > expires:
         raise ValueError('Scoped acceptance canary window expired; re-engage barrier')
@@ -329,116 +335,97 @@ def verify_barrier(ledger, render, exec_sql, contract, manifest, *,
 
 
 def enter_canary_window(ledger, render, exec_sql, contract, manifest, *,
-                        deploy_id, canary_duration_seconds=300, now=None, session_app_name=None):
-    """Transition engaged barrier to a bounded scoped acceptance canary window."""
-    if not isinstance(deploy_id, str) or not re.fullmatch(r'dep-[a-z0-9]+', deploy_id):
+                        deploy_id=None, image=None, canary_duration_seconds=300,
+                        canary_expires_at=None, phase=None, now=None,
+                        session_app_name=None, smoke_factory=Smoke, lock_guard=None):
+    """Transition engaged barrier to canary via two-stage closed->canary real Render deploys."""
+    if deploy_id is not None and (not isinstance(deploy_id, str) or not re.fullmatch(r'dep-[a-z0-9]+', deploy_id)):
         raise ValueError('Invalid deployment ID for scoped canary window')
     if type(canary_duration_seconds) is not int or not 30 <= canary_duration_seconds <= 900:
         raise ValueError('Scoped canary window duration must be between 30 and 900 seconds')
+    if not hasattr(render, 'deploy') or not hasattr(render, 'environment'):
+        raise ValueError('Render deploy client is required for safe maintenance barrier transitions')
+    if lock_guard is not None:
+        lock_guard.assert_held()
     instant = _utc(now)
     current = verify_barrier(ledger, render, exec_sql, contract, manifest,
                              allow_canary=False, now=instant, session_app_name=session_app_name)
     expires = _parse_instant(current['expires_at'])
-    canary_expires = min(expires, instant + timedelta(seconds=canary_duration_seconds))
-    if instant >= canary_expires:
-        raise ValueError('Insufficient barrier window remaining for scoped canary')
+    canary_expires = _parse_instant(canary_expires_at) if canary_expires_at is not None else min(
+        expires, instant + timedelta(seconds=canary_duration_seconds),
+    )
+    if canary_expires > expires or instant >= canary_expires:
+        raise ValueError('Invalid or insufficient barrier window remaining for scoped canary')
+    target_image = image or manifest['candidate_image']
     service_id = manifest['service']
+    canary_expires_iso = canary_expires.isoformat()
+    canary_phase = phase or (
+        'canary-' + hashlib.sha256(f'{target_image}:{canary_expires_iso}'.encode('utf-8')).hexdigest()[:12]
+    )
     try:
-        if hasattr(render, 'environment'):
-            base_env = strip_barrier_env_vars(render.environment(service_id))
-            canary_env = base_env | barrier_env_vars(contract, 'canary', canary_expires.isoformat())
-            _apply_render_env(render, service_id, canary_env)
+        base_env = strip_barrier_env_vars(render.environment(service_id))
+        closed_env = base_env | barrier_env_vars(contract, 'closed', current['expires_at'])
+        canary_env = base_env | barrier_env_vars(contract, 'canary', canary_expires_iso)
+        db_locked = _inspect_db_barrier(exec_sql, session_app_name=session_app_name, allow_runtime_connect=False)
+        if db_locked['runtime_can_login'] is not False or db_locked['runtime_has_connect'] is not False:
+            raise ValueError('Runtime database role must remain locked during closed-mode bootstrap deploy')
+        closed_deploy_id = render.deploy(service_id, target_image, closed_env, ledger, canary_phase + '-closed')
+        _assert_live_deploy_digest(render, service_id, closed_deploy_id, target_image)
+        service, origin = render.service(service_id)
+        if service.get('suspended') != 'not_suspended':
+            raise ValueError('Render failed to reach live closed-mode bootstrap deploy')
+        if smoke_factory is not None:
+            verify_closed_edge(origin, smoke_factory=smoke_factory)
+        if lock_guard is not None:
+            lock_guard.assert_held()
+        if hasattr(render, 'check_deploy_preconditions'):
+            render.check_deploy_preconditions(service_id, target_image, canary_env, ledger, canary_phase)
         _enable_runtime_db(exec_sql, session_app_name=session_app_name)
-        render.set_suspended(service_id, False)
-        service, _ = render.service(service_id)
+        canary_deploy_id = render.deploy(service_id, target_image, canary_env, ledger, canary_phase)
+        _assert_live_deploy_digest(render, service_id, canary_deploy_id, target_image)
+        service, origin = render.service(service_id)
         if service.get('suspended') != 'not_suspended':
             raise ValueError('Render failed to enter scoped acceptance canary window')
-    except Exception:
-        _enforce_db_lock(exec_sql, session_app_name=session_app_name)
-        try:
-            render.set_suspended(service_id, True)
-        except Exception:
-            pass
+        if smoke_factory is not None:
+            verify_canary_edge(origin, smoke_factory=smoke_factory)
+    except Exception as exc:
+        contain_fault(
+            ledger, render, exec_sql, contract, manifest,
+            reason='enter_canary_failed', root_error=exc, now=instant,
+            session_app_name=session_app_name, contained_state='faulted',
+        )
         raise
     updated = current | {
-        'state': 'canary',
-        'deploy_id': deploy_id,
-        'canary_mode': True,
-        'canary_started_at': instant.isoformat(),
-        'canary_expires_at': canary_expires.isoformat(),
-        'render_suspended': False,
-        'runtime_blocked': False,
+        'state': 'canary', 'deploy_id': canary_deploy_id, 'closed_deploy_id': closed_deploy_id,
+        'canary_mode': True, 'canary_started_at': instant.isoformat(),
+        'canary_expires_at': canary_expires_iso, 'render_suspended': False, 'runtime_blocked': False,
     }
     ledger.write('barrier', updated)
     return updated
 
 
-def validate_canary_request(contract, *, account, ticket_id, operation,
-                            authenticated_session=True, csrf_verified=True):
-    """Enforce scoped synthetic acceptance rules while barrier is in canary mode."""
-    validate_contract(contract)
-    if authenticated_session is not True or csrf_verified is not True:
-        raise ValueError('Canary operations require pre-issued authenticated session and CSRF/RBAC enforcement')
-    if account not in contract['canary_accounts']:
-        raise ValueError('Account is outside the designated synthetic canary scope')
-    if ticket_id not in contract['canary_ticket_ids']:
-        raise ValueError('Ticket is outside the designated synthetic canary scope')
-    if operation not in contract['allowed_canary_operations']:
-        raise ValueError('Operation is not approved for scoped canary acceptance')
-
-
 def reengage_barrier(ledger, render, exec_sql, contract, manifest, *,
-                     reason='acceptance_failed', now=None, session_app_name=None):
+                     reason='acceptance_failed', now=None, session_app_name=None,
+                     root_error=None, migration_app_name=None):
     """Fail closed by locking DB first, re-suspending Render, and preserving initial TTL."""
-    digest = _bind_contract(contract, manifest)
-    instant = _utc(now)
-    service_id = manifest['service']
-    db_state = _enforce_db_lock(exec_sql, session_app_name=session_app_name)
-    render.set_suspended(service_id, True)
-    service, _ = render.service(service_id)
-    if service.get('suspended') != 'suspended':
-        raise ValueError('Render service failed to re-suspend for maintenance barrier')
-    try:
-        prior = ledger.read('barrier')
-        if (prior.get('contract_sha256') == digest
-                and prior.get('target_sha256') == contract['target_sha256']
-                and prior.get('service_id') == service_id
-                and 'expires_at' in prior):
-            engaged_at = prior['engaged_at']
-            expires_at = prior['expires_at']
-        else:
-            engaged_at = instant.isoformat()
-            expires_at = (instant + timedelta(seconds=contract['max_duration_seconds'])).isoformat()
-    except FileNotFoundError:
-        engaged_at = instant.isoformat()
-        expires_at = (instant + timedelta(seconds=contract['max_duration_seconds'])).isoformat()
-    record = {
-        'state': 'engaged',
-        'contract_sha256': digest,
-        'target_sha256': contract['target_sha256'],
-        'service_id': service_id,
-        'engaged_at': engaged_at,
-        'expires_at': expires_at,
-        'render_suspended': True,
-        'runtime_blocked': True,
-        'active_non_operator_sessions': db_state['non_operator_sessions'],
-        'canary_mode': False,
-        'reengaged_reason': str(reason),
-    }
-    ledger.write('barrier', record)
-    return record
+    return contain_fault(
+        ledger, render, exec_sql, contract, manifest,
+        reason=reason, root_error=root_error, now=now,
+        session_app_name=session_app_name, migration_app_name=migration_app_name,
+        contained_state='engaged',
+    )
 
 
 def release_barrier(ledger, render, exec_sql, contract, manifest, acceptance_record, *,
-                    now=None, session_app_name=None, smoke_factory=Smoke):
-    """Reload Render without barrier env, verify open edge (400 not 503), then mark released."""
+                    now=None, session_app_name=None, smoke_factory=Smoke, lock_guard=None):
+    """Reload Render without barrier env via real deploy, verify open edge, then mark released."""
     digest = _bind_contract(contract, manifest)
+    if lock_guard is not None:
+        lock_guard.assert_held()
     instant = _utc(now)
     current = verify_barrier(ledger, render, exec_sql, contract, manifest,
                              allow_canary=True, now=instant, session_app_name=session_app_name)
-    if not isinstance(acceptance_record, dict):
-        raise ValueError('Authenticated acceptance or recovery record is required to release barrier')
-    if current.get('deploy_id') != acceptance_record.get('deploy_id'):
+    if not isinstance(acceptance_record, dict) or current.get('deploy_id') != acceptance_record.get('deploy_id'):
         raise ValueError('Acceptance/recovery deploy_id does not match active canary barrier')
     is_acceptance = (
         acceptance_record.get('acceptance_passed') is True
@@ -455,29 +442,28 @@ def release_barrier(ledger, render, exec_sql, contract, manifest, acceptance_rec
     )
     if not (is_acceptance or is_recovery):
         raise ValueError('Refusing to release maintenance barrier without verified acceptance or recovery')
+    if not hasattr(render, 'deploy') or not hasattr(render, 'environment'):
+        raise ValueError('Render deploy client is required to release maintenance barrier')
     release_image = manifest['candidate_image'] if is_acceptance else acceptance_record['recovery_image']
     service_id = manifest['service']
     try:
-        clean_env = strip_barrier_env_vars(render.environment(service_id)) if hasattr(render, 'environment') else None
+        clean_env = strip_barrier_env_vars(render.environment(service_id))
+        if lock_guard is not None:
+            lock_guard.assert_held()
         _enable_runtime_db(exec_sql, session_app_name=session_app_name)
-        if hasattr(render, 'deploy') and clean_env is not None:
-            reloaded_deploy_id = render.deploy(service_id, release_image, clean_env, ledger, 'release')
-        else:
-            if clean_env is not None:
-                _apply_render_env(render, service_id, clean_env)
-            render.set_suspended(service_id, False)
-            reloaded_deploy_id = acceptance_record['deploy_id']
+        reloaded_deploy_id = render.deploy(service_id, release_image, clean_env, ledger, 'release')
+        _assert_live_deploy_digest(render, service_id, reloaded_deploy_id, release_image)
         service, origin = render.service(service_id)
         if service.get('suspended') != 'not_suspended':
             raise ValueError('Render service failed to resume on barrier release')
         if smoke_factory is not None:
             verify_open_edge(origin, smoke_factory=smoke_factory)
-    except Exception:
-        _enforce_db_lock(exec_sql, session_app_name=session_app_name)
-        try:
-            render.set_suspended(service_id, True)
-        except Exception:
-            pass
+    except Exception as exc:
+        contain_fault(
+            ledger, render, exec_sql, contract, manifest,
+            reason='release_barrier_failed', root_error=exc, now=instant,
+            session_app_name=session_app_name, contained_state='faulted',
+        )
         raise
     released = current | {
         'state': 'released', 'released_at': instant.isoformat(),

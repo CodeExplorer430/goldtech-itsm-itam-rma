@@ -1,0 +1,254 @@
+"""Two-stage barrier-safe Render deployment and fresh transition revalidation."""
+import argparse
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from infra.cloud import populated_barrier as barrier
+from infra.cloud import populated_preflight as preflight
+from infra.cloud.populated_recovery import verify_canary_edge, verify_closed_edge
+from infra.cloud.release import verify_main
+from infra.cloud.render_release import Smoke, validate_deploy
+
+
+def _utc_now(now=None):
+    return now or datetime.now(timezone.utc)
+
+
+def validate_render_base_env(render, manifest, expected_host, *, allow_barrier_vars=True):
+    """Revalidate Render service invariants and base runtime environment before dangerous transitions."""
+    service_id = manifest['service']
+    service, origin = render.service(service_id)
+    raw_env = render.environment(service_id)
+    if not isinstance(raw_env, dict):
+        raise ValueError('Invalid Render environment')
+    normalized = {}
+    for key, value in raw_env.items():
+        if not isinstance(key, str) or not isinstance(value, str):
+            raise ValueError('Invalid Render environment')
+        name = key.replace('__', ':').casefold()
+        if name in normalized:
+            raise ValueError('Ambiguous Render environment')
+        normalized[name] = value
+    parsed_origin = urlsplit(origin)
+    if (parsed_origin.scheme != 'https' or not parsed_origin.hostname
+            or normalized.get('renderingress:host') != parsed_origin.hostname
+            or normalized.get('aspnetcore_environment') != 'Staging'
+            or normalized.get('ai:enabled', '').casefold() != 'false'
+            or normalized.get('ai:allowexternalsynthetic', '').casefold() != 'false'
+            or normalized.get('ai:syntheticdataonly', '').casefold() != 'false'
+            or any(k.startswith('stagingproxy:')
+                   or k in ('dotnet_startup_hooks', 'complus_startup_hooks', 'ld_preload')
+                   for k in normalized)):
+        raise ValueError('Render base environment drifted from approved staging invariants')
+    if not allow_barrier_vars and any(k.startswith('maintenancebarrier:') for k in normalized):
+        raise ValueError('Unexpected MaintenanceBarrier environment variables present')
+    preflight.validate_runtime_connection(
+        normalized.get('connectionstrings:database'), expected_host, manifest['database'],
+    )
+    return service, origin, barrier.strip_barrier_env_vars(raw_env)
+
+
+def revalidate_transition(manifest, commitment, pf, *, render, lock_guard=None,
+                          auth_bundle=None, main_verifier=None, image_verifier=None,
+                          require_fresh_auth=False, expected_image=None,
+                          expected_config_digest=None, expected_source_sha=None,
+                          allow_barrier_vars=True):
+    """Revalidate lock liveness, Render invariants, GitHub main/approval, and image digest."""
+    if lock_guard is not None:
+        lock_guard.assert_held()
+    service, origin, base_env = validate_render_base_env(
+        render, manifest, pf['endpoint_host'], allow_barrier_vars=allow_barrier_vars,
+    )
+    if require_fresh_auth and (auth_bundle is None or main_verifier is None):
+        raise ValueError('Fresh GitHub main and release-approval revalidation is required')
+    if auth_bundle is not None:
+        (main_verifier or verify_main)(manifest['source_sha'], auth_bundle['gh_token'])
+        preflight.validate_release_approval(
+            auth_bundle['release_approval'], manifest, commitment,
+            auth_bundle['issue_comments'], auth_bundle['inventories_complete'],
+        )
+    elif main_verifier is not None:
+        main_verifier(manifest['source_sha'], '')
+    if image_verifier is not None:
+        target_image = expected_image or manifest['candidate_image']
+        target_digest = expected_config_digest or manifest['image_config_digest']
+        target_sha = expected_source_sha or manifest['source_sha']
+        if image_verifier(target_image, target_sha) != target_digest:
+            raise ValueError('Candidate image config digest drifted since preflight')
+    return service, origin, base_env
+
+
+def _load_or_create_deploy_plan(ledger, manifest, commitment, bar, *, image, phase,
+                                canary_duration_seconds, canary_expires_at, instant):
+    plan_name = f'{phase}-plan'
+    service_id = manifest['service']
+    barrier_expires = barrier._parse_instant(bar['expires_at'])
+    if instant >= barrier_expires:
+        raise ValueError('Maintenance barrier expired before deployment')
+    try:
+        plan = ledger.read(plan_name)
+    except FileNotFoundError:
+        if canary_expires_at is not None:
+            canary_expires = barrier._parse_instant(canary_expires_at)
+            if canary_expires > barrier_expires:
+                raise ValueError('Canary expiry exceeds active maintenance barrier window')
+        else:
+            canary_expires = min(barrier_expires, instant + timedelta(seconds=canary_duration_seconds))
+        if instant >= canary_expires:
+            raise ValueError('Insufficient barrier window remaining for scoped canary')
+        canary_expires_iso = canary_expires.isoformat()
+        try:
+            existing_op = ledger.read(f'{phase}-operation')
+        except FileNotFoundError:
+            existing_op = None
+        if existing_op is not None and existing_op.get('canary_expires_at') is not None:
+            if canary_expires_at is not None and existing_op['canary_expires_at'] != canary_expires_iso:
+                raise ValueError('Canary expiry mismatch with persisted deployment commitment')
+            canary_expires_iso = existing_op['canary_expires_at']
+        plan = {
+            'commitment': commitment,
+            'service_id': service_id,
+            'image': image,
+            'phase': phase,
+            'closed_phase': f'{phase}-closed',
+            'barrier_expires_at': bar['expires_at'],
+            'canary_expires_at': canary_expires_iso,
+            'closed_verified': False,
+            'closed_deploy_id': None,
+        }
+        ledger.write(plan_name, plan)
+        return plan
+    if (plan.get('commitment') != commitment or plan.get('service_id') != service_id
+            or plan.get('image') != image or plan.get('phase') != phase
+            or plan.get('barrier_expires_at') != bar['expires_at']):
+        raise ValueError('Persisted deployment plan does not match this release')
+    persisted_canary = barrier._parse_instant(plan.get('canary_expires_at'))
+    if canary_expires_at is not None and plan['canary_expires_at'] != canary_expires_at:
+        raise ValueError('Canary expiry mismatch with persisted deployment commitment')
+    if instant >= persisted_canary or persisted_canary > barrier_expires:
+        raise ValueError('Persisted canary window expired; cannot mint a fresh expiry on retry')
+    return plan
+
+
+def _live_matches_image(render, service_id, image):
+    if not hasattr(render, 'current'):
+        return False
+    live = [item for item in render.current(service_id) if item.get('status') == 'live']
+    if len(live) != 1:
+        return False
+    try:
+        validate_deploy(live[0], live[0]['id'], image)
+        return True
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def deploy_two_stage_canary(ledger, manifest, commitment, contract, *, render, exec_sql,
+                            image, phase, canary_duration_seconds=300, canary_expires_at=None,
+                            now=None, session_app_name=None, smoke_factory=Smoke, lock_guard=None):
+    """Execute zero-deadlock two-stage deploy: closed (DB locked) -> verify -> unlock -> canary."""
+    if not hasattr(render, 'deploy') or not hasattr(render, 'environment'):
+        raise ValueError('Render deploy client is required for populated deployments')
+    instant = _utc_now(now)
+    if lock_guard is not None:
+        lock_guard.assert_held()
+    bar = barrier.verify_barrier(
+        ledger, render, exec_sql, contract, manifest,
+        allow_canary=False, now=instant, session_app_name=session_app_name,
+    )
+    service_id = manifest['service']
+    plan_name = f'{phase}-plan'
+    plan = _load_or_create_deploy_plan(
+        ledger, manifest, commitment, bar, image=image, phase=phase,
+        canary_duration_seconds=canary_duration_seconds,
+        canary_expires_at=canary_expires_at, instant=instant,
+    )
+    base_env = barrier.strip_barrier_env_vars(render.environment(service_id))
+    closed_env = base_env | barrier.barrier_env_vars(contract, 'closed', plan['barrier_expires_at'])
+    canary_env = base_env | barrier.barrier_env_vars(contract, 'canary', plan['canary_expires_at'])
+
+    # Reconcile any existing Stage 2 operation BEFORE mutating Render or unlocking DB.
+    canary_op = None
+    if hasattr(render, 'check_deploy_preconditions'):
+        canary_op = render.check_deploy_preconditions(service_id, image, canary_env, ledger, phase)
+    else:
+        try:
+            canary_op = ledger.read(f'{phase}-operation')
+        except FileNotFoundError:
+            canary_op = None
+
+    skip_closed = (
+        plan.get('closed_verified') is True
+        and canary_op is not None
+        and _live_matches_image(render, service_id, image)
+    )
+    if not skip_closed:
+        if lock_guard is not None:
+            lock_guard.assert_held()
+        db_locked = barrier._inspect_db_barrier(
+            exec_sql, session_app_name=session_app_name, allow_runtime_connect=False,
+        )
+        if db_locked['runtime_can_login'] is not False or db_locked['runtime_has_connect'] is not False:
+            raise ValueError('Runtime database role must remain locked during closed-mode bootstrap deploy')
+        closed_deploy_id = render.deploy(service_id, image, closed_env, ledger, plan['closed_phase'])
+        barrier._assert_live_deploy_digest(render, service_id, closed_deploy_id, image)
+        service, origin = render.service(service_id)
+        if service.get('suspended') != 'not_suspended':
+            raise ValueError('Render failed to reach live closed-mode bootstrap deploy')
+        if smoke_factory is not None:
+            verify_closed_edge(origin, smoke_factory=smoke_factory)
+        still_locked = barrier._inspect_db_barrier(
+            exec_sql, session_app_name=session_app_name, allow_runtime_connect=False,
+        )
+        if still_locked['runtime_can_login'] is not False or still_locked['runtime_has_connect'] is not False:
+            raise ValueError('Runtime database role was unlocked prematurely before closed-mode verification')
+        plan = plan | {'closed_verified': True, 'closed_deploy_id': closed_deploy_id}
+        ledger.write(plan_name, plan)
+    else:
+        closed_deploy_id = plan.get('closed_deploy_id')
+
+    # Stage 2: ONLY AFTER target image is proven live in closed mode (never pre-migration image).
+    if lock_guard is not None:
+        lock_guard.assert_held()
+    if hasattr(render, 'check_deploy_preconditions'):
+        render.check_deploy_preconditions(service_id, image, canary_env, ledger, phase)
+    barrier._enable_runtime_db(exec_sql, session_app_name=session_app_name)
+    canary_deploy_id = render.deploy(service_id, image, canary_env, ledger, phase)
+    barrier._assert_live_deploy_digest(render, service_id, canary_deploy_id, image)
+    service, origin = render.service(service_id)
+    if service.get('suspended') != 'not_suspended':
+        raise ValueError('Render failed to reach live canary deploy')
+    if smoke_factory is not None:
+        verify_canary_edge(origin, smoke_factory=smoke_factory)
+    updated = bar | {
+        'state': 'canary',
+        'deploy_id': canary_deploy_id,
+        'closed_deploy_id': closed_deploy_id,
+        'canary_mode': True,
+        'canary_started_at': instant.isoformat(),
+        'canary_expires_at': plan['canary_expires_at'],
+        'render_suspended': False,
+        'runtime_blocked': False,
+    }
+    ledger.write('barrier', updated)
+    return canary_deploy_id, closed_deploy_id, plan['canary_expires_at']
+
+
+def build_cli_parser():
+    parser = argparse.ArgumentParser(description='Populated incremental Neon & Render operator CLI')
+    parser.add_argument('command', choices=['preflight', 'backup', 'migrate', 'deploy', 'verify', 'complete', 'recover'])
+    parser.add_argument('--state-root', required=True, type=Path)
+    parser.add_argument('--release', required=True)
+    parser.add_argument('--key', required=True, type=Path)
+    parser.add_argument('--manifest', required=True, type=Path)
+    parser.add_argument('--barrier-contract', required=True, type=Path)
+    parser.add_argument('--recovery-plan', required=True, type=Path)
+    parser.add_argument('--confirm-commitment', required=True)
+    parser.add_argument('--archive', type=Path)
+    parser.add_argument('--recovery-key', type=Path)
+    parser.add_argument('--rehearsal-run', type=int)
+    parser.add_argument('--schema-approval-comment', type=int)
+    parser.add_argument('--release-approval-comment', type=int)
+    return parser
+
