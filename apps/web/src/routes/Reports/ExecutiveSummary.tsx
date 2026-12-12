@@ -12,6 +12,7 @@ import {
 import { Ticket } from "../../lib/types";
 import { ApiError, formatApiError } from "../../lib/api-client";
 import { computeSummaryMetrics, fetchBoundedTickets } from "../../lib/summary";
+import { useAutoRefresh } from "../../lib/use-auto-refresh";
 import { Button } from "../../components/ui/Button";
 
 export interface ExecutiveSummaryProps {
@@ -27,51 +28,63 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
   const [isLoading, setIsLoading] = useState(initialTickets === undefined);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const fetchSummary = useCallback(async () => {
-    setIsLoading(true);
-    setErrorMessage(null);
+  const fetchSummary = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+      setErrorMessage(null);
+    }
     try {
       const result = await fetchBoundedTickets();
       setTickets(result.tickets);
       setPagesFetched(result.pagesFetched);
       setIsTruncated(result.truncated);
+      setErrorMessage(null);
     } catch (err) {
-      setTickets([]);
-      setPagesFetched(0);
-      setIsTruncated(false);
-      if (err instanceof ApiError) {
-        if (err.status === 401) {
-          setErrorMessage(
-            "Your session expired. Please sign in again to view the summary."
-          );
-        } else if (err.status === 403) {
-          setErrorMessage(
-            formatApiError(
-              err,
-              "You do not have permission to view this summary."
-            )
-          );
+      if (!silent) {
+        setTickets([]);
+        setPagesFetched(0);
+        setIsTruncated(false);
+        if (err instanceof ApiError) {
+          if (err.status === 401) {
+            setErrorMessage(
+              "Your session expired. Please sign in again to view the summary."
+            );
+          } else if (err.status === 403) {
+            setErrorMessage(
+              formatApiError(
+                err,
+                "You do not have permission to view this summary."
+              )
+            );
+          } else {
+            setErrorMessage(
+              formatApiError(
+                err,
+                "Could not load the service summary right now."
+              )
+            );
+          }
         } else {
           setErrorMessage(
-            formatApiError(
-              err,
-              "Could not load the service summary right now."
-            )
+            "Could not reach the server to load the service summary."
           );
         }
-      } else {
-        setErrorMessage(
-          "Could not reach the server to load the service summary."
-        );
       }
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     fetchSummary();
   }, [fetchSummary]);
+
+  useAutoRefresh(() => fetchSummary(true), {
+    intervalMs: 60000,
+    enabled: !isLoading,
+  });
 
   const metrics = computeSummaryMetrics(tickets, errorMessage);
 
@@ -104,7 +117,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
           <Button
             variant="outline"
             size="sm"
-            onClick={fetchSummary}
+            onClick={() => void fetchSummary()}
             isLoading={isLoading}
             className="gap-1.5"
           >
@@ -137,7 +150,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
                 <p className="mt-1">{errorMessage}</p>
               </div>
             </div>
-            <Button variant="outline" size="sm" onClick={fetchSummary}>
+            <Button variant="outline" size="sm" onClick={() => void fetchSummary()}>
               Retry
             </Button>
           </div>

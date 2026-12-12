@@ -1,42 +1,15 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  PlusCircle,
-  PhoneCall,
-  Search,
-  Filter,
-  RefreshCw,
-  AlertCircle,
-  CheckCircle2,
-  Inbox,
-  ChevronRight,
-} from "lucide-react";
-import {
-  Ticket,
-  TicketStatus,
-  TicketListResponse,
-  UnassignedTicketPage,
-  UnassignedTicketSummary,
-} from "../../lib/types";
-import {
-  apiClient,
-  buildCommandFingerprint,
-  formatApiError,
-  PendingCommandKeyState,
-  resolvePendingCommandKey,
-  shouldRotateCommandKey,
-} from "../../lib/api-client";
+import { PlusCircle, PhoneCall, Search, Filter, RefreshCw, AlertCircle, CheckCircle2, Inbox, ChevronRight } from "lucide-react";
+import { Ticket, TicketStatus, TicketListResponse, UnassignedTicketPage, UnassignedTicketSummary } from "../../lib/types";
+import { apiClient, buildCommandFingerprint, formatApiError, PendingCommandKeyState, resolvePendingCommandKey, shouldRotateCommandKey } from "../../lib/api-client";
 import { CHANNEL_LABELS, formatPendingReasonLabel } from "../../lib/directory";
 import { useAuth } from "../../lib/auth-context";
+import { useAutoRefresh } from "../../lib/use-auto-refresh";
 import { Badge } from "../../components/ui/Badge";
 import { Button, buttonVariants } from "../../components/ui/Button";
 import { UnassignedQueueView } from "./UnassignedQueueView";
-import {
-  formatClaimCommandError,
-  formatUnassignedQueueError,
-  getTicketStatusBadgeMeta,
-  isClaimStaleItemError,
-} from "./ticketVisibility";
+import { formatClaimCommandError, formatUnassignedQueueError, getTicketStatusBadgeMeta, isClaimStaleItemError } from "./ticketVisibility";
 
 type QueueTab = "assigned" | "unassigned";
 
@@ -58,10 +31,12 @@ export const TicketList: React.FC<TicketListProps> = ({
   const [tickets, setTickets] = useState<Ticket[]>(initialTickets);
   const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
   const [isLoading, setIsLoading] = useState<boolean>(initialTickets.length === 0);
+  const [hasLoadedMore, setHasLoadedMore] = useState<boolean>(false);
 
   const [unassignedTickets, setUnassignedTickets] = useState<UnassignedTicketSummary[]>([]);
   const [unassignedNextCursor, setUnassignedNextCursor] = useState<string | null>(null);
   const [isLoadingUnassigned, setIsLoadingUnassigned] = useState<boolean>(false);
+  const [hasLoadedMoreUnassigned, setHasLoadedMoreUnassigned] = useState<boolean>(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const claimingRef = useRef<string | null>(null);
   const pendingClaimKeyRef = useRef<PendingCommandKeyState | null>(null);
@@ -71,9 +46,11 @@ export const TicketList: React.FC<TicketListProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
 
-  const loadTickets = useCallback(async (cursor?: string) => {
-    setIsLoading(true);
-    setErrorMsg(null);
+  const loadTickets = useCallback(async (cursor?: string, silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+      setErrorMsg(null);
+    }
     try {
       const queryParams = new URLSearchParams({ limit: "25" });
       if (cursor) queryParams.set("cursor", cursor);
@@ -81,20 +58,25 @@ export const TicketList: React.FC<TicketListProps> = ({
       const res = await apiClient<TicketListResponse>(`/api/v1/tickets?${queryParams.toString()}`);
       if (cursor) {
         setTickets((prev) => [...prev, ...res.data.items]);
+        setHasLoadedMore(true);
       } else {
         setTickets(res.data.items);
+        setHasLoadedMore(false);
       }
       setNextCursor(res.data.nextCursor);
+      setErrorMsg(null);
     } catch (err) {
-      setErrorMsg(formatApiError(err, "Could not load support requests. Please try again."));
+      if (!silent) setErrorMsg(formatApiError(err, "Could not load support requests. Please try again."));
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, []);
 
-  const loadUnassigned = useCallback(async (cursor?: string) => {
-    setIsLoadingUnassigned(true);
-    setErrorMsg(null);
+  const loadUnassigned = useCallback(async (cursor?: string, silent = false) => {
+    if (!silent) {
+      setIsLoadingUnassigned(true);
+      setErrorMsg(null);
+    }
     try {
       const queryParams = new URLSearchParams({ limit: "25" });
       if (cursor) queryParams.set("cursor", cursor);
@@ -104,14 +86,17 @@ export const TicketList: React.FC<TicketListProps> = ({
       );
       if (cursor) {
         setUnassignedTickets((prev) => [...prev, ...res.data.items]);
+        setHasLoadedMoreUnassigned(true);
       } else {
         setUnassignedTickets(res.data.items);
+        setHasLoadedMoreUnassigned(false);
       }
       setUnassignedNextCursor(res.data.nextCursor);
+      setErrorMsg(null);
     } catch (err) {
-      setErrorMsg(formatUnassignedQueueError(err));
+      if (!silent) setErrorMsg(formatUnassignedQueueError(err));
     } finally {
-      setIsLoadingUnassigned(false);
+      if (!silent) setIsLoadingUnassigned(false);
     }
   }, []);
 
@@ -124,6 +109,18 @@ export const TicketList: React.FC<TicketListProps> = ({
       loadUnassigned();
     }
   }, [activeTab, canUseStaffQueue, loadUnassigned]);
+
+  useAutoRefresh(
+    () => (activeTab === "unassigned" && canUseStaffQueue ? loadUnassigned(undefined, true) : loadTickets(undefined, true)),
+    {
+      intervalMs: 30000,
+      enabled:
+        claimingId === null &&
+        (activeTab === "unassigned" && canUseStaffQueue
+          ? !isLoadingUnassigned && !hasLoadedMoreUnassigned
+          : !isLoading && !hasLoadedMore),
+    }
+  );
 
   const handleClaimJob = async (item: UnassignedTicketSummary) => {
     if (claimingRef.current !== null) return;

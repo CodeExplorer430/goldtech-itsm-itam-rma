@@ -14,6 +14,7 @@ import {
 import { AssetPage, AssetView } from "../../lib/types";
 import { apiClient, ApiError, formatApiError } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
+import { useAutoRefresh } from "../../lib/use-auto-refresh";
 import { Badge } from "../../components/ui/Badge";
 import { Button, buttonVariants } from "../../components/ui/Button";
 
@@ -22,14 +23,17 @@ export const AssetList: React.FC = () => {
   const [assets, setAssets] = useState<AssetView[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadedMore, setHasLoadedMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [conditionFilter, setConditionFilter] = useState<string>("all");
 
-  const loadAssets = useCallback(async (afterCursor?: string) => {
-    setIsLoading(true);
-    setErrorMessage(null);
+  const loadAssets = useCallback(async (afterCursor?: string, silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+      setErrorMessage(null);
+    }
 
     try {
       const params = new URLSearchParams({ limit: "25" });
@@ -40,41 +44,52 @@ export const AssetList: React.FC = () => {
       const res = await apiClient<AssetPage>(`/api/v1/assets?${params.toString()}`);
       const items = res.data.items || [];
       setAssets((prev) => (afterCursor ? [...prev, ...items] : items));
+      setHasLoadedMore(Boolean(afterCursor));
       setNextCursor(res.data.nextCursor ?? null);
+      setErrorMessage(null);
     } catch (err) {
-      if (!afterCursor) {
-        setAssets([]);
-        setNextCursor(null);
-      }
-
-      if (err instanceof ApiError) {
-        if (err.status === 401) {
-          setErrorMessage("Your session expired. Please sign in again.");
-        } else if (err.status === 403) {
-          setErrorMessage(
-            formatApiError(
-              err,
-              "You do not have permission to view company equipment."
-            )
-          );
-        } else if (err.status === 404) {
-          setErrorMessage(
-            "Company equipment list is not enabled on this server."
-          );
-        } else {
-          setErrorMessage(formatApiError(err, "Could not load company equipment."));
+      if (!silent) {
+        if (!afterCursor) {
+          setAssets([]);
+          setNextCursor(null);
         }
-      } else {
-        setErrorMessage("Could not reach the server to load company equipment.");
+
+        if (err instanceof ApiError) {
+          if (err.status === 401) {
+            setErrorMessage("Your session expired. Please sign in again.");
+          } else if (err.status === 403) {
+            setErrorMessage(
+              formatApiError(
+                err,
+                "You do not have permission to view company equipment."
+              )
+            );
+          } else if (err.status === 404) {
+            setErrorMessage(
+              "Company equipment list is not enabled on this server."
+            );
+          } else {
+            setErrorMessage(formatApiError(err, "Could not load company equipment."));
+          }
+        } else {
+          setErrorMessage("Could not reach the server to load company equipment.");
+        }
       }
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadAssets();
   }, [loadAssets]);
+
+  useAutoRefresh(() => loadAssets(undefined, true), {
+    intervalMs: 30000,
+    enabled: !isLoading && !hasLoadedMore,
+  });
 
   const filteredAssets = assets.filter((asset) => {
     const q = searchTerm.trim().toLowerCase();

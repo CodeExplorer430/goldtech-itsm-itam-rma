@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Server, UserCheck, LogOut, Shield, Menu, X } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
 import { checkApiHealth, HealthResponse } from "../../lib/api";
+import { useAutoRefresh } from "../../lib/use-auto-refresh";
 import { BrandLogo } from "../brand/BrandLogo";
 
 interface HeaderProps {
@@ -15,12 +16,25 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { session, logout, isSupervisor, isTechnician } = useAuth();
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [isCheckingHealth, setIsCheckingHealth] = useState(true);
+
+  const probeHealth = useCallback(() => {
+    setIsCheckingHealth(true);
+    return checkApiHealth()
+      .then((res) => setHealth(res))
+      .catch(() => setHealth(null))
+      .finally(() => setIsCheckingHealth(false));
+  }, []);
 
   useEffect(() => {
-    checkApiHealth()
-      .then(setHealth)
-      .catch(() => setHealth(null));
-  }, []);
+    void probeHealth();
+  }, [probeHealth, session?.id]);
+
+  // Retry every 5s when unreachable (e.g. cold-start wake), otherwise refresh every 30s.
+  useAutoRefresh(probeHealth, {
+    intervalMs: health ? 30000 : 5000,
+    enabled: !isCheckingHealth,
+  });
 
   return (
     <header className="sticky top-0 z-40 flex h-14 w-full items-center justify-between border-b border-border-default bg-surface-pure/95 px-4 sm:px-6 backdrop-blur-xs">
@@ -40,16 +54,24 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-4">
-        {/* Backend health probe */}
-        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border border-border-default bg-surface-secondary">
+        {/* Backend health probe (auto-retries on wake; click to re-check) */}
+        <button
+          type="button"
+          onClick={() => void probeHealth()}
+          title="Re-check API status"
+          aria-label="Re-check API status"
+          className="hidden lg:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border border-border-default bg-surface-secondary hover:bg-surface-hover transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
+        >
           <Server className="h-3 w-3 text-text-secondary" />
           <span className="text-text-secondary">API:</span>
           {health ? (
             <span className="text-status-success font-semibold">{health.status}</span>
+          ) : isCheckingHealth ? (
+            <span className="text-text-secondary font-medium">Checking...</span>
           ) : (
             <span className="text-status-warning font-medium">Unreachable</span>
           )}
-        </div>
+        </button>
 
         {/* Authenticated identity & roles */}
         {session && (
