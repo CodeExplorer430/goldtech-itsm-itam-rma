@@ -16,7 +16,6 @@ route {
 		header ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		reverse_proxy api:8080 {
 			header_up -Forwarded
-			header_up -X-Forwarded-For
 			header_up X-Forwarded-For {remote_host}
 			header_up -X-Forwarded-Port
 			header_up X-Forwarded-Proto https
@@ -29,7 +28,6 @@ route {
 		header ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 		reverse_proxy api:8080 {
 			header_up -Forwarded
-			header_up -X-Forwarded-For
 			header_up X-Forwarded-For {remote_host}
 			header_up -X-Forwarded-Port
 			header_up -X-Correlation-ID

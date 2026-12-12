@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { ApplicationCarousel } from "../components/ApplicationCarousel";
 import { ErrorBoundary } from "../components/ErrorBoundary";
-import { resolvePortalUrl } from "../lib/portalUrl";
+import { prefersReducedMotion } from "../hooks/useReveal";
+import { isLoopbackHostname, resolvePortalUrl } from "../lib/portalUrl";
 import { persistTheme, preferredTheme, ThemeProvider } from "../theme/ThemeContext";
 
 const APPROVED_PORTAL = "https://goldtech-service-portal.onrender.com";
@@ -19,6 +20,9 @@ describe("Portal URL validation (F-22)", () => {
       "https://localhost:5173",
       "https://127.0.0.1:5173",
       "https://[::1]:5173",
+      "https://[::]:5173",
+      "https://[::ffff:127.0.0.1]:5173",
+      "https://[::ffff:7f00:1]:5173",
       "http://goldtech-service-portal.onrender.com",
       "https://evil.example.com",
       "https://user:pass@goldtech-service-portal.onrender.com",
@@ -27,6 +31,10 @@ describe("Portal URL validation (F-22)", () => {
     ]) {
       expect(() => resolvePortalUrl(invalid, { isDev: false })).toThrow();
     }
+    expect(isLoopbackHostname("::")).toBe(true);
+    expect(isLoopbackHostname("::ffff:7f00:1")).toBe(true);
+    expect(isLoopbackHostname("::ffff:127.0.0.1")).toBe(true);
+    expect(isLoopbackHostname("goldtech-service-portal.onrender.com")).toBe(false);
   });
 
   it("accepts approved HTTPS portal origins and allows explicit dev fallback only in dev mode", () => {
@@ -118,6 +126,28 @@ describe("Landing resilience and security headers (F-43)", () => {
     });
 
     expect(() => persistTheme("dark")).not.toThrow();
+  });
+
+  it("degrades gracefully in prefersReducedMotion when window.matchMedia throws or returns nullish", () => {
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        matchMedia: () => {
+          throw new DOMException("matchMedia blocked", "SecurityError");
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+    expect(prefersReducedMotion()).toBe(false);
+
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        matchMedia: () => undefined,
+      },
+      configurable: true,
+      writable: true,
+    });
+    expect(prefersReducedMotion()).toBe(false);
   });
 
   it("renders accessible ErrorBoundary fallback with zero inline styles and wraps App", () => {

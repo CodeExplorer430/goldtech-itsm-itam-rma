@@ -56,7 +56,7 @@ class ComposePolicy(unittest.TestCase):
         match = re.search(r'handle /health/\* \{(.*?)\n\s*\}', routes, re.DOTALL)
         self.assertIsNotNone(match)
         proxy = match.group(1)
-        for directive in ('header_up -Forwarded', 'header_up -X-Forwarded-For',
+        for directive in ('header_up -Forwarded',
                           'header_up X-Forwarded-For {remote_host}',
                           'header_up -X-Forwarded-Port', 'header_up -X-Correlation-ID',
                           'header_up X-Forwarded-Proto https',
@@ -64,18 +64,20 @@ class ComposePolicy(unittest.TestCase):
                           'header_up Host {$STAGING_HOST}'):
             with self.subTest(directive=directive):
                 self.assertIn(directive, proxy)
+        self.assertNotIn('header_up -X-Forwarded-For', proxy)
 
     def test_api_proxy_sets_authoritative_forwarded_for_and_gateway_emits_security_headers(self):
         routes = (ROOT / 'infra/staging/routes.caddy').read_text()
         api_match = re.search(r'handle /api/\* \{(.*?)\n\s*\}', routes, re.DOTALL)
         self.assertIsNotNone(api_match)
         api_proxy = api_match.group(1)
-        for directive in ('header_up -Forwarded', 'header_up -X-Forwarded-For',
+        for directive in ('header_up -Forwarded',
                           'header_up X-Forwarded-For {remote_host}',
                           'header_up X-Forwarded-Proto https',
                           'header_up X-Forwarded-Host {$STAGING_HOST}'):
             with self.subTest(directive=directive):
                 self.assertIn(directive, api_proxy)
+        self.assertNotIn('header_up -X-Forwarded-For', api_proxy)
         for header_line in (
             '?X-Frame-Options DENY',
             '?Permissions-Policy "camera=(), microphone=(), geolocation=()"',

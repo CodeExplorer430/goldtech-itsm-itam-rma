@@ -15,10 +15,17 @@ export function isLoopbackHostname(hostname: string): boolean {
   return (
     normalized === "localhost" ||
     normalized.endsWith(".localhost") ||
+    normalized === "::" ||
     normalized === "::1" ||
+    normalized === "0:0:0:0:0:0:0:0" ||
+    normalized === "0:0:0:0:0:0:0:1" ||
     normalized === "0.0.0.0" ||
     normalized === "127.0.0.1" ||
-    /^127(?:\.\d{1,3}){3}$/.test(normalized)
+    /^127(?:\.\d{1,3}){3}$/.test(normalized) ||
+    normalized === "::ffff:0:0" ||
+    normalized === "::ffff:0.0.0.0" ||
+    /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(normalized) ||
+    /^::ffff:127(?:\.\d{1,3}){3}$/.test(normalized)
   );
 }
 

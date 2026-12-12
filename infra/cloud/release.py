@@ -202,8 +202,15 @@ def gate(sha):
             and isinstance(policy, dict)
             and policy.get('protected_branches') is False
             and policy.get('custom_branch_policies') is True):
-        response = request(env_url + '/deployment-branch-policies', token)
-        branch_policies = response.get('branch_policies') if isinstance(response, dict) else None
+        response = request(env_url + '/deployment-branch-policies?per_page=100', token)
+        policies = response.get('branch_policies') if isinstance(response, dict) else None
+        total_count = response.get('total_count') if isinstance(response, dict) else None
+        if (not isinstance(policies, list)
+                or not isinstance(total_count, int)
+                or isinstance(total_count, bool)
+                or total_count != len(policies)):
+            raise ValueError('Staging deployment_branch_policy count mismatch or paginated response')
+        branch_policies = policies
     validate_environment(environment, branch_policies=branch_policies)
     verify_main(sha, token)
 

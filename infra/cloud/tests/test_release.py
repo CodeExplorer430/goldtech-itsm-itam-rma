@@ -84,19 +84,32 @@ class ReleaseTests(unittest.TestCase):
                 patch.object(self.release, 'verify_main') as verify_main, \
                 patch.object(self.release, 'request', side_effect=[
                     valid_env,
-                    dict(branch_policies=[dict(name='develop', type='branch')]),
+                    dict(total_count=1, branch_policies=[dict(name='develop', type='branch')]),
                 ]) as network:
             with self.assertRaisesRegex(ValueError, 'main'):
                 self.release.gate('a' * 40)
             verify_main.assert_not_called()
             self.assertEqual(2, network.call_count)
-            self.assertEqual(base + '/deployment-branch-policies', network.call_args_list[1].args[0])
+            self.assertEqual(base + '/deployment-branch-policies?per_page=100', network.call_args_list[1].args[0])
+
+        for bad_count in (
+            dict(total_count=2, branch_policies=[dict(name='main', type='branch')]),
+            dict(branch_policies=[dict(name='main', type='branch')]),
+            dict(total_count=True, branch_policies=[dict(name='main', type='branch')]),
+        ):
+            with self.subTest(bad_count=bad_count), \
+                    patch.dict('os.environ', GH_TOKEN='synthetic-token'), \
+                    patch.object(self.release, 'verify_main') as verify_main, \
+                    patch.object(self.release, 'request', side_effect=[valid_env, bad_count]):
+                with self.assertRaisesRegex(ValueError, 'paginated|mismatch'):
+                    self.release.gate('a' * 40)
+                verify_main.assert_not_called()
 
         with patch.dict('os.environ', GH_TOKEN='synthetic-token'), \
                 patch.object(self.release, 'verify_main') as verify_main, \
                 patch.object(self.release, 'request', side_effect=[
                     valid_env,
-                    dict(branch_policies=[dict(name='main', type='branch')]),
+                    dict(total_count=1, branch_policies=[dict(name='main', type='branch')]),
                 ]):
             self.release.gate('a' * 40)
             verify_main.assert_called_once_with('a' * 40, 'synthetic-token')
