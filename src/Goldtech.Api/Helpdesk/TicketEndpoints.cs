@@ -441,9 +441,13 @@ public static class TicketEndpoints
                 if (currentTicket is null || !c.User.IsInRole("Technician") || currentTicket.TechnicianId != actor) return Error(404, "not_found");
             }
             var action = operation.Split('/')[^1];
+            if (action == "assign" && !c.User.IsInRole("Supervisor"))
+                return Error(403, "assignment_forbidden");
             if (action is "start" or "worklogs" or "findings" or "pending" or "diagnosis" or "resolve")
                 if (currentTicket is null || !c.User.IsInRole("Technician") || currentTicket.TechnicianId != actor)
                     return Error(403, "technician_required");
+            if (action is "close" or "reopen" && (currentTicket is null || currentTicket.RequesterId != actor))
+                return Error(403, "requester_required");
             var legacyHash = input is DiagnosisRequest legacy
                 ? SessionAuth.Hash(JsonSerializer.Serialize(legacy with { CauseStatus = legacy.CauseStatus ?? "ConfirmedCause", OutcomeStatus = legacy.OutcomeStatus ?? "VerifiedResolved" }) + c.Request.Headers.IfMatch)
                 : null;

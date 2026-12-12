@@ -246,4 +246,35 @@ public sealed partial class TicketTests
         using var check = f.Services.CreateScope();
         Assert.Empty(await check.ServiceProvider.GetRequiredService<Database>().Diagnoses.Where(d => d.TicketId == id).ToListAsync());
     }
+
+    [Fact]
+    public async Task AssignReceiptReplayRequiresCurrentSupervisorRole()
+    {
+        using var requester = f.Client(f.RequesterId);
+        using var supervisor = f.Client(f.SupervisorId);
+        var (id, etag) = await Create(requester);
+        const string key = "synthetic-assign-replay";
+        var path = $"/api/v1/tickets/{id}/assign";
+        using var scope = f.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var user = (await users.FindByIdAsync(f.SupervisorId.ToString()))!;
+        Assert.True((await users.AddToRoleAsync(user, "Technician")).Succeeded);
+        try
+        {
+            var input = new { technicianId = f.SupervisorId, text = "Self-assigned by dual-role supervisor" };
+            var assigned = await Post(supervisor, path, input, etag, key);
+            Assert.Equal(HttpStatusCode.OK, assigned.StatusCode);
+            Assert.True((await users.RemoveFromRoleAsync(user, "Supervisor")).Succeeded);
+            try
+            {
+                Assert.Equal(HttpStatusCode.OK, (await supervisor.GetAsync($"/api/v1/tickets/{id}")).StatusCode);
+                var denied = await Post(supervisor, path, input, etag, key);
+                Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+                Assert.Equal("assignment_forbidden", (await Body(denied)).GetProperty("code").GetString());
+                Assert.Null(denied.Headers.ETag);
+            }
+            finally { Assert.True((await users.AddToRoleAsync(user, "Supervisor")).Succeeded); }
+        }
+        finally { Assert.True((await users.RemoveFromRoleAsync(user, "Technician")).Succeeded); }
+    }
 }
