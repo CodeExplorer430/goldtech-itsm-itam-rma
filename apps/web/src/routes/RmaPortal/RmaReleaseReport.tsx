@@ -50,7 +50,7 @@ export const RmaReleaseExecutionPanel: React.FC<{
   const { case: svcCase, rma } = caseDto;
 
   return (
-    <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3 print:hidden">
+    <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3 print:hidden">
       <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
         <ShieldCheck className="h-3.5 w-3.5" />
         <span>Customer Return Release</span>
@@ -94,7 +94,7 @@ export const RmaReleaseExecutionPanel: React.FC<{
                 placeholder="e.g. Maria Santos (ID-0912)"
                 value={recipientReference}
                 onChange={(e) => onRecipientChange(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
 
@@ -114,7 +114,7 @@ export const RmaReleaseExecutionPanel: React.FC<{
                 placeholder="e.g. AUTH-SLIP-2026-0412"
                 value={externalApprovalReference}
                 onChange={(e) => onApprovalChange(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs font-mono text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs font-mono text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
           </div>
@@ -146,7 +146,7 @@ export const RmaReleaseExecutionPanel: React.FC<{
 export const RmaHistoryPanel: React.FC<{ history: ProductServiceEvent[] }> = ({
   history,
 }) => (
-  <div className="rounded-xl border border-border-default bg-surface-pure p-5 shadow-2xs space-y-3">
+  <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
     <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
       <Clock className="h-3.5 w-3.5" />
       <span>Service Activity Log ({history.length})</span>
@@ -183,7 +183,7 @@ export const RmaPrintableReportCard: React.FC<{
   const { case: svcCase, product, rma } = caseDto;
 
   return (
-    <div className="rounded-xl border-2 border-border-default bg-white p-5 shadow-2xs space-y-4 print:border-black print:shadow-none">
+    <div className="rounded-xl border-2 border-border-default bg-surface-pure p-5 space-y-4 print:bg-white print:text-black print:border-black print:shadow-none">
       <div className="border-b border-border-default pb-3 print:border-black text-center space-y-1">
         <span className="text-3xs font-black tracking-widest text-brand-primary uppercase block">
           Goldtech International Distributors

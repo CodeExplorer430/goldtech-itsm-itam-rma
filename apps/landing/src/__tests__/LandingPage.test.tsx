@@ -3,7 +3,10 @@ import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { LandingPage } from "../app/LandingPage";
+import { ApplicationCarousel } from "../components/ApplicationCarousel";
+import { getArtifact } from "../services/releaseManifest";
 import { ThemeProvider } from "../theme/ThemeContext";
+import type { ReleaseArtifact, ReleaseManifest } from "../types/release";
 
 function renderLandingMarkup(): string {
   return renderToStaticMarkup(
@@ -94,5 +97,82 @@ describe("LandingPage practical alignment and accessibility", () => {
       "<title>Goldtech Service Portal — IT support made easier to track</title>"
     );
     expect(manifest.name).toBe("Goldtech Service Portal — IT support made easier to track");
+  });
+
+  it("renders accessible 3-slide application carousel with zero inline styles", () => {
+    const html = renderLandingMarkup();
+
+    expect(html).toContain('role="region"');
+    expect(html).toContain('aria-roledescription="carousel"');
+    expect(html).toContain('aria-label="Client applications and downloads"');
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('role="tab"');
+    expect(html).toContain('aria-selected="true"');
+    expect(html).toContain('aria-label="Previous application"');
+    expect(html).toContain('aria-label="Next application"');
+    expect(html).toContain('data-active-slide="0"');
+    expect(html).toContain("1 / 3");
+    expect(html).toContain("Web Service Portal");
+    expect(html).toContain("Windows Workbench");
+    expect(html).toContain("Goldtech Field");
+    expect(html).toContain("Technician Service Workbench");
+    expect(html).toContain('aria-hidden="false"');
+    expect(html).toContain('aria-hidden="true"');
+
+    // Strict CSP (style-src 'self'): never emit inline style attributes
+    expect(html).not.toMatch(/\sstyle="/);
+  });
+
+  it("renders verified manifest metadata, copyable SHA-256, and fail-closed download links in ApplicationCarousel", () => {
+    const publicManifest = JSON.parse(
+      readFileSync(path.resolve(process.cwd(), "public/manifests/releases.json"), "utf-8")
+    ) as ReleaseManifest;
+    const windowsZip = getArtifact(publicManifest, "windows-x64", "zip");
+    const androidApk = getArtifact(publicManifest, "android-arm64", "apk");
+
+    const html = renderToStaticMarkup(
+      <ApplicationCarousel
+        portalUrl="https://goldtech-service-portal.onrender.com"
+        windowsZip={windowsZip}
+        androidApk={androidApk}
+      />
+    );
+
+    expect(html).toContain("Open Web Portal");
+    expect(html).toContain('href="https://goldtech-service-portal.onrender.com"');
+    expect(html).toContain("Download Portable ZIP");
+    expect(html).toContain("Download Evaluation APK");
+    expect(html).toContain("Portable ZIP · Unsigned");
+    expect(html).toContain("Evaluation APK · Test-Signed");
+    expect(html).toContain(windowsZip?.checksumSha256 ?? "");
+    expect(html).toContain(androidApk?.checksumSha256 ?? "");
+    expect(html).toContain('aria-label="Copy SHA-256 checksum for Technician Service Workbench"');
+    expect(html).toContain('aria-label="Copy SHA-256 checksum for Goldtech Field"');
+    expect(html).not.toMatch(/\sstyle="/);
+
+    const unsafeArtifact: ReleaseArtifact = {
+      platform: "windows-x64",
+      packageType: "zip",
+      architecture: "x64",
+      version: "1.0.0",
+      minimumOs: "Windows 11 24H2 x64",
+      buildSha: "deadbeef",
+      fileSize: 1024,
+      checksumSha256: null,
+      signatureStatus: "unsigned",
+      distributionUrl: "http://insecure.example.com/app.zip",
+      publishedAt: null,
+      isAvailable: true,
+    };
+
+    const unsafeHtml = renderToStaticMarkup(
+      <ApplicationCarousel
+        portalUrl="https://goldtech-service-portal.onrender.com"
+        windowsZip={unsafeArtifact}
+      />
+    );
+
+    expect(unsafeHtml).not.toContain('href="http://insecure.example.com/app.zip"');
+    expect(unsafeHtml).toContain('aria-disabled="true"');
   });
 });

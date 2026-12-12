@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: light;
+  caret-color: var(--brand-primary);
   font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
   font-synthesis: none;
   --brand-primary: #13548f;
@@ -30,6 +31,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --brand-primary: #79bdf1;
   --brand-strong: #175b8f;
   --brand-primary-hover: #246fa8;
@@ -38,14 +40,14 @@
   --brand-gold: #d2b66a;
   --brand-gold-soft: #332d1e;
   --gold-ink: #ecd790;
-  --canvas: #0d151f;
-  --surface: #131e2a;
-  --surface-secondary: #1b2a3a;
+  --canvas: #0c141d;
+  --surface: #121d2a;
+  --surface-secondary: #192737;
   --ink: #edf4fb;
   --ink-muted: #a9bacb;
   --placeholder: #8fa1b3;
-  --border: #2a3d50;
-  --landing-card-border: #2a3d50;
+  --border: #283c50;
+  --landing-card-border: #2c4257;
   --landing-hero-border: #3f6e91;
   --landing-hero-surface: #104264;
   --success: #6fc99a;
@@ -247,6 +249,7 @@
 }
 
 .landing-interactive-card {
+  border-color: var(--landing-card-border);
   transition:
     transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 180ms ease,
@@ -255,7 +258,52 @@
 
 .landing-interactive-card:hover {
   transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--brand-primary) 46%, var(--border));
+  border-color: color-mix(in srgb, var(--brand-primary) 52%, var(--landing-card-border));
+}
+
+.landing-hero-card {
+  box-shadow: 0 22px 44px -16px rgba(13, 47, 82, 0.32);
+}
+
+:root[data-theme="dark"] .landing-hero-card {
+  border: 1px solid var(--landing-hero-border);
+  box-shadow: none;
+}
+
+.landing-carousel {
+  border-color: var(--landing-card-border);
+}
+
+.landing-carousel-track {
+  display: flex;
+  transform: translate3d(0%, 0, 0);
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.landing-carousel-track[data-active-slide="0"] {
+  transform: translate3d(0%, 0, 0);
+}
+
+.landing-carousel-track[data-active-slide="1"] {
+  transform: translate3d(-100%, 0, 0);
+}
+
+.landing-carousel-track[data-active-slide="2"] {
+  transform: translate3d(-200%, 0, 0);
+}
+
+.landing-carousel-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+.landing-carousel-pane {
+  background: color-mix(in srgb, var(--surface-secondary) 52%, var(--surface));
+}
+
+:root[data-theme="dark"] .landing-carousel-pane {
+  background: color-mix(in srgb, var(--surface-secondary) 64%, var(--canvas));
 }
 
 .landing-hq-backdrop {
@@ -304,8 +352,17 @@
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--brand-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--brand-primary) 24%, transparent);
   color: var(--ink);
+}
+
+:root[data-theme="dark"] ::selection {
+  background: color-mix(in srgb, var(--brand-primary) 32%, transparent);
+  color: var(--ink);
+}
+
+a {
+  text-underline-offset: 0.2em;
 }
 
 :focus-visible {

@@ -1,15 +1,20 @@
 import React, { useState } from "react";
-import { Lock, User, AlertCircle, LogIn, ShieldCheck, Building2 } from "lucide-react";
+import { Lock, User, AlertCircle, LogIn, ShieldCheck, Building2, Moon, Sun } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
+import { useTheme } from "../../lib/theme-context";
 import { ApiError } from "../../lib/api-client";
 import { Button } from "../ui/Button";
 import { BrandLogo } from "../brand/BrandLogo";
 
 export const LoginForm: React.FC = () => {
   const { login, isLoading } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const themeToggleLabel =
+    theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,6 +38,23 @@ export const LoginForm: React.FC = () => {
         className="absolute inset-0 -z-10 bg-gradient-to-br from-[#07192d]/88 via-[#0d2d4e]/80 to-[#061322]/92"
         aria-hidden="true"
       />
+
+      {/* Top-right theme switcher */}
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={themeToggleLabel}
+          title={themeToggleLabel}
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/20 bg-surface-pure/90 text-text-primary hover:bg-surface-pure transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
+        >
+          {theme === "dark" ? (
+            <Sun className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Moon className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
+      </div>
 
       <div className="relative z-10 w-full max-w-5xl grid items-center gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(380px,440px)] lg:gap-12">
         {/* Left architectural context column on desktop */}
@@ -62,7 +84,7 @@ export const LoginForm: React.FC = () => {
         </section>
 
         {/* Right elevated sign-in card */}
-        <div className="auth-card-enter mx-auto w-full max-w-md rounded-2xl bg-surface-pure/96 backdrop-blur-md p-6 sm:p-8 shadow-[0_24px_60px_rgba(4,16,30,0.45)]">
+        <div className="auth-card-enter mx-auto w-full max-w-md rounded-2xl bg-surface-pure/96 backdrop-blur-md p-6 sm:p-8 shadow-[0_24px_60px_rgba(4,16,30,0.45)] border border-border-default/60">
           <div className="flex flex-col items-center text-center mb-6">
             <div className="lg:hidden">
               <BrandLogo variant="auth" />
@@ -78,9 +100,9 @@ export const LoginForm: React.FC = () => {
           {errorMsg && (
             <div
               role="alert"
-              className="alert-enter mb-4 flex items-start gap-2.5 rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger"
+              className="alert-enter mb-4 flex items-start gap-2.5 rounded-lg border border-tint-danger-border bg-tint-danger-bg p-3 text-xs text-tint-danger-text"
             >
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-status-danger" aria-hidden="true" />
               <div>{errorMsg}</div>
             </div>
           )}
@@ -100,7 +122,7 @@ export const LoginForm: React.FC = () => {
                   placeholder="Enter your username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="w-full rounded-lg border border-border-default bg-white pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/60 transition-[border-color,box-shadow] duration-150 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  className="w-full rounded-lg border border-border-default bg-canvas pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/70 transition-[border-color,box-shadow] duration-150 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 />
               </div>
             </div>
@@ -119,7 +141,7 @@ export const LoginForm: React.FC = () => {
                   placeholder="••••••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-border-default bg-white pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/60 transition-[border-color,box-shadow] duration-150 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  className="w-full rounded-lg border border-border-default bg-canvas pl-9 pr-3 py-2 text-sm text-text-primary placeholder:text-text-secondary/70 transition-[border-color,box-shadow] duration-150 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 />
               </div>
             </div>

@@ -126,7 +126,7 @@ export const RmaIntake: React.FC = () => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4">
+    <div className="max-w-4xl space-y-4">
       {/* Header */}
       <div className="flex items-center gap-3">
         <Link to="/rma" aria-label="Back to RMA Desk" className="text-text-secondary hover:text-text-primary">
@@ -165,7 +165,7 @@ export const RmaIntake: React.FC = () => {
       {/* Form */}
       <form
         onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6 shadow-2xs"
+        className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6"
       >
         {/* Domain Isolation Notice */}
         <div className="rounded-lg border border-brand-primary/20 bg-surface-secondary p-3.5 text-xs text-text-secondary space-y-1">
@@ -205,7 +205,7 @@ export const RmaIntake: React.FC = () => {
               placeholder="e.g. Octagon Superstore / Account Ref #4821"
               value={customerReference}
               onChange={(e) => setCustomerReference(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
         </div>
@@ -238,7 +238,7 @@ export const RmaIntake: React.FC = () => {
                 placeholder="e.g. Asus ROG Swift PG279QM 240Hz"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
 
@@ -262,7 +262,7 @@ export const RmaIntake: React.FC = () => {
                 placeholder="e.g. SN-ASUS-9920141"
                 value={serialNumber}
                 onChange={(e) => setSerialNumber(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs font-mono text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs font-mono text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
           </div>
@@ -296,7 +296,7 @@ export const RmaIntake: React.FC = () => {
               placeholder="e.g. Original box present, power adapter included, minor scratches on base"
               value={intakeCondition}
               onChange={(e) => setIntakeCondition(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
@@ -320,7 +320,7 @@ export const RmaIntake: React.FC = () => {
               placeholder="Provide exact customer symptom narrative verbatim..."
               value={reportedIssue}
               onChange={(e) => setReportedIssue(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              className="w-full rounded-md border border-border-default bg-canvas p-3 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
         </div>

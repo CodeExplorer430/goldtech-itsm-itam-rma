@@ -22,7 +22,7 @@ const QrCard: React.FC<{ asset: AssetView; qrToken: string }> = ({ asset, qrToke
   }, [qrToken]);
 
   return (
-    <div className="border border-border-default rounded-lg p-3 bg-surface-pure flex items-center justify-between gap-3 max-w-sm shadow-2xs break-inside-avoid print:border-black print:shadow-none">
+    <div className="border border-border-default rounded-lg p-3 bg-surface-pure flex items-center justify-between gap-3 max-w-sm break-inside-avoid print:bg-white print:text-black print:border-black print:shadow-none">
       <div className="space-y-0.5 text-left flex-1 min-w-0">
         <div className="text-3xs font-extrabold tracking-widest text-brand-primary uppercase">
           Goldtech IT Asset
@@ -44,7 +44,7 @@ const QrCard: React.FC<{ asset: AssetView; qrToken: string }> = ({ asset, qrToke
           <img
             src={dataUrl}
             alt={`QR Code for ${asset.serviceTag}`}
-            className="w-20 h-20 object-contain"
+            className="w-20 h-20 object-contain rounded bg-white p-1"
           />
         ) : (
           <div className="w-20 h-20 bg-canvas flex items-center justify-center text-3xs text-text-secondary">
@@ -161,7 +161,7 @@ export const QrLabelPrint: React.FC = () => {
         </div>
       )}
 
-      <div className="rounded-xl border border-border-default bg-canvas p-6 print:p-0 print:border-none print:bg-white">
+      <div className="rounded-xl border border-border-default bg-canvas p-6 print:p-0 print:border-none print:bg-white print:text-black">
         {isLoading && assets.length === 0 ? (
           <div className="py-12 text-center">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand-primary border-t-transparent mx-auto" />

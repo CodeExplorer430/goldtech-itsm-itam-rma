@@ -35,14 +35,14 @@ export const ProvenanceDisclosure: React.FC<{
           {editPolicyBadge && (
             <span
               data-testid="provenance-edit-policy"
-              className="inline-flex items-center rounded-full border border-border-default bg-white px-2 py-0.5 text-[10px] font-medium text-text-secondary"
+              className="inline-flex items-center rounded-full border border-border-default bg-surface-pure px-2 py-0.5 text-[10px] font-medium text-text-secondary"
             >
               {editPolicyBadge}
             </span>
           )}
           {isUnqualified && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-status-warning/40 bg-status-warning/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7a4b00]">
-              <AlertTriangle className="h-3 w-3 shrink-0" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-tint-warning-border bg-tint-warning-bg px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-tint-warning-text">
+              <AlertTriangle className="h-3 w-3 shrink-0 text-status-warning" />
               <span>Unqualified</span>
             </span>
           )}
@@ -63,7 +63,7 @@ export const ProvenanceDisclosure: React.FC<{
           </div>
           <div>
             <span className="font-semibold text-text-primary">Qualification:</span>{" "}
-            <span className={isUnqualified ? "font-semibold text-[#7a4b00]" : undefined}>
+            <span className={isUnqualified ? "font-semibold text-tint-warning-text" : undefined}>
               {provenance.qualification || "unqualified"}
             </span>
           </div>
@@ -82,7 +82,7 @@ export const ProvenanceDisclosure: React.FC<{
         <div
           role="status"
           data-testid="unqualified-model-warning"
-          className="flex items-start gap-2 rounded-md border border-status-warning/50 bg-status-warning/15 px-2.5 py-2 text-3xs font-medium text-[#7a4b00]"
+          className="flex items-start gap-2 rounded-md border border-tint-warning-border bg-tint-warning-bg px-2.5 py-2 text-3xs font-medium text-tint-warning-text"
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-status-warning" />
           <span>Experimental / Unqualified Model — verify facts manually before saving</span>
@@ -130,12 +130,12 @@ export const PreSendAiBoundaryNotice: React.FC<PreSendAiBoundaryNoticeProps> = (
   return (
     <div
       data-testid="ai-presend-boundary-notice"
-      className={`mt-2 rounded-lg border p-3 text-3xs space-y-2 transition-colors ${
+      className={`rounded-xl border p-4 text-3xs space-y-2.5 transition-colors ${
         aiDisabled
-          ? "border-border-default bg-surface-secondary/70 text-text-secondary"
+          ? "border-border-default bg-surface-pure text-text-secondary"
           : consentPromptHighlighted && consentRequired && !hasConsent
-            ? "border-status-warning bg-status-warning/10 text-text-primary"
-            : "border-border-default bg-surface-secondary/60 text-text-secondary"
+            ? "border-tint-warning-border bg-tint-warning-bg text-tint-warning-text"
+            : "border-border-default bg-surface-pure text-text-secondary"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -145,11 +145,11 @@ export const PreSendAiBoundaryNotice: React.FC<PreSendAiBoundaryNoticeProps> = (
         </div>
         <div className="flex items-center gap-1.5">
           {!aiDisabled && !capability.qualified && (
-            <span className="rounded-full border border-status-warning/40 bg-status-warning/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7a4b00]">
+            <span className="rounded-full border border-tint-warning-border bg-tint-warning-bg px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-tint-warning-text">
               Unqualified
             </span>
           )}
-          <span className="rounded-full border border-border-default bg-white px-2 py-0.5 text-[10px] font-medium text-text-primary">
+          <span className="rounded-full border border-border-default bg-surface-secondary px-2 py-0.5 text-[10px] font-medium text-text-primary">
             {boundaryBadge}
           </span>
         </div>
@@ -172,7 +172,7 @@ export const PreSendAiBoundaryNotice: React.FC<PreSendAiBoundaryNoticeProps> = (
           {!capability.qualified && (
             <p
               data-testid="ai-unqualified-capability-notice"
-              className="font-medium text-[#7a4b00]"
+              className="font-medium text-tint-warning-text"
             >
               Model qualification notice: current models are experimental/unqualified; verify all facts manually before saving, or submit your ticket manually without AI.
             </p>
@@ -182,7 +182,7 @@ export const PreSendAiBoundaryNotice: React.FC<PreSendAiBoundaryNoticeProps> = (
             <div className="space-y-2 pt-1">
               <label
                 htmlFor="ai-presend-consent"
-                className="flex items-start gap-2 rounded-md border border-border-default bg-white p-2 text-xs text-text-primary cursor-pointer"
+                className="flex items-start gap-2 rounded-md border border-border-default bg-canvas p-2.5 text-xs text-text-primary cursor-pointer"
               >
                 <input
                   id="ai-presend-consent"
@@ -265,7 +265,7 @@ export const AiDraftReviewModal: React.FC<AiDraftReviewModalProps> = ({
       maxWidth="xl"
     >
       <div className="space-y-3">
-        <div className="rounded-md border border-brand-gold/40 bg-brand-gold-soft/60 p-3 text-xs text-[#5a4300] leading-relaxed">
+        <div className="rounded-md border border-brand-gold/40 bg-brand-gold-soft p-3 text-xs text-brand-gold-text leading-relaxed">
           <strong>Human Review Guardrail:</strong> AI cannot diagnose issues or invent unperformed tests. Verify all hardware facts and symptoms.
         </div>
 
@@ -300,7 +300,7 @@ export const AiDraftReviewModal: React.FC<AiDraftReviewModalProps> = ({
               rows={6}
               value={editableSuggestion}
               onChange={(e) => handleSuggestionChange(e.target.value)}
-              className="w-full rounded-md border border-brand-gold bg-white p-2.5 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              className="w-full rounded-md border border-brand-gold bg-canvas p-2.5 text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
         </div>

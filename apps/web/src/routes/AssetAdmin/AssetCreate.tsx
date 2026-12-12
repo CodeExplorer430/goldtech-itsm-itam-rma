@@ -122,7 +122,7 @@ export const AssetCreate: React.FC = () => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4">
+    <div className="max-w-4xl space-y-4">
       {/* Header */}
       <div className="flex items-center gap-3">
         <Link to="/assets" aria-label="Back to Asset Catalog" className="text-text-secondary hover:text-text-primary">
@@ -161,7 +161,7 @@ export const AssetCreate: React.FC = () => {
       {/* Registration Form */}
       <form
         onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6 shadow-2xs"
+        className="space-y-4 rounded-xl border border-border-default bg-surface-pure p-6"
       >
         <div className="rounded-lg border border-brand-primary/20 bg-surface-secondary p-3.5 text-xs text-text-secondary space-y-1">
           <div className="flex items-center gap-1.5 font-semibold text-text-primary">
@@ -200,7 +200,7 @@ export const AssetCreate: React.FC = () => {
               placeholder="e.g. Dell Latitude 5440 Laptop (Logistics)"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
@@ -225,7 +225,7 @@ export const AssetCreate: React.FC = () => {
                 placeholder="e.g. Good, New, Refurbished"
                 value={condition}
                 onChange={(e) => setCondition(e.target.value)}
-                className="w-full rounded-md border border-border-default bg-white px-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                className="w-full rounded-md border border-border-default bg-canvas px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
 
@@ -251,7 +251,7 @@ export const AssetCreate: React.FC = () => {
                   placeholder="e.g. Main HQ - Warehouse Office B"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="w-full rounded-md border border-border-default bg-white pl-8 pr-3 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  className="w-full rounded-md border border-border-default bg-canvas pl-8 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
                 />
               </div>
             </div>
@@ -276,7 +276,7 @@ export const AssetCreate: React.FC = () => {
               placeholder="e.g. CPU: Intel Core i5-1335U, RAM: 16GB DDR5, Storage: 512GB NVMe SSD, Serial: DL-882910-PH"
               value={specifications}
               onChange={(e) => setSpecifications(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-white p-3 text-xs text-text-primary leading-relaxed focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              className="w-full rounded-md border border-border-default bg-canvas p-3 text-xs text-text-primary placeholder:text-text-secondary/70 leading-relaxed focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
         </div>
