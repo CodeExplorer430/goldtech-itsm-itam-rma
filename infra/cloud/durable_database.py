@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from infra.cloud.durable_evidence import canonical, private_file
 from infra.cloud.migration_artifact import validate_migrations
 from infra.cloud.operator_preflight import TARGET
-from infra.cloud.populated_lock import KEEPALIVE_ENV, open_advisory_lock
+from infra.cloud.populated_lock import open_advisory_lock
 from scripts.seed_neon_target import neon_get, resolve
 
 SPEC = importlib.util.spec_from_file_location('neon_rehearsal', Path(__file__).with_name('neon-operations.py'))
@@ -180,7 +180,7 @@ def lock(owner, *, exec_sql=None):
     # Session lock spans backup, EF, seed and deploy despite their separate SQL connections.
     with open_advisory_lock(
         'psql',
-        ops.pg_env(owner) | KEEPALIVE_ENV,
+        ops.pg_env(owner),
         DURABLE_ADVISORY_LOCK_ID,
         exec_sql=exec_sql,
         unavailable_message='Another durable operation is active or the database lock is unavailable',

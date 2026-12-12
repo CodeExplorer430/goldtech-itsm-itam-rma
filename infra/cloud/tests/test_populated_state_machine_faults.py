@@ -1,5 +1,6 @@
 """Stateful Render simulator regression & fault-injection tests for F-01, F-09, and F-13."""
 from datetime import datetime, timedelta, timezone
+import hashlib
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ import unittest
 from infra.cloud import populated_barrier as barrier
 from infra.cloud import populated_preflight as preflight
 from infra.cloud import populated_release as release
+from infra.cloud.durable_evidence import canonical
 from infra.cloud.render_release import STRICT_CSP, validate_ingress_headers
 from infra.cloud.tests._stateful_render_sim import (
     StatefulRenderSimulator,
@@ -117,39 +119,42 @@ class PopulatedStateMachineFaultTests(unittest.TestCase):
         self.assertGreaterEqual(self.lock_guard.calls, 5)
 
     def test_f01_invariant_detector_explicitly_fails_if_db_unlocked_with_old_image(self):
-        # Prove the invariant detector itself fails loudly if the old bug ever returns.
         self.timeline.append(('db_unlock', {
             'runtime_can_login': True, 'runtime_has_connect': True,
-            'live_image': self.fx['manifest']['current_image'],
-            'live_mode': None, 'suspended': 'suspended',
+            'live_image': self.fx['manifest']['current_image'], 'live_mode': None, 'suspended': 'suspended',
         }))
         with self.assertRaisesRegex(AssertionError, 'F-01 VIOLATION'):
             self.sim.assert_zero_unsafe_unlock_invariant(self.fx['manifest']['candidate_image'])
 
+    def test_f01_invariant_detector_requires_both_closed_ready_and_login_503(self):
+        cand = self.fx['manifest']['candidate_image']
+        self.timeline.append(('edge_ready_check', {
+            'runtime_can_login': False, 'runtime_has_connect': False,
+            'live_image': cand, 'status': 'maintenance_bootstrap',
+        }))
+        # Missing edge_login_check (503 closed) must fail the invariant!
+        self.timeline.append(('db_unlock', {
+            'runtime_can_login': True, 'runtime_has_connect': True,
+            'live_image': cand, 'live_mode': 'closed', 'suspended': 'not_suspended',
+        }))
+        with self.assertRaisesRegex(AssertionError, 'F-01 VIOLATION'):
+            self.sim.assert_zero_unsafe_unlock_invariant(cand)
+
     def test_f01_closed_edge_failure_keeps_db_locked_and_never_unlocks(self):
         self._run_through_migrate()
-        bad_closed_smoke = make_stateful_smoke(self.sim, self.db, fail_closed_ready=True)
         with self.assertRaises(ValueError):
-            release.cmd_deploy(
-                self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                smoke_factory=bad_closed_smoke, lock_guard=self.lock_guard,
-            )
-        # DB must NEVER have been unlocked at all!
-        unlocks = [ev for ev, _ in self.timeline if ev == 'db_unlock']
-        self.assertEqual([], unlocks)
+            self._deploy(smoke_factory=make_stateful_smoke(self.sim, self.db, fail_closed_ready=True),
+                         lock_guard=self.lock_guard)
+        self.assertEqual([], [ev for ev, _ in self.timeline if ev == 'db_unlock'])
         self.assertFalse(self.db.runtime_can_login)
         self.assertEqual('suspended', self.sim.suspended)
         self.assertEqual('engaged', self.fx['ledger'].read('barrier')['state'])
 
     def test_f01_strict_csp_and_permissions_policy_validated(self):
         good = {
-            'Strict-Transport-Security': 'max-age=31536000',
-            'X-Content-Type-Options': 'nosniff',
-            'Referrer-Policy': 'no-referrer',
-            'Cache-Control': 'no-store',
-            'Content-Security-Policy': STRICT_CSP,
-            'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+            'Strict-Transport-Security': 'max-age=31536000', 'X-Content-Type-Options': 'nosniff',
+            'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
+            'Content-Security-Policy': STRICT_CSP, 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
         }
         validate_ingress_headers(good, require_strict_csp=True)
         for bad in (
@@ -165,12 +170,7 @@ class PopulatedStateMachineFaultTests(unittest.TestCase):
 
     def test_f09_first_deploy_records_immutable_commitment_before_render_mutation(self):
         self._run_through_migrate()
-        smoke = make_stateful_smoke(self.sim, self.db)
-        release.cmd_deploy(
-            self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-            render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-            smoke_factory=smoke,
-        )
+        self._deploy(smoke_factory=make_stateful_smoke(self.sim, self.db))
         for phase_name, expected_mode in (('populated-closed-operation', 'closed'), ('populated-operation', 'canary')):
             rec = self.fx['ledger'].read(phase_name)
             for field in ('service_id', 'image', 'phase', 'env_sha256', 'barrier_mode',
@@ -186,19 +186,10 @@ class PopulatedStateMachineFaultTests(unittest.TestCase):
         smoke = make_stateful_smoke(self.sim, self.db)
         self.sim.fail_on_put_env = True
         with self.assertRaises(ValueError):
-            release.cmd_deploy(
-                self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                smoke_factory=smoke,
-            )
+            self._deploy(smoke_factory=smoke)
         plan_first = self.fx['ledger'].read('populated-plan')
         self.sim.fail_on_put_env = False
-        # Retry with a different duration must STILL reuse persisted canary_expires_at!
-        dp = release.cmd_deploy(
-            self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-            render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-            canary_duration_seconds=600, smoke_factory=smoke,
-        )
+        dp = self._deploy(canary_duration_seconds=600, smoke_factory=smoke)
         self.assertEqual(plan_first['canary_expires_at'], dp['canary_expires_at'])
         self.assertEqual(plan_first['canary_expires_at'], self.sim.live_container_env['MaintenanceBarrier__ExpiresAt'])
         self.sim.assert_zero_unsafe_unlock_invariant(self.fx['manifest']['candidate_image'])
@@ -206,26 +197,15 @@ class PopulatedStateMachineFaultTests(unittest.TestCase):
     def test_f09_retry_after_request_reconciles_existing_deploy_without_duplicate(self):
         self._run_through_migrate()
         smoke = make_stateful_smoke(self.sim, self.db)
-        # Drop response AFTER Render created Stage 1 closed deploy (requested=True, no deploy_id in ledger).
         self.sim.fail_on_deploy_post = 'drop_after_create'
         with self.assertRaises(ValueError):
-            release.cmd_deploy(
-                self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                smoke_factory=smoke,
-            )
+            self._deploy(smoke_factory=smoke)
         closed_op = self.fx['ledger'].read('populated-closed-operation')
         self.assertTrue(closed_op.get('requested'))
         self.assertNotIn('deploy_id', closed_op)
-        deploys_before_retry = self.sim.deploy_counter
-        self.assertEqual(1, deploys_before_retry)
-        # Retry reconciles dep-sim001 for Stage 1 (no duplicate closed deploy!) and creates ONLY Stage 2 (dep-sim002).
+        self.assertEqual(1, self.sim.deploy_counter)
         self.sim.fail_on_deploy_post = None
-        dp = release.cmd_deploy(
-            self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-            render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-            smoke_factory=smoke,
-        )
+        dp = self._deploy(smoke_factory=smoke)
         self.assertEqual('dep-sim001', dp['closed_deploy_id'])
         self.assertEqual('dep-sim002', dp['deploy_id'])
         self.assertEqual(2, self.sim.deploy_counter)
@@ -233,111 +213,140 @@ class PopulatedStateMachineFaultTests(unittest.TestCase):
 
     def test_f09_retry_after_deploy_id_persistence_resumes_and_completes(self):
         self._run_through_migrate()
-        fail_canary = make_stateful_smoke(self.sim, self.db, fail_canary_edge=True)
         with self.assertRaises(ValueError):
-            release.cmd_deploy(
-                self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                smoke_factory=fail_canary,
-            )
-        canary_op = self.fx['ledger'].read('populated-operation')
-        self.assertEqual('dep-sim002', canary_op['deploy_id'])
-        deploys_before_retry = self.sim.deploy_counter
-        # Retry with healthy smoke resumes dep-sim002 without creating a 3rd deploy!
-        ok_smoke = make_stateful_smoke(self.sim, self.db)
-        dp = release.cmd_deploy(
-            self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-            render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-            smoke_factory=ok_smoke,
-        )
+            self._deploy(smoke_factory=make_stateful_smoke(self.sim, self.db, fail_canary_edge=True))
+        self.assertEqual('dep-sim002', self.fx['ledger'].read('populated-operation')['deploy_id'])
+        deploys_before = self.sim.deploy_counter
+        dp = self._deploy(smoke_factory=make_stateful_smoke(self.sim, self.db))
         self.assertEqual('dep-sim002', dp['deploy_id'])
-        self.assertEqual(deploys_before_retry, self.sim.deploy_counter)
+        self.assertEqual(deploys_before, self.sim.deploy_counter)
         self.sim.assert_zero_unsafe_unlock_invariant(self.fx['manifest']['candidate_image'])
 
     def test_f09_env_drift_concurrent_deploy_unknown_outcome_and_expiry_mismatch_fail_closed(self):
-        # 1. Unknown request outcome (POST /deploys errored before creation after requested=True)
         with self.subTest(case='unknown_outcome'):
-            self.setUp()
-            self._run_through_migrate()
+            self.setUp(); self._run_through_migrate()
             smoke = make_stateful_smoke(self.sim, self.db)
             self.sim.fail_on_deploy_post = 'error_before_create'
             with self.assertRaises(ValueError):
-                release.cmd_deploy(
-                    self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                    render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                    smoke_factory=smoke,
-                )
+                self._deploy(smoke_factory=smoke)
             self.sim.fail_on_deploy_post = None
             with self.assertRaisesRegex(ValueError, 'unknown outcome'):
-                release.cmd_deploy(
-                    self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                    render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                    smoke_factory=smoke,
-                )
+                self._deploy(smoke_factory=smoke)
             self.assertFalse(self.db.runtime_can_login)
 
-        # 2. Env drift after deploy_id persisted
         with self.subTest(case='env_drift'):
-            self.setUp()
-            self._run_through_migrate()
+            self.setUp(); self._run_through_migrate()
             with self.assertRaises(ValueError):
-                release.cmd_deploy(
-                    self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                    render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                    smoke_factory=make_stateful_smoke(self.sim, self.db, fail_canary_edge=True),
-                )
-            # External operator mutates Render configured_env before retry!
+                self._deploy(smoke_factory=make_stateful_smoke(self.sim, self.db, fail_canary_edge=True))
             self.sim.configured_env['EXTRA_DRIFT'] = 'injected'
             unlocks_before = sum(1 for ev, _ in self.timeline if ev == 'db_unlock')
             with self.assertRaisesRegex(ValueError, 'environment drift'):
-                release.cmd_deploy(
-                    self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                    render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                    smoke_factory=make_stateful_smoke(self.sim, self.db),
-                )
-            # Must fail BEFORE unlocking DB!
+                self._deploy(smoke_factory=make_stateful_smoke(self.sim, self.db))
             self.assertEqual(unlocks_before, sum(1 for ev, _ in self.timeline if ev == 'db_unlock'))
 
-        # 3. Concurrent deploy injected externally
         with self.subTest(case='concurrent_deploy'):
-            self.setUp()
-            self._run_through_migrate()
+            self.setUp(); self._run_through_migrate()
             self.sim.fail_on_put_env = True
             with self.assertRaises(ValueError):
-                release.cmd_deploy(
-                    self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                    render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                    smoke_factory=make_stateful_smoke(self.sim, self.db),
-                )
+                self._deploy(smoke_factory=make_stateful_smoke(self.sim, self.db))
             self.sim.fail_on_put_env = False
             self.sim.inject_concurrent_deploy()
             with self.assertRaisesRegex(ValueError, 'Concurrent Render deployments'):
-                release.cmd_deploy(
-                    self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                    render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                    smoke_factory=make_stateful_smoke(self.sim, self.db),
-                )
+                self._deploy(smoke_factory=make_stateful_smoke(self.sim, self.db))
             self.assertFalse(self.db.runtime_can_login)
 
-        # 4. Canary expiry mismatch on retry
         with self.subTest(case='canary_expiry_mismatch'):
-            self.setUp()
-            self._run_through_migrate()
+            self.setUp(); self._run_through_migrate()
             self.sim.fail_on_put_env = True
             with self.assertRaises(ValueError):
-                release.cmd_deploy(
-                    self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
-                    render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                    smoke_factory=make_stateful_smoke(self.sim, self.db),
-                )
+                self._deploy(smoke_factory=make_stateful_smoke(self.sim, self.db))
             self.sim.fail_on_put_env = False
             different_exp = (datetime.now(timezone.utc) + timedelta(seconds=120)).isoformat()
             with self.assertRaisesRegex(ValueError, 'Canary expiry mismatch'):
-                release.cmd_deploy(
+                self._deploy(canary_expires_at=different_exp, smoke_factory=make_stateful_smoke(self.sim, self.db))
+
+    def test_f09_release_barrier_recovery_phase_avoids_collision_after_complete_and_fault(self):
+        for fail_complete_edge in (False, True):
+            with self.subTest(fail_complete_edge=fail_complete_edge):
+                self.setUp(); self._run_through_migrate()
+                ok_smoke = make_stateful_smoke(self.sim, self.db)
+                self._deploy(smoke_factory=ok_smoke)
+                release.cmd_verify(
                     self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
                     render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
-                    canary_expires_at=different_exp, smoke_factory=make_stateful_smoke(self.sim, self.db),
+                    smoke_factory=ok_smoke,
                 )
+                complete_smoke = make_stateful_smoke(self.sim, self.db, fail_open_edge=fail_complete_edge)
+                if fail_complete_edge:
+                    with self.assertRaises(ValueError):
+                        release.cmd_complete(
+                            self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
+                            render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
+                            smoke_factory=complete_smoke,
+                        )
+                    self.assertEqual('faulted', self.fx['ledger'].read('barrier')['state'])
+                else:
+                    release.cmd_complete(
+                        self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
+                        render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
+                        smoke_factory=complete_smoke,
+                    )
+                self.assertEqual('release', self.fx['ledger'].read('release-operation')['phase'])
+                rec_start = len(self.timeline)
+                rec = release.cmd_recover(
+                    self.fx['ledger'], self.fx['manifest'], self.fx['commitment'],
+                    self.fx['contract'], self.fx['recovery_plan'],
+                    render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
+                    image_verifier=lambda img, sha: self.fx['recovery_plan']['recovery_config_digest'],
+                    smoke_factory=ok_smoke,
+                )
+                self.assertTrue(rec['recovery_verified'])
+                self.assertEqual('released', self.fx['ledger'].read('barrier')['state'])
+                self.assertEqual('recovery-release', self.fx['ledger'].read('recovery-release-operation')['phase'])
+                self.assertEqual(self.fx['recovery_plan']['recovery_image'], self.sim.live_container_image)
+                self.sim.assert_zero_unsafe_unlock_invariant(
+                    self.fx['recovery_plan']['recovery_image'], start_index=rec_start,
+                )
+
+    def test_f13_forward_fix_revalidates_forward_fix_sha_and_hardening_guards_fail_closed(self):
+        self._run_through_migrate()
+        ok_smoke = make_stateful_smoke(self.sim, self.db)
+        # smoke_factory=None fails closed in deploy_two_stage_canary and enter_canary_window
+        with self.assertRaisesRegex(ValueError, 'Edge smoke verifier is required'):
+            self._deploy(smoke_factory=None)
+        with self.assertRaisesRegex(ValueError, 'Edge smoke verifier is required'):
+            barrier.enter_canary_window(
+                self.fx['ledger'], self.sim, self.db.exec_sql, self.fx['contract'], self.fx['manifest'],
+                smoke_factory=None,
+            )
+        # require_fresh_auth=True without image_verifier fails closed
+        with self.assertRaisesRegex(ValueError, 'image revalidation'):
+            self._deploy(**self._auth_kwargs(smoke_factory=ok_smoke, image_verifier=None))
+
+        # Forward-fix recovery passes forward_fix_sha to BOTH main_verifier and image_verifier!
+        ff_sha = 'f' * 40
+        ff_plan = self.fx['recovery_plan'] | {'mode': 'forward-fix', 'forward_fix_sha': ff_sha}
+        ff_manifest = self.fx['manifest'] | {
+            'recovery_plan_sha256': hashlib.sha256(release.RECOVERY_PREFIX + canonical(ff_plan)).hexdigest(),
+        }
+        ff_commitment = preflight.validate_manifest(ff_manifest)
+        ff_approval = dict(self.fx['github_bundle']['release_approval']) | {
+            'body': '\n'.join(preflight.release_lines(ff_manifest, ff_commitment)),
+        }
+        ff_auth = dict(self.fx['github_bundle']) | {'release_approval': ff_approval}
+        self.fx['ledger'].write('preflight', self.fx['ledger'].read('preflight') | {'commitment': ff_commitment})
+        seen_main_shas, seen_img_shas = [], []
+        rec = release.cmd_recover(
+            self.fx['ledger'], ff_manifest, ff_commitment, self.fx['contract'], ff_plan,
+            render=self.sim, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.fx['host']},
+            smoke_factory=ok_smoke, lock_guard=self.lock_guard, auth_bundle=ff_auth,
+            main_verifier=lambda sha, tok: seen_main_shas.append(sha),
+            image_verifier=lambda img, sha: (seen_img_shas.append(sha) or ff_plan['recovery_config_digest']),
+            require_fresh_auth=True, forward_fix_runner=lambda img, plan: None,
+        )
+        self.assertTrue(rec['recovery_verified'])
+        self.assertEqual([ff_sha], seen_main_shas)
+        self.assertEqual([ff_sha], seen_img_shas)
 
     # --- F-13: Preflight TOCTOU revalidation & explicit faulted / containment_failed state ---
 

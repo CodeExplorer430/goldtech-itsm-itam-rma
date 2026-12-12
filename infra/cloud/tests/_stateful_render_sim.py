@@ -243,25 +243,33 @@ class StatefulRenderSimulator(Render):
             return {k: v for k, v in dep.items() if k != 'env'}
         raise AssertionError(f'Unexpected Render API call: {method} {path}')
 
-    def assert_zero_unsafe_unlock_invariant(self, candidate_image):
+    def assert_zero_unsafe_unlock_invariant(self, candidate_image, *, start_index=0):
         """Explicitly FAIL if goldtech_runtime was ever enabled while pre-migration image was live
-        or before candidate_image was verified live in closed mode."""
-        closed_verified = False
-        for event, state in self.timeline:
+        or before candidate_image was verified live in closed mode (both ready and login 503)."""
+        ready_closed_verified = False
+        login_closed_verified = False
+        for event, state in self.timeline[start_index:]:
             if (event == 'edge_ready_check'
                     and state.get('status') == 'maintenance_bootstrap'
                     and state.get('live_image') == candidate_image
                     and state.get('runtime_can_login') is False
                     and state.get('runtime_has_connect') is False):
-                closed_verified = True
+                ready_closed_verified = True
+            if (event == 'edge_login_check'
+                    and state.get('http_status') == 503
+                    and state.get('mode') == 'closed'
+                    and state.get('live_image') == candidate_image
+                    and state.get('runtime_can_login') is False
+                    and state.get('runtime_has_connect') is False):
+                login_closed_verified = True
             if event == 'db_unlock':
                 if state['live_image'] != candidate_image:
                     raise AssertionError(
                         f"F-01 VIOLATION: goldtech_runtime unlocked while live image was {state['live_image']}"
                     )
-                if not closed_verified:
+                if not (ready_closed_verified and login_closed_verified):
                     raise AssertionError(
-                        'F-01 VIOLATION: goldtech_runtime unlocked before candidate_image was verified live in closed mode'
+                        'F-01 VIOLATION: goldtech_runtime unlocked before candidate_image passed both closed /health/ready and /api/v1/auth/login 503'
                     )
             if event == 'render_resume':
                 if state['live_image'] != candidate_image and (

@@ -160,6 +160,7 @@ class SimulatedRender:
             'recovery-closed': 'dep-rec000',
             'recovery': 'dep-rec001',
             'release': 'dep-rel001',
+            'recovery-release': 'dep-recrel001',
         }.get(phase, 'dep-reh000' if phase.endswith('-closed') else 'dep-reh001')
         return self.deploy_id
 

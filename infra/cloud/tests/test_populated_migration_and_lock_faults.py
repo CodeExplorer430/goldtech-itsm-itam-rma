@@ -271,10 +271,12 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
     # --- F-32: Advisory lock keepalives & fail-closed liveness ---
 
     def test_f32_advisory_lock_sets_keepalives_and_verifies_heartbeat_and_pg_locks(self):
+        captured_cmds = []
         captured_envs = []
 
         def fake_popen(cmd, **kwargs):
-            captured_envs.append(kwargs['env'])
+            captured_cmds.append(list(cmd))
+            captured_envs.append(dict(kwargs['env']))
             return _FakePsqlProcess(acquire_line='t|7788\n', heartbeat_lines=['t\n'])
 
         exec_queries = []
@@ -293,17 +295,22 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
                 self.assertEqual(1, len(exec_queries))
                 self.assertIn('pg_locks', exec_queries[0])
                 self.assertIn('pid = 7788', exec_queries[0])
-        # Verify libpq TCP keepalives on populated_barrier.db_advisory_lock!
-        for k, v in populated_lock.KEEPALIVE_ENV.items():
-            self.assertEqual(v, captured_envs[0][k])
+        # Verify libpq TCP keepalives are passed via psql -d conninfo (zero secrets in argv)!
+        expected_conninfo = 'keepalives=1 keepalives_idle=30 keepalives_interval=10 keepalives_count=3'
+        self.assertEqual(expected_conninfo, populated_lock.KEEPALIVE_CONNINFO)
+        self.assertEqual(['/usr/bin/psql', '-XqwAt', '-v', 'ON_ERROR_STOP=1', '-d', expected_conninfo], captured_cmds[0])
+        self.assertNotIn(self.owner_env['PGPASSWORD'], ' '.join(captured_cmds[0]))
+        self.assertEqual(self.owner_env['PGPASSWORD'], captured_envs[0]['PGPASSWORD'])
+        self.assertEqual(session_app, captured_envs[0]['PGAPPNAME'])
 
-        # Also verify durable_database.lock configures the exact same TCP keepalives & yields guard!
+        # Also verify durable_database.lock passes the exact same -d conninfo & yields guard!
+        captured_cmds.clear()
         captured_envs.clear()
         with patch.object(populated_lock.subprocess, 'Popen', side_effect=fake_popen):
             with durable_database.lock(self.owner_env) as durable_guard:
                 self.assertTrue(durable_guard.assert_held())
-        for k, v in populated_lock.KEEPALIVE_ENV.items():
-            self.assertEqual(v, captured_envs[0][k])
+        self.assertEqual(['psql', '-XqwAt', '-v', 'ON_ERROR_STOP=1', '-d', expected_conninfo], captured_cmds[0])
+        self.assertNotIn(self.owner_env['PGPASSWORD'], ' '.join(captured_cmds[0]))
 
     def test_f32_advisory_lock_drop_aborts_before_mutation_without_reconnecting(self):
         session_app = 'goldtech-populated-' + 'b' * 32
@@ -383,6 +390,54 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
                     self.assertEqual(events_before, len(timeline))
                     self.assertEqual(0, sim.deploy_counter)
                     self.assertFalse(db.runtime_can_login)
+
+    def test_cli_dispatch_wires_fresh_auth_lock_guard_and_verifiers(self):
+        self.fx['ledger'].write('preflight', {
+            'commitment': self.fx['commitment'], 'endpoint_host': self.fx['host'],
+            'release_approval_comment_id': 11,
+        })
+        captured = {}
+        sentinel_guard = object()
+        sentinel_auth = {'gh_token': 'tok', 'release_approval': {'id': 11}, 'issue_comments': [], 'inventories_complete': True}
+        sentinel_sql = lambda q: ''
+
+        class _LockCtx:
+            def __enter__(self): return sentinel_guard
+            def __exit__(self, *a): return False
+
+        for command, target_name in (
+            ('backup', 'cmd_backup'), ('migrate', 'cmd_migrate'), ('deploy', 'cmd_deploy'),
+            ('verify', 'cmd_verify'), ('complete', 'cmd_complete'), ('recover', 'cmd_recover'),
+        ):
+            with self.subTest(command=command):
+                captured.clear()
+                args = SimpleNamespace(
+                    command=command, release_approval_comment=None,
+                    archive=self.root / 'a.gpg', recovery_key=self.root / 'k',
+                )
+                def fake_cmd(*pos, **kw):
+                    captured['kwargs'] = kw
+                    return {'ok': command}
+
+                with patch.object(release, '_owner_sql_runner', return_value=sentinel_sql), \
+                        patch.object(release, '_load_release_approval_bundle', return_value=sentinel_auth) as load_auth, \
+                        patch.object(release, '_load_neon_provider', return_value=self.fx['provider']), \
+                        patch.object(release.barrier, 'db_advisory_lock', return_value=_LockCtx()) as lock_call, \
+                        patch.object(release, target_name, side_effect=fake_cmd):
+                    res = release._dispatch_cli(
+                        args, self.fx['ledger'], self.fx['manifest'], self.fx['commitment'],
+                        self.fx['contract'], self.fx['recovery_plan'], object(),
+                        self.owner_env, 'goldtech-populated-' + 'a' * 32,
+                    )
+                self.assertEqual({'ok': command}, res)
+                load_auth.assert_called_once_with(11)
+                lock_call.assert_called_once()
+                kw = captured['kwargs']
+                self.assertIs(True, kw['require_fresh_auth'])
+                self.assertIs(sentinel_guard, kw['lock_guard'])
+                self.assertIs(sentinel_auth, kw['auth_bundle'])
+                self.assertIs(release.verify_main, kw['main_verifier'])
+                self.assertIs(release.verify_image, kw['image_verifier'])
 
 
 if __name__ == '__main__':

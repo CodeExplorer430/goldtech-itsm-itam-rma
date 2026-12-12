@@ -60,20 +60,20 @@ def revalidate_transition(manifest, commitment, pf, *, render, lock_guard=None,
     service, origin, base_env = validate_render_base_env(
         render, manifest, pf['endpoint_host'], allow_barrier_vars=allow_barrier_vars,
     )
-    if require_fresh_auth and (auth_bundle is None or main_verifier is None):
-        raise ValueError('Fresh GitHub main and release-approval revalidation is required')
+    if require_fresh_auth and (auth_bundle is None or main_verifier is None or image_verifier is None):
+        raise ValueError('Fresh GitHub main, release-approval, and image revalidation are required')
+    target_sha = expected_source_sha or manifest['source_sha']
     if auth_bundle is not None:
-        (main_verifier or verify_main)(manifest['source_sha'], auth_bundle['gh_token'])
+        (main_verifier or verify_main)(target_sha, auth_bundle['gh_token'])
         preflight.validate_release_approval(
             auth_bundle['release_approval'], manifest, commitment,
             auth_bundle['issue_comments'], auth_bundle['inventories_complete'],
         )
     elif main_verifier is not None:
-        main_verifier(manifest['source_sha'], '')
+        main_verifier(target_sha, '')
     if image_verifier is not None:
         target_image = expected_image or manifest['candidate_image']
         target_digest = expected_config_digest or manifest['image_config_digest']
-        target_sha = expected_source_sha or manifest['source_sha']
         if image_verifier(target_image, target_sha) != target_digest:
             raise ValueError('Candidate image config digest drifted since preflight')
     return service, origin, base_env
@@ -150,6 +150,8 @@ def deploy_two_stage_canary(ledger, manifest, commitment, contract, *, render, e
     """Execute zero-deadlock two-stage deploy: closed (DB locked) -> verify -> unlock -> canary."""
     if not hasattr(render, 'deploy') or not hasattr(render, 'environment'):
         raise ValueError('Render deploy client is required for populated deployments')
+    if smoke_factory is None:
+        raise ValueError('Edge smoke verifier is required for populated deployments')
     instant = _utc_now(now)
     if lock_guard is not None:
         lock_guard.assert_held()
@@ -196,8 +198,7 @@ def deploy_two_stage_canary(ledger, manifest, commitment, contract, *, render, e
         service, origin = render.service(service_id)
         if service.get('suspended') != 'not_suspended':
             raise ValueError('Render failed to reach live closed-mode bootstrap deploy')
-        if smoke_factory is not None:
-            verify_closed_edge(origin, smoke_factory=smoke_factory)
+        verify_closed_edge(origin, smoke_factory=smoke_factory)
         still_locked = barrier._inspect_db_barrier(
             exec_sql, session_app_name=session_app_name, allow_runtime_connect=False,
         )
@@ -219,8 +220,7 @@ def deploy_two_stage_canary(ledger, manifest, commitment, contract, *, render, e
     service, origin = render.service(service_id)
     if service.get('suspended') != 'not_suspended':
         raise ValueError('Render failed to reach live canary deploy')
-    if smoke_factory is not None:
-        verify_canary_edge(origin, smoke_factory=smoke_factory)
+    verify_canary_edge(origin, smoke_factory=smoke_factory)
     updated = bar | {
         'state': 'canary',
         'deploy_id': canary_deploy_id,

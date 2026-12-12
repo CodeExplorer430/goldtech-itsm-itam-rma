@@ -22,7 +22,7 @@ from infra.cloud.populated_barrier_contract import (
     validate_canary_request,
     validate_contract,
 )
-from infra.cloud.populated_lock import AdvisoryLockGuard, KEEPALIVE_ENV, open_advisory_lock
+from infra.cloud.populated_lock import AdvisoryLockGuard, KEEPALIVE_CONNINFO, open_advisory_lock
 from infra.cloud.populated_recovery import (
     terminate_migration_backend,
     verify_canary_edge,
@@ -147,7 +147,7 @@ def db_advisory_lock(owner_env, *, session_app_name, exec_sql=None):
     env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'} | owner_env | {
         'PGCONNECT_TIMEOUT': owner_env.get('PGCONNECT_TIMEOUT', '20'),
         'PGAPPNAME': session_app_name,
-    } | KEEPALIVE_ENV
+    }
     with open_advisory_lock(
         binaries['psql'], env, POPULATED_ADVISORY_LOCK_ID,
         session_app_name=session_app_name, exec_sql=exec_sql,
@@ -345,6 +345,8 @@ def enter_canary_window(ledger, render, exec_sql, contract, manifest, *,
         raise ValueError('Scoped canary window duration must be between 30 and 900 seconds')
     if not hasattr(render, 'deploy') or not hasattr(render, 'environment'):
         raise ValueError('Render deploy client is required for safe maintenance barrier transitions')
+    if smoke_factory is None:
+        raise ValueError('Edge smoke verifier is required for safe maintenance barrier transitions')
     if lock_guard is not None:
         lock_guard.assert_held()
     instant = _utc(now)
@@ -374,8 +376,7 @@ def enter_canary_window(ledger, render, exec_sql, contract, manifest, *,
         service, origin = render.service(service_id)
         if service.get('suspended') != 'not_suspended':
             raise ValueError('Render failed to reach live closed-mode bootstrap deploy')
-        if smoke_factory is not None:
-            verify_closed_edge(origin, smoke_factory=smoke_factory)
+        verify_closed_edge(origin, smoke_factory=smoke_factory)
         if lock_guard is not None:
             lock_guard.assert_held()
         if hasattr(render, 'check_deploy_preconditions'):
@@ -386,8 +387,7 @@ def enter_canary_window(ledger, render, exec_sql, contract, manifest, *,
         service, origin = render.service(service_id)
         if service.get('suspended') != 'not_suspended':
             raise ValueError('Render failed to enter scoped acceptance canary window')
-        if smoke_factory is not None:
-            verify_canary_edge(origin, smoke_factory=smoke_factory)
+        verify_canary_edge(origin, smoke_factory=smoke_factory)
     except Exception as exc:
         contain_fault(
             ledger, render, exec_sql, contract, manifest,
@@ -417,11 +417,14 @@ def reengage_barrier(ledger, render, exec_sql, contract, manifest, *,
 
 
 def release_barrier(ledger, render, exec_sql, contract, manifest, acceptance_record, *,
-                    now=None, session_app_name=None, smoke_factory=Smoke, lock_guard=None):
+                    now=None, session_app_name=None, smoke_factory=Smoke, lock_guard=None,
+                    release_phase=None):
     """Reload Render without barrier env via real deploy, verify open edge, then mark released."""
     digest = _bind_contract(contract, manifest)
     if lock_guard is not None:
         lock_guard.assert_held()
+    if smoke_factory is None:
+        raise ValueError('Edge smoke verifier is required to release maintenance barrier')
     instant = _utc(now)
     current = verify_barrier(ledger, render, exec_sql, contract, manifest,
                              allow_canary=True, now=instant, session_app_name=session_app_name)
@@ -444,6 +447,9 @@ def release_barrier(ledger, render, exec_sql, contract, manifest, acceptance_rec
         raise ValueError('Refusing to release maintenance barrier without verified acceptance or recovery')
     if not hasattr(render, 'deploy') or not hasattr(render, 'environment'):
         raise ValueError('Render deploy client is required to release maintenance barrier')
+    phase = release_phase or ('release' if is_acceptance else 'recovery-release')
+    if not isinstance(phase, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', phase):
+        raise ValueError('Invalid barrier release deploy phase')
     release_image = manifest['candidate_image'] if is_acceptance else acceptance_record['recovery_image']
     service_id = manifest['service']
     try:
@@ -451,13 +457,12 @@ def release_barrier(ledger, render, exec_sql, contract, manifest, acceptance_rec
         if lock_guard is not None:
             lock_guard.assert_held()
         _enable_runtime_db(exec_sql, session_app_name=session_app_name)
-        reloaded_deploy_id = render.deploy(service_id, release_image, clean_env, ledger, 'release')
+        reloaded_deploy_id = render.deploy(service_id, release_image, clean_env, ledger, phase)
         _assert_live_deploy_digest(render, service_id, reloaded_deploy_id, release_image)
         service, origin = render.service(service_id)
         if service.get('suspended') != 'not_suspended':
             raise ValueError('Render service failed to resume on barrier release')
-        if smoke_factory is not None:
-            verify_open_edge(origin, smoke_factory=smoke_factory)
+        verify_open_edge(origin, smoke_factory=smoke_factory)
     except Exception as exc:
         contain_fault(
             ledger, render, exec_sql, contract, manifest,
@@ -469,7 +474,7 @@ def release_barrier(ledger, render, exec_sql, contract, manifest, acceptance_rec
         'state': 'released', 'released_at': instant.isoformat(),
         'release_reason': 'live_acceptance_passed' if is_acceptance else 'verified_recovery_passed',
         'deploy_id': reloaded_deploy_id, 'pre_release_deploy_id': acceptance_record['deploy_id'],
-        'post_release_edge_verified': smoke_factory is not None,
+        'post_release_edge_verified': True,
         'render_suspended': False, 'runtime_blocked': False, 'canary_mode': False,
     }
     ledger.write('barrier', released)

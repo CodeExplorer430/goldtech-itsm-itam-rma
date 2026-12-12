@@ -4,12 +4,7 @@ import io
 import selectors
 import subprocess
 
-KEEPALIVE_ENV = {
-    'PGKEEPALIVES': '1',
-    'PGKEEPALIVES_IDLE': '30',
-    'PGKEEPALIVES_INTERVAL': '10',
-    'PGKEEPALIVES_COUNT': '3',
-}
+KEEPALIVE_CONNINFO = 'keepalives=1 keepalives_idle=30 keepalives_interval=10 keepalives_count=3'
 
 
 def advisory_lock_oid_pair(lock_id):
@@ -108,11 +103,11 @@ def open_advisory_lock(psql_bin, env, lock_id, *, session_app_name=None, exec_sq
                        unavailable_message='Database advisory lock is unavailable'):
     """Acquire a PostgreSQL session advisory lock with TCP keepalives and yield an AdvisoryLockGuard."""
     advisory_lock_oid_pair(lock_id)
-    lock_env = dict(env) | KEEPALIVE_ENV
+    lock_env = dict(env)
     if session_app_name is not None:
         lock_env['PGAPPNAME'] = session_app_name
     with subprocess.Popen(
-        [psql_bin, '-XqwAt', '-v', 'ON_ERROR_STOP=1'],
+        [psql_bin, '-XqwAt', '-v', 'ON_ERROR_STOP=1', '-d', KEEPALIVE_CONNINFO],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         text=True, env=lock_env,
     ) as session:

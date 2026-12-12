@@ -63,8 +63,8 @@ class FakeRender:
             raise ValueError('Simulated Render deployment failure')
         self.image, self.env, self.suspended = image, dict(settings), 'not_suspended'
         self.deploy_id = {
-            'populated-closed': 'dep-closed999', 'populated': 'dep-new999',
-            'recovery-closed': 'dep-recclosed999', 'recovery': 'dep-rec999', 'release': 'dep-rel999',
+            'populated-closed': 'dep-closed999', 'populated': 'dep-new999', 'recovery-closed': 'dep-recclosed999',
+            'recovery': 'dep-rec999', 'release': 'dep-rel999', 'recovery-release': 'dep-recrel999',
         }.get(phase, 'dep-999')
         return self.deploy_id
 
@@ -114,10 +114,9 @@ class FakeDatabase:
             return 'goldtech-neon-synthetic-v1/project-example-1234/br-staging-example-1234/goldtech_synthetic'
         if 'database_owner_ok' in query:
             return json.dumps({
-                'database_owner_ok': True, 'objects_owned_by_owner': True,
-                'runtime_attributes_ok': True, 'runtime_not_privileged_member': True,
-                'public_schema_hardened': True, 'migrations_history_readonly': True,
-                'audit_tables_append_only': True, 'operations_schema_hardened': True,
+                'database_owner_ok': True, 'objects_owned_by_owner': True, 'runtime_attributes_ok': True,
+                'runtime_not_privileged_member': True, 'public_schema_hardened': True,
+                'migrations_history_readonly': True, 'audit_tables_append_only': True, 'operations_schema_hardened': True,
             })
         return json.dumps([{'name': 'Tickets', 'owner': restore.OWNER}])
 
