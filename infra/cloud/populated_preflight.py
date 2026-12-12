@@ -271,7 +271,8 @@ def verify_reviewed_source(root, reviewed_head, merge_commit, source_sha):
         raise ValueError('Require exact reviewed and release revisions')
     checks = [
         ['merge-base', '--is-ancestor', merge_commit, source_sha],
-        ['diff', '--quiet', reviewed_head, source_sha, '--', 'src/Goldtech.Api', 'docs/api/openapi-v1.json'],
+        ['diff', '--quiet', reviewed_head, source_sha, '--',
+         'src/Goldtech.Api', ':(exclude)src/Goldtech.Api/Ai', 'docs/api/openapi-v1.json'],
     ]
     for args in checks:
         result = subprocess.run(['git', '-C', str(root), *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

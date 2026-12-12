@@ -38,11 +38,13 @@ from infra.cloud.populated_rehearsal_sql import (
 def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
                             mode, executed_image, exec_sql, dump_fn, runtime_connect_probe,
                             apply_missing_migration, apply_bad_migration,
-                            inject_grant_drift, repair_grant_drift, session_app_name=None):
+                            inject_grant_drift, repair_grant_drift, session_app_name=None,
+                            missing_migrations=None, event_recorder=None):
     commitment = preflight.validate_manifest(manifest)
     release.validate_recovery_plan(recovery_plan, manifest)
     if barrier.contract_digest(contract) != manifest['barrier_contract_sha256']:
         raise ValueError('Barrier contract mismatch in rehearsal')
+    missing = list(missing_migrations) if missing_migrations is not None else [MISSING_MIGRATION]
     render = _SimulatedRender(manifest)
     checks = {name: False for name in preflight.REHEARSAL_CHECKS}
 
@@ -84,7 +86,7 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
         'endpoint_host': 'ep-rehearsal.test.aws.neon.tech',
         'expected_migrations': manifest['expected_migrations'],
-        'missing_migrations': [MISSING_MIGRATION], 'recorded_at': now_iso,
+        'missing_migrations': missing, 'recorded_at': now_iso,
     })
     ledger.write('backup', {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
@@ -114,7 +116,7 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
 
     # 4. Apply ONLY the missing incremental migration & verify preservation
     apply_missing_migration()
-    expected_after = list(manifest['expected_migrations']) + [MISSING_MIGRATION]
+    expected_after = list(manifest['expected_migrations']) + missing
     preserved = restore.verify_preservation(
         pre_snapshot, exec_sql, manifest['expected_migrations'], expected_after,
         require_login=False, require_connect=False,
@@ -124,7 +126,7 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
     checks['runtime_privileges_verified'] = all(preserved['acls']['checks'].values())
     ledger.write('migrate', {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
-        'applied_migrations': [MISSING_MIGRATION], 'migrations_after': expected_after,
+        'applied_migrations': missing, 'migrations_after': expected_after,
         'post_snapshot_sha256': preserved['snapshot']['snapshot_sha256'],
         'preserved': True, 'recorded_at': now_iso,
     })
@@ -200,11 +202,14 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
                 raise AssertionError('Out-of-scope canary request should have failed')
             except ValueError:
                 pass
-        exec_sql(f"""
-            INSERT INTO public."Events" ("Id", "TicketId", "ActorId", "Action", "Text")
-            VALUES (98, '{ctr["canary_ticket_ids"][0]}', '10000000-0000-4000-8000-000000000001',
-                    'CanaryWorkLog', 'Designated synthetic canary write');
-        """)
+        if event_recorder is not None:
+            event_recorder[0](ctr['canary_ticket_ids'][0], 'CanaryWorkLog', 'Designated synthetic canary write')
+        else:
+            exec_sql(f"""
+                INSERT INTO public."Events" ("Id", "TicketId", "ActorId", "Action", "Text")
+                VALUES (98, '{ctr["canary_ticket_ids"][0]}', '10000000-0000-4000-8000-000000000001',
+                        'CanaryWorkLog', 'Designated synthetic canary write');
+            """)
 
     release.cmd_verify(ledger, manifest, commitment, contract, render=render,
                        exec_sql=exec_sql, session_app_name=session_app_name,
@@ -216,11 +221,17 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
     checks['scoped_canary_verified'] = True
 
     # 8. Forward recovery preserves post-cutover record & rejects incompatible rollback/Down
-    exec_sql(f"""
-        INSERT INTO public."Events" ("Id", "TicketId", "ActorId", "Action", "Text")
-        VALUES (99, '{contract["canary_ticket_ids"][0]}', '10000000-0000-4000-8000-000000000001',
-                'PostCutoverCanary', 'Must survive forward recovery');
-    """)
+    if event_recorder is not None:
+        post_event_id = event_recorder[0](
+            contract['canary_ticket_ids'][0], 'PostCutoverCanary', 'Must survive forward recovery',
+        )
+    else:
+        exec_sql(f"""
+            INSERT INTO public."Events" ("Id", "TicketId", "ActorId", "Action", "Text")
+            VALUES (99, '{contract["canary_ticket_ids"][0]}', '10000000-0000-4000-8000-000000000001',
+                    'PostCutoverCanary', 'Must survive forward recovery');
+        """)
+        post_event_id = 99
     for forbidden in ({'recovery_image': manifest['current_image']}, {'allow_down_migration': True},
                       {'prior_backup_is_zero_loss': True}):
         bad_plan = recovery_plan | forbidden
@@ -238,7 +249,10 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
         image_verifier=lambda img, sha: recovery_plan['recovery_config_digest'],
         smoke_factory=ok_smoke,
     )
-    post_cutover_count = int(exec_sql('SELECT count(*) FROM public."Events" WHERE "Id" = 99;'))
+    post_cutover_count = (
+        event_recorder[1](post_event_id) if event_recorder is not None
+        else int(exec_sql('SELECT count(*) FROM public."Events" WHERE "Id" = 99;'))
+    )
     if not (rec['recovery_verified'] and not rec['prior_backup_is_zero_loss'] and post_cutover_count == 1):
         raise ValueError('Forward recovery failed to preserve post-cutover record')
     checks['forward_recovery_verified'] = True
@@ -317,6 +331,14 @@ def run_neon_branch_rehearsal(ledger, manifest, contract, recovery_plan, *,
     validate_disposable_neon_branch(branch, manifest)
     if owner_env.get('PGHOST') != expected_host:
         raise ValueError('Disposable Neon rehearsal PGHOST does not match branch direct endpoint')
+    missing_migrations = release.compute_missing_migrations(
+        manifest['expected_migrations'], release.repo_migrations(release.ROOT),
+    )
+    if not missing_migrations:
+        raise ValueError('Candidate release has no missing migrations to rehearse')
+    canary_account = contract['canary_accounts'][0]
+    if not re.fullmatch(r'[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', canary_account):
+        raise ValueError('Invalid canary account email for Neon rehearsal')
     session_app_name = 'goldtech-populated-' + secrets.token_hex(16)
     exec_sql = release._owner_sql_runner(owner_env, session_app_name=session_app_name)
     runtime_env = owner_env | {'PGUSER': restore.RUNTIME, 'PGPASSWORD': runtime_password}
@@ -339,6 +361,27 @@ def run_neon_branch_rehearsal(ledger, manifest, contract, recovery_plan, *,
         else:
             release._apply_ef_migration(manifest['candidate_image'], owner_env)
 
+    def insert_event(ticket_id, action, text):
+        if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', ticket_id):
+            raise ValueError('Invalid canary ticket ID for Neon rehearsal')
+        if not re.fullmatch(r'[A-Za-z0-9_]+', action) or "'" in text:
+            raise ValueError('Invalid canary event fields for Neon rehearsal')
+        actor_id = exec_sql(
+            'SELECT "Id"::text FROM public."AspNetUsers" '
+            f'WHERE "NormalizedEmail" = upper(\'{canary_account}\') LIMIT 1;'
+        ).strip()
+        if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', actor_id):
+            raise ValueError('Canary account not found in Neon rehearsal database')
+        inserted = exec_sql(
+            'WITH ins AS (INSERT INTO public."Events" ("TicketId", "ActorId", "Action", "Text", "At") '
+            f'VALUES (\'{ticket_id}\', \'{actor_id}\', \'{action}\', \'{text}\', NOW()) '
+            'RETURNING "Id") SELECT "Id" FROM ins;'
+        )
+        return int(inserted)
+
+    def count_event(event_id):
+        return int(exec_sql(f'SELECT count(*) FROM public."Events" WHERE "Id" = {int(event_id)};'))
+
     with barrier.db_advisory_lock(owner_env, session_app_name=session_app_name):
         return _run_rehearsal_pipeline(
             ledger, manifest, contract, recovery_plan,
@@ -350,6 +393,8 @@ def run_neon_branch_rehearsal(ledger, manifest, contract, recovery_plan, *,
             inject_grant_drift=lambda: exec_sql('GRANT DELETE ON public."Events" TO goldtech_runtime;'),
             repair_grant_drift=lambda: exec_sql('REVOKE DELETE ON public."Events" FROM goldtech_runtime;'),
             session_app_name=session_app_name,
+            missing_migrations=missing_migrations,
+            event_recorder=(insert_event, count_event),
         )
 
 

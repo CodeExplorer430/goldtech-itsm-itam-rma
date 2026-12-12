@@ -1,7 +1,9 @@
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -203,6 +205,119 @@ class PopulatedRehearsalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rehearsal.run_local_pg18_rehearsal(self.ledger, self.manifest, self.contract, self.recovery_plan)
         self.assertEqual([(fake_id, 'lbl', 'nonce')], cleaned)
+
+    def test_neon_rehearsal_supports_multiple_migrations_and_identity_events(self):
+        migrations = list(self.manifest['expected_migrations'])
+        missing = [
+            '20261211003500_PracticalWorkflowAlignment',
+            '20261211082847_HonestDiagnosisProvenance',
+        ]
+        sql_calls = []
+        state = {'login': True, 'connect': True, 'grant_drifted': False, 'next_id': 228, 'ids': set()}
+
+        def fake_exec_sql(query):
+            sql_calls.append(query)
+            if 'pg_advisory_lock' in query:
+                return 't'
+            if 'pg_advisory_unlock' in query:
+                return 't'
+            if 'BadCol' in query:
+                raise subprocess.CalledProcessError(1, 'psql')
+            if 'GRANT DELETE' in query:
+                state['grant_drifted'] = True
+                return ''
+            if 'REVOKE DELETE' in query:
+                state['grant_drifted'] = False
+                return ''
+            if 'ALTER ROLE goldtech_runtime NOLOGIN' in query:
+                state['login'] = state['connect'] = False; return ''
+            if 'ALTER ROLE goldtech_runtime LOGIN' in query:
+                state['login'] = state['connect'] = True; return ''
+            if 'runtime_can_login' in query:
+                return json.dumps({
+                    'runtime_can_login': state['login'], 'runtime_has_connect': state['connect'],
+                    'public_has_connect': False, 'non_operator_sessions': 0,
+                    'prepared_xacts': 0, 'unexpected_login_connectors': 0,
+                })
+            if 'NormalizedEmail' in query:
+                return '10000000-0000-4000-8000-000000000001'
+            if 'WITH ins AS (INSERT INTO public."Events"' in query:
+                state['next_id'] += 1
+                state['ids'].add(state['next_id'])
+                return str(state['next_id'])
+            if 'SELECT count(*) FROM public."Events" WHERE "Id" =' in query:
+                eid = int(query.split('=')[1].strip().rstrip(';'))
+                return '1' if eid in state['ids'] else '0'
+            if 'pg_attribute' in query:
+                return json.dumps([{'name': t, 'owner': restore.OWNER, 'columns': ['Id', 'Name']} for t in restore.REQUIRED_TABLES])
+            if 'row_count' in query:
+                return json.dumps({'row_count': 3, 'sha256': '3' * 64})
+            if "c.relkind = 'S'" in query:
+                return json.dumps(list(restore.REQUIRED_SEQUENCES))
+            if 'last_value' in query:
+                return json.dumps({'last_value': 85, 'is_called': True})
+            if 'pg_constraint' in query:
+                return json.dumps([{'name': 'PK_Tickets', 'table_name': 'Tickets', 'kind': 'p', 'definition': 'PRIMARY KEY ("Id")'}])
+            if '__EFMigrationsHistory' in query and 'MigrationId' in query:
+                return json.dumps(migrations)
+            if 'goldtech_operations.seed_target' in query and 'CASE' in query:
+                return 'goldtech-neon-synthetic-v1/project-example-1234/br-staging-example-1234/goldtech_synthetic'
+            if 'database_owner_ok' in query:
+                return json.dumps({
+                    'database_owner_ok': True, 'objects_owned_by_owner': True,
+                    'runtime_attributes_ok': True, 'runtime_not_privileged_member': True,
+                    'public_schema_hardened': True, 'migrations_history_readonly': True,
+                    'audit_tables_append_only': not state['grant_drifted'], 'operations_schema_hardened': True,
+                })
+            return json.dumps([{'name': 'Tickets', 'owner': restore.OWNER}])
+
+        def migrate_runner(image, owner_env):
+            self.assertEqual(self.manifest['candidate_image'], image)
+            migrations.extend(missing)
+
+        future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        branch = {'id': 'br-rehearsal-1234', 'parent_id': self.manifest['branch'],
+                  'name': 'goldtech-populated-rehearsal-01', 'default': False,
+                  'current_state': 'ready', 'expires_at': future}
+        orig_run = subprocess.run
+
+        def fake_run(cmd, *args, **kwargs):
+            if cmd and str(cmd[0]).endswith('psql'):
+                return subprocess.CompletedProcess(cmd, 1)
+            return orig_run(cmd, *args, **kwargs)
+
+        with patch.object(rehearsal.barrier, 'db_advisory_lock', return_value=nullcontext()), \
+                patch.object(rehearsal.backup, '_postgres_tools', return_value={
+                    'pg_dump': '/bin/pg_dump', 'pg_dumpall': '/bin/pg_dumpall', 'psql': '/bin/psql',
+                }), \
+                patch.object(rehearsal.subprocess, 'run', side_effect=fake_run), \
+                patch.object(rehearsal.release, '_owner_sql_runner', return_value=fake_exec_sql), \
+                patch.object(rehearsal.release, 'repo_migrations', return_value=list(migrations) + missing), \
+                patch.object(restore, 'verify_restore', return_value={
+                    'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True,
+                }):
+            proof = rehearsal.run_neon_branch_rehearsal(
+                self.ledger, self.manifest, self.contract, self.recovery_plan,
+                branch=branch, expected_host='ep-rehearsal.test.aws.neon.tech',
+                owner_env={'PGHOST': 'ep-rehearsal.test.aws.neon.tech'}, runtime_password='example-runtime-pw',
+                migrate_runner=migrate_runner,
+                capturer=lambda _env: (b'PGDMP\x01synthetic', b'CREATE ROLE goldtech_runtime;\n'),
+            )
+        for check in preflight.REHEARSAL_CHECKS:
+            self.assertTrue(proof[check], f'Expected {check}=True')
+        migrate_record = self.ledger.read('migrate')
+        self.assertEqual(missing, migrate_record['applied_migrations'])
+        self.assertIn(229, state['ids'])
+        self.assertIn(230, state['ids'])
+        self.assertTrue(any('SELECT count(*) FROM public."Events" WHERE "Id" = 230;' in q for q in sql_calls))
+        with patch.object(rehearsal.backup, '_postgres_tools', side_effect=FileNotFoundError('/usr/lib/postgresql/18')), \
+                patch.object(rehearsal.release, 'repo_migrations', return_value=list(self.manifest['expected_migrations'])):
+            with self.assertRaises(ValueError):
+                rehearsal.run_neon_branch_rehearsal(
+                    self.ledger, self.manifest, self.contract, self.recovery_plan,
+                    branch=branch, expected_host='ep-rehearsal.test.aws.neon.tech',
+                    owner_env={'PGHOST': 'ep-rehearsal.test.aws.neon.tech'}, runtime_password='example-runtime-pw',
+                )
 
 
 if __name__ == '__main__':
