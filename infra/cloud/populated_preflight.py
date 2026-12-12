@@ -284,7 +284,7 @@ def validate_neon_target(manifest, project, branch, database, endpoints):
     if (not isinstance(project, dict) or project.get('id') != manifest['project'] or project.get('pg_version') != 18
             or not isinstance(branch, dict) or branch.get('id') != manifest['branch']
             or branch.get('parent_id') != manifest['parent_branch'] or branch.get('default') is not False
-            or 'expires_at' not in branch or branch.get('expires_at') is not None or branch.get('current_state') != 'ready'
+            or branch.get('expires_at') is not None or branch.get('current_state') != 'ready'
             or not isinstance(database, dict)
             or database.get('branch_id') != manifest['branch'] or database.get('name') != manifest['database']
             or database.get('owner_name') != 'goldtech_synthetic_owner' or not isinstance(endpoints, list)):

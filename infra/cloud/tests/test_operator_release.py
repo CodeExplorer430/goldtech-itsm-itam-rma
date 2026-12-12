@@ -64,12 +64,16 @@ class RegistryAndRenderTests(unittest.TestCase):
             verify_manifest(raw + b' ', digest)
 
     def test_render_service_must_match_free_singapore_workspace(self):
-        from infra.cloud.render_release import NAME, validate_service
+        from infra.cloud.render_release import NAME, POPULATED_NAME, validate_service
 
         service = dict(id='srv-example', name=NAME, ownerId='tea-test', type='web_service', autoDeploy='no',
                        serviceDetails=dict(plan='free', region='singapore', runtime='image', numInstances=1,
                                            healthCheckPath='/health/ready', url='https://candidate.onrender.com'))
         self.assertEqual(validate_service(service, 'tea-test'), 'https://candidate.onrender.com')
+        populated = service | {'name': POPULATED_NAME}
+        self.assertEqual(validate_service(populated, 'tea-test', expected_name=POPULATED_NAME), 'https://candidate.onrender.com')
+        with self.assertRaises(ValueError):
+            validate_service(populated, 'tea-test')
         with self.assertRaises(ValueError):
             validate_service(service, 'tea-other')
         service['serviceDetails']['plan'] = 'starter'

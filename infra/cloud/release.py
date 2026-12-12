@@ -47,10 +47,21 @@ def request(url, token=None, data=None, content_type='application/json', method=
         headers['Content-Type'] = content_type
         if not isinstance(data, bytes):
             data = json.dumps(data).encode()
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
-        body = response.read(4 * 1024 * 1024)
-        return json.loads(body) if 'json' in response.headers.get('Content-Type', '') else body
+    idempotent = data is None and (method is None or method == 'GET')
+    attempts = 5 if idempotent else 1
+    opener = urllib.request.build_opener(NoRedirect())
+    for attempt in range(attempts):
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with opener.open(req, timeout=6) as response:
+                body = response.read(4 * 1024 * 1024)
+                return json.loads(body) if 'json' in response.headers.get('Content-Type', '') else body
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.5 * (attempt + 1))
 
 
 def validate_revision(sha, head):
