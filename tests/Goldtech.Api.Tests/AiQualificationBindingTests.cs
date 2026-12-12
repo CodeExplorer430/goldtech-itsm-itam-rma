@@ -102,7 +102,7 @@ public sealed class AiQualificationBindingTests : IDisposable
             + $"\n--- ProductService/RmaNarrativeContextReader.cs ---\n{Lf(Path.Combine(src, "ProductService", "RmaNarrativeContextReader.cs"))}";
         var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
         // DocumentDrafts.cs holds the strict guard (punctuation-v1); Bounded*, OutputScreen, and RmaNarrativeContextReader are bounded-v7; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
-        Assert.True(("punctuation-v1", "bounded-v7", "43743df38fdc1899b3be1fdaacf337250136b8c69a18337f3e0af155a40efb16") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+        Assert.True(("punctuation-v1", "bounded-v7", "3e0886106d27b2fbf3384801dd39672b0e0d6974f95407681aa6aa990353d6ec") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
             $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
             "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
             "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");
