@@ -174,5 +174,18 @@ public sealed class MaintenanceBarrierTests
         var (blockedStatus, blockedCalled, _) = await InvokeAsync(readOnlyCfg, "POST", $"/api/v1/tickets/{CanaryTicket}/worklogs", canaryUser);
         Assert.False(blockedCalled);
         Assert.Equal(503, blockedStatus);
+
+        // read_rma allows GET /api/v1/product-service-cases and /{id}, blocks writes and wrong paths
+        var rmaCfg = CanaryConfig(ops: "read_rma");
+        var rmaId = Guid.NewGuid().ToString("D");
+        foreach (var path in new[] { "/api/v1/product-service-cases", $"/api/v1/product-service-cases/{rmaId}" })
+        {
+            var (status, called, _) = await InvokeAsync(rmaCfg, "GET", path, canaryUser);
+            Assert.True(called, $"Expected GET {path} to pass read_rma");
+            Assert.Equal(200, status);
+        }
+        var (postStatus, postCalled, _) = await InvokeAsync(rmaCfg, "POST", "/api/v1/product-service-cases", canaryUser);
+        Assert.False(postCalled);
+        Assert.Equal(503, postStatus);
     }
 }

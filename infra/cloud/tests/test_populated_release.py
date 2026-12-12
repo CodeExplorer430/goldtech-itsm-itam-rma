@@ -13,6 +13,7 @@ from infra.cloud import populated_preflight as preflight
 from infra.cloud import populated_release as release
 from infra.cloud import populated_restore as restore
 from infra.cloud.durable_evidence import Ledger, canonical
+from infra.cloud.populated_rehearsal_sql import make_rehearsal_smoke
 
 
 class FakeRender:
@@ -61,8 +62,9 @@ class FakeRender:
         if self.fail_deploy:
             raise ValueError('Simulated Render deployment failure')
         self.image = image
+        self.env = dict(settings)
         self.suspended = 'not_suspended'
-        self.deploy_id = 'dep-new999' if phase == 'populated' else 'dep-rec999'
+        self.deploy_id = {'populated': 'dep-new999', 'recovery': 'dep-rec999', 'release': 'dep-rel999'}.get(phase, 'dep-999')
         return self.deploy_id
 
 
@@ -312,13 +314,11 @@ class PopulatedReleaseTests(unittest.TestCase):
         self.assertEqual('canary', self.ledger.read('barrier')['state'])
         self.assertEqual('canary', self.render.env['MaintenanceBarrier__Mode'])
 
-        class OkSmoke:
-            def __init__(self, origin): self.origin = origin
-            def edge(self): pass
+        ok_smoke = make_rehearsal_smoke(self.render)
 
         vf = release.cmd_verify(
             self.ledger, self.manifest, self.commitment, self.contract,
-            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host}, smoke_factory=OkSmoke,
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host}, smoke_factory=ok_smoke,
         )
         self.assertTrue(vf['acceptance_passed'])
         # Barrier is still in canary until explicit complete
@@ -326,9 +326,11 @@ class PopulatedReleaseTests(unittest.TestCase):
 
         done = release.cmd_complete(
             self.ledger, self.manifest, self.commitment, self.contract,
-            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host}, smoke_factory=ok_smoke,
         )
         self.assertEqual('released', done['barrier_state'])
+        self.assertEqual('dep-rel999', done['deploy_id'])
+        self.assertTrue(done['post_release_edge_verified'])
         self.assertEqual('not_suspended', self.render.suspended)
         self.assertNotIn('MaintenanceBarrier__Mode', self.render.env)
 
@@ -388,7 +390,7 @@ class PopulatedReleaseTests(unittest.TestCase):
         # 3. Acceptance failure re-engages barrier and blocks complete
         class FailingSmoke:
             def __init__(self, origin): pass
-            def edge(self): raise ValueError('Readiness probe 503')
+            def wait_ready(self): raise ValueError('Readiness probe 503')
 
         with self.assertRaises(ValueError):
             release.cmd_verify(
@@ -402,19 +404,18 @@ class PopulatedReleaseTests(unittest.TestCase):
             release.cmd_complete(
                 self.ledger, self.manifest, self.commitment, self.contract,
                 render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
+                smoke_factory=make_rehearsal_smoke(self.render),
             )
 
     def test_recovery_requires_preflight_rejects_old_image_and_supports_compatible_recovery(self):
-        class OkSmoke:
-            def __init__(self, origin): pass
-            def edge(self): pass
+        ok_smoke = make_rehearsal_smoke(self.render)
 
         # H3: recovery without preflight checkpoint fails closed
         with self.assertRaises(ValueError):
             release.cmd_recover(
                 self.ledger, self.manifest, self.commitment, self.contract, self.recovery_plan,
                 render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
-                image_verifier=lambda img, sha: self.recovery_config, smoke_factory=OkSmoke,
+                image_verifier=lambda img, sha: self.recovery_config, smoke_factory=ok_smoke,
             )
 
         self._run_preflight_and_backup()
@@ -436,7 +437,7 @@ class PopulatedReleaseTests(unittest.TestCase):
             self.ledger, self.manifest, self.commitment, self.contract, self.recovery_plan,
             render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
             image_verifier=lambda img, sha: self.recovery_config,
-            smoke_factory=OkSmoke,
+            smoke_factory=ok_smoke,
         )
         self.assertTrue(rec['recovery_verified'])
         self.assertFalse(rec['prior_backup_is_zero_loss'])

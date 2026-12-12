@@ -13,7 +13,7 @@ REQUIRED_TABLES = (
     'CustomerProducts', 'ProductServiceCases', 'RmaRecords', 'ProductServiceEvents',
 )
 REQUIRED_SEQUENCES = ('AssetServiceTags', 'product_service_number')
-CANARY_WRITABLE_TABLES = frozenset({'Tickets', 'Events', 'Diagnoses', 'Commands', 'Sessions', 'SecurityEvents'})
+CANARY_WRITABLE_TABLES = frozenset({'Tickets', 'Events', 'Diagnoses', 'Commands'})
 _UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 
@@ -223,7 +223,7 @@ def verify_canary_preservation(before_canary, exec_sql, expected_after, canary_t
         elif name == 'Tickets':
             if current['row_count'] != prior['row_count']:
                 raise ValueError('Canary unexpectedly created or deleted Tickets rows')
-        elif name in ('Events', 'Diagnoses', 'SecurityEvents'):
+        elif name in ('Events', 'Diagnoses'):
             if current['row_count'] < prior['row_count']:
                 raise ValueError(f'Append-only table lost rows during canary: {name}')
     if before_canary.get('non_canary_checksums') != after.get('non_canary_checksums'):

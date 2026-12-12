@@ -205,10 +205,8 @@ public sealed class MaintenanceBarrierMiddleware(RequestDelegate next, IConfigur
         if (isRead && segments[2].Equals("assets", StringComparison.OrdinalIgnoreCase))
             return operations.Contains("read_asset") && (segments.Length == 3 || (segments.Length == 4 && Guid.TryParseExact(segments[3], "D", out _)));
 
-        if (isRead && segments.Length >= 4 &&
-            segments[2].Equals("product-service", StringComparison.OrdinalIgnoreCase) &&
-            segments[3].Equals("cases", StringComparison.OrdinalIgnoreCase))
-            return operations.Contains("read_rma") && (segments.Length == 4 || (segments.Length == 5 && Guid.TryParseExact(segments[4], "D", out _)));
+        if (isRead && segments[2].Equals("product-service-cases", StringComparison.OrdinalIgnoreCase))
+            return operations.Contains("read_rma") && (segments.Length == 3 || (segments.Length == 4 && Guid.TryParseExact(segments[3], "D", out _)));
 
         return false;
     }

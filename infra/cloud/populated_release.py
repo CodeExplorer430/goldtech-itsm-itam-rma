@@ -35,6 +35,7 @@ from infra.cloud.populated_recovery import (
     read_private_json,
     read_recovery_plan,
     repo_migrations as _repo_migrations,
+    run_canary_acceptance as _run_live_acceptance,
     validate_recovery_plan,
     validate_scan_file,
     write_private_json,
@@ -65,13 +66,6 @@ def _backup_binding(manifest):
 def _assert_bound_host(owner_env, expected_host):
     if owner_env is not None and owner_env.get('PGHOST') != expected_host:
         raise ValueError('Database PGHOST does not match the verified Neon branch endpoint')
-
-
-def _run_live_acceptance(origin, contract, *, smoke_factory=Smoke, canary_probe=None):
-    smoke = smoke_factory(origin)
-    smoke.edge()
-    if canary_probe is not None:
-        canary_probe(origin, contract)
 
 
 def _require_checkpoint(ledger, name, commitment, *, max_age_check=True):
@@ -317,8 +311,8 @@ def cmd_verify(ledger, manifest, commitment, contract, *, render, exec_sql,
 
 
 def cmd_complete(ledger, manifest, commitment, contract, *, render, exec_sql,
-                 owner_env=None, session_app_name=None):
-    """Release the maintenance write barrier ONLY after authenticated live acceptance passed."""
+                 owner_env=None, session_app_name=None, smoke_factory=Smoke):
+    """Reload Render without barrier env, verify open edge (400 not 503), and complete release."""
     pf = _require_checkpoint(ledger, 'preflight', commitment)
     _require_checkpoint(ledger, 'backup', commitment)
     _require_checkpoint(ledger, 'migrate', commitment)
@@ -328,12 +322,14 @@ def cmd_complete(ledger, manifest, commitment, contract, *, render, exec_sql,
     if vf.get('acceptance_passed') is not True or vf.get('deploy_id') != dp['deploy_id']:
         raise ValueError('Live release acceptance must pass before completing release')
     released = barrier.release_barrier(ledger, render, exec_sql, contract, manifest, vf,
-                                       session_app_name=session_app_name)
+                                       session_app_name=session_app_name, smoke_factory=smoke_factory)
     record = {
         'commitment': commitment,
         'target_sha256': preflight.target_digest(manifest),
-        'deploy_id': dp['deploy_id'],
+        'deploy_id': released['deploy_id'],
+        'pre_release_deploy_id': dp['deploy_id'],
         'barrier_state': released['state'],
+        'post_release_edge_verified': released['post_release_edge_verified'],
         'completed_at': _utc_now().isoformat(),
     }
     ledger.write('complete', record)
@@ -393,7 +389,7 @@ def cmd_recover(ledger, manifest, commitment, contract, recovery_plan, *,
     }
     ledger.write('recover', recovery_record)
     barrier.release_barrier(ledger, render, exec_sql, contract, manifest, recovery_record,
-                            session_app_name=session_app_name)
+                            session_app_name=session_app_name, smoke_factory=smoke_factory)
     return recovery_record
 
 

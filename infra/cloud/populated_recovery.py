@@ -14,6 +14,7 @@ from infra.cloud.durable_evidence import canonical
 from infra.cloud.migration_artifact import unique_fields
 from infra.cloud.registry_release import DIGEST, REGISTRY
 from infra.cloud.release import REPO, request
+from infra.cloud.render_release import Smoke
 
 RECOVERY_PREFIX = b'goldtech-populated-recovery-v1\0'
 RECOVERY_FIELDS = frozenset({
@@ -85,7 +86,8 @@ def validate_scan_file(path, expected_sha256, *, image=None):
             or not isinstance(report.get('Results'), list) or not report['Results']):
         raise ValueError('Security scan report has no valid Trivy results')
     if image is not None:
-        digests = (report.get('Metadata') or {}).get('RepoDigests')
+        metadata = report.get('Metadata')
+        digests = metadata.get('RepoDigests') if isinstance(metadata, dict) else None
         if not isinstance(digests, list) or image not in digests:
             raise ValueError('Image scan report is not bound to the candidate image digest')
     for group in report['Results']:
@@ -278,3 +280,42 @@ def apply_ef_migration(image, owner_env):
         )
     except (subprocess.SubprocessError, OSError):
         raise ValueError('Incremental EF migration execution failed') from None
+
+
+def verify_canary_edge(origin, *, smoke_factory=Smoke):
+    """Verify HTTPS edge headers, readiness, and live 503 maintenance_barrier on login."""
+    smoke = smoke_factory(origin)
+    smoke.wait_ready()
+    headers, _ = smoke.call('/', {200})
+    if not headers.get('Strict-Transport-Security'):
+        raise ValueError('Render HTTPS response lacks HSTS during canary')
+    expected = {
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Cache-Control': 'no-store',
+        'Content-Security-Policy': "frame-ancestors 'none'",
+    }
+    if any(headers.get(name) != value for name, value in expected.items()):
+        raise ValueError('Render security headers differ from reviewed ingress policy during canary')
+    smoke.call('/openapi/v1.json', {404})
+    redirect, _ = smoke.call('/', {301, 302, 307, 308}, origin=origin.replace('https:', 'http:', 1))
+    if redirect.get('Location', '').rstrip('/') != origin:
+        raise ValueError('Render HTTP edge did not redirect to HTTPS origin during canary')
+    smoke.call('/', {400, 403, 404, 421}, headers={'Host': 'rejected.invalid'})
+    p_headers, problem = smoke.call('/api/v1/auth/login', {503}, payload={'username': '', 'password': ''})
+    if (p_headers.get('Content-Type', '').split(';', 1)[0] != 'application/problem+json'
+            or not isinstance(problem, dict) or problem.get('status') != 503
+            or problem.get('code') != 'maintenance_barrier'):
+        raise ValueError('Live server-side maintenance barrier is not active on /api/v1/auth/login')
+
+
+def verify_open_edge(origin, *, smoke_factory=Smoke):
+    """Verify post-release edge readiness and open login (HTTP 400, not 503 maintenance_barrier)."""
+    smoke = smoke_factory(origin)
+    smoke.edge()
+
+
+def run_canary_acceptance(origin, contract, *, smoke_factory=Smoke, canary_probe=None):
+    verify_canary_edge(origin, smoke_factory=smoke_factory)
+    if canary_probe is not None:
+        canary_probe(origin, contract)

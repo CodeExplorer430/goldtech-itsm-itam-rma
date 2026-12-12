@@ -29,6 +29,7 @@ from infra.cloud.populated_rehearsal_sql import (
     MISSING_MIGRATION_SQL as _MISSING_MIGRATION_SQL,
     SimulatedRender as _SimulatedRender,
     cleanup_container as _cleanup_container,
+    make_rehearsal_smoke as _make_rehearsal_smoke,
     start_local_pg18 as _start_local_pg18,
     validate_disposable_neon_branch,
 )
@@ -150,7 +151,7 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
 
     class _FailReadiness:
         def __init__(self, origin): pass
-        def edge(self): raise ValueError('Injected /health/ready 503 failure')
+        def wait_ready(self): raise ValueError('Injected /health/ready 503 failure')
 
     try:
         release.cmd_verify(ledger, manifest, commitment, contract, render=render,
@@ -163,22 +164,19 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
 
     barrier.enter_canary_window(ledger, render, exec_sql, contract, manifest,
                                 deploy_id='dep-reh001', session_app_name=session_app_name)
-
-    class _OkEdge:
-        def __init__(self, origin): pass
-        def edge(self): pass
+    ok_smoke = _make_rehearsal_smoke(render)
 
     try:
         release.cmd_verify(ledger, manifest, commitment, contract, render=render,
                            exec_sql=exec_sql, session_app_name=session_app_name,
-                           smoke_factory=_OkEdge, canary_probe=lambda o, c: (_ for _ in ()).throw(ValueError('bad')))
+                           smoke_factory=ok_smoke, canary_probe=lambda o, c: (_ for _ in ()).throw(ValueError('bad')))
         raise AssertionError('Expected acceptance failure')
     except ValueError:
         barrier.verify_barrier(ledger, render, exec_sql, contract, manifest,
                                allow_canary=False, session_app_name=session_app_name)
         try:
             release.cmd_complete(ledger, manifest, commitment, contract, render=render,
-                                 exec_sql=exec_sql, session_app_name=session_app_name)
+                                 exec_sql=exec_sql, session_app_name=session_app_name, smoke_factory=ok_smoke)
             raise AssertionError('Complete must fail when acceptance failed')
         except ValueError:
             checks['failed_acceptance_verified'] = True
@@ -210,9 +208,9 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
 
     release.cmd_verify(ledger, manifest, commitment, contract, render=render,
                        exec_sql=exec_sql, session_app_name=session_app_name,
-                       smoke_factory=_OkEdge, canary_probe=_ok_canary)
+                       smoke_factory=ok_smoke, canary_probe=_ok_canary)
     release.cmd_complete(ledger, manifest, commitment, contract, render=render,
-                         exec_sql=exec_sql, session_app_name=session_app_name)
+                         exec_sql=exec_sql, session_app_name=session_app_name, smoke_factory=ok_smoke)
     if 'MaintenanceBarrier__Mode' in render.env:
         raise ValueError('MaintenanceBarrier env was not removed after release completion')
     checks['scoped_canary_verified'] = True
@@ -238,7 +236,7 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
         ledger, manifest, commitment, contract, recovery_plan,
         render=render, exec_sql=exec_sql, session_app_name=session_app_name,
         image_verifier=lambda img, sha: recovery_plan['recovery_config_digest'],
-        smoke_factory=_OkEdge,
+        smoke_factory=ok_smoke,
     )
     post_cutover_count = int(exec_sql('SELECT count(*) FROM public."Events" WHERE "Id" = 99;'))
     if not (rec['recovery_verified'] and not rec['prior_backup_is_zero_loss'] and post_cutover_count == 1):

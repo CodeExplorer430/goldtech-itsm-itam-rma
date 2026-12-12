@@ -141,8 +141,54 @@ class SimulatedRender:
         self.image = image
         self.env = dict(settings)
         self.suspended = 'not_suspended'
-        self.deploy_id = 'dep-reh001' if phase == 'populated' else 'dep-rec001'
+        self.deploy_id = {'populated': 'dep-reh001', 'recovery': 'dep-rec001', 'release': 'dep-rel001'}.get(phase, 'dep-reh999')
         return self.deploy_id
+
+
+def make_rehearsal_smoke(render):
+    class _Smoke:
+        def __init__(self, origin):
+            self.origin = origin
+
+        def wait_ready(self):
+            if render.suspended != 'not_suspended':
+                raise ValueError('Render edge readiness timed out')
+
+        def call(self, path, expected, *, payload=None, headers=None, method=None, origin=None):
+            if origin and origin.startswith('http://'):
+                status, hdrs, body = 301, {'Location': self.origin}, None
+            elif headers and headers.get('Host') == 'rejected.invalid':
+                status, hdrs, body = 400, {}, None
+            elif path == '/openapi/v1.json':
+                status, hdrs, body = 404, {}, None
+            elif path == '/':
+                status, hdrs, body = 200, {
+                    'Strict-Transport-Security': 'max-age=31536000',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Referrer-Policy': 'no-referrer',
+                    'Cache-Control': 'no-store',
+                    'Content-Security-Policy': "frame-ancestors 'none'",
+                }, None
+            elif path == '/api/v1/auth/login':
+                if render.env.get('MaintenanceBarrier__Mode') in ('canary', 'closed'):
+                    status, hdrs, body = 503, {'Content-Type': 'application/problem+json'}, {
+                        'status': 503, 'title': 'Service temporarily unavailable', 'code': 'maintenance_barrier',
+                    }
+                else:
+                    status, hdrs, body = 400, {'Content-Type': 'application/problem+json'}, {
+                        'status': 400, 'title': 'Invalid login input', 'code': 'http_400',
+                    }
+            else:
+                status, hdrs, body = 404, {}, None
+            if status not in expected:
+                raise ValueError(f'Render smoke request returned unexpected HTTP {status}')
+            return hdrs, body
+
+        def edge(self):
+            self.wait_ready()
+            self.call('/api/v1/auth/login', {400}, payload={'username': '', 'password': ''})
+
+    return _Smoke
 
 
 def validate_disposable_neon_branch(branch, manifest):

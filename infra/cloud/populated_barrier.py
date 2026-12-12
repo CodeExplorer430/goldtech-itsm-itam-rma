@@ -12,6 +12,8 @@ from infra.cloud import populated_backup as backup
 from infra.cloud.durable_evidence import canonical
 from infra.cloud.migration_artifact import unique_fields
 from infra.cloud.populated_preflight import target_digest, validate_manifest
+from infra.cloud.populated_recovery import verify_open_edge
+from infra.cloud.render_release import Smoke
 
 CONTRACT_PREFIX = b'goldtech-populated-barrier-v1\0'
 POPULATED_ADVISORY_LOCK_ID = 738192045618293041
@@ -428,8 +430,8 @@ def reengage_barrier(ledger, render, exec_sql, contract, manifest, *,
 
 
 def release_barrier(ledger, render, exec_sql, contract, manifest, acceptance_record, *,
-                    now=None, session_app_name=None):
-    """Reopen normal traffic ONLY from an active unexpired canary after verified acceptance/recovery."""
+                    now=None, session_app_name=None, smoke_factory=Smoke):
+    """Reload Render without barrier env, verify open edge (400 not 503), then mark released."""
     digest = _bind_contract(contract, manifest)
     instant = _utc(now)
     current = verify_barrier(ledger, render, exec_sql, contract, manifest,
@@ -449,19 +451,27 @@ def release_barrier(ledger, render, exec_sql, contract, manifest, acceptance_rec
         and acceptance_record.get('prior_backup_is_zero_loss') is False
         and acceptance_record.get('target_sha256') == contract['target_sha256']
         and acceptance_record.get('barrier_contract_sha256') == digest
+        and isinstance(acceptance_record.get('recovery_image'), str)
     )
     if not (is_acceptance or is_recovery):
         raise ValueError('Refusing to release maintenance barrier without verified acceptance or recovery')
+    release_image = manifest['candidate_image'] if is_acceptance else acceptance_record['recovery_image']
     service_id = manifest['service']
     try:
-        if hasattr(render, 'environment'):
-            clean_env = strip_barrier_env_vars(render.environment(service_id))
-            _apply_render_env(render, service_id, clean_env)
+        clean_env = strip_barrier_env_vars(render.environment(service_id)) if hasattr(render, 'environment') else None
         _enable_runtime_db(exec_sql, session_app_name=session_app_name)
-        render.set_suspended(service_id, False)
-        service, _ = render.service(service_id)
+        if hasattr(render, 'deploy') and clean_env is not None:
+            reloaded_deploy_id = render.deploy(service_id, release_image, clean_env, ledger, 'release')
+        else:
+            if clean_env is not None:
+                _apply_render_env(render, service_id, clean_env)
+            render.set_suspended(service_id, False)
+            reloaded_deploy_id = acceptance_record['deploy_id']
+        service, origin = render.service(service_id)
         if service.get('suspended') != 'not_suspended':
             raise ValueError('Render service failed to resume on barrier release')
+        if smoke_factory is not None:
+            verify_open_edge(origin, smoke_factory=smoke_factory)
     except Exception:
         _enforce_db_lock(exec_sql, session_app_name=session_app_name)
         try:
@@ -470,12 +480,11 @@ def release_barrier(ledger, render, exec_sql, contract, manifest, acceptance_rec
             pass
         raise
     released = current | {
-        'state': 'released',
-        'released_at': instant.isoformat(),
+        'state': 'released', 'released_at': instant.isoformat(),
         'release_reason': 'live_acceptance_passed' if is_acceptance else 'verified_recovery_passed',
-        'render_suspended': False,
-        'runtime_blocked': False,
-        'canary_mode': False,
+        'deploy_id': reloaded_deploy_id, 'pre_release_deploy_id': acceptance_record['deploy_id'],
+        'post_release_edge_verified': smoke_factory is not None,
+        'render_suspended': False, 'runtime_blocked': False, 'canary_mode': False,
     }
     ledger.write('barrier', released)
     return released

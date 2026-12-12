@@ -15,6 +15,7 @@ class FakeRender:
         self.suspended = suspended
         self.env = {'ASPNETCORE_ENVIRONMENT': 'Staging', 'Ai__Enabled': 'false'}
         self.fail_suspend = False
+        self.deploy_calls = []
 
     def set_suspended(self, service_id, flag):
         assert service_id == self.service_id
@@ -31,6 +32,12 @@ class FakeRender:
 
     def set_environment(self, service_id, settings):
         self.env = dict(settings)
+
+    def deploy(self, service_id, image, settings, ledger, phase):
+        self.deploy_calls.append((phase, image, dict(settings)))
+        self.env = dict(settings)
+        self.suspended = 'not_suspended'
+        return 'dep-rel123'
 
 
 class FakeDb:
@@ -180,12 +187,23 @@ class PopulatedBarrierTests(unittest.TestCase):
                 self.ledger, self.render, self.db.exec_sql, self.contract, self.manifest,
                 acceptance, now=self.now + timedelta(minutes=18),
             )
+        class OpenSmoke:
+            def __init__(self, origin): pass
+            def edge(self):
+                if 'MaintenanceBarrier__Mode' in self_render.env:
+                    raise ValueError('Barrier still active after reload')
+
+        self_render = self.render
         released = barrier.release_barrier(
             self.ledger, self.render, self.db.exec_sql, self.contract, self.manifest,
-            acceptance, now=self.now + timedelta(minutes=13),
+            acceptance, now=self.now + timedelta(minutes=13), smoke_factory=OpenSmoke,
         )
         self.assertEqual('released', released['state'])
+        self.assertEqual('dep-rel123', released['deploy_id'])
+        self.assertTrue(released['post_release_edge_verified'])
         self.assertNotIn('MaintenanceBarrier__Mode', self.render.env)
+        self.assertEqual(1, len(self.render.deploy_calls))
+        self.assertEqual('release', self.render.deploy_calls[0][0])
 
     def test_db_locked_first_on_render_outage_and_h2_guards_fail_closed(self):
         # H1: Render API failure still leaves DB locked
