@@ -129,10 +129,16 @@ function validateRawPathSegments(rawPath: string): void {
 }
 
 function assertAllowedApiPath(pathname: string, basePrefix: string): void {
-  const relativePath =
-    basePrefix && pathname.startsWith(basePrefix)
-      ? pathname.slice(basePrefix.length)
-      : pathname;
+  let relativePath = pathname;
+  if (basePrefix) {
+    if (!pathname.startsWith(`${basePrefix}/`)) {
+      throw blockedUrlError(
+        "Blocked API Path",
+        "API endpoint pathname must remain within the configured API base path."
+      );
+    }
+    relativePath = pathname.slice(basePrefix.length);
+  }
   const isAllowed = ALLOWED_PATH_PREFIXES.some((prefix) =>
     relativePath.startsWith(prefix)
   );

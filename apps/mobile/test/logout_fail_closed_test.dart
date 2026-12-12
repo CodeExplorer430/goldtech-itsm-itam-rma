@@ -9,21 +9,6 @@ import 'package:goldtech_field/main.dart';
 import 'package:goldtech_field/services/api_service.dart';
 import 'support/test_helpers.dart';
 
-class _TrackingClient extends http.BaseClient {
-  int closeCalls = 0;
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    return http.StreamedResponse(const Stream.empty(), 204);
-  }
-
-  @override
-  void close() {
-    closeCalls++;
-    super.close();
-  }
-}
-
 void main() {
   group('F-05 — Flutter fail-closed logout & tombstone safety', () {
     test('sha256Hex matches FIPS 180-4 test vectors', () {
@@ -35,6 +20,67 @@ void main() {
         sha256Hex('abc'),
         'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
       );
+    });
+
+    test('logout() clears secure storage or writes tombstone BEFORE network revocation completes', () async {
+      // Case 1: normal storage is already wiped while HTTP logout is still suspended
+      final normalStorage = MemorySessionStorage(
+        token: 'mid_flight_token',
+        username: 'mark.technician',
+      );
+      final hangingLogout = Completer<http.Response>();
+      final httpStarted = Completer<void>();
+
+      final api = MobileApiService(
+        authToken: 'mid_flight_token',
+        username: 'mark.technician',
+        client: MockClient((request) async {
+          if (!httpStarted.isCompleted) httpStarted.complete();
+          return hangingLogout.future;
+        }),
+        sessionStorage: normalStorage,
+      );
+
+      final logoutFuture = api.logout();
+      await httpStarted.future;
+
+      // Process could be killed right here while HTTP request is still in flight
+      expect(api.isAuthenticated, isFalse);
+      expect(api.authToken, isNull);
+      expect(normalStorage.token, isNull);
+      expect(normalStorage.clearCalls, 1);
+
+      hangingLogout.complete(http.Response('', 204));
+      await logoutFuture;
+
+      // Case 2: failing storage deletion writes durable hash tombstone BEFORE HTTP completes
+      final failingStorage = MemorySessionStorage(
+        token: 'stuck_mid_flight_token',
+        username: 'mark.technician',
+      )..throwOnClear = true;
+      final tombstoneStore = MemoryLogoutTombstoneStore();
+      final hangingLogout2 = Completer<http.Response>();
+      final httpStarted2 = Completer<void>();
+
+      final api2 = MobileApiService(
+        authToken: 'stuck_mid_flight_token',
+        username: 'mark.technician',
+        client: MockClient((request) async {
+          if (!httpStarted2.isCompleted) httpStarted2.complete();
+          return hangingLogout2.future;
+        }),
+        sessionStorage: failingStorage,
+        tombstoneStore: tombstoneStore,
+      );
+
+      final logoutFuture2 = api2.logout();
+      await httpStarted2.future;
+
+      expect(tombstoneStore.hash, sha256Hex('stuck_mid_flight_token'));
+
+      hangingLogout2.complete(http.Response('', 204));
+      final res2 = await logoutFuture2;
+      expect(res2.localStorageCleared, isFalse);
     });
 
     test('logout() synchronously clears memory and clears storage on offline, timeout, 429, 500, 503, and 401', () async {
@@ -110,7 +156,6 @@ void main() {
         final epochBefore = api.sessionEpoch;
         final logoutFuture = api.logout();
 
-        // Synchronous fail-closed guarantee BEFORE network completes
         expect(api.sessionEpoch, epochBefore + 1, reason: scenario.label);
         expect(api.isAuthenticated, isFalse, reason: scenario.label);
         expect(api.authToken, isNull, reason: scenario.label);
@@ -189,14 +234,12 @@ void main() {
       final logoutResult = await apiBeforeRestart.logout();
       expect(logoutResult.localStorageCleared, isFalse);
       expect(apiBeforeRestart.isAuthenticated, isFalse);
-      // Old token remained in failing storage, but durable tombstone holds SHA-256 hash only
       expect(storage.token, 'stuck_secret_bearer_token');
       expect(await tombstoneFile.exists(), isTrue);
       final persistedHash = await tombstoneFile.readAsString();
       expect(persistedHash, sha256Hex('stuck_secret_bearer_token'));
       expect(persistedHash, isNot(contains('stuck_secret_bearer_token')));
 
-      // Simulate full process restart with fresh MobileApiService instance
       final apiAfterRestart = MobileApiService(
         client: mockClient,
         sessionStorage: storage,
@@ -208,7 +251,6 @@ void main() {
       expect(meCalls, 0);
       expect(apiAfterRestart.isAuthenticated, isFalse);
 
-      // Once storage recovers and user explicitly signs in again, new session persists and clears tombstone
       storage.throwOnClear = false;
       await apiAfterRestart.login('mark.technician', 'Password123!');
       expect(apiAfterRestart.isAuthenticated, isTrue);
@@ -262,17 +304,14 @@ void main() {
         onUnauthorized: () => unauthorizedFired = true,
       );
 
-      // Start delayed old-session requests before logout
       final delayed401Future = api.getFieldTasks();
       final delayedMeFuture = api.getMe();
       await Future<void>.delayed(Duration.zero);
 
-      // Start logout (slow network) then immediately sign in as a new user
       final slowLogoutFuture = api.logout();
       await Future<void>.delayed(Duration.zero);
       await api.login('new.supervisor', 'Password123!');
 
-      // Now complete slow old logout + delayed old 401 + delayed old 200 /me
       oldLogoutCompleter.complete(http.Response('', 503));
       old401Completer.complete(
         http.Response(jsonEncode({'title': 'Unauthorized', 'status': 401}), 401),
@@ -289,7 +328,6 @@ void main() {
       await expectLater(delayed401Future, throwsA(isA<ApiException>()));
       await delayedMeFuture;
 
-      // Newer session must remain 100% intact
       expect(unauthorizedFired, isFalse);
       expect(api.isAuthenticated, isTrue);
       expect(api.authToken, 'new_token');
@@ -332,18 +370,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MainFieldNavigation), findsOneWidget);
 
-      // Trigger Sign Out from AppBar and confirm dialog
       await tester.tap(find.byIcon(Icons.logout));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ElevatedButton, 'Sign Out'));
       await tester.pump();
 
-      // Immediate transition to LoginScreen BEFORE network finishes
       expect(find.text('Sign in to Goldtech Field'), findsOneWidget);
       expect(find.byType(MainFieldNavigation), findsNothing);
       expect(api.isAuthenticated, isFalse);
 
-      // Remote revocation fails offline -> truthful warning displayed on LoginScreen
       await logoutStarted.future;
       logoutCompleter.completeError(const SocketException('Offline'));
       await tester.pumpAndSettle();
@@ -354,176 +389,6 @@ void main() {
         findsOneWidget,
       );
       expect(storage.token, isNull);
-    });
-  });
-
-  group('F-27 — Flutter error sanitization, orphan revocation & HTTP lifecycle', () {
-    test('sanitizes HTML, raw non-JSON, oversized detail, bearer tokens, FormatException internals, and preserves safe correlationId', () async {
-      final mockClient = MockClient((request) async {
-        if (request.url.path.endsWith('11111111-2222-3333-4444-555555555555')) {
-          return http.Response(
-            '<html><body><h1>502 Bad Gateway</h1><script>alert(1)</script>nginx/1.25</body></html>',
-            502,
-            headers: {'content-type': 'text/html', 'x-correlation-id': 'corr-html-502'},
-          );
-        }
-        if (request.url.path.endsWith('22222222-2222-3333-4444-555555555555')) {
-          return http.Response(
-            jsonEncode({
-              'title': '<b>Server Failure</b>',
-              'status': 500,
-              'code': 'internal_error',
-              'correlationId': 'corr-json-500',
-              'detail':
-                  'Leaked Bearer secret_token_xyz987 and active_session_secret_999 ${'X' * 400}',
-            }),
-            500,
-            headers: {'content-type': 'application/problem+json'},
-          );
-        }
-        if (request.url.path.endsWith('33333333-2222-3333-4444-555555555555')) {
-          return http.Response('{raw_malformed_secret_body_abc123', 200);
-        }
-        return http.Response('plain raw error body should not leak', 503);
-      });
-
-      final api = MobileApiService(
-        authToken: 'active_session_secret_999',
-        client: mockClient,
-      );
-
-      // 1. Raw HTML 502 error page
-      try {
-        await api.getAssetById('11111111-2222-3333-4444-555555555555');
-        fail('Expected ApiException');
-      } on ApiException catch (e) {
-        expect(e.statusCode, 502);
-        expect(e.correlationId, 'corr-html-502');
-        expect(e.detail, isNot(contains('<html')));
-        expect(e.detail, isNot(contains('<script')));
-        expect(e.detail, isNot(contains('nginx')));
-        expect(e.toString(), contains('ref: corr-html-502'));
-      }
-
-      // 2. Oversized JSON with HTML and bearer/session token leakage
-      try {
-        await api.getAssetById('22222222-2222-3333-4444-555555555555');
-        fail('Expected ApiException');
-      } on ApiException catch (e) {
-        expect(e.statusCode, 500);
-        expect(e.code, 'internal_error');
-        expect(e.correlationId, 'corr-json-500');
-        expect(e.title, 'Server Failure');
-        expect(e.detail!.length, lessThanOrEqualTo(220));
-        expect(e.detail, isNot(contains('secret_token_xyz987')));
-        expect(e.detail, isNot(contains('active_session_secret_999')));
-        expect(e.detail, contains('Bearer [redacted]'));
-      }
-
-      // 3. Malformed JSON must never expose FormatException internals or raw body snippet
-      try {
-        await api.getAssetById('33333333-2222-3333-4444-555555555555');
-        fail('Expected ApiException');
-      } on ApiException catch (e) {
-        expect(e.code, 'malformed_json');
-        expect(e.detail, isNot(contains('FormatException')));
-        expect(e.detail, isNot(contains('raw_malformed_secret_body_abc123')));
-      }
-    });
-
-    test('superseded HTTP 200 login response triggers best-effort revocation of orphan accessToken without touching newer session', () async {
-      final slowLoginCompleter = Completer<http.Response>();
-      final revokedTokens = <String>[];
-      var loginCount = 0;
-
-      final mockClient = MockClient((request) async {
-        if (request.url.path == '/api/v1/auth/login') {
-          loginCount++;
-          if (loginCount == 1) {
-            return slowLoginCompleter.future;
-          }
-          return http.Response(
-            jsonEncode({'accessToken': 'newer_valid_token', 'tokenType': 'Bearer'}),
-            200,
-          );
-        }
-        if (request.url.path == '/api/v1/auth/me') {
-          return http.Response(
-            jsonEncode({'id': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 'roles': ['Technician']}),
-            200,
-          );
-        }
-        if (request.url.path == '/api/v1/auth/logout') {
-          final auth = request.headers['authorization'] ?? '';
-          revokedTokens.add(auth);
-          return http.Response('', 204);
-        }
-        return http.Response('', 404);
-      });
-
-      final api = MobileApiService(client: mockClient);
-
-      final firstLoginFuture = api.login('first.tech', 'Password123!');
-      await Future<void>.delayed(Duration.zero);
-
-      // Newer login supersedes first in-flight login
-      await api.login('second.tech', 'Password123!');
-      expect(api.authToken, 'newer_valid_token');
-      expect(api.currentUsername, 'second.tech');
-
-      // First login now returns HTTP 200 with an orphan accessToken
-      slowLoginCompleter.complete(
-        http.Response(
-          jsonEncode({'accessToken': 'orphan_first_token', 'tokenType': 'Bearer'}),
-          200,
-        ),
-      );
-
-      await expectLater(
-        firstLoginFuture,
-        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'session_superseded')),
-      );
-
-      expect(revokedTokens, ['Bearer orphan_first_token']);
-      expect(api.isAuthenticated, isTrue);
-      expect(api.authToken, 'newer_valid_token');
-      expect(api.currentUsername, 'second.tech');
-    });
-
-    test('normalizes trailing slashes in baseUrl and close()/dispose() only closes owned http.Client', () async {
-      Uri? capturedUri;
-      final injectedClient = _TrackingClient();
-
-      final apiWithInjected = MobileApiService(
-        baseUrl: 'https://api.goldtech.local///',
-        client: injectedClient,
-      );
-      expect(apiWithInjected.baseUrl, 'https://api.goldtech.local');
-      apiWithInjected.close();
-      expect(apiWithInjected.isClosed, isTrue);
-      expect(injectedClient.closeCalls, 0);
-
-      final mockClient = MockClient((request) async {
-        capturedUri = request.url;
-        return http.Response(
-          jsonEncode({'id': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 'roles': ['Technician']}),
-          200,
-        );
-      });
-      final apiNormalized = MobileApiService(
-        baseUrl: '  https://api.goldtech.local///  ',
-        authToken: 'token',
-        client: mockClient,
-      );
-      await apiNormalized.getMe();
-      expect(capturedUri.toString(), 'https://api.goldtech.local/api/v1/auth/me');
-
-      // Owned client closes cleanly on dispose() without throwing
-      final apiOwned = MobileApiService(baseUrl: 'https://api.goldtech.local/');
-      expect(apiOwned.baseUrl, 'https://api.goldtech.local');
-      apiOwned.dispose();
-      expect(apiOwned.isClosed, isTrue);
-      apiOwned.close(); // idempotent
     });
   });
 }

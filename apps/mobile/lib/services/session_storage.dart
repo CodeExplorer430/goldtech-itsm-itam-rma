@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Persisted native session storage abstraction so unit tests remain fast
@@ -18,35 +19,89 @@ abstract class LogoutTombstoneStore {
   Future<void> clearTombstone();
 }
 
-/// App-private file-backed tombstone store containing only a SHA-256 hex digest
-/// (never raw bearer tokens or PII).
+/// App-private persistent file-backed tombstone store containing only a SHA-256
+/// hex digest (never raw bearer tokens or PII, and never `/tmp` or cacheDir).
 class FileLogoutTombstoneStore implements LogoutTombstoneStore {
-  final File _file;
+  static const MethodChannel _storageChannel = MethodChannel('com.goldtech.field/storage');
+  static const String _fileName = 'goldtech_field_logout_tombstone.hash';
 
-  const FileLogoutTombstoneStore(this._file);
+  final Future<File?> Function() _resolveFile;
 
-  factory FileLogoutTombstoneStore.defaultLocation() {
-    final path =
-        '${Directory.systemTemp.path}${Platform.pathSeparator}goldtech_field_logout_tombstone.hash';
-    return FileLogoutTombstoneStore(File(path));
+  FileLogoutTombstoneStore(File file) : _resolveFile = (() async => file);
+
+  FileLogoutTombstoneStore.appPrivate() : _resolveFile = _resolveAppPrivateFile;
+
+  static Future<File?> _resolveAppPrivateFile() async {
+    if (Platform.isAndroid) {
+      try {
+        final dirPath = await _storageChannel.invokeMethod<String>('getNoBackupFilesDir');
+        if (dirPath != null && dirPath.trim().isNotEmpty) {
+          return File('${dirPath.trim()}${Platform.pathSeparator}$_fileName');
+        }
+      } on MissingPluginException {
+        // Non-Android test host without platform channel; fall back to keystore tombstone.
+      } on PlatformException {
+        // Fall back to keystore tombstone rather than writing to evictable/world-writable temp.
+      }
+      return null;
+    }
+
+    if (Platform.isLinux || Platform.isMacOS) {
+      final xdgState = Platform.environment['XDG_STATE_HOME']?.trim();
+      final home = Platform.environment['HOME']?.trim();
+      final base = (xdgState != null && xdgState.isNotEmpty)
+          ? xdgState
+          : (home != null && home.isNotEmpty ? '$home/.local/state' : null);
+      if (base == null) return null;
+      return File('$base/goldtech_field/$_fileName');
+    }
+
+    if (Platform.isWindows) {
+      final localAppData = Platform.environment['LOCALAPPDATA']?.trim();
+      if (localAppData == null || localAppData.isEmpty) return null;
+      return File('$localAppData\\goldtech_field\\$_fileName');
+    }
+
+    return null;
+  }
+
+  static Future<void> _restrictPosixPermissions(Directory dir, File file) async {
+    if (!(Platform.isLinux || Platform.isMacOS)) return;
+    try {
+      await Process.run('chmod', ['700', dir.path]);
+      await Process.run('chmod', ['600', file.path]);
+    } catch (_) {
+      // Best-effort POSIX permission hardening on desktop environments.
+    }
   }
 
   @override
   Future<String?> readTombstoneHash() async {
-    if (!await _file.exists()) return null;
-    final raw = (await _file.readAsString()).trim();
+    final file = await _resolveFile();
+    if (file == null || !await file.exists()) return null;
+    final raw = (await file.readAsString()).trim();
     return raw.isEmpty ? null : raw;
   }
 
   @override
   Future<void> writeTombstoneHash(String tokenHash) async {
-    await _file.writeAsString(tokenHash.trim(), flush: true);
+    final file = await _resolveFile();
+    if (file == null) {
+      throw const FileSystemException('No app-private persistent directory available');
+    }
+    final dir = file.parent;
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    await file.writeAsString(tokenHash.trim(), flush: true);
+    await _restrictPosixPermissions(dir, file);
   }
 
   @override
   Future<void> clearTombstone() async {
-    if (await _file.exists()) {
-      await _file.delete();
+    final file = await _resolveFile();
+    if (file != null && await file.exists()) {
+      await file.delete();
     }
   }
 }
@@ -123,14 +178,9 @@ class SecureSessionStorage implements SessionStorage, LogoutTombstoneStore {
       return fallbackHash;
     }
 
-    try {
-      final stored = await _storage.read(key: _tombstoneKey);
-      if (stored != null && stored.trim().isNotEmpty) {
-        return stored.trim();
-      }
-    } catch (e) {
-      if (fallbackError != null) rethrow;
-      rethrow;
+    final stored = await _storage.read(key: _tombstoneKey);
+    if (stored != null && stored.trim().isNotEmpty) {
+      return stored.trim();
     }
 
     if (fallbackError != null) {

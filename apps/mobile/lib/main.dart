@@ -43,7 +43,7 @@ class _GoldtechFieldAppState extends State<GoldtechFieldApp> {
         MobileApiService(
           baseUrl: defaultApiUrl,
           sessionStorage: SecureSessionStorage(
-            fallbackTombstoneStore: FileLogoutTombstoneStore.defaultLocation(),
+            fallbackTombstoneStore: FileLogoutTombstoneStore.appPrivate(),
           ),
         );
   }

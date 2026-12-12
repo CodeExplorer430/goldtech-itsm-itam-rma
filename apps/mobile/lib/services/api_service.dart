@@ -290,8 +290,10 @@ class MobileApiService {
     if (response.statusCode == 401 &&
         revokeSessionOn401 &&
         (requestEpoch == null || requestEpoch == _sessionEpoch)) {
-      await _clearSessionState(expectedEpoch: requestEpoch);
-      onUnauthorized?.call();
+      final clearedEpoch = await _clearSessionState(expectedEpoch: requestEpoch);
+      if (clearedEpoch != null && _sessionEpoch == clearedEpoch) {
+        onUnauthorized?.call();
+      }
     }
 
     String title = fallbackTitle;

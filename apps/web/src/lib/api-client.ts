@@ -168,6 +168,13 @@ export interface FetchCsrfOptions {
  * timeout, single-flight reuse per auth session epoch, and guaranteed cleanup.
  */
 export async function fetchCsrfToken(options: FetchCsrfOptions = {}): Promise<string> {
+  if (options.signal?.aborted) {
+    throw (
+      options.signal.reason ??
+      new DOMException("The operation was aborted.", "AbortError")
+    );
+  }
+
   const requestEpoch = authSessionEpoch;
   if (cachedCsrfToken !== null && cachedCsrfEpoch === requestEpoch) {
     return cachedCsrfToken;
@@ -186,6 +193,7 @@ export async function fetchCsrfToken(options: FetchCsrfOptions = {}): Promise<st
   csrfFetchController = controller;
   csrfFetchEpoch = requestEpoch;
 
+  let settled = false;
   let activePromise: Promise<string> | null = null;
   activePromise = (async () => {
     try {
@@ -218,6 +226,7 @@ export async function fetchCsrfToken(options: FetchCsrfOptions = {}): Promise<st
       cachedCsrfEpoch = requestEpoch;
       return data.token;
     } finally {
+      settled = true;
       clearTimeout(timeoutId);
       if (csrfFetchPromise === activePromise) {
         csrfFetchPromise = null;
@@ -227,7 +236,16 @@ export async function fetchCsrfToken(options: FetchCsrfOptions = {}): Promise<st
     }
   })();
 
-  csrfFetchPromise = activePromise;
+  // Prevent unhandled rejection when callers abort early before activePromise settles.
+  activePromise.catch(() => {});
+
+  if (!settled) {
+    csrfFetchPromise = activePromise;
+  } else {
+    csrfFetchEpoch = null;
+    csrfFetchController = null;
+  }
+
   return raceWithSignal(activePromise, options.signal);
 }
 

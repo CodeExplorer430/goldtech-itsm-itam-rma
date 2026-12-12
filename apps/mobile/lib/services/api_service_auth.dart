@@ -193,8 +193,8 @@ extension MobileApiServiceAuth on MobileApiService {
     });
   }
 
-  Future<void> _clearSessionState({int? expectedEpoch, String? loggedOutToken}) async {
-    if (expectedEpoch != null && expectedEpoch != _sessionEpoch) return;
+  Future<int?> _clearSessionState({int? expectedEpoch, String? loggedOutToken}) async {
+    if (expectedEpoch != null && expectedEpoch != _sessionEpoch) return null;
     final previousToken = loggedOutToken ?? _authToken;
     final clearEpoch = ++_sessionEpoch;
     _authToken = null;
@@ -205,6 +205,7 @@ extension MobileApiServiceAuth on MobileApiService {
       expectedEpoch: clearEpoch,
       loggedOutToken: previousToken,
     );
+    return clearEpoch;
   }
 
   ({String id, List<String> roles}) _parseAndValidateMe(http.Response response) {
@@ -442,9 +443,10 @@ extension MobileApiServiceAuth on MobileApiService {
   }
 
   /// Fail-closed sign-out: synchronously advances session epoch and clears
-  /// in-memory credentials before attempting bounded remote revocation, then
-  /// unconditionally clears secure storage (or writes a durable hash tombstone
-  /// if secure storage deletion fails) unless superseded by a newer login.
+  /// in-memory credentials, immediately clears secure storage (or writes a
+  /// durable hash tombstone if deletion fails) BEFORE network revocation so a
+  /// process kill mid-request can never restore the logged-out session, while
+  /// guarding storage cleanup against any concurrent newer login epoch.
   Future<LogoutResult> logout() async {
     final token = _authToken;
     final epoch = ++_sessionEpoch;
@@ -453,11 +455,14 @@ extension MobileApiServiceAuth on MobileApiService {
     _currentUserId = null;
     _currentRoles = const [];
 
-    var remoteRevoked = token == null || token.isEmpty;
-    var localStorageCleared = true;
+    final localStorageCleared = await _clearStoredSessionWithTombstone(
+      expectedEpoch: epoch,
+      loggedOutToken: token,
+    );
 
-    try {
-      if (token != null && token.isNotEmpty) {
+    var remoteRevoked = token == null || token.isEmpty;
+    if (!remoteRevoked) {
+      try {
         final uri = Uri.parse('$baseUrl/api/v1/auth/logout');
         final response = await _send(
           () => _client.post(uri, headers: _buildHeaders(tokenOverride: token)),
@@ -466,14 +471,9 @@ extension MobileApiServiceAuth on MobileApiService {
         );
         remoteRevoked =
             response.statusCode == 204 || response.statusCode == 200 || response.statusCode == 401;
+      } catch (_) {
+        remoteRevoked = false;
       }
-    } catch (_) {
-      remoteRevoked = false;
-    } finally {
-      localStorageCleared = await _clearStoredSessionWithTombstone(
-        expectedEpoch: epoch,
-        loggedOutToken: token,
-      );
     }
 
     final superseded = epoch != _sessionEpoch;

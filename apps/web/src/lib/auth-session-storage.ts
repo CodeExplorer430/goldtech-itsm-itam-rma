@@ -145,6 +145,7 @@ export function subscribeCrossTabAuth(
   },
   env: CrossTabAuthEnvironment = {}
 ): () => void {
+  const storage = env.storage !== undefined ? env.storage : getDefaultStorage();
   const addStorageListener = env.addStorageListener ?? addDefaultStorageListener;
   const createChannel = env.createChannel ?? createDefaultChannel;
 
@@ -159,7 +160,7 @@ export function subscribeCrossTabAuth(
     }
     if (event.key === LOGOUT_EVENT_STORAGE_KEY && event.newValue) {
       if (event.newValue.startsWith("logout:")) {
-        handlers.onRemoteLogout(true);
+        handlers.onRemoteLogout(readLogoutPending(storage));
       } else if (event.newValue.startsWith("logout_confirmed:")) {
         handlers.onRemoteLogoutConfirmed();
       }
@@ -171,7 +172,7 @@ export function subscribeCrossTabAuth(
     const payload = event.data as { type?: unknown } | null;
     if (!payload || typeof payload !== "object") return;
     if (payload.type === "logout") {
-      handlers.onRemoteLogout(true);
+      handlers.onRemoteLogout(readLogoutPending(storage));
     } else if (payload.type === "logout_confirmed") {
       handlers.onRemoteLogoutConfirmed();
     }
