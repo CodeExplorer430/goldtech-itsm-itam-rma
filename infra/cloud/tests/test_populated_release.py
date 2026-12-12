@@ -24,11 +24,14 @@ class FakeRender:
         self.deploy_id = manifest['current_deploy']
         self.fail_deploy = False
         self.env = {
+            'ASPNETCORE_ENVIRONMENT': 'Staging',
             'ConnectionStrings__Database': (
                 f'Host={host};Database=goldtech_synthetic;Username=goldtech_runtime;'
                 'Password=example;SSL Mode=VerifyFull;Channel Binding=Require;GSS Encryption Mode=Disable'
             ),
             'Ai__Enabled': 'false',
+            'Ai__AllowExternalSynthetic': 'false',
+            'Ai__SyntheticDataOnly': 'false',
             'RenderIngress__Host': 'synthetic-example.onrender.com',
         }
 
@@ -43,6 +46,9 @@ class FakeRender:
 
     def environment(self, service_id):
         return dict(self.env)
+
+    def set_environment(self, service_id, settings):
+        self.env = dict(settings)
 
     def current(self, service_id):
         return [{'id': self.deploy_id, 'status': 'live',
@@ -87,6 +93,8 @@ class FakeDatabase:
                 'runtime_has_connect': self.runtime_has_connect,
                 'public_has_connect': self.public_has_connect,
                 'non_operator_sessions': self.non_operator_sessions,
+                'prepared_xacts': 0,
+                'unexpected_login_connectors': 0,
             })
         if 'pg_attribute' in query:
             return json.dumps([
@@ -105,6 +113,8 @@ class FakeDatabase:
             return json.dumps([{'name': 'PK_Tickets', 'table_name': 'Tickets', 'kind': 'p', 'definition': 'PRIMARY KEY ("Id")'}])
         if '__EFMigrationsHistory' in query and 'MigrationId' in query:
             return json.dumps(self.migrations)
+        if 'goldtech_operations.seed_target' in query and 'CASE' in query:
+            return 'goldtech-neon-synthetic-v1/project-example-1234/br-staging-example-1234/goldtech_synthetic'
         if 'database_owner_ok' in query:
             return json.dumps({
                 'database_owner_ok': True, 'objects_owned_by_owner': True,
@@ -211,7 +221,8 @@ class PopulatedReleaseTests(unittest.TestCase):
 
     def _write_rehearsal(self):
         proof = {
-            'lane': 'populated-disposable', 'source_sha': self.source_sha,
+            'lane': 'populated-disposable', 'mode': 'neon-branch',
+            'executed_image': self.candidate_image, 'source_sha': self.source_sha,
             'candidate_image': self.candidate_image, 'image_config_digest': self.image_config,
             'target_sha256': preflight.target_digest(self.manifest),
             'expected_migrations_sha256': hashlib.sha256(canonical(self.expected_migrations)).hexdigest(),
@@ -255,13 +266,13 @@ class PopulatedReleaseTests(unittest.TestCase):
         pf = release.cmd_preflight(
             self.ledger, self.manifest, self.commitment, self.contract, self.recovery_plan,
             provider=self.provider, render_inventory=render_inv, github_bundle=self._github_bundle(),
-            exec_sql=self.db.exec_sql, root=self.repo,
+            exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host}, root=self.repo,
             image_verifier=lambda img, sha: self.image_config, main_verifier=lambda sha, tok: None,
         )
         self.assertEqual([self.missing_migration], pf['missing_migrations'])
         bk = release.cmd_backup(
             self.ledger, self.manifest, self.commitment, self.contract,
-            render=self.render, exec_sql=self.db.exec_sql, owner_env={}, provider=self.provider,
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host}, provider=self.provider,
             archive_path=self.root / 'pre.dump.gpg', key_path=self.root / 'rec.key',
             capturer=lambda *a, **k: 'f' * 64,
             restore_verifier=lambda *a, **k: {'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True},
@@ -287,7 +298,7 @@ class PopulatedReleaseTests(unittest.TestCase):
 
         mg = release.cmd_migrate(
             self.ledger, self.manifest, self.commitment, self.contract,
-            render=self.render, exec_sql=self.db.exec_sql, owner_env={},
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
             root=self.repo, migrate_runner=apply_missing,
         )
         self.assertEqual([self.missing_migration], mg['applied_migrations'])
@@ -295,10 +306,11 @@ class PopulatedReleaseTests(unittest.TestCase):
 
         dp = release.cmd_deploy(
             self.ledger, self.manifest, self.commitment, self.contract,
-            render=self.render, exec_sql=self.db.exec_sql,
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
         )
         self.assertEqual('dep-new999', dp['deploy_id'])
         self.assertEqual('canary', self.ledger.read('barrier')['state'])
+        self.assertEqual('canary', self.render.env['MaintenanceBarrier__Mode'])
 
         class OkSmoke:
             def __init__(self, origin): self.origin = origin
@@ -306,7 +318,7 @@ class PopulatedReleaseTests(unittest.TestCase):
 
         vf = release.cmd_verify(
             self.ledger, self.manifest, self.commitment, self.contract,
-            render=self.render, exec_sql=self.db.exec_sql, smoke_factory=OkSmoke,
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host}, smoke_factory=OkSmoke,
         )
         self.assertTrue(vf['acceptance_passed'])
         # Barrier is still in canary until explicit complete
@@ -314,13 +326,22 @@ class PopulatedReleaseTests(unittest.TestCase):
 
         done = release.cmd_complete(
             self.ledger, self.manifest, self.commitment, self.contract,
-            render=self.render, exec_sql=self.db.exec_sql,
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
         )
         self.assertEqual('released', done['barrier_state'])
         self.assertEqual('not_suspended', self.render.suspended)
+        self.assertNotIn('MaintenanceBarrier__Mode', self.render.env)
 
     def test_fault_injections_hold_or_reengage_barrier(self):
         self._run_preflight_and_backup()
+
+        # C1: wrong PGHOST fails closed before running SQL or migrate
+        with self.assertRaises(ValueError):
+            release.cmd_migrate(
+                self.ledger, self.manifest, self.commitment, self.contract,
+                render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': 'ep-wrong.test.aws.neon.tech'},
+                root=self.repo, migrate_runner=lambda i, e: None,
+            )
 
         # 1. Migration failure keeps barrier engaged
         def fail_mig(image, env):
@@ -329,7 +350,7 @@ class PopulatedReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.cmd_migrate(
                 self.ledger, self.manifest, self.commitment, self.contract,
-                render=self.render, exec_sql=self.db.exec_sql, owner_env={},
+                render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
                 root=self.repo, migrate_runner=fail_mig,
             )
         self.assertEqual('engaged', self.ledger.read('barrier')['state'])
@@ -342,7 +363,7 @@ class PopulatedReleaseTests(unittest.TestCase):
 
         release.cmd_migrate(
             self.ledger, self.manifest, self.commitment, self.contract,
-            render=self.render, exec_sql=self.db.exec_sql, owner_env={},
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
             root=self.repo, migrate_runner=ok_mig,
         )
 
@@ -351,7 +372,7 @@ class PopulatedReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.cmd_deploy(
                 self.ledger, self.manifest, self.commitment, self.contract,
-                render=self.render, exec_sql=self.db.exec_sql,
+                render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
             )
         self.assertEqual('engaged', self.ledger.read('barrier')['state'])
         self.assertEqual('suspended', self.render.suspended)
@@ -361,7 +382,7 @@ class PopulatedReleaseTests(unittest.TestCase):
         self.render.fail_deploy = False
         release.cmd_deploy(
             self.ledger, self.manifest, self.commitment, self.contract,
-            render=self.render, exec_sql=self.db.exec_sql,
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
         )
 
         # 3. Acceptance failure re-engages barrier and blocks complete
@@ -372,17 +393,31 @@ class PopulatedReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.cmd_verify(
                 self.ledger, self.manifest, self.commitment, self.contract,
-                render=self.render, exec_sql=self.db.exec_sql, smoke_factory=FailingSmoke,
+                render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
+                smoke_factory=FailingSmoke,
             )
         self.assertEqual('engaged', self.ledger.read('barrier')['state'])
         self.assertEqual('suspended', self.render.suspended)
         with self.assertRaises(ValueError):
             release.cmd_complete(
                 self.ledger, self.manifest, self.commitment, self.contract,
-                render=self.render, exec_sql=self.db.exec_sql,
+                render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
             )
 
-    def test_recovery_rejects_old_image_and_down_migration_and_supports_compatible_recovery(self):
+    def test_recovery_requires_preflight_rejects_old_image_and_supports_compatible_recovery(self):
+        class OkSmoke:
+            def __init__(self, origin): pass
+            def edge(self): pass
+
+        # H3: recovery without preflight checkpoint fails closed
+        with self.assertRaises(ValueError):
+            release.cmd_recover(
+                self.ledger, self.manifest, self.commitment, self.contract, self.recovery_plan,
+                render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
+                image_verifier=lambda img, sha: self.recovery_config, smoke_factory=OkSmoke,
+            )
+
+        self._run_preflight_and_backup()
         for bad in (
             {'recovery_image': self.current_image},
             {'allow_down_migration': True},
@@ -397,13 +432,9 @@ class PopulatedReleaseTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 release.validate_recovery_plan(bad_plan, bad_manifest)
 
-        class OkSmoke:
-            def __init__(self, origin): pass
-            def edge(self): pass
-
         rec = release.cmd_recover(
             self.ledger, self.manifest, self.commitment, self.contract, self.recovery_plan,
-            render=self.render, exec_sql=self.db.exec_sql,
+            render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host},
             image_verifier=lambda img, sha: self.recovery_config,
             smoke_factory=OkSmoke,
         )
@@ -412,6 +443,28 @@ class PopulatedReleaseTests(unittest.TestCase):
         self.assertFalse(rec['used_down_migration'])
         self.assertTrue(rec['preserves_post_cutover_records'])
         self.assertEqual('released', self.ledger.read('barrier')['state'])
+        self.assertNotIn('MaintenanceBarrier__Mode', self.render.env)
+
+    def test_render_deploy_pagination_and_trivy_list_type_validation(self):
+        class PaginatedRender:
+            def __init__(self): self.calls = []
+            def api(self, path):
+                self.calls.append(path)
+                if 'cursor=' not in path:
+                    return [{'deploy': {'id': f'dep-{i:03d}', 'status': 'deactivated'}, 'cursor': f'cur-{i}'} for i in range(20)]
+                return [{'deploy': {'id': 'dep-020', 'status': 'live'}, 'cursor': 'cur-20'}]
+
+        pr = PaginatedRender()
+        deploys, complete = release.load_render_deploys(pr, 'srv-example123')
+        self.assertTrue(complete)
+        self.assertEqual(21, len(deploys))
+        self.assertEqual(2, len(pr.calls))
+
+        bad_scan = self.state / 'bad-scan.json'
+        raw = json.dumps({'SchemaVersion': 2, 'Results': [{'Target': 'app', 'Secrets': 'not-a-list'}]}).encode()
+        bad_scan.write_bytes(raw); bad_scan.chmod(0o600)
+        with self.assertRaises(ValueError):
+            release.validate_scan_file(bad_scan, hashlib.sha256(raw).hexdigest())
 
 
 if __name__ == '__main__':

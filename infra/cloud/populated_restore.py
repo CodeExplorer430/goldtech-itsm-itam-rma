@@ -1,12 +1,19 @@
 """Decrypt, restore, and verify a populated Goldtech backup inside isolated PostgreSQL 18."""
-import hashlib
 import json
 import re
 import secrets
 import subprocess
 
 from infra.cloud import populated_backup as backup
-from infra.cloud.durable_evidence import canonical
+from infra.cloud import populated_snapshot as snapshot_mod
+from infra.cloud.populated_snapshot import (
+    REQUIRED_SEQUENCES,
+    REQUIRED_TABLES,
+    capture_snapshot,
+    compare_snapshots,
+    quote_ident as _quote_ident,
+    verify_seed_target_marker,
+)
 
 POSTGRES = 'postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15'
 DATABASE = 'goldtech_synthetic'
@@ -16,14 +23,6 @@ AUDIT_TABLES = (
     'Events', 'SecurityEvents', 'Diagnoses', 'DraftOrigins',
     'AssetHistory', 'AssetInspections', 'ComponentChanges', 'ProductServiceEvents',
 )
-REQUIRED_TABLES = (
-    '__EFMigrationsHistory', 'AspNetUsers', 'AspNetRoles', 'AspNetUserRoles',
-    'Tickets', 'Diagnoses', 'Events', 'SecurityEvents', 'DraftOrigins',
-    'Sessions', 'Commands', 'InternalAssets', 'AssetComponents',
-    'ComponentInstallations', 'AssetHistory', 'AssetInspections', 'ComponentChanges',
-    'CustomerProducts', 'ProductServiceCases', 'RmaRecords', 'ProductServiceEvents',
-)
-REQUIRED_SEQUENCES = ('AssetServiceTags', 'product_service_number')
 NEON_SYSTEM_ROLES = frozenset({'neon_superuser', 'cloud_admin', 'neon_service', 'web_access', 'neon_monitoring'})
 _IDENT = r'(?:"[A-Za-z_][A-Za-z0-9_]*"|[A-Za-z_][A-Za-z0-9_]*)'
 _RESTRICT_RE = re.compile(r'^\\(?:un)?restrict [A-Za-z0-9]+$')
@@ -45,13 +44,7 @@ _SAFE_ROLE_PARAMS = frozenset({'statement_timeout', 'idle_in_transaction_session
 
 
 def _unquote_ident(token):
-    return token[1:-1] if token.startswith('"') and token.endswith('"') else token
-
-
-def _quote_ident(name):
-    if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name):
-        raise ValueError('Invalid PostgreSQL identifier')
-    return '"' + name + '"'
+    return token[1:-1] if token.startswith('"') and token.endswith('"') else token.lower()
 
 
 def _parse_role_flags(clause, allowed):
@@ -165,9 +158,10 @@ def _docker_run(args, label, *, data=None, timeout=180):
         raise ValueError(f'{label} failed') from None
 
 
-def _container_sql(container_id, query, *, user='postgres', database=DATABASE):
+def _container_sql(container_id, query, *, user='postgres', database=DATABASE, app_name=None):
+    env_args = ['-e', f'PGAPPNAME={app_name}'] if app_name else []
     return _docker_run(
-        ['docker', 'exec', '-i', container_id, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1',
+        ['docker', 'exec', '-i', *env_args, container_id, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1',
          '-U', user, '-d', database],
         'Isolated PostgreSQL query',
         data=query.encode('utf-8'),
@@ -175,7 +169,7 @@ def _container_sql(container_id, query, *, user='postgres', database=DATABASE):
 
 
 def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True):
-    """Verify database/object ownership, least-privilege role flags, and table ACLs."""
+    """Verify database/object ownership, least-privilege role flags, memberships, and ACLs."""
     audit_values = ','.join(f"('{table}')" for table in AUDIT_TABLES)
     login_check = "AND r.rolcanlogin" if require_login else ""
     connect_check = f"AND has_database_privilege('{RUNTIME}', '{DATABASE}', 'CONNECT')" if require_connect else ""
@@ -188,7 +182,7 @@ def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True)
                 SELECT 1 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname IN ('public', 'goldtech_operations')
-                  AND c.relkind IN ('r', 'p', 'S')
+                  AND c.relkind IN ('r', 'p', 'S', 'v', 'm', 'f')
                   AND pg_get_userbyid(c.relowner) <> '{OWNER}'
             ),
             'runtime_attributes_ok', EXISTS (
@@ -199,9 +193,11 @@ def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True)
                   {login_check}
             ),
             'runtime_not_privileged_member', (
-                NOT pg_has_role('{RUNTIME}', '{OWNER}', 'MEMBER')
-                AND (to_regrole('neon_superuser') IS NULL
-                     OR NOT pg_has_role('{RUNTIME}', 'neon_superuser', 'MEMBER'))
+                NOT EXISTS (
+                    SELECT 1 FROM pg_auth_members m
+                    JOIN pg_roles r ON r.oid = m.member
+                    WHERE r.rolname = '{RUNTIME}'
+                )
             ),
             'public_schema_hardened', (
                 NOT has_schema_privilege('public', 'public', 'CREATE')
@@ -237,8 +233,7 @@ def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True)
             )
         )::text;
     """
-    raw = exec_sql(query)
-    checks = json.loads(raw)
+    checks = json.loads(exec_sql(query))
     failed = [name for name, ok in checks.items() if ok is not True]
     if failed:
         raise ValueError('Role/ACL verification failed: ' + ', '.join(sorted(failed)))
@@ -260,138 +255,23 @@ def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True)
     return {'checks': checks, 'table_acls': json.loads(acl_raw)}
 
 
-def capture_snapshot(exec_sql, *, projected_columns=None):
-    """Capture full-row checksums, counts, sequences, constraints, and migration history."""
-    table_meta = json.loads(exec_sql("""
-        SELECT coalesce(json_agg(row_to_json(x) ORDER BY x.name), '[]'::json)::text
-        FROM (
-            SELECT c.relname AS name,
-                   pg_get_userbyid(c.relowner) AS owner,
-                   (SELECT json_agg(a.attname ORDER BY a.attnum)
-                    FROM pg_attribute a
-                    WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS columns
-            FROM pg_class c
-            JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
-        ) x;
-    """))
-    names = {item['name'] for item in table_meta}
-    missing = sorted(set(REQUIRED_TABLES) - names)
-    if missing:
-        raise ValueError('Missing required application tables: ' + ', '.join(missing))
-    tables = {}
-    for item in table_meta:
-        name = item['name']
-        qname = _quote_ident(name)
-        cols = item['columns'] or []
-        if projected_columns is not None and name in projected_columns:
-            wanted = projected_columns[name]
-            if not set(wanted) <= set(cols):
-                raise ValueError(f'Pre-existing column missing after migration on {name}')
-            select_cols = ', '.join(_quote_ident(col) for col in wanted)
-            source_sql = f'(SELECT {select_cols} FROM public.{qname})'
-            used_cols = list(wanted)
-        else:
-            source_sql = f'public.{qname}'
-            used_cols = list(cols)
-        row_info = json.loads(exec_sql(f"""
-            SELECT json_build_object(
-                'row_count', count(*),
-                'sha256', encode(sha256(coalesce(string_agg(h, E'\\n' ORDER BY h), '')::bytea), 'hex')
-            )::text
-            FROM (
-                SELECT encode(sha256(row_to_json(t)::text::bytea), 'hex') AS h
-                FROM {source_sql} t
-            ) s;
-        """))
-        tables[name] = {
-            'owner': item['owner'],
-            'columns': used_cols,
-            'row_count': row_info['row_count'],
-            'sha256': row_info['sha256'],
-        }
-    seq_names = json.loads(exec_sql("""
-        SELECT coalesce(json_agg(c.relname ORDER BY c.relname), '[]'::json)::text
-        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relkind = 'S';
-    """))
-    missing_seqs = sorted(set(REQUIRED_SEQUENCES) - set(seq_names))
-    if missing_seqs:
-        raise ValueError('Missing required sequences: ' + ', '.join(missing_seqs))
-    sequences = {}
-    for seq in seq_names:
-        info = json.loads(exec_sql(
-            f'SELECT json_build_object(\'last_value\', last_value, \'is_called\', is_called)::text '
-            f'FROM public.{_quote_ident(seq)};'
-        ))
-        sequences[seq] = info
-    constraints = json.loads(exec_sql("""
-        SELECT coalesce(json_agg(row_to_json(x) ORDER BY x.table_name, x.name), '[]'::json)::text
-        FROM (
-            SELECT c.conname AS name, r.relname AS table_name, c.contype AS kind,
-                   pg_get_constraintdef(c.oid) AS definition
-            FROM pg_constraint c
-            JOIN pg_class r ON r.oid = c.conrelid
-            JOIN pg_namespace n ON n.oid = r.relnamespace
-            WHERE n.nspname = 'public'
-        ) x;
-    """))
-    migrations = json.loads(exec_sql("""
-        SELECT coalesce(json_agg("MigrationId" ORDER BY "MigrationId"), '[]'::json)::text
-        FROM public."__EFMigrationsHistory";
-    """))
-    snapshot = {
-        'tables': tables,
-        'sequences': sequences,
-        'constraints': constraints,
-        'migrations': migrations,
-    }
-    snapshot['snapshot_sha256'] = hashlib.sha256(canonical(snapshot)).hexdigest()
-    return snapshot
-
-
-def compare_snapshots(source, restored, *, source_acls=None, restored_acls=None):
-    """Require identical tables, full-row checksums, sequences, constraints, migrations, and ACLs."""
-    for key in ('migrations', 'tables', 'sequences', 'constraints', 'snapshot_sha256'):
-        if source.get(key) != restored.get(key):
-            raise ValueError(f'Restored database {key} differs from source')
-    if source_acls is not None and restored_acls is not None:
-        left = source_acls['table_acls'] if isinstance(source_acls, dict) else source_acls
-        right = restored_acls['table_acls'] if isinstance(restored_acls, dict) else restored_acls
-        if left != right:
-            raise ValueError('Restored database roles/ACLs differ from source')
-
-
 def verify_preservation(before, exec_sql, expected_before, expected_after, *,
                         require_login=False, require_connect=False, allow_sequence_advance=False):
-    """Prove incremental migration preserved all existing rows, identities, sequences, and ACLs."""
-    if before.get('migrations') != expected_before:
-        raise ValueError('Pre-migration history does not match approved baseline')
-    projected = {name: info['columns'] for name, info in before['tables'].items()}
-    after = capture_snapshot(exec_sql, projected_columns=projected)
-    if after['migrations'] != expected_after:
-        raise ValueError('Post-migration history does not match expected applied migrations')
-    for name, prior in before['tables'].items():
-        if name == '__EFMigrationsHistory':
-            continue
-        current = after['tables'].get(name)
-        if not current or current['row_count'] != prior['row_count'] or current['sha256'] != prior['sha256']:
-            raise ValueError(f'Post-migration data preservation check failed on {name}')
-    for seq, prior in before['sequences'].items():
-        current = after['sequences'].get(seq)
-        if not current:
-            raise ValueError(f'Sequence missing after migration: {seq}')
-        if allow_sequence_advance:
-            if current['last_value'] < prior['last_value']:
-                raise ValueError(f'Sequence regressed after migration: {seq}')
-        elif current != prior:
-            raise ValueError(f'Sequence changed during maintenance migration: {seq}')
-    after_constraints = {(c['table_name'], c['name'], c['kind']) for c in after['constraints']}
-    for item in before['constraints']:
-        if (item['table_name'], item['name'], item['kind']) not in after_constraints:
-            raise ValueError(f'Pre-existing constraint dropped: {item["name"]}')
-    acls = verify_roles_and_acls(exec_sql, require_login=require_login, require_connect=require_connect)
-    return {'snapshot': after, 'acls': acls, 'preserved': True}
+    return snapshot_mod.verify_preservation(
+        before, exec_sql, expected_before, expected_after,
+        verify_acls_fn=verify_roles_and_acls,
+        require_login=require_login, require_connect=require_connect,
+        allow_sequence_advance=allow_sequence_advance,
+    )
+
+
+def verify_canary_preservation(before_canary, exec_sql, expected_after, canary_ticket_ids, *,
+                               require_login=True, require_connect=True):
+    return snapshot_mod.verify_canary_preservation(
+        before_canary, exec_sql, expected_after, canary_ticket_ids,
+        verify_acls_fn=verify_roles_and_acls,
+        require_login=require_login, require_connect=require_connect,
+    )
 
 
 def verify_restore(archive, key, binding, *, expected_snapshot=None, expected_acls=None,
@@ -446,7 +326,7 @@ def verify_restore(archive, key, binding, *, expected_snapshot=None, expected_ac
         snapshot = capture_snapshot(exec_sql)
         if expected_snapshot is not None:
             compare_snapshots(expected_snapshot, snapshot,
-                              source_acls=expected_acls, restored_acls=acls['table_acls'])
+                              source_acls=expected_acls, restored_acls=acls)
         return {
             'verified': True,
             'roles_restored': True,

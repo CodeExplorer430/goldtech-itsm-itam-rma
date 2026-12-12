@@ -17,101 +17,27 @@ from infra.cloud import populated_preflight as preflight
 from infra.cloud import populated_release as release
 from infra.cloud import populated_restore as restore
 from infra.cloud.durable_evidence import Ledger, canonical, private_directory
+from infra.cloud.populated_recovery import (
+    expected_seed_marker,
+    resolve_neon_branch_endpoint,
+    write_private_json,
+)
 from infra.cloud.populated_rehearsal_sql import (
     BASELINE_MIGRATIONS,
     GRANTS_SQL as _GRANTS_SQL,
     MISSING_MIGRATION,
     MISSING_MIGRATION_SQL as _MISSING_MIGRATION_SQL,
-    POPULATE_SCHEMA_SQL as _POPULATE_SCHEMA_SQL,
+    SimulatedRender as _SimulatedRender,
+    cleanup_container as _cleanup_container,
+    start_local_pg18 as _start_local_pg18,
+    validate_disposable_neon_branch,
 )
 
 
-class _SimulatedRender:
-    def __init__(self, manifest):
-        self.service_id = manifest['service']
-        self.origin = 'https://synthetic-rehearsal.onrender.com'
-        self.suspended = 'not_suspended'
-        self.image = manifest['current_image']
-        self.deploy_id = manifest['current_deploy']
-        self.fail_deploy = False
-
-    def service(self, service_id):
-        assert service_id == self.service_id
-        return {'id': self.service_id, 'suspended': self.suspended, 'imagePath': self.image}, self.origin
-
-    def environment(self, service_id):
-        return {'ASPNETCORE_ENVIRONMENT': 'Staging', 'Ai__Enabled': 'false'}
-
-    def set_suspended(self, service_id, flag):
-        self.suspended = 'suspended' if flag else 'not_suspended'
-
-    def deploy(self, service_id, image, settings, ledger, phase):
-        if self.fail_deploy:
-            raise ValueError('Injected Render deployment failure')
-        self.image = image
-        self.suspended = 'not_suspended'
-        self.deploy_id = 'dep-reh001' if phase == 'populated' else 'dep-rec001'
-        return self.deploy_id
-
-
-def validate_disposable_neon_branch(branch, manifest):
-    """Ensure Neon rehearsal targets ONLY an expiring disposable child branch, never staging/parent."""
-    if (not isinstance(branch, dict)
-            or branch.get('id') in (None, manifest['branch'], manifest['parent_branch'])
-            or not re.fullmatch(r'br-[a-z0-9-]+', str(branch.get('id', '')))
-            or branch.get('parent_id') != manifest['branch']
-            or branch.get('default') is not False
-            or branch.get('current_state') != 'ready'
-            or not str(branch.get('name', '')).startswith('goldtech-populated-rehearsal-')
-            or not isinstance(branch.get('expires_at'), str)):
-        raise ValueError('Disposable Neon rehearsal branch does not satisfy isolation policy')
-    if datetime.fromisoformat(branch['expires_at'].replace('Z', '+00:00')) <= datetime.now(timezone.utc):
-        raise ValueError('Disposable Neon rehearsal branch is already expired')
-
-
-def _start_local_pg18():
-    nonce = secrets.token_hex(16)
-    name = 'goldtech-populated-rehearsal-' + nonce
-    label = 'org.goldtech.populated-rehearsal'
-    created = restore._docker_run(
-        ['docker', 'create', '--name', name, '--label', f'{label}={nonce}',
-         '--network', 'none', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', restore.POSTGRES],
-        'Create isolated rehearsal source container',
-    ).decode('ascii').strip()
-    if not re.fullmatch(r'[0-9a-f]{64}', created):
-        raise ValueError('Rehearsal container returned an invalid ID')
-    restore._docker_run(['docker', 'start', created], 'Start rehearsal source container')
-    restore._docker_run(
-        ['docker', 'exec', created, 'sh', '-ec',
-         'for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -U postgres >/dev/null && exit 0; sleep 1; done; exit 1'],
-        'Wait for rehearsal source PostgreSQL readiness',
-    )
-    restore._docker_run(
-        ['docker', 'exec', '-i', created, 'psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres'],
-        'Create rehearsal owner role and database',
-        data=(
-            f'CREATE ROLE {restore.OWNER} LOGIN INHERIT CREATEDB CREATEROLE NOSUPERUSER NOREPLICATION NOBYPASSRLS;\n'
-            f'GRANT pg_signal_backend TO {restore.OWNER};\n'
-            f'CREATE DATABASE {restore.DATABASE} OWNER {restore.OWNER};\n'
-        ).encode('utf-8'),
-    )
-    restore._docker_run(
-        ['docker', 'exec', '-i', created, 'psql', '-Xq', '-v', 'ON_ERROR_STOP=1',
-         '-U', restore.OWNER, '-d', restore.DATABASE],
-        'Create runtime role and populate realistic pre-migration rehearsal dataset',
-        data=(
-            f'CREATE ROLE {restore.RUNTIME} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
-            f'REVOKE CONNECT, TEMPORARY ON DATABASE {restore.DATABASE} FROM PUBLIC;\n'
-            f'GRANT CONNECT ON DATABASE {restore.DATABASE} TO {restore.RUNTIME};\n'
-            + _POPULATE_SCHEMA_SQL + _GRANTS_SQL
-        ).encode('utf-8'),
-    )
-    return created, label, nonce
-
-
 def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
-                            exec_sql, dump_fn, runtime_connect_probe,
-                            apply_missing_migration, apply_bad_migration):
+                            mode, executed_image, exec_sql, dump_fn, runtime_connect_probe,
+                            apply_missing_migration, apply_bad_migration,
+                            inject_grant_drift, repair_grant_drift, session_app_name=None):
     commitment = preflight.validate_manifest(manifest)
     release.validate_recovery_plan(recovery_plan, manifest)
     if barrier.contract_digest(contract) != manifest['barrier_contract_sha256']:
@@ -122,7 +48,7 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
     # 1. Pre-migration check & engage maintenance barrier
     pre_acls_open = restore.verify_roles_and_acls(exec_sql, require_login=True, require_connect=True)
     assert pre_acls_open['checks']['runtime_attributes_ok']
-    barrier.engage_barrier(ledger, render, exec_sql, contract, manifest)
+    barrier.engage_barrier(ledger, render, exec_sql, contract, manifest, session_app_name=session_app_name)
     if runtime_connect_probe():
         raise ValueError('Runtime role could still connect while maintenance barrier was engaged')
     checks['maintenance_barrier_verified'] = True
@@ -151,30 +77,41 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
     checks['roles_restored'] = restored['roles_restored']
     checks['ownership_and_acls_restored'] = restored['ownership_and_acls_restored']
 
-    # Seed preflight & backup checkpoints for release fault-injection exercises
     now_iso = datetime.now(timezone.utc).isoformat()
+    snap_file_sha = write_private_json(ledger.directory, 'pre-snapshot.json', pre_snapshot)
     ledger.write('preflight', {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
+        'endpoint_host': 'ep-rehearsal.test.aws.neon.tech',
         'expected_migrations': manifest['expected_migrations'],
         'missing_migrations': [MISSING_MIGRATION], 'recorded_at': now_iso,
     })
     ledger.write('backup', {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
         'archive_name': 'rehearsal-pre.dump.gpg', 'archive_sha256': archive_sha256,
-        'restore_verified': True, 'pre_snapshot': pre_snapshot, 'recorded_at': now_iso,
+        'restore_verified': True, 'pre_snapshot_sha256': pre_snapshot['snapshot_sha256'],
+        'pre_snapshot_file_sha256': snap_file_sha, 'recorded_at': now_iso,
     })
 
-    # 3. Fault injection: failed migration keeps barrier engaged and data untouched
+    # 3. Fault injection: failed migration & partial grant drift
     try:
         apply_bad_migration()
         raise AssertionError('Expected injected migration failure')
     except ValueError:
-        barrier.verify_barrier(ledger, render, exec_sql, contract, manifest, allow_canary=False)
-        still_same = restore.capture_snapshot(exec_sql)
-        restore.compare_snapshots(pre_snapshot, still_same)
+        barrier.verify_barrier(ledger, render, exec_sql, contract, manifest,
+                               allow_canary=False, session_app_name=session_app_name)
+        restore.compare_snapshots(pre_snapshot, restore.capture_snapshot(exec_sql))
         checks['failed_migration_verified'] = True
 
-    # 4. Apply ONLY the missing incremental migration & verify full data/sequence/ACL preservation
+    inject_grant_drift()
+    try:
+        restore.verify_roles_and_acls(exec_sql, require_login=False, require_connect=False)
+        raise AssertionError('Expected partial grant drift to fail verification')
+    except ValueError:
+        checks['partial_grant_drift_verified'] = True
+    finally:
+        repair_grant_drift()
+
+    # 4. Apply ONLY the missing incremental migration & verify preservation
     apply_missing_migration()
     expected_after = list(manifest['expected_migrations']) + [MISSING_MIGRATION]
     preserved = restore.verify_preservation(
@@ -191,18 +128,25 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
         'preserved': True, 'recorded_at': now_iso,
     })
 
-    # 5. Fault injection: deployment failure re-engages barrier
-    render.fail_deploy = True
-    try:
-        release.cmd_deploy(ledger, manifest, commitment, contract, render=render, exec_sql=exec_sql)
-        raise AssertionError('Expected deployment failure')
-    except ValueError:
-        barrier.verify_barrier(ledger, render, exec_sql, contract, manifest, allow_canary=False)
-        checks['failed_deployment_verified'] = True
-    render.fail_deploy = False
+    # 5. Fault injections: deployment failure & unknown provider outcome
+    for fail_mode, check_name in (('deploy', 'failed_deployment_verified'),
+                                  ('unknown_outcome', 'unknown_provider_outcome_verified')):
+        render.fail_mode = fail_mode
+        try:
+            release.cmd_deploy(ledger, manifest, commitment, contract, render=render,
+                               exec_sql=exec_sql, session_app_name=session_app_name)
+            raise AssertionError(f'Expected {fail_mode} failure')
+        except ValueError:
+            barrier.verify_barrier(ledger, render, exec_sql, contract, manifest,
+                                   allow_canary=False, session_app_name=session_app_name)
+            checks[check_name] = True
+    render.fail_mode = None
 
-    # 6. Deploy candidate into scoped canary window + fault injection for readiness & acceptance
-    release.cmd_deploy(ledger, manifest, commitment, contract, render=render, exec_sql=exec_sql)
+    # 6. Deploy candidate into server-side canary mode + readiness & acceptance failures
+    release.cmd_deploy(ledger, manifest, commitment, contract, render=render,
+                       exec_sql=exec_sql, session_app_name=session_app_name)
+    if render.env.get('MaintenanceBarrier__Mode') != 'canary':
+        raise ValueError('Server-side canary barrier env was not applied before deploy')
 
     class _FailReadiness:
         def __init__(self, origin): pass
@@ -210,36 +154,38 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
 
     try:
         release.cmd_verify(ledger, manifest, commitment, contract, render=render,
-                           exec_sql=exec_sql, smoke_factory=_FailReadiness)
+                           exec_sql=exec_sql, session_app_name=session_app_name, smoke_factory=_FailReadiness)
         raise AssertionError('Expected readiness failure')
     except ValueError:
-        barrier.verify_barrier(ledger, render, exec_sql, contract, manifest, allow_canary=False)
+        barrier.verify_barrier(ledger, render, exec_sql, contract, manifest,
+                               allow_canary=False, session_app_name=session_app_name)
         checks['failed_readiness_verified'] = True
 
-    # Re-enter canary, fail acceptance probe, ensure complete refuses
-    barrier.enter_canary_window(ledger, render, exec_sql, contract, manifest, deploy_id='dep-reh001')
+    barrier.enter_canary_window(ledger, render, exec_sql, contract, manifest,
+                                deploy_id='dep-reh001', session_app_name=session_app_name)
 
     class _OkEdge:
         def __init__(self, origin): pass
         def edge(self): pass
 
-    def _fail_canary(origin, ctr):
-        raise ValueError('Injected post-deploy acceptance failure')
-
     try:
         release.cmd_verify(ledger, manifest, commitment, contract, render=render,
-                           exec_sql=exec_sql, smoke_factory=_OkEdge, canary_probe=_fail_canary)
+                           exec_sql=exec_sql, session_app_name=session_app_name,
+                           smoke_factory=_OkEdge, canary_probe=lambda o, c: (_ for _ in ()).throw(ValueError('bad')))
         raise AssertionError('Expected acceptance failure')
     except ValueError:
-        barrier.verify_barrier(ledger, render, exec_sql, contract, manifest, allow_canary=False)
+        barrier.verify_barrier(ledger, render, exec_sql, contract, manifest,
+                               allow_canary=False, session_app_name=session_app_name)
         try:
-            release.cmd_complete(ledger, manifest, commitment, contract, render=render, exec_sql=exec_sql)
+            release.cmd_complete(ledger, manifest, commitment, contract, render=render,
+                                 exec_sql=exec_sql, session_app_name=session_app_name)
             raise AssertionError('Complete must fail when acceptance failed')
         except ValueError:
             checks['failed_acceptance_verified'] = True
 
-    # 7. Scoped canary verification passes (and rejects out-of-scope account/ticket/operation)
-    barrier.enter_canary_window(ledger, render, exec_sql, contract, manifest, deploy_id='dep-reh001')
+    # 7. Scoped canary passes (including real canary audit write) & completes cleanly
+    barrier.enter_canary_window(ledger, render, exec_sql, contract, manifest,
+                                deploy_id='dep-reh001', session_app_name=session_app_name)
 
     def _ok_canary(origin, ctr):
         barrier.validate_canary_request(
@@ -256,16 +202,25 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
                 raise AssertionError('Out-of-scope canary request should have failed')
             except ValueError:
                 pass
+        exec_sql(f"""
+            INSERT INTO public."Events" ("Id", "TicketId", "ActorId", "Action", "Text")
+            VALUES (98, '{ctr["canary_ticket_ids"][0]}', '10000000-0000-4000-8000-000000000001',
+                    'CanaryWorkLog', 'Designated synthetic canary write');
+        """)
 
     release.cmd_verify(ledger, manifest, commitment, contract, render=render,
-                       exec_sql=exec_sql, smoke_factory=_OkEdge, canary_probe=_ok_canary)
-    release.cmd_complete(ledger, manifest, commitment, contract, render=render, exec_sql=exec_sql)
+                       exec_sql=exec_sql, session_app_name=session_app_name,
+                       smoke_factory=_OkEdge, canary_probe=_ok_canary)
+    release.cmd_complete(ledger, manifest, commitment, contract, render=render,
+                         exec_sql=exec_sql, session_app_name=session_app_name)
+    if 'MaintenanceBarrier__Mode' in render.env:
+        raise ValueError('MaintenanceBarrier env was not removed after release completion')
     checks['scoped_canary_verified'] = True
 
-    # 8. Forward recovery verification: simulate post-cutover record, reject old image & Down, succeed compatible recovery
-    exec_sql("""
+    # 8. Forward recovery preserves post-cutover record & rejects incompatible rollback/Down
+    exec_sql(f"""
         INSERT INTO public."Events" ("Id", "TicketId", "ActorId", "Action", "Text")
-        VALUES (99, '11111111-1111-4111-8111-111111111111', '10000000-0000-4000-8000-000000000001',
+        VALUES (99, '{contract["canary_ticket_ids"][0]}', '10000000-0000-4000-8000-000000000001',
                 'PostCutoverCanary', 'Must survive forward recovery');
     """)
     for forbidden in ({'recovery_image': manifest['current_image']}, {'allow_down_migration': True},
@@ -281,7 +236,7 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
             pass
     rec = release.cmd_recover(
         ledger, manifest, commitment, contract, recovery_plan,
-        render=render, exec_sql=exec_sql,
+        render=render, exec_sql=exec_sql, session_app_name=session_app_name,
         image_verifier=lambda img, sha: recovery_plan['recovery_config_digest'],
         smoke_factory=_OkEdge,
     )
@@ -292,6 +247,8 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
 
     proof = {
         'lane': 'populated-disposable',
+        'mode': mode,
+        'executed_image': executed_image,
         'source_sha': manifest['source_sha'],
         'candidate_image': manifest['candidate_image'],
         'image_config_digest': manifest['image_config_digest'],
@@ -309,27 +266,15 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
     return proof
 
 
-def _cleanup_container(container_id, label, nonce):
-    if container_id is None and label and nonce:
-        try:
-            matches = restore._docker_run(
-                ['docker', 'ps', '-aq', '--no-trunc', '--filter', f'label={label}={nonce}'],
-                'Find rehearsal container',
-            ).decode('ascii').splitlines()
-            if len(matches) == 1 and re.fullmatch(r'[0-9a-f]{64}', matches[0]):
-                container_id = matches[0]
-        except ValueError:
-            pass
-    if container_id is not None:
-        restore._docker_run(['docker', 'rm', '-fv', container_id], 'Remove rehearsal source container')
-
-
 def run_local_pg18_rehearsal(ledger, manifest, contract, recovery_plan):
     """Run complete end-to-end populated rehearsal on isolated local PostgreSQL 18 containers."""
     container_id, label, nonce = None, None, None
+    session_app_name = 'goldtech-populated-' + secrets.token_hex(16)
     try:
-        container_id, label, nonce = _start_local_pg18()
-        exec_sql = lambda q: restore._container_sql(container_id, q, user=restore.OWNER, database=restore.DATABASE)
+        container_id, label, nonce = _start_local_pg18(seed_marker=expected_seed_marker(manifest))
+        exec_sql = lambda q: restore._container_sql(
+            container_id, q, user=restore.OWNER, database=restore.DATABASE, app_name=session_app_name,
+        )
 
         def dump_fn():
             db_dump = restore._docker_run(
@@ -352,38 +297,36 @@ def run_local_pg18_rehearsal(ledger, manifest, contract, recovery_plan):
             )
             return res.returncode == 0
 
-        def apply_bad_migration():
-            exec_sql('BEGIN; ALTER TABLE public."Tickets" ADD COLUMN "BadCol" text; SELECT 1/0; COMMIT;')
-
-        def apply_missing_migration():
-            exec_sql(_MISSING_MIGRATION_SQL + _GRANTS_SQL)
-
         return _run_rehearsal_pipeline(
             ledger, manifest, contract, recovery_plan,
+            mode='local-pg18', executed_image='local-pg18-sql',
             exec_sql=exec_sql, dump_fn=dump_fn,
             runtime_connect_probe=runtime_connect_probe,
-            apply_missing_migration=apply_missing_migration,
-            apply_bad_migration=apply_bad_migration,
+            apply_missing_migration=lambda: exec_sql(_MISSING_MIGRATION_SQL + _GRANTS_SQL),
+            apply_bad_migration=lambda: exec_sql('BEGIN; ALTER TABLE public."Tickets" ADD COLUMN "BadCol" text; SELECT 1/0; COMMIT;'),
+            inject_grant_drift=lambda: exec_sql('GRANT DELETE ON public."Events" TO goldtech_runtime;'),
+            repair_grant_drift=lambda: exec_sql('REVOKE DELETE ON public."Events" FROM goldtech_runtime;'),
+            session_app_name=session_app_name,
         )
     finally:
         _cleanup_container(container_id, label, nonce)
 
 
 def run_neon_branch_rehearsal(ledger, manifest, contract, recovery_plan, *,
-                              branch, owner_env, runtime_password,
+                              branch, expected_host, owner_env, runtime_password,
                               migrate_runner=None, capturer=backup._capture_database):
     """Run populated rehearsal on an expiring disposable Neon child branch."""
     validate_disposable_neon_branch(branch, manifest)
-    exec_sql = release._owner_sql_runner(owner_env)
+    if owner_env.get('PGHOST') != expected_host:
+        raise ValueError('Disposable Neon rehearsal PGHOST does not match branch direct endpoint')
+    session_app_name = 'goldtech-populated-' + secrets.token_hex(16)
+    exec_sql = release._owner_sql_runner(owner_env, session_app_name=session_app_name)
     runtime_env = owner_env | {'PGUSER': restore.RUNTIME, 'PGPASSWORD': runtime_password}
 
     def runtime_connect_probe():
         binaries = backup._postgres_tools()
         env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'} | runtime_env
-        res = subprocess.run(
-            [binaries['psql'], '-XqAt', '-c', 'SELECT 1;'],
-            env=env, capture_output=True, timeout=20,
-        )
+        res = subprocess.run([binaries['psql'], '-XqAt', '-c', 'SELECT 1;'], env=env, capture_output=True, timeout=20)
         return res.returncode == 0
 
     def apply_bad_migration():
@@ -398,13 +341,18 @@ def run_neon_branch_rehearsal(ledger, manifest, contract, recovery_plan, *,
         else:
             release._apply_ef_migration(manifest['candidate_image'], owner_env)
 
-    return _run_rehearsal_pipeline(
-        ledger, manifest, contract, recovery_plan,
-        exec_sql=exec_sql, dump_fn=lambda: capturer(owner_env),
-        runtime_connect_probe=runtime_connect_probe,
-        apply_missing_migration=apply_missing_migration,
-        apply_bad_migration=apply_bad_migration,
-    )
+    with barrier.db_advisory_lock(owner_env, session_app_name=session_app_name):
+        return _run_rehearsal_pipeline(
+            ledger, manifest, contract, recovery_plan,
+            mode='neon-branch', executed_image=manifest['candidate_image'],
+            exec_sql=exec_sql, dump_fn=lambda: capturer(owner_env),
+            runtime_connect_probe=runtime_connect_probe,
+            apply_missing_migration=apply_missing_migration,
+            apply_bad_migration=apply_bad_migration,
+            inject_grant_drift=lambda: exec_sql('GRANT DELETE ON public."Events" TO goldtech_runtime;'),
+            repair_grant_drift=lambda: exec_sql('REVOKE DELETE ON public."Events" FROM goldtech_runtime;'),
+            session_app_name=session_app_name,
+        )
 
 
 def main():
@@ -419,35 +367,42 @@ def main():
     parser.add_argument('--recovery-plan', required=True, type=Path)
     parser.add_argument('--branch', help='Expiring disposable Neon child branch ID for neon-branch mode')
     args = parser.parse_args()
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,80}', args.release):
+        parser.error('Invalid local release directory name')
     try:
         root = private_directory(args.state_root)
         ledger = Ledger(root / args.release, args.key)
+        if ledger.directory.resolve().is_relative_to(release.ROOT):
+            raise ValueError('Keep rehearsal evidence outside the repository')
         manifest, _ = preflight.read_manifest(args.manifest)
         contract, _ = barrier.read_contract(args.barrier_contract)
         recovery_plan, _ = release.read_recovery_plan(args.recovery_plan, manifest)
-        if args.mode == 'local-pg18':
-            proof = run_local_pg18_rehearsal(ledger, manifest, contract, recovery_plan)
-        else:
-            if not args.branch:
-                raise ValueError('Supply --branch for disposable Neon rehearsal mode')
-            neon_token = os.environ['NEON_API_KEY']
-            branch = release.request(
-                f'https://console.neon.tech/api/v2/projects/{manifest["project"]}/branches/{args.branch}',
-                neon_token,
-            )['branch']
-            owner_env = {
-                'PGHOST': os.environ['GOLDTECH_REHEARSAL_PGHOST'], 'PGPORT': '5432',
-                'PGDATABASE': manifest['database'], 'PGUSER': restore.OWNER,
-                'PGPASSWORD': os.environ['GOLDTECH_REHEARSAL_PGPASSWORD'],
-                'PGSSLMODE': 'verify-full', 'PGSSLROOTCERT': 'system',
-                'PGCHANNELBINDING': 'require', 'PGGSSENCMODE': 'disable',
-            }
-            proof = run_neon_branch_rehearsal(
-                ledger, manifest, contract, recovery_plan,
-                branch=branch, owner_env=owner_env,
-                runtime_password=os.environ['GOLDTECH_REHEARSAL_RUNTIME_PASSWORD'],
-            )
-        artifact_sha = hashlib.sha256((ledger.directory / 'populated-rehearsal.json').read_bytes()).hexdigest()
+        with ledger.lock():
+            if args.mode == 'local-pg18':
+                proof = run_local_pg18_rehearsal(ledger, manifest, contract, recovery_plan)
+            else:
+                if not args.branch or not re.fullmatch(r'br-[a-z0-9-]+', args.branch):
+                    raise ValueError('Supply a valid --branch ID for disposable Neon rehearsal mode')
+                neon_token = os.environ['NEON_API_KEY']
+                branch = release.request(
+                    f'https://console.neon.tech/api/v2/projects/{manifest["project"]}/branches/{args.branch}',
+                    neon_token,
+                )['branch']
+                expected_host = resolve_neon_branch_endpoint(manifest['project'], args.branch, neon_token)
+                owner_env = {
+                    'PGHOST': os.environ['GOLDTECH_REHEARSAL_PGHOST'], 'PGPORT': '5432',
+                    'PGDATABASE': manifest['database'], 'PGUSER': restore.OWNER,
+                    'PGPASSWORD': os.environ['GOLDTECH_REHEARSAL_PGPASSWORD'],
+                    'PGSSLMODE': 'verify-full', 'PGSSLROOTCERT': 'system',
+                    'PGCHANNELBINDING': 'require', 'PGGSSENCMODE': 'disable',
+                }
+                proof = run_neon_branch_rehearsal(
+                    ledger, manifest, contract, recovery_plan,
+                    branch=branch, expected_host=expected_host, owner_env=owner_env,
+                    runtime_password=os.environ['GOLDTECH_REHEARSAL_RUNTIME_PASSWORD'],
+                )
+            with backup.open_private_input(ledger.directory / 'populated-rehearsal.json') as file:
+                artifact_sha = hashlib.sha256(file.read()).hexdigest()
         print(json.dumps({'mode': args.mode, 'rehearsal_sha256': artifact_sha, 'proof': proof}, sort_keys=True))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
         diagnosis = f' {error}' if isinstance(error, ValueError) else ''

@@ -34,7 +34,7 @@ REHEARSAL_CHECKS = (
     'original_rows_preserved', 'sequences_preserved', 'runtime_privileges_verified',
     'maintenance_barrier_verified', 'scoped_canary_verified', 'forward_recovery_verified',
     'failed_migration_verified', 'failed_deployment_verified', 'failed_readiness_verified',
-    'failed_acceptance_verified',
+    'failed_acceptance_verified', 'partial_grant_drift_verified', 'unknown_provider_outcome_verified',
 )
 
 
@@ -189,7 +189,7 @@ def validate_schema_review(pull, reviews, approval, comments, inventories_comple
         raise ValueError('An unresolved review requests changes')
 
 
-def validate_rehearsal_claims(proof, manifest, commitment):
+def validate_rehearsal_claims(proof, manifest, commitment, *, require_neon_mode=False):
     # These are claims only; the operator must authenticate and inspect the underlying evidence.
     if commitment != validate_manifest(manifest):
         raise ValueError('Release commitment mismatch')
@@ -205,10 +205,18 @@ def validate_rehearsal_claims(proof, manifest, commitment):
     if (not isinstance(proof, dict) or any(type(proof.get(k)) is not type(v) or proof[k] != v for k, v in expected.items())
             or any(proof.get(name) is not True for name in REHEARSAL_CHECKS)):
         raise ValueError('Populated rehearsal claims do not match the release')
+    mode = proof.get('mode')
+    if mode not in ('neon-branch', 'local-pg18'):
+        raise ValueError('Populated rehearsal mode must be neon-branch or local-pg18')
+    if require_neon_mode and mode != 'neon-branch':
+        raise ValueError('Durable populated release requires a disposable neon-branch rehearsal')
+    expected_exec = manifest['candidate_image'] if mode == 'neon-branch' else 'local-pg18-sql'
+    if proof.get('executed_image') != expected_exec:
+        raise ValueError('Populated rehearsal executed image does not match rehearsal mode')
     fresh(proof.get('created_at'), datetime.now(timezone.utc))
 
 
-def verify_rehearsal_envelope(ledger, manifest):
+def verify_rehearsal_envelope(ledger, manifest, *, require_neon_mode=False):
     # Authentication and a matching checksum do not prove the claimed actions occurred.
     with open_private_input(ledger.directory / 'populated-rehearsal.json') as file:
         raw = file.read(65537)
@@ -221,7 +229,7 @@ def verify_rehearsal_envelope(ledger, manifest):
     if (not isinstance(record, dict) or not isinstance(signature, str)
             or not hmac.compare_digest(signature, ledger.mac('populated-rehearsal', record))):
         raise ValueError('Rehearsal envelope authentication failed')
-    validate_rehearsal_claims(record, manifest, validate_manifest(manifest))
+    validate_rehearsal_claims(record, manifest, validate_manifest(manifest), require_neon_mode=require_neon_mode)
     return record
 
 
@@ -312,7 +320,13 @@ def validate_render_target(manifest, endpoint, service, environment, deployments
             or origin.scheme != 'https' or not _matches(origin.hostname, r'[a-z0-9-]+\.onrender\.com')
             or origin.username or origin.password or origin.port or origin.path not in ('', '/') or origin.query or origin.fragment
             or normalized.get('renderingress:host') != origin.hostname
-            or normalized.get('ai:enabled', '').casefold() != 'false'):
+            or normalized.get('aspnetcore_environment') != 'Staging'
+            or normalized.get('ai:enabled', '').casefold() != 'false'
+            or normalized.get('ai:allowexternalsynthetic', '').casefold() != 'false'
+            or normalized.get('ai:syntheticdataonly', '').casefold() != 'false'
+            or any(k.startswith(('stagingproxy:', 'maintenancebarrier:'))
+                   or k in ('dotnet_startup_hooks', 'complus_startup_hooks', 'ld_preload')
+                   for k in normalized)):
         raise ValueError('Render service does not match the approved populated target')
     if (any(inventory.get(key) is not True for key in ('deployments_complete', 'domains_complete',
             'environment_groups_complete', 'secret_files_complete'))

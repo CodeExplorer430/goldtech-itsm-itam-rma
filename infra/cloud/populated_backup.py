@@ -278,10 +278,17 @@ def _seal_at(archive, archive_fd, key, key_fd, file, secret, database, roles, bi
     _unchanged_directory(archive.parent, archive_fd)
     _unchanged_directory(key.parent, key_fd)
     fd = os.open(archive.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=archive_fd)
-    with os.fdopen(fd, 'wb') as output:
-        os.fchmod(output.fileno(), 0o600)
-        output.write(encrypted); output.flush(); os.fsync(output.fileno())
-    os.fsync(archive_fd)
+    try:
+        with os.fdopen(fd, 'wb') as output:
+            os.fchmod(output.fileno(), 0o600)
+            output.write(encrypted); output.flush(); os.fsync(output.fileno())
+        os.fsync(archive_fd)
+    except BaseException:
+        try:
+            os.unlink(archive.name, dir_fd=archive_fd)
+        except OSError:
+            pass
+        raise
     _check_key(file, key_fd, key.name, secret)
     _unchanged_directory(archive.parent, archive_fd)
     _unchanged_directory(key.parent, key_fd)

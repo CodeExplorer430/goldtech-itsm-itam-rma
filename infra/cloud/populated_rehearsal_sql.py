@@ -1,4 +1,9 @@
-"""SQL fixtures for isolated local PostgreSQL 18 populated incremental release rehearsals."""
+"""SQL fixtures and container/branch harness helpers for populated release rehearsals."""
+from datetime import datetime, timezone
+import re
+import secrets
+
+from infra.cloud import populated_restore as restore
 
 BASELINE_MIGRATIONS = (
     '20261101120408_InitialPilot',
@@ -103,3 +108,113 @@ INSERT INTO public."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
 VALUES ('{MISSING_MIGRATION}', '10.0.0');
 COMMIT;
 """
+
+
+class SimulatedRender:
+    def __init__(self, manifest):
+        self.service_id = manifest['service']
+        self.origin = 'https://synthetic-rehearsal.onrender.com'
+        self.suspended = 'not_suspended'
+        self.image = manifest['current_image']
+        self.deploy_id = manifest['current_deploy']
+        self.fail_mode = None
+        self.env = {'ASPNETCORE_ENVIRONMENT': 'Staging', 'Ai__Enabled': 'false'}
+
+    def service(self, service_id):
+        assert service_id == self.service_id
+        return {'id': self.service_id, 'suspended': self.suspended, 'imagePath': self.image}, self.origin
+
+    def environment(self, service_id):
+        return dict(self.env)
+
+    def set_environment(self, service_id, settings):
+        self.env = dict(settings)
+
+    def set_suspended(self, service_id, flag):
+        self.suspended = 'suspended' if flag else 'not_suspended'
+
+    def deploy(self, service_id, image, settings, ledger, phase):
+        if self.fail_mode == 'deploy':
+            raise ValueError('Injected Render deployment failure')
+        if self.fail_mode == 'unknown_outcome':
+            raise ValueError('Prior Render deploy request has an unknown outcome')
+        self.image = image
+        self.env = dict(settings)
+        self.suspended = 'not_suspended'
+        self.deploy_id = 'dep-reh001' if phase == 'populated' else 'dep-rec001'
+        return self.deploy_id
+
+
+def validate_disposable_neon_branch(branch, manifest):
+    """Ensure Neon rehearsal targets ONLY an expiring disposable child branch, never staging/parent."""
+    if (not isinstance(branch, dict)
+            or branch.get('id') in (None, manifest['branch'], manifest['parent_branch'])
+            or not re.fullmatch(r'br-[a-z0-9-]+', str(branch.get('id', '')))
+            or branch.get('parent_id') != manifest['branch']
+            or branch.get('default') is not False
+            or branch.get('current_state') != 'ready'
+            or not str(branch.get('name', '')).startswith('goldtech-populated-rehearsal-')
+            or not isinstance(branch.get('expires_at'), str)):
+        raise ValueError('Disposable Neon rehearsal branch does not satisfy isolation policy')
+    if datetime.fromisoformat(branch['expires_at'].replace('Z', '+00:00')) <= datetime.now(timezone.utc):
+        raise ValueError('Disposable Neon rehearsal branch is already expired')
+
+
+def start_local_pg18(seed_marker=None):
+    nonce = secrets.token_hex(16)
+    name = 'goldtech-populated-rehearsal-' + nonce
+    label = 'org.goldtech.populated-rehearsal'
+    created = restore._docker_run(
+        ['docker', 'create', '--name', name, '--label', f'{label}={nonce}',
+         '--network', 'none', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', restore.POSTGRES],
+        'Create isolated rehearsal source container',
+    ).decode('ascii').strip()
+    if not re.fullmatch(r'[0-9a-f]{64}', created):
+        raise ValueError('Rehearsal container returned an invalid ID')
+    restore._docker_run(['docker', 'start', created], 'Start rehearsal source container')
+    restore._docker_run(
+        ['docker', 'exec', created, 'sh', '-ec',
+         'for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -U postgres >/dev/null && exit 0; sleep 1; done; exit 1'],
+        'Wait for rehearsal source PostgreSQL readiness',
+    )
+    restore._docker_run(
+        ['docker', 'exec', '-i', created, 'psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres'],
+        'Create rehearsal owner role and database',
+        data=(
+            f'CREATE ROLE {restore.OWNER} LOGIN INHERIT CREATEDB CREATEROLE NOSUPERUSER NOREPLICATION NOBYPASSRLS;\n'
+            f'GRANT pg_signal_backend TO {restore.OWNER};\n'
+            f'CREATE DATABASE {restore.DATABASE} OWNER {restore.OWNER};\n'
+        ).encode('utf-8'),
+    )
+    schema_sql = POPULATE_SCHEMA_SQL
+    if seed_marker:
+        schema_sql = schema_sql.replace(
+            'goldtech-neon-synthetic-v1/rehearsal/br-rehearsal/goldtech_synthetic', seed_marker,
+        )
+    restore._docker_run(
+        ['docker', 'exec', '-i', created, 'psql', '-Xq', '-v', 'ON_ERROR_STOP=1',
+         '-U', restore.OWNER, '-d', restore.DATABASE],
+        'Create runtime role and populate realistic pre-migration rehearsal dataset',
+        data=(
+            f'CREATE ROLE {restore.RUNTIME} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n'
+            f'REVOKE CONNECT, TEMPORARY ON DATABASE {restore.DATABASE} FROM PUBLIC;\n'
+            f'GRANT CONNECT ON DATABASE {restore.DATABASE} TO {restore.RUNTIME};\n'
+            + schema_sql + GRANTS_SQL
+        ).encode('utf-8'),
+    )
+    return created, label, nonce
+
+
+def cleanup_container(container_id, label, nonce):
+    if container_id is None and label and nonce:
+        try:
+            matches = restore._docker_run(
+                ['docker', 'ps', '-aq', '--no-trunc', '--filter', f'label={label}={nonce}'],
+                'Find rehearsal container',
+            ).decode('ascii').splitlines()
+            if len(matches) == 1 and re.fullmatch(r'[0-9a-f]{64}', matches[0]):
+                container_id = matches[0]
+        except ValueError:
+            pass
+    if container_id is not None:
+        restore._docker_run(['docker', 'rm', '-fv', container_id], 'Remove rehearsal source container')

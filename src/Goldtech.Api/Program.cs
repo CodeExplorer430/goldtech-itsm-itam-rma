@@ -147,6 +147,7 @@ if (renderIngress is not null)
 }
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<Goldtech.Api.Security.MaintenanceBarrierMiddleware>();
 app.Use(async (ctx, next) =>
 {
     if (ctx.Request.Cookies.ContainsKey("__Host-Goldtech") && !ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && ctx.Request.Method is not ("GET" or "HEAD" or "OPTIONS")

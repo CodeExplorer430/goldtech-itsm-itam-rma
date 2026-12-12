@@ -152,7 +152,9 @@ class PopulatedPreflight(unittest.TestCase):
         with self.assertRaises(ValueError): gate.validate_schema_review(pull, [requested | {'state': 'UNEXPECTED'}], approval, [], True, self.manifest)
 
     def test_rehearsal_metadata_requires_exact_image_and_complete_recovery(self):
-        proof = {'lane': 'populated-disposable', 'source_sha': self.manifest['source_sha'],
+        proof = {'lane': 'populated-disposable', 'mode': 'neon-branch',
+                 'executed_image': self.manifest['candidate_image'],
+                 'source_sha': self.manifest['source_sha'],
                  'candidate_image': self.manifest['candidate_image'],
                  'image_config_digest': self.manifest['image_config_digest'],
                  'target_sha256': gate.target_digest(self.manifest),
@@ -161,14 +163,20 @@ class PopulatedPreflight(unittest.TestCase):
                  'recovery_plan_sha256': self.manifest['recovery_plan_sha256'],
                  'created_at': datetime.now(timezone.utc).isoformat()}
         proof.update({name: True for name in gate.REHEARSAL_CHECKS})
-        gate.validate_rehearsal_claims(proof, self.manifest, self.commitment)
+        gate.validate_rehearsal_claims(proof, self.manifest, self.commitment, require_neon_mode=True)
+        local_proof = proof | {'mode': 'local-pg18', 'executed_image': 'local-pg18-sql'}
+        gate.validate_rehearsal_claims(local_proof, self.manifest, self.commitment, require_neon_mode=False)
+        with self.assertRaises(ValueError):
+            gate.validate_rehearsal_claims(local_proof, self.manifest, self.commitment, require_neon_mode=True)
         for field in ('source_sha', 'candidate_image', 'image_config_digest', 'target_sha256', 'expected_migrations_sha256', 'barrier_contract_sha256', 'recovery_plan_sha256', *gate.REHEARSAL_CHECKS):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 gate.validate_rehearsal_claims(proof | {field: False}, self.manifest, self.commitment)
         with self.assertRaises(ValueError): gate.validate_rehearsal_claims(proof | {'created_at': '2020-01-01T00:00:00Z'}, self.manifest, self.commitment)
 
     def test_rehearsal_envelope_must_match_approved_bytes_and_authentication(self):
-        proof = {'lane': 'populated-disposable', 'source_sha': self.manifest['source_sha'],
+        proof = {'lane': 'populated-disposable', 'mode': 'neon-branch',
+                 'executed_image': self.manifest['candidate_image'],
+                 'source_sha': self.manifest['source_sha'],
                  'candidate_image': self.manifest['candidate_image'],
                  'image_config_digest': self.manifest['image_config_digest'],
                  'target_sha256': gate.target_digest(self.manifest),
@@ -264,8 +272,9 @@ class PopulatedPreflight(unittest.TestCase):
                    'imagePath': self.manifest['current_image'],
                    'serviceDetails': {'plan': 'free', 'runtime': 'image', 'numInstances': 1,
                                       'healthCheckPath': '/health/ready', 'url': 'https://synthetic-example.onrender.com'}}
-        environment = {'ConnectionStrings__Database': connection, 'Ai__Enabled': 'false',
-                       'RenderIngress__Host': 'synthetic-example.onrender.com'}
+        environment = {'ASPNETCORE_ENVIRONMENT': 'Staging', 'ConnectionStrings__Database': connection,
+                       'Ai__Enabled': 'false', 'Ai__AllowExternalSynthetic': 'false',
+                       'Ai__SyntheticDataOnly': 'false', 'RenderIngress__Host': 'synthetic-example.onrender.com'}
         deploy = {'id': self.manifest['current_deploy'], 'status': 'live',
                   'image': {'ref': self.manifest['current_image'],
                             'sha': self.manifest['current_image'].split('@')[1]}}
@@ -275,7 +284,12 @@ class PopulatedPreflight(unittest.TestCase):
         gate.validate_render_target(self.manifest, host, service, environment, [deploy], inventory)
         cases = [(service | {'ownerId': 'tea-other'}, environment, [deploy]),
                  (service | {'autoDeploy': 'yes'}, environment, [deploy]),
+                 (service, environment | {'ASPNETCORE_ENVIRONMENT': 'Development'}, [deploy]),
                  (service, environment | {'Ai__Enabled': 'true'}, [deploy]),
+                 (service, environment | {'Ai__AllowExternalSynthetic': 'true'}, [deploy]),
+                 (service, environment | {'Ai__SyntheticDataOnly': 'true'}, [deploy]),
+                 (service, environment | {'StagingProxy__Host': 'evil.example'}, [deploy]),
+                 (service, environment | {'DOTNET_STARTUP_HOOKS': '/tmp/evil.dll'}, [deploy]),
                  (service, environment | {'AI__ENABLED': 'true'}, [deploy]),
                  (service, environment | {'CONNECTIONSTRINGS__DATABASE': 'Host=elsewhere'}, [deploy]),
                  (service, environment | {'ai:enabled': 'true'}, [deploy]),

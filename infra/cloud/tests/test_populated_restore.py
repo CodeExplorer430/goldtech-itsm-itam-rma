@@ -70,6 +70,7 @@ class PopulatedRestoreTests(unittest.TestCase):
             SAMPLE_ROLES + b'\n\\! id\n',
             SAMPLE_ROLES.replace(b'NOLOGIN NOREPLICATION', b"NOLOGIN PASSWORD 'secret' NOREPLICATION"),
             SAMPLE_ROLES + b'\nGRANT goldtech_synthetic_owner TO goldtech_runtime;\n',
+            SAMPLE_ROLES + b'\nGRANT goldtech_synthetic_owner TO GOLDTECH_RUNTIME;\n',
             SAMPLE_ROLES.replace(b'NOSUPERUSER NOINHERIT', b'SUPERUSER NOINHERIT'),
             SAMPLE_ROLES.replace(b'NOSUPERUSER NOINHERIT', b'NOSUPERUSER INHERIT'),
             SAMPLE_ROLES.replace(b'NOBYPASSRLS;', b'BYPASSRLS;'),
@@ -135,6 +136,8 @@ class PopulatedRestoreTests(unittest.TestCase):
                 return json.dumps(constraints)
             if '__EFMigrationsHistory' in query and 'MigrationId' in query:
                 return json.dumps(migrations)
+            if 'goldtech_operations.seed_target' in query and 'CASE' in query:
+                return 'goldtech-neon-synthetic-v1/p/br-1/goldtech_synthetic'
             if 'database_owner_ok' in query:
                 return json.dumps({
                     'database_owner_ok': True, 'objects_owned_by_owner': True,
@@ -199,6 +202,11 @@ class PopulatedRestoreTests(unittest.TestCase):
                 ['20261101120408_InitialPilot'],
                 ['20261101120408_InitialPilot', '20261211003500_PracticalWorkflowAlignment'],
             )
+
+        # M3/C1: seed_target marker mismatch fails closed
+        restore.verify_seed_target_marker(before_sql, 'goldtech-neon-synthetic-v1/p/br-1/goldtech_synthetic', required=True)
+        with self.assertRaises(ValueError):
+            restore.verify_seed_target_marker(before_sql, 'goldtech-neon-synthetic-v1/p/br-other/goldtech_synthetic', required=True)
 
     def test_verify_restore_uses_isolated_network_preserves_acl_owner_and_cleans_up(self):
         backup.seal(self.archive, self.key, b'PGDMP\x01synthetic', SAMPLE_ROLES, self.binding)

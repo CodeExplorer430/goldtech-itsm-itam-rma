@@ -22,6 +22,7 @@ class FakeRehearsalDb:
         self.public_has_connect = False
         self.extra_cols = False
         self.post_cutover_inserted = False
+        self.grant_drifted = False
 
     def exec_sql(self, query):
         if 'ALTER ROLE goldtech_runtime NOLOGIN' in query:
@@ -40,9 +41,12 @@ class FakeRehearsalDb:
                 'runtime_has_connect': self.runtime_has_connect,
                 'public_has_connect': self.public_has_connect,
                 'non_operator_sessions': 0,
+                'prepared_xacts': 0,
+                'unexpected_login_connectors': 0,
             })
         if 'INSERT INTO public."Events"' in query:
-            self.post_cutover_inserted = True
+            if '99' in query:
+                self.post_cutover_inserted = True
             return ''
         if 'WHERE "Id" = 99' in query:
             return '1' if self.post_cutover_inserted else '0'
@@ -62,12 +66,14 @@ class FakeRehearsalDb:
             return json.dumps([{'name': 'PK_Tickets', 'table_name': 'Tickets', 'kind': 'p', 'definition': 'PRIMARY KEY ("Id")'}])
         if '__EFMigrationsHistory' in query and 'MigrationId' in query:
             return json.dumps(self.migrations)
+        if 'goldtech_operations.seed_target' in query and 'CASE' in query:
+            return 'goldtech-neon-synthetic-v1/project-example-1234/br-staging-example-1234/goldtech_synthetic'
         if 'database_owner_ok' in query:
             return json.dumps({
                 'database_owner_ok': True, 'objects_owned_by_owner': True,
                 'runtime_attributes_ok': True, 'runtime_not_privileged_member': True,
                 'public_schema_hardened': True, 'migrations_history_readonly': True,
-                'audit_tables_append_only': True, 'operations_schema_hardened': True,
+                'audit_tables_append_only': not self.grant_drifted, 'operations_schema_hardened': True,
             })
         return json.dumps([{'name': 'Tickets', 'owner': restore.OWNER}])
 
@@ -157,17 +163,20 @@ class PopulatedRehearsalTests(unittest.TestCase):
         ):
             proof = rehearsal._run_rehearsal_pipeline(
                 self.ledger, self.manifest, self.contract, self.recovery_plan,
+                mode='neon-branch', executed_image=self.manifest['candidate_image'],
                 exec_sql=db.exec_sql,
                 dump_fn=lambda: (b'PGDMP\x01synthetic', b'CREATE ROLE goldtech_runtime;\n'),
                 runtime_connect_probe=lambda: False,
                 apply_missing_migration=apply_missing,
                 apply_bad_migration=apply_bad,
+                inject_grant_drift=lambda: setattr(db, 'grant_drifted', True),
+                repair_grant_drift=lambda: setattr(db, 'grant_drifted', False),
             )
         for check in preflight.REHEARSAL_CHECKS:
             self.assertTrue(proof[check], f'Expected {check}=True')
         artifact_sha = hashlib.sha256((self.state / 'populated-rehearsal.json').read_bytes()).hexdigest()
         updated_manifest = self.manifest | {'rehearsal_sha256': artifact_sha}
-        verified = preflight.verify_rehearsal_envelope(self.ledger, updated_manifest)
+        verified = preflight.verify_rehearsal_envelope(self.ledger, updated_manifest, require_neon_mode=True)
         self.assertEqual(proof, verified)
 
     def test_rehearsal_pipeline_rejects_leaky_barrier(self):
@@ -175,11 +184,14 @@ class PopulatedRehearsalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rehearsal._run_rehearsal_pipeline(
                 self.ledger, self.manifest, self.contract, self.recovery_plan,
+                mode='local-pg18', executed_image='local-pg18-sql',
                 exec_sql=db.exec_sql,
                 dump_fn=lambda: (b'PGDMP\x01synthetic', b'CREATE ROLE goldtech_runtime;\n'),
                 runtime_connect_probe=lambda: True,
                 apply_missing_migration=lambda: None,
                 apply_bad_migration=lambda: None,
+                inject_grant_drift=lambda: None,
+                repair_grant_drift=lambda: None,
             )
 
     def test_local_rehearsal_always_removes_source_container_on_failure(self):
