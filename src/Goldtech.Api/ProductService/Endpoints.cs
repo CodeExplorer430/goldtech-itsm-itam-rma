@@ -17,8 +17,8 @@ public static class Endpoints
     private static IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
     private static Task<CaseDto> Dto(Database db, ProductServiceCase record, CancellationToken ct) => LoadDto(db, record, ct);
     private static async Task<CaseDto> LoadDto(Database db, ProductServiceCase record, CancellationToken ct) => new(record,
-        await db.Set<CustomerProduct>().AsNoTracking().SingleAsync(x => x.Id == record.ProductId, ct),
-        await db.Set<RmaRecord>().AsNoTracking().SingleAsync(x => x.CaseId == record.Id, ct));
+        await db.Set<CustomerProduct>().SingleAsync(x => x.Id == record.ProductId, ct),
+        await db.Set<RmaRecord>().SingleAsync(x => x.CaseId == record.Id, ct));
     private static IQueryable<CaseDto> JoinCases(Database db, IQueryable<ProductServiceCase> cases) =>
         from record in cases
         join product in db.Set<CustomerProduct>().AsNoTracking() on record.ProductId equals product.Id

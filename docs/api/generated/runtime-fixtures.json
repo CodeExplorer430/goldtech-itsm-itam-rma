@@ -4,10 +4,10 @@
     "redactedFields": [
       "response.body.qrToken"
     ],
-    "sourceCommit": "5ac116dd69e2f5531e841e58af2c94c170d5362d",
+    "sourceCommit": "cc75062fe4064c93cbc30b9edb7bee54486ccb52",
     "schemaDigestSha256": "6c051ba0f2e3b999756a0230d2f27c402f7196f6c72656d5fb1ade32f2595e40",
     "generatorSha256": "9ead9f1aa3d2616b12daef7624326bca3e8fa42babee1cfa22747d43b0963130",
-    "generatedAtUnix": 1797119905,
+    "generatedAtUnix": 1797120387,
     "scope": "No successful inference, UI acceptance, physical signature or production approval is implied"
   },
   "exchanges": [
@@ -33,9 +33,9 @@
         "status": 201,
         "etag": "\"1\"",
         "body": {
-          "id": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-          "requesterId": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "reportedBy": "57b528b8-521c-4506-a101-41b2f39c4e00",
+          "id": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+          "requesterId": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "reportedBy": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
           "technicianId": null,
           "title": "Synthetic captured request",
           "description": "PC-004 remains untested. Possible cable fault.",
@@ -50,7 +50,7 @@
           "department": null,
           "pendingReason": null,
           "pendingNote": null,
-          "createdAt": "2026-12-12T23:58:23.6034586+00:00"
+          "createdAt": "2026-12-13T00:06:25.203659+00:00"
         }
       }
     },
@@ -76,9 +76,9 @@
         "status": 201,
         "etag": "\"1\"",
         "body": {
-          "id": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-          "requesterId": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "reportedBy": "57b528b8-521c-4506-a101-41b2f39c4e00",
+          "id": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+          "requesterId": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "reportedBy": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
           "technicianId": null,
           "title": "Synthetic captured request",
           "description": "PC-004 remains untested. Possible cable fault.",
@@ -93,7 +93,7 @@
           "department": null,
           "pendingReason": null,
           "pendingNote": null,
-          "createdAt": "2026-12-12T23:58:23.6034586+00:00"
+          "createdAt": "2026-12-13T00:06:25.203659+00:00"
         }
       }
     },
@@ -101,7 +101,7 @@
       "actorRole": "ServiceStaff",
       "request": {
         "method": "GET",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -115,8 +115,8 @@
           "title": "not_found",
           "status": 404,
           "code": "not_found",
-          "traceId": "00-62ce99aa33fce4b27aa5efb179cbcd2f-9c06b2ae2339bc4d-00",
-          "correlationId": "0HNQOLF60A255:00000001"
+          "traceId": "00-49557b0180c68ac62a7fed324092304a-c4b87fec4e1e223d-00",
+          "correlationId": "0HNQOLJLFAUJN:00000001"
         }
       }
     },
@@ -124,24 +124,24 @@
       "actorRole": "Supervisor",
       "request": {
         "method": "POST",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/assign",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/assign",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-004",
           "If-Match": "\"1\""
         },
         "body": {
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1"
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602"
         }
       },
       "response": {
         "status": 200,
         "etag": "\"2\"",
         "body": {
-          "id": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-          "requesterId": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "reportedBy": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+          "id": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+          "requesterId": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "reportedBy": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
           "title": "Synthetic captured request",
           "description": "PC-004 remains untested. Possible cable fault.",
           "sourceChannel": "Web",
@@ -155,7 +155,7 @@
           "department": null,
           "pendingReason": null,
           "pendingNote": null,
-          "createdAt": "2026-12-12T23:58:23.603458+00:00"
+          "createdAt": "2026-12-13T00:06:25.203659+00:00"
         }
       }
     },
@@ -163,7 +163,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/start",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/start",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-005",
@@ -175,10 +175,10 @@
         "status": 200,
         "etag": "\"3\"",
         "body": {
-          "id": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-          "requesterId": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "reportedBy": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+          "id": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+          "requesterId": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "reportedBy": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
           "title": "Synthetic captured request",
           "description": "PC-004 remains untested. Possible cable fault.",
           "sourceChannel": "Web",
@@ -192,7 +192,7 @@
           "department": null,
           "pendingReason": null,
           "pendingNote": null,
-          "createdAt": "2026-12-12T23:58:23.603458+00:00"
+          "createdAt": "2026-12-13T00:06:25.203659+00:00"
         }
       }
     },
@@ -200,7 +200,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/resolve",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/resolve",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-006",
@@ -219,8 +219,8 @@
           "status": 409,
           "detail": "Save a current verification with evidence and an eligible outcome before resolving.",
           "code": "diagnosis_required",
-          "traceId": "00-8b7fb61a8d2c223f866f5f7176e116ca-6c3789c0ebfed0d3-00",
-          "correlationId": "0HNQOLF60A258:00000001"
+          "traceId": "00-38b9fba8784e9eec6f20c8634b027908-f4b73dc3ae9e38de-00",
+          "correlationId": "0HNQOLJLFAUJQ:00000001"
         }
       }
     },
@@ -228,7 +228,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/diagnosis",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/diagnosis",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-007",
@@ -248,8 +248,8 @@
           "status": 400,
           "detail": "Select a cause status and verification outcome, then submit again.",
           "code": "verification_status_required",
-          "traceId": "00-50e1e81fb798c12e07d50857f3f648dc-d51aedb1900b0ac5-00",
-          "correlationId": "0HNQOLF60A259:00000001"
+          "traceId": "00-eaab4cce98e8c327ac6a3628850e4c14-7f53522b8e997d40-00",
+          "correlationId": "0HNQOLJLFAUJR:00000001"
         }
       }
     },
@@ -257,7 +257,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/diagnosis",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/diagnosis",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-008",
@@ -274,10 +274,10 @@
         "status": 200,
         "etag": "\"4\"",
         "body": {
-          "id": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-          "requesterId": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "reportedBy": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+          "id": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+          "requesterId": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "reportedBy": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
           "title": "Synthetic captured request",
           "description": "PC-004 remains untested. Possible cable fault.",
           "sourceChannel": "Web",
@@ -285,13 +285,13 @@
           "version": 4,
           "findings": "",
           "workCycle": 1,
-          "verifiedDiagnosisId": "81a40b84-c2ff-44a6-83ab-9238aa2513dd",
+          "verifiedDiagnosisId": "012d1faa-eb36-4bef-aeb5-058c8e7f7dc7",
           "equipmentReference": null,
           "location": null,
           "department": null,
           "pendingReason": null,
           "pendingNote": null,
-          "createdAt": "2026-12-12T23:58:23.603458+00:00"
+          "createdAt": "2026-12-13T00:06:25.203659+00:00"
         }
       }
     },
@@ -299,7 +299,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/resolve",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/resolve",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-009",
@@ -313,10 +313,10 @@
         "status": 200,
         "etag": "\"5\"",
         "body": {
-          "id": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-          "requesterId": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "reportedBy": "57b528b8-521c-4506-a101-41b2f39c4e00",
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+          "id": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+          "requesterId": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "reportedBy": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
           "title": "Synthetic captured request",
           "description": "PC-004 remains untested. Possible cable fault.",
           "sourceChannel": "Web",
@@ -324,13 +324,13 @@
           "version": 5,
           "findings": "",
           "workCycle": 1,
-          "verifiedDiagnosisId": "81a40b84-c2ff-44a6-83ab-9238aa2513dd",
+          "verifiedDiagnosisId": "012d1faa-eb36-4bef-aeb5-058c8e7f7dc7",
           "equipmentReference": null,
           "location": null,
           "department": null,
           "pendingReason": null,
           "pendingNote": null,
-          "createdAt": "2026-12-12T23:58:23.603458+00:00"
+          "createdAt": "2026-12-13T00:06:25.203659+00:00"
         }
       }
     },
@@ -338,7 +338,7 @@
       "actorRole": "Requester",
       "request": {
         "method": "GET",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/history?limit=10",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/history?limit=10",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -351,35 +351,35 @@
           "items": [
             {
               "id": 1,
-              "ticketId": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-              "actorId": "57b528b8-521c-4506-a101-41b2f39c4e00",
+              "ticketId": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+              "actorId": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
               "action": "create",
               "text": "PC-004 remains untested. Possible cable fault.",
-              "at": "2026-12-12T23:58:23.647156+00:00"
+              "at": "2026-12-13T00:06:25.247178+00:00"
             },
             {
               "id": 2,
-              "ticketId": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-              "actorId": "ac577258-1145-4f3b-8efc-f59d5e8befb1",
+              "ticketId": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+              "actorId": "a1457b8c-edd4-4cbd-9e82-c2a928df032e",
               "action": "assign",
               "text": null,
-              "at": "2026-12-12T23:58:23.900009+00:00"
+              "at": "2026-12-13T00:06:25.519847+00:00"
             },
             {
               "id": 3,
-              "ticketId": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-              "actorId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+              "ticketId": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+              "actorId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
               "action": "start",
               "text": null,
-              "at": "2026-12-12T23:58:23.959417+00:00"
+              "at": "2026-12-13T00:06:25.586421+00:00"
             },
             {
               "id": 5,
-              "ticketId": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-              "actorId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+              "ticketId": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+              "actorId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
               "action": "resolve",
               "text": "Synthetic cable replacement recorded",
-              "at": "2026-12-12T23:58:24.152631+00:00"
+              "at": "2026-12-13T00:06:25.795738+00:00"
             }
           ],
           "nextCursor": null
@@ -390,7 +390,7 @@
       "actorRole": "Requester",
       "request": {
         "method": "GET",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/diagnosis",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/diagnosis",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -404,8 +404,8 @@
           "title": "technical_history_forbidden",
           "status": 403,
           "code": "technical_history_forbidden",
-          "traceId": "00-90aa65ba25d206acdd2e05672d6c734f-43c8c59ca2b64bcf-00",
-          "correlationId": "0HNQOLF60A25D:00000001"
+          "traceId": "00-c27ca677fcac039ce24b8e9e1fb1435c-8e8efd6b82f0ca3a-00",
+          "correlationId": "0HNQOLJLFAUJV:00000001"
         }
       }
     },
@@ -413,7 +413,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "GET",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/diagnosis",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/diagnosis",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -423,15 +423,15 @@
         "status": 200,
         "etag": "\"5\"",
         "body": {
-          "id": "81a40b84-c2ff-44a6-83ab-9238aa2513dd",
-          "ticketId": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
+          "id": "012d1faa-eb36-4bef-aeb5-058c8e7f7dc7",
+          "ticketId": "666cdb41-5822-44ae-85d6-654ed5a704c2",
           "workCycle": 1,
-          "verifiedBy": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+          "verifiedBy": "8a8c2151-64d8-4279-b444-dc23ac02e602",
           "text": "Synthetic cable discontinuity",
           "evidence": "Synthetic controlled test observed an open circuit",
           "causeStatus": "ConfirmedCause",
           "outcomeStatus": "VerifiedResolved",
-          "at": "2026-12-12T23:58:24.083041+00:00"
+          "at": "2026-12-13T00:06:25.722198+00:00"
         }
       }
     },
@@ -439,7 +439,7 @@
       "actorRole": "Requester",
       "request": {
         "method": "GET",
-        "path": "/api/v1/tickets/0eb83cc6-d3dc-4fa1-a218-d887b511360e/draft-origins",
+        "path": "/api/v1/tickets/666cdb41-5822-44ae-85d6-654ed5a704c2/draft-origins",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -451,14 +451,14 @@
         "body": {
           "items": [
             {
-              "id": "01a26cb1-87ac-781d-a15c-f75b1a2d23a6",
-              "ticketId": "0eb83cc6-d3dc-4fa1-a218-d887b511360e",
-              "actorId": "57b528b8-521c-4506-a101-41b2f39c4e00",
+              "id": "01a26cb8-e0ee-7230-9418-66272392f164",
+              "ticketId": "666cdb41-5822-44ae-85d6-654ed5a704c2",
+              "actorId": "aaaa23d9-96c5-4036-a786-e34bea6a8c77",
               "operation": "ticket_description",
               "sourceText": "PC-004 not tested. Possible cable fault.",
               "acceptedText": "PC-004 remains untested. Possible cable fault.",
               "acceptedTicketVersion": 1,
-              "at": "2026-12-12T23:58:23.661+00:00"
+              "at": "2026-12-13T00:06:25.262533+00:00"
             }
           ],
           "nextCursor": null
@@ -485,7 +485,7 @@
         "status": 201,
         "etag": "\"1\"",
         "body": {
-          "id": "e7c464e8-9e9f-4f39-af10-5ae9f19b6056",
+          "id": "28723cb6-9f9d-4743-bd59-158f388e28f5",
           "serviceTag": "GT-AST-000001",
           "description": "Synthetic fixture laptop",
           "specifications": "RAM 16GB",
@@ -494,7 +494,7 @@
           "custodianId": null,
           "technicianId": null,
           "version": 1,
-          "createdAt": "2026-12-12T23:58:24.353072+00:00",
+          "createdAt": "2026-12-13T00:06:26.0048278+00:00",
           "qrToken": "[redacted synthetic lookup identifier]"
         }
       }
@@ -503,30 +503,30 @@
       "actorRole": "Supervisor",
       "request": {
         "method": "POST",
-        "path": "/api/v1/assets/e7c464e8-9e9f-4f39-af10-5ae9f19b6056/technician-assignment",
+        "path": "/api/v1/assets/28723cb6-9f9d-4743-bd59-158f388e28f5/technician-assignment",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-015",
           "If-Match": "\"1\""
         },
         "body": {
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1"
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602"
         }
       },
       "response": {
         "status": 200,
         "etag": "\"2\"",
         "body": {
-          "id": "e7c464e8-9e9f-4f39-af10-5ae9f19b6056",
+          "id": "28723cb6-9f9d-4743-bd59-158f388e28f5",
           "serviceTag": "GT-AST-000001",
           "description": "Synthetic fixture laptop",
           "specifications": "RAM 16GB",
           "condition": "Not tested",
           "location": "Synthetic lab",
           "custodianId": null,
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
           "version": 2,
-          "createdAt": "2026-12-12T23:58:24.353072+00:00"
+          "createdAt": "2026-12-13T00:06:26.004827+00:00"
         }
       }
     },
@@ -534,7 +534,7 @@
       "actorRole": "ServiceStaff",
       "request": {
         "method": "GET",
-        "path": "/api/v1/assets/e7c464e8-9e9f-4f39-af10-5ae9f19b6056",
+        "path": "/api/v1/assets/28723cb6-9f9d-4743-bd59-158f388e28f5",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -548,8 +548,8 @@
           "title": "not_found",
           "status": 404,
           "code": "not_found",
-          "traceId": "00-42f37964cdea466a39b2112a873bb143-ae5af007130c3088-00",
-          "correlationId": "0HNQOLF60A25I:00000001"
+          "traceId": "00-0377cf5e1f5501dc6343bc9e38bd0482-8009d9e9faebb7cc-00",
+          "correlationId": "0HNQOLJLFAUK4:00000001"
         }
       }
     },
@@ -557,7 +557,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/assets/e7c464e8-9e9f-4f39-af10-5ae9f19b6056/inspections",
+        "path": "/api/v1/assets/28723cb6-9f9d-4743-bd59-158f388e28f5/inspections",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-017",
@@ -572,16 +572,16 @@
         "status": 200,
         "etag": "\"3\"",
         "body": {
-          "id": "e7c464e8-9e9f-4f39-af10-5ae9f19b6056",
+          "id": "28723cb6-9f9d-4743-bd59-158f388e28f5",
           "serviceTag": "GT-AST-000001",
           "description": "Synthetic fixture laptop",
           "specifications": "RAM 16GB",
           "condition": "Not tested",
           "location": "Synthetic lab",
           "custodianId": null,
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
           "version": 3,
-          "createdAt": "2026-12-12T23:58:24.353072+00:00"
+          "createdAt": "2026-12-13T00:06:26.004827+00:00"
         }
       }
     },
@@ -589,7 +589,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/assets/e7c464e8-9e9f-4f39-af10-5ae9f19b6056/component-changes",
+        "path": "/api/v1/assets/28723cb6-9f9d-4743-bd59-158f388e28f5/component-changes",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-018",
@@ -608,16 +608,16 @@
         "status": 200,
         "etag": "\"4\"",
         "body": {
-          "id": "e7c464e8-9e9f-4f39-af10-5ae9f19b6056",
+          "id": "28723cb6-9f9d-4743-bd59-158f388e28f5",
           "serviceTag": "GT-AST-000001",
           "description": "Synthetic fixture laptop",
           "specifications": "RAM 16GB",
           "condition": "Not tested",
           "location": "Synthetic lab",
           "custodianId": null,
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
           "version": 4,
-          "createdAt": "2026-12-12T23:58:24.353072+00:00"
+          "createdAt": "2026-12-13T00:06:26.004827+00:00"
         }
       }
     },
@@ -625,7 +625,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "GET",
-        "path": "/api/v1/assets/e7c464e8-9e9f-4f39-af10-5ae9f19b6056/components",
+        "path": "/api/v1/assets/28723cb6-9f9d-4743-bd59-158f388e28f5/components",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -637,13 +637,13 @@
         "body": {
           "items": [
             {
-              "installationId": "9ef5afb8-e9eb-4787-a663-0cb59f63f556",
-              "componentId": "06fa7889-440d-4cf7-a999-4f4f9bf44a78",
+              "installationId": "4d24b339-6f2a-4a2a-beed-6c727816575e",
+              "componentId": "111b4b7e-faee-482f-b8c8-bb8897b77eb1",
               "category": "Memory",
               "serialNumber": "SYNTH-MEM-01",
               "slot": "DIMM1",
-              "installedBy": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
-              "installedAt": "2026-12-12T23:58:24.668926+00:00"
+              "installedBy": "8a8c2151-64d8-4279-b444-dc23ac02e602",
+              "installedAt": "2026-12-13T00:06:26.304002+00:00"
             }
           ],
           "nextCursor": null
@@ -654,14 +654,14 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/assets/e7c464e8-9e9f-4f39-af10-5ae9f19b6056/component-changes",
+        "path": "/api/v1/assets/28723cb6-9f9d-4743-bd59-158f388e28f5/component-changes",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-020",
           "If-Match": "\"4\""
         },
         "body": {
-          "removedInstallationId": "9ef5afb8-e9eb-4787-a663-0cb59f63f556",
+          "removedInstallationId": "4d24b339-6f2a-4a2a-beed-6c727816575e",
           "newComponent": {
             "category": "Memory",
             "serialNumber": "SYNTH-MEM-02"
@@ -674,16 +674,16 @@
         "status": 200,
         "etag": "\"5\"",
         "body": {
-          "id": "e7c464e8-9e9f-4f39-af10-5ae9f19b6056",
+          "id": "28723cb6-9f9d-4743-bd59-158f388e28f5",
           "serviceTag": "GT-AST-000001",
           "description": "Synthetic fixture laptop",
           "specifications": "RAM 16GB",
           "condition": "Not tested",
           "location": "Synthetic lab",
           "custodianId": null,
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
           "version": 5,
-          "createdAt": "2026-12-12T23:58:24.353072+00:00"
+          "createdAt": "2026-12-13T00:06:26.004827+00:00"
         }
       }
     },
@@ -691,7 +691,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "GET",
-        "path": "/api/v1/assets/e7c464e8-9e9f-4f39-af10-5ae9f19b6056/technical-report?limit=1",
+        "path": "/api/v1/assets/28723cb6-9f9d-4743-bd59-158f388e28f5/technical-report?limit=1",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -702,17 +702,17 @@
         "etag": "\"5\"",
         "body": {
           "asset": {
-            "id": "e7c464e8-9e9f-4f39-af10-5ae9f19b6056",
+            "id": "28723cb6-9f9d-4743-bd59-158f388e28f5",
             "serviceTag": "GT-AST-000001",
             "description": "Synthetic fixture laptop",
             "specifications": "RAM 16GB",
             "condition": "Not tested",
             "location": "Synthetic lab",
             "custodianId": null,
-            "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1"
+            "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602"
           },
           "sourceAssetVersion": 5,
-          "generatedAt": "2026-12-12T23:58:25.0003776+00:00",
+          "generatedAt": "2026-12-13T00:06:26.612415+00:00",
           "coverage": {
             "mode": "bounded_snapshot_page",
             "limit": 1,
@@ -723,13 +723,13 @@
           "currentComponents": {
             "items": [
               {
-                "installationId": "6645759f-8693-4e26-8537-8086c2ec4a24",
-                "componentId": "9e954347-24ea-48cf-a635-6f5f463af8ff",
+                "installationId": "d40f91af-6372-4360-9cf1-23aa542f057f",
+                "componentId": "10779d8c-20b7-4283-982b-972415702785",
                 "category": "Memory",
                 "serialNumber": "SYNTH-MEM-02",
                 "slot": "DIMM1",
-                "installedBy": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
-                "installedAt": "2026-12-12T23:58:24.837275+00:00"
+                "installedBy": "8a8c2151-64d8-4279-b444-dc23ac02e602",
+                "installedAt": "2026-12-13T00:06:26.472989+00:00"
               }
             ],
             "nextCursor": null
@@ -738,11 +738,11 @@
             "items": [
               {
                 "id": 1,
-                "assetId": "e7c464e8-9e9f-4f39-af10-5ae9f19b6056",
-                "actorId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+                "assetId": "28723cb6-9f9d-4743-bd59-158f388e28f5",
+                "actorId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
                 "observation": "Possible intermittent fault; not tested under load.",
                 "conditionObserved": "Further testing needed",
-                "at": "2026-12-12T23:58:24.596949+00:00"
+                "at": "2026-12-13T00:06:26.234183+00:00"
               }
             ],
             "nextCursor": null
@@ -751,12 +751,12 @@
             "items": [
               {
                 "id": 1,
-                "assetId": "e7c464e8-9e9f-4f39-af10-5ae9f19b6056",
-                "actorId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+                "assetId": "28723cb6-9f9d-4743-bd59-158f388e28f5",
+                "actorId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
                 "removedInstallationId": null,
-                "installedInstallationId": "9ef5afb8-e9eb-4787-a663-0cb59f63f556",
+                "installedInstallationId": "4d24b339-6f2a-4a2a-beed-6c727816575e",
                 "notes": "Synthetic physical installation only",
-                "at": "2026-12-12T23:58:24.668926+00:00"
+                "at": "2026-12-13T00:06:26.304002+00:00"
               }
             ],
             "nextCursor": 1
@@ -773,7 +773,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/assets/e7c464e8-9e9f-4f39-af10-5ae9f19b6056/inspections",
+        "path": "/api/v1/assets/28723cb6-9f9d-4743-bd59-158f388e28f5/inspections",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-022",
@@ -792,8 +792,8 @@
           "title": "stale_version",
           "status": 412,
           "code": "stale_version",
-          "traceId": "00-edc8da81b5359554dca344e3475e3ad7-a82040aae609d788-00",
-          "correlationId": "0HNQOLF60A25O:00000001"
+          "traceId": "00-28bbb40bdb0985eb09b4582641953ddd-41abe6a6df9798f9-00",
+          "correlationId": "0HNQOLJLFAUKA:00000001"
         }
       }
     },
@@ -819,11 +819,11 @@
         "etag": "\"1\"",
         "body": {
           "case": {
-            "id": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "number": 1,
-            "productId": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
-            "intakeBy": "0dae83a2-fbcf-45e9-938b-0cd1484d157d",
-            "receivedAt": "2026-12-12T23:58:25.0867658+00:00",
+            "productId": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
+            "intakeBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+            "receivedAt": "2026-12-13T00:06:26.6922364+00:00",
             "technicianId": null,
             "status": "Received",
             "reportedIssue": "Intermittent connection; no test performed.",
@@ -835,14 +835,14 @@
             "version": 1
           },
           "product": {
-            "id": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
+            "id": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
             "customerReference": "synthetic-customer",
             "model": "Synthetic Mouse",
             "serialNumber": "SYNTH-PRODUCT-01"
           },
           "rma": {
-            "id": "83dac083-7b9d-47a4-a35f-8313647c18a9",
-            "caseId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "a0dca199-30ee-4169-8049-30415dc4d66e",
+            "caseId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "reference": "GT-RMA-000001",
             "recipientReference": null,
             "externalApprovalReference": null,
@@ -856,7 +856,7 @@
       "actorRole": "Requester",
       "request": {
         "method": "GET",
-        "path": "/api/v1/product-service-cases/61d371c6-b876-4b99-bd0a-fc8c689c7336",
+        "path": "/api/v1/product-service-cases/022956c5-4239-492c-88b1-ee52fd0a7d93",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -870,8 +870,8 @@
           "title": "not_found",
           "status": 404,
           "code": "not_found",
-          "traceId": "00-9c137529621dd453efaf468d7eac62bc-1157180164be5e65-00",
-          "correlationId": "0HNQOLF60A25Q:00000001"
+          "traceId": "00-94f84918a37668949e4217237a5bac32-402ede5ad3703d8c-00",
+          "correlationId": "0HNQOLJLFAUKC:00000001"
         }
       }
     },
@@ -879,14 +879,14 @@
       "actorRole": "Supervisor",
       "request": {
         "method": "POST",
-        "path": "/api/v1/product-service-cases/61d371c6-b876-4b99-bd0a-fc8c689c7336/assign",
+        "path": "/api/v1/product-service-cases/022956c5-4239-492c-88b1-ee52fd0a7d93/assign",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-025",
           "If-Match": "\"1\""
         },
         "body": {
-          "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1"
+          "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602"
         }
       },
       "response": {
@@ -894,12 +894,12 @@
         "etag": "\"2\"",
         "body": {
           "case": {
-            "id": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "number": 1,
-            "productId": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
-            "intakeBy": "0dae83a2-fbcf-45e9-938b-0cd1484d157d",
-            "receivedAt": "2026-12-12T23:58:25.086765+00:00",
-            "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+            "productId": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
+            "intakeBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+            "receivedAt": "2026-12-13T00:06:26.692236+00:00",
+            "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
             "status": "Assigned",
             "reportedIssue": "Intermittent connection; no test performed.",
             "intakeCondition": "No visible damage reported.",
@@ -910,14 +910,14 @@
             "version": 2
           },
           "product": {
-            "id": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
+            "id": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
             "customerReference": "synthetic-customer",
             "model": "Synthetic Mouse",
             "serialNumber": "SYNTH-PRODUCT-01"
           },
           "rma": {
-            "id": "83dac083-7b9d-47a4-a35f-8313647c18a9",
-            "caseId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "a0dca199-30ee-4169-8049-30415dc4d66e",
+            "caseId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "reference": "GT-RMA-000001",
             "recipientReference": null,
             "externalApprovalReference": null,
@@ -931,7 +931,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/product-service-cases/61d371c6-b876-4b99-bd0a-fc8c689c7336/start",
+        "path": "/api/v1/product-service-cases/022956c5-4239-492c-88b1-ee52fd0a7d93/start",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-026",
@@ -944,12 +944,12 @@
         "etag": "\"3\"",
         "body": {
           "case": {
-            "id": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "number": 1,
-            "productId": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
-            "intakeBy": "0dae83a2-fbcf-45e9-938b-0cd1484d157d",
-            "receivedAt": "2026-12-12T23:58:25.086765+00:00",
-            "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+            "productId": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
+            "intakeBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+            "receivedAt": "2026-12-13T00:06:26.692236+00:00",
+            "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
             "status": "Assessing",
             "reportedIssue": "Intermittent connection; no test performed.",
             "intakeCondition": "No visible damage reported.",
@@ -960,14 +960,14 @@
             "version": 3
           },
           "product": {
-            "id": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
+            "id": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
             "customerReference": "synthetic-customer",
             "model": "Synthetic Mouse",
             "serialNumber": "SYNTH-PRODUCT-01"
           },
           "rma": {
-            "id": "83dac083-7b9d-47a4-a35f-8313647c18a9",
-            "caseId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "a0dca199-30ee-4169-8049-30415dc4d66e",
+            "caseId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "reference": "GT-RMA-000001",
             "recipientReference": null,
             "externalApprovalReference": null,
@@ -981,7 +981,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/product-service-cases/61d371c6-b876-4b99-bd0a-fc8c689c7336/assessment",
+        "path": "/api/v1/product-service-cases/022956c5-4239-492c-88b1-ee52fd0a7d93/assessment",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-027",
@@ -998,12 +998,12 @@
         "etag": "\"4\"",
         "body": {
           "case": {
-            "id": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "number": 1,
-            "productId": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
-            "intakeBy": "0dae83a2-fbcf-45e9-938b-0cd1484d157d",
-            "receivedAt": "2026-12-12T23:58:25.086765+00:00",
-            "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+            "productId": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
+            "intakeBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+            "receivedAt": "2026-12-13T00:06:26.692236+00:00",
+            "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
             "status": "Assessing",
             "reportedIssue": "Intermittent connection; no test performed.",
             "intakeCondition": "No visible damage reported.",
@@ -1014,14 +1014,14 @@
             "version": 4
           },
           "product": {
-            "id": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
+            "id": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
             "customerReference": "synthetic-customer",
             "model": "Synthetic Mouse",
             "serialNumber": "SYNTH-PRODUCT-01"
           },
           "rma": {
-            "id": "83dac083-7b9d-47a4-a35f-8313647c18a9",
-            "caseId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "a0dca199-30ee-4169-8049-30415dc4d66e",
+            "caseId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "reference": "GT-RMA-000001",
             "recipientReference": null,
             "externalApprovalReference": null,
@@ -1035,7 +1035,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "POST",
-        "path": "/api/v1/product-service-cases/61d371c6-b876-4b99-bd0a-fc8c689c7336/complete",
+        "path": "/api/v1/product-service-cases/022956c5-4239-492c-88b1-ee52fd0a7d93/complete",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-028",
@@ -1048,12 +1048,12 @@
         "etag": "\"5\"",
         "body": {
           "case": {
-            "id": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "number": 1,
-            "productId": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
-            "intakeBy": "0dae83a2-fbcf-45e9-938b-0cd1484d157d",
-            "receivedAt": "2026-12-12T23:58:25.086765+00:00",
-            "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+            "productId": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
+            "intakeBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+            "receivedAt": "2026-12-13T00:06:26.692236+00:00",
+            "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
             "status": "Assessed",
             "reportedIssue": "Intermittent connection; no test performed.",
             "intakeCondition": "No visible damage reported.",
@@ -1064,14 +1064,14 @@
             "version": 5
           },
           "product": {
-            "id": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
+            "id": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
             "customerReference": "synthetic-customer",
             "model": "Synthetic Mouse",
             "serialNumber": "SYNTH-PRODUCT-01"
           },
           "rma": {
-            "id": "83dac083-7b9d-47a4-a35f-8313647c18a9",
-            "caseId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "a0dca199-30ee-4169-8049-30415dc4d66e",
+            "caseId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "reference": "GT-RMA-000001",
             "recipientReference": null,
             "externalApprovalReference": null,
@@ -1085,7 +1085,7 @@
       "actorRole": "Technician",
       "request": {
         "method": "GET",
-        "path": "/api/v1/product-service-cases/61d371c6-b876-4b99-bd0a-fc8c689c7336/report",
+        "path": "/api/v1/product-service-cases/022956c5-4239-492c-88b1-ee52fd0a7d93/report",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -1097,12 +1097,12 @@
         "body": {
           "record": {
             "case": {
-              "id": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+              "id": "022956c5-4239-492c-88b1-ee52fd0a7d93",
               "number": 1,
-              "productId": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
-              "intakeBy": "0dae83a2-fbcf-45e9-938b-0cd1484d157d",
-              "receivedAt": "2026-12-12T23:58:25.086765+00:00",
-              "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+              "productId": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
+              "intakeBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+              "receivedAt": "2026-12-13T00:06:26.692236+00:00",
+              "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
               "status": "Assessed",
               "reportedIssue": "Intermittent connection; no test performed.",
               "intakeCondition": "No visible damage reported.",
@@ -1113,14 +1113,14 @@
               "version": 5
             },
             "product": {
-              "id": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
+              "id": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
               "customerReference": "synthetic-customer",
               "model": "Synthetic Mouse",
               "serialNumber": "SYNTH-PRODUCT-01"
             },
             "rma": {
-              "id": "83dac083-7b9d-47a4-a35f-8313647c18a9",
-              "caseId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+              "id": "a0dca199-30ee-4169-8049-30415dc4d66e",
+              "caseId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
               "reference": "GT-RMA-000001",
               "recipientReference": null,
               "externalApprovalReference": null,
@@ -1146,7 +1146,7 @@
         "body": {
           "task": "draft_report_narrative",
           "recordKind": "product_service_case",
-          "recordId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+          "recordId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
           "sourceVersion": 0,
           "language": "en"
         }
@@ -1159,8 +1159,8 @@
           "title": "stale_source_version",
           "status": 412,
           "code": "stale_source_version",
-          "traceId": "00-337248defbd9f10845734866b377e433-eb6224b676657ec8-00",
-          "correlationId": "0HNQOLF60A260:00000001"
+          "traceId": "00-0fd0ca3d58e0eed4020c50bc1796ec4e-20b0df6a7154b534-00",
+          "correlationId": "0HNQOLJLFAUKI:00000001"
         }
       }
     },
@@ -1176,7 +1176,7 @@
         "body": {
           "task": "draft_report_narrative",
           "recordKind": "product_service_case",
-          "recordId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+          "recordId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
           "sourceVersion": 1,
           "language": "en"
         }
@@ -1189,8 +1189,8 @@
           "title": "not_found",
           "status": 404,
           "code": "not_found",
-          "traceId": "00-f42daf92cf2e8a35ee54a4631f580ec5-b623159709219e63-00",
-          "correlationId": "0HNQOLF60A261:00000001"
+          "traceId": "00-06fb6f3585c89a8ebcc5021bfa1513e0-71dfb9251759bba6-00",
+          "correlationId": "0HNQOLJLFAUKJ:00000001"
         }
       }
     },
@@ -1198,7 +1198,7 @@
       "actorRole": "ServiceStaff",
       "request": {
         "method": "POST",
-        "path": "/api/v1/product-service-cases/61d371c6-b876-4b99-bd0a-fc8c689c7336/release",
+        "path": "/api/v1/product-service-cases/022956c5-4239-492c-88b1-ee52fd0a7d93/release",
         "headers": {
           "Content-Type": "application/json",
           "Idempotency-Key": "fixture-032",
@@ -1214,12 +1214,12 @@
         "etag": "\"6\"",
         "body": {
           "case": {
-            "id": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "number": 1,
-            "productId": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
-            "intakeBy": "0dae83a2-fbcf-45e9-938b-0cd1484d157d",
-            "receivedAt": "2026-12-12T23:58:25.086765+00:00",
-            "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+            "productId": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
+            "intakeBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+            "receivedAt": "2026-12-13T00:06:26.692236+00:00",
+            "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
             "status": "Released",
             "reportedIssue": "Intermittent connection; no test performed.",
             "intakeCondition": "No visible damage reported.",
@@ -1230,19 +1230,19 @@
             "version": 6
           },
           "product": {
-            "id": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
+            "id": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
             "customerReference": "synthetic-customer",
             "model": "Synthetic Mouse",
             "serialNumber": "SYNTH-PRODUCT-01"
           },
           "rma": {
-            "id": "83dac083-7b9d-47a4-a35f-8313647c18a9",
-            "caseId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+            "id": "a0dca199-30ee-4169-8049-30415dc4d66e",
+            "caseId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
             "reference": "GT-RMA-000001",
-            "recipientReference": null,
-            "externalApprovalReference": null,
-            "releasedBy": null,
-            "releasedAt": null
+            "recipientReference": "synthetic-recipient",
+            "externalApprovalReference": "synthetic-paper-reference",
+            "releasedBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+            "releasedAt": "2026-12-13T00:06:27.3253566+00:00"
           }
         }
       }
@@ -1251,7 +1251,7 @@
       "actorRole": "ServiceStaff",
       "request": {
         "method": "GET",
-        "path": "/api/v1/product-service-cases/61d371c6-b876-4b99-bd0a-fc8c689c7336/report",
+        "path": "/api/v1/product-service-cases/022956c5-4239-492c-88b1-ee52fd0a7d93/report",
         "headers": {
           "Content-Type": "application/json"
         },
@@ -1263,12 +1263,12 @@
         "body": {
           "record": {
             "case": {
-              "id": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+              "id": "022956c5-4239-492c-88b1-ee52fd0a7d93",
               "number": 1,
-              "productId": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
-              "intakeBy": "0dae83a2-fbcf-45e9-938b-0cd1484d157d",
-              "receivedAt": "2026-12-12T23:58:25.086765+00:00",
-              "technicianId": "66a20df3-c4aa-4aad-82d1-6ed4a02546c1",
+              "productId": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
+              "intakeBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+              "receivedAt": "2026-12-13T00:06:26.692236+00:00",
+              "technicianId": "8a8c2151-64d8-4279-b444-dc23ac02e602",
               "status": "Released",
               "reportedIssue": "Intermittent connection; no test performed.",
               "intakeCondition": "No visible damage reported.",
@@ -1279,19 +1279,19 @@
               "version": 6
             },
             "product": {
-              "id": "e9ecd918-d62d-4e0b-ade7-1d948858132e",
+              "id": "fb1f0129-c7f5-4f92-90a9-97a61a522101",
               "customerReference": "synthetic-customer",
               "model": "Synthetic Mouse",
               "serialNumber": "SYNTH-PRODUCT-01"
             },
             "rma": {
-              "id": "83dac083-7b9d-47a4-a35f-8313647c18a9",
-              "caseId": "61d371c6-b876-4b99-bd0a-fc8c689c7336",
+              "id": "a0dca199-30ee-4169-8049-30415dc4d66e",
+              "caseId": "022956c5-4239-492c-88b1-ee52fd0a7d93",
               "reference": "GT-RMA-000001",
               "recipientReference": "synthetic-recipient",
               "externalApprovalReference": "synthetic-paper-reference",
-              "releasedBy": "0dae83a2-fbcf-45e9-938b-0cd1484d157d",
-              "releasedAt": "2026-12-12T23:58:25.644069+00:00"
+              "releasedBy": "b28eede2-8017-4cbb-9885-7213f6343f61",
+              "releasedAt": "2026-12-13T00:06:27.325356+00:00"
             }
           },
           "physicalSignature": "",
