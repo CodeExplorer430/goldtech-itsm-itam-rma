@@ -93,6 +93,12 @@ class FakeDatabase:
                 'public_has_connect': self.public_has_connect, 'non_operator_sessions': self.non_operator_sessions,
                 'prepared_xacts': 0, 'unexpected_login_connectors': 0,
             })
+        if 'database_owner_ok' in query:
+            return json.dumps({key: True for key in restore.REQUIRED_ACL_CHECKS})
+        if 'to_char(NOW()' in query:
+            return '2026-12-12T06:00:00.000000Z'
+        if 'FROM public."Commands" c' in query:
+            return json.dumps([])
         if 'pg_attribute' in query:
             return json.dumps([
                 {'name': t, 'owner': restore.OWNER,
@@ -112,12 +118,6 @@ class FakeDatabase:
             return json.dumps(self.migrations)
         if 'goldtech_operations.seed_target' in query and 'CASE' in query:
             return 'goldtech-neon-synthetic-v1/project-example-1234/br-staging-example-1234/goldtech_synthetic'
-        if 'database_owner_ok' in query:
-            return json.dumps({
-                'database_owner_ok': True, 'objects_owned_by_owner': True, 'runtime_attributes_ok': True,
-                'runtime_not_privileged_member': True, 'public_schema_hardened': True,
-                'migrations_history_readonly': True, 'audit_tables_append_only': True, 'operations_schema_hardened': True,
-            })
         return json.dumps([{'name': 'Tickets', 'owner': restore.OWNER}])
 
 

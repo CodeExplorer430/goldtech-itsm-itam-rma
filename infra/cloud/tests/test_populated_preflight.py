@@ -227,18 +227,42 @@ class PopulatedPreflight(unittest.TestCase):
             (api / 'test.txt').write_text('reviewed')
             git('add', '.'); git('commit', '-qm', 'reviewed')
             reviewed = git('rev-parse', 'HEAD')
-            (root / 'operator.txt').write_text('new operator')
-            git('add', '.'); git('commit', '-qm', 'operator only')
-            current = git('rev-parse', 'HEAD')
-            gate.verify_reviewed_source(root, reviewed, reviewed, current)
-            ai_dir = api / 'Ai'; ai_dir.mkdir(parents=True)
-            (ai_dir / 'EditPolicy.cs').write_text('bounded-v7')
-            git('add', '.'); git('commit', '-qm', 'ai policy only')
-            gate.verify_reviewed_source(root, reviewed, reviewed, git('rev-parse', 'HEAD'))
-            (api / 'test.txt').write_text('unreviewed change')
-            git('add', '.'); git('commit', '-qm', 'unreviewed')
-            with self.assertRaises(ValueError): gate.verify_reviewed_source(root, reviewed, reviewed, git('rev-parse', 'HEAD'))
-            with self.assertRaises(ValueError): gate.verify_reviewed_source(root, reviewed, '0' * 40, current)
+            # Narrow non-runtime documentation allowlist passes cleanly
+            (root / 'README.md').write_text('docs only')
+            (root / 'docs/security').mkdir(parents=True)
+            (root / 'docs/security/audit-2026-12-12.md').write_text('audit notes')
+            (root / 'docs/security/remediation-2026-12-13.md').write_text('remediation notes')
+            (root / 'docs/security/post-remediation-audit.md').write_text('post audit')
+            git('add', '.'); git('commit', '-qm', 'docs only')
+            docs_only = git('rev-parse', 'HEAD')
+            gate.verify_reviewed_source(root, reviewed, reviewed, docs_only)
+            with self.assertRaises(ValueError):
+                gate.verify_reviewed_source(root, reviewed, '0' * 40, docs_only)
+            # Every release-affecting file category MUST invalidate stale approval (F-10)
+            release_paths = (
+                'src/Goldtech.Api/Ai/EditPolicy.cs',
+                'src/Goldtech.Api/test.txt',
+                'Directory.Build.props',
+                'global.json',
+                'packages.lock.json',
+                'infra/cloud/Dockerfile.render',
+                'infra/cloud/start-render.sh',
+                'infra/staging/Dockerfile.api',
+                'apps/web/src/App.tsx',
+                '.github/workflows/dotnet.yml',
+                'infra/cloud/populated_release.py',
+                'docs/ai/qualification-record.json',
+                'docs/api/openapi-v1.json',
+            )
+            for rel_path in release_paths:
+                with self.subTest(rel_path=rel_path):
+                    git('checkout', '-q', docs_only)
+                    target = root / rel_path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text('modified-' + rel_path)
+                    git('add', '.'); git('commit', '-qm', 'change ' + rel_path)
+                    with self.assertRaisesRegex(ValueError, 'release-affecting'):
+                        gate.verify_reviewed_source(root, reviewed, reviewed, git('rev-parse', 'HEAD'))
 
     def test_migration_history_and_operator_confirmation_fail_closed(self):
         gate.validate_history(self.manifest['expected_migrations'], self.manifest)

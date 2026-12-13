@@ -263,6 +263,20 @@ def _crypt(secret, data, decrypt=False):
     return result.stdout
 
 
+def load_separate_recovery_key(archive, key):
+    """Verify archive and key live in distinct mode-0700 non-overlapping directories and read key."""
+    with _locations(archive, key) as (_, _, key_path, key_fd):
+        with _private_file_at(key_fd, key_path.name) as file:
+            return _key_secret(file)
+
+
+def gpg_symmetric(secret, data, *, decrypt=False):
+    """Run symmetric AES-256 GPG with ephemeral 0700 homedir, --no-symkey-cache, and --passphrase-fd."""
+    if not isinstance(secret, (bytes, bytearray)) or not secret:
+        raise ValueError('Invalid backup recovery secret')
+    return _crypt(bytes(secret), data, decrypt=decrypt)
+
+
 def seal(archive, key, database, roles, binding):
     with _locations(archive, key) as (archive, archive_fd, key, key_fd):
         with _private_file_at(key_fd, key.name) as file:

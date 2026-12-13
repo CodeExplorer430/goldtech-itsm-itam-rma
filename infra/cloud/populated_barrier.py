@@ -156,17 +156,27 @@ def db_advisory_lock(owner_env, *, session_app_name, exec_sql=None):
         yield guard
 
 
-def _prior_barrier_window(ledger, digest, contract, service_id, instant):
+def _prior_barrier_window(ledger, digest, contract, service_id, instant, *,
+                          fresh_recovery_window=False, recovery_duration_seconds=None):
+    duration = recovery_duration_seconds if recovery_duration_seconds is not None else contract['max_duration_seconds']
+    if type(duration) is not int or not 60 <= duration <= contract['max_duration_seconds']:
+        raise ValueError('Recovery barrier duration must be between 60 seconds and contract max_duration_seconds')
+    fresh = (instant.isoformat(), (instant + timedelta(seconds=duration)).isoformat())
     try:
         prior = ledger.read('barrier')
         if (prior.get('contract_sha256') == digest
                 and prior.get('target_sha256') == contract['target_sha256']
                 and prior.get('service_id') == service_id
                 and 'engaged_at' in prior and 'expires_at' in prior):
+            prior_state = prior.get('state')
+            if prior_state == 'released':
+                return fresh
+            if fresh_recovery_window and prior_state == 'faulted' and instant >= _parse_instant(prior['expires_at']):
+                return fresh
             return prior['engaged_at'], prior['expires_at']
     except (FileNotFoundError, ValueError):
         pass
-    return instant.isoformat(), (instant + timedelta(seconds=contract['max_duration_seconds'])).isoformat()
+    return fresh
 
 
 def _write_containment_record(ledger, digest, contract, service_id, engaged_at, expires_at, instant, *,
@@ -199,7 +209,8 @@ def _write_containment_record(ledger, digest, contract, service_id, engaged_at, 
 
 def contain_fault(ledger, render, exec_sql, contract, manifest, *, reason, root_error=None,
                   now=None, session_app_name=None, migration_app_name=None,
-                  contained_state='faulted'):
+                  contained_state='faulted', fresh_recovery_window=False,
+                  recovery_duration_seconds=None):
     """Attempt fail-closed DB lock + Render suspend, persist explicit ledger state, never swallow failures."""
     digest = _bind_contract(contract, manifest)
     instant = _utc(now)
@@ -226,7 +237,11 @@ def contain_fault(ledger, render, exec_sql, contract, manifest, *, reason, root_
         state, outcome = 'containment_failed', 'render_suspend_failed'
     else:
         state, outcome = 'containment_failed', 'db_lock_failed'
-    engaged_at, expires_at = _prior_barrier_window(ledger, digest, contract, service_id, instant)
+    engaged_at, expires_at = _prior_barrier_window(
+        ledger, digest, contract, service_id, instant,
+        fresh_recovery_window=fresh_recovery_window,
+        recovery_duration_seconds=recovery_duration_seconds,
+    )
     record = _write_containment_record(
         ledger, digest, contract, service_id, engaged_at, expires_at, instant,
         state=state, outcome=outcome, reason=reason, root_error=root_error,
@@ -406,13 +421,15 @@ def enter_canary_window(ledger, render, exec_sql, contract, manifest, *,
 
 def reengage_barrier(ledger, render, exec_sql, contract, manifest, *,
                      reason='acceptance_failed', now=None, session_app_name=None,
-                     root_error=None, migration_app_name=None):
-    """Fail closed by locking DB first, re-suspending Render, and preserving initial TTL."""
+                     root_error=None, migration_app_name=None,
+                     fresh_recovery_window=False, recovery_duration_seconds=None):
+    """Fail closed by locking DB first, re-suspending Render, and preserving active TTL (fresh on released)."""
     return contain_fault(
         ledger, render, exec_sql, contract, manifest,
         reason=reason, root_error=root_error, now=now,
         session_app_name=session_app_name, migration_app_name=migration_app_name,
-        contained_state='engaged',
+        contained_state='engaged', fresh_recovery_window=fresh_recovery_window,
+        recovery_duration_seconds=recovery_duration_seconds,
     )
 
 

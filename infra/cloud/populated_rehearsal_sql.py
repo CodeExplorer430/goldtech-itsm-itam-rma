@@ -22,7 +22,7 @@ CREATE TABLE public."AspNetRoles" ("Id" uuid PRIMARY KEY, "Name" varchar(256));
 CREATE TABLE public."AspNetUsers" ("Id" uuid PRIMARY KEY, "UserName" varchar(256) NOT NULL, "Enabled" boolean NOT NULL DEFAULT true);
 CREATE TABLE public."AspNetUserRoles" ("UserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "RoleId" uuid NOT NULL REFERENCES public."AspNetRoles"("Id"), PRIMARY KEY ("UserId", "RoleId"));
 CREATE TABLE public."Sessions" ("Id" uuid PRIMARY KEY, "UserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "TokenHash" text NOT NULL UNIQUE);
-CREATE TABLE public."Commands" ("Id" bigint PRIMARY KEY, "ActorId" uuid NOT NULL, "Operation" text NOT NULL, "Key" text NOT NULL);
+CREATE TABLE public."Commands" ("Id" bigint PRIMARY KEY, "ActorId" uuid NOT NULL, "Operation" text NOT NULL, "Key" text NOT NULL, "ExpiresAt" timestamptz NOT NULL DEFAULT (NOW() + interval '1 day'));
 CREATE TABLE public."Tickets" ("Id" uuid PRIMARY KEY, "RequesterId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "Title" varchar(200) NOT NULL, "Status" text NOT NULL, "Version" bigint NOT NULL DEFAULT 1, "WorkCycle" int NOT NULL DEFAULT 1);
 CREATE TABLE public."Diagnoses" ("Id" uuid PRIMARY KEY, "TicketId" uuid NOT NULL REFERENCES public."Tickets"("Id"), "WorkCycle" int NOT NULL, "VerifiedBy" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "Text" text NOT NULL, "Evidence" text NOT NULL);
 CREATE TABLE public."Events" ("Id" bigint PRIMARY KEY, "TicketId" uuid NOT NULL REFERENCES public."Tickets"("Id"), "ActorId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "Action" text NOT NULL, "Text" text);
@@ -57,7 +57,7 @@ INSERT INTO public."AspNetRoles" VALUES ('00000000-0000-4000-8000-000000000001',
 INSERT INTO public."AspNetUsers" VALUES ('10000000-0000-4000-8000-000000000001', 'tech-01@goldtech.example', true), ('10000000-0000-4000-8000-000000000002', 'sales-01@goldtech.example', true);
 INSERT INTO public."AspNetUserRoles" VALUES ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001'), ('10000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000002');
 INSERT INTO public."Sessions" VALUES ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'hash-tech-01');
-INSERT INTO public."Commands" VALUES (1, '10000000-0000-4000-8000-000000000001', 'create_ticket', 'idem-1');
+INSERT INTO public."Commands" ("Id", "ActorId", "Operation", "Key", "ExpiresAt") VALUES (1, '10000000-0000-4000-8000-000000000001', 'create_ticket', 'idem-1', NOW() + interval '1 day');
 INSERT INTO public."Tickets" VALUES ('11111111-1111-4111-8111-111111111111', '10000000-0000-4000-8000-000000000002', 'Synthetic workstation fan fault', 'InProgress', 2, 1);
 INSERT INTO public."Diagnoses" VALUES ('30000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 1, '10000000-0000-4000-8000-000000000001', 'CPU fan bearing worn', 'Measured 0 RPM under load');
 INSERT INTO public."Events" VALUES (1, '11111111-1111-4111-8111-111111111111', '10000000-0000-4000-8000-000000000002', 'Created', 'Initial synthetic intake');

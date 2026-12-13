@@ -4,7 +4,8 @@ set -euo pipefail
 umask 077
 [[ "${GITHUB_SHA:?}" == "$(git rev-parse HEAD)" ]]
 [[ "${GITHUB_RUN_ID:?}" =~ ^[1-9][0-9]*$ && "${GITHUB_RUN_ATTEMPT:?}" == 1 ]]
-work=$(mktemp -d "${RUNNER_TEMP:?}/goldtech-migration.XXXXXX")
+runner_temp_real=$(cd "${RUNNER_TEMP:?}" && pwd -P)
+work=$(mktemp -d "${runner_temp_real}/goldtech-migration.XXXXXX")
 name="goldtech-migrate-${work##*.}"
 name=${name,,}
 db="$name-db"
@@ -13,11 +14,30 @@ network_created=false
 db_created=false
 image_created=false
 cleanup() {
-    if "$db_created"; then docker rm -f -v "$db" >/dev/null; fi
-    if "$network_created"; then docker network rm "$name" >/dev/null; fi
-    if "$image_created"; then docker image rm "$image" >/dev/null; fi
-    rm -rf -- "$work"
+    local status=$?
+    set +e
+    if "$db_created"; then
+        docker rm -f -v "$db" >/dev/null || echo "cleanup warning: failed to remove container $db" >&2
+    fi
+    if "$network_created"; then
+        docker network rm "$name" >/dev/null || echo "cleanup warning: failed to remove network $name" >&2
+    fi
+    if "$image_created"; then
+        docker image rm "$image" >/dev/null || echo "cleanup warning: failed to remove image $image" >&2
+    fi
+    if [[ -n "${work:-}" && -d "$work" && ! -L "$work" ]]; then
+        local work_parent
+        work_parent=$(dirname -- "$work")
+        if [[ "$work_parent" == "$runner_temp_real" && "$(basename -- "$work")" == goldtech-migration.* ]]; then
+            rm -rf -- "$work" || echo "cleanup warning: failed to remove ephemeral dir $work" >&2
+        else
+            echo "cleanup warning: refusing to remove unexpected path $work" >&2
+        fi
+    fi
+    exit "$status"
 }
+trap 'exit 130' INT
+trap 'exit 143' TERM
 trap cleanup EXIT
 
 docker build --quiet --label "org.opencontainers.image.revision=$GITHUB_SHA" \
@@ -64,21 +84,71 @@ cmp "$work/expected" "$work/ids"
 [[ "$(docker exec -e PGPASSWORD="$runtime_pass" "$db" psql -XwAt -h 127.0.0.1 \
     -U goldtech_runtime -d goldtech_synthetic -c 'SELECT current_user')" == goldtech_runtime ]]
 [[ "$(sql goldtech_synthetic "
-SELECT NOT has_schema_privilege('goldtech_runtime','public','CREATE')
+SELECT NOT has_schema_privilege('public','public','CREATE')
+  AND NOT has_schema_privilege('goldtech_runtime','public','CREATE')
+  AND has_schema_privilege('goldtech_runtime','public','USAGE')
+  AND NOT has_database_privilege('public','goldtech_synthetic','CONNECT')
+  AND NOT has_database_privilege('public','goldtech_synthetic','TEMPORARY')
+  AND NOT has_database_privilege('goldtech_runtime','goldtech_synthetic','CREATE')
+  AND NOT has_database_privilege('goldtech_runtime','goldtech_synthetic','TEMPORARY')
+  AND has_database_privilege('goldtech_runtime','goldtech_synthetic','CONNECT')
   AND NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relowner='goldtech_runtime'::regrole)
-  AND NOT EXISTS (SELECT FROM unnest(ARRAY[
-      'Events','SecurityEvents','Diagnoses','DraftOrigins','AssetHistory',
-      'AssetInspections','ComponentChanges','ProductServiceEvents']) AS audit(name)
-      WHERE has_table_privilege('goldtech_runtime',format('public.%I',audit.name),
-            'UPDATE,DELETE,TRUNCATE'))
-  AND NOT pg_has_role('goldtech_runtime','postgres','MEMBER')
-  AND has_table_privilege('goldtech_runtime','public.\"Events\"','SELECT')
-  AND has_table_privilege('goldtech_runtime','public.\"Events\"','INSERT')
-  AND NOT has_table_privilege('goldtech_runtime','public.\"Events\"','UPDATE,DELETE,TRUNCATE')
-  AND NOT has_table_privilege('goldtech_runtime','public.\"__EFMigrationsHistory\"','INSERT,UPDATE,DELETE,TRUNCATE')
-  AND NOT EXISTS (SELECT FROM pg_roles WHERE rolname='goldtech_runtime'
-      AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls))
+  AND NOT EXISTS (SELECT FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member
+      WHERE r.rolname='goldtech_runtime')
+  AND EXISTS (SELECT FROM pg_roles WHERE rolname='goldtech_runtime'
+      AND rolcanlogin AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+  AND NOT EXISTS (
+      SELECT FROM pg_default_acl d
+      JOIN pg_namespace n ON n.oid = d.defaclnamespace
+      CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+      WHERE n.nspname = 'public'
+        AND (a.grantee = 0 OR a.grantee = 'goldtech_runtime'::regrole))
+  AND NOT EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind IN ('r','p')
+        AND CASE WHEN c.relkind IN ('r','p')
+                 THEN has_table_privilege('public', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                 ELSE false END)
+  AND NOT EXISTS (
+      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'S'
+        AND CASE WHEN c.relkind = 'S'
+                 THEN has_sequence_privilege('public', c.oid, 'USAGE,SELECT,UPDATE')
+                 ELSE false END)
+  AND NOT EXISTS (
+      SELECT FROM (VALUES
+          ('__EFMigrationsHistory', true, false, false, false),
+          ('AspNetRoles', true, false, false, false),
+          ('AspNetUserRoles', true, false, false, false),
+          ('AspNetUsers', true, false, true, false),
+          ('Sessions', true, true, false, true),
+          ('Commands', true, true, false, true),
+          ('Tickets', true, true, true, false),
+          ('InternalAssets', true, true, true, false),
+          ('ComponentInstallations', true, true, true, false),
+          ('ProductServiceCases', true, true, true, false),
+          ('RmaRecords', true, true, true, false),
+          ('Events', true, true, false, false),
+          ('SecurityEvents', true, true, false, false),
+          ('Diagnoses', true, true, false, false),
+          ('DraftOrigins', true, true, false, false),
+          ('AssetHistory', true, true, false, false),
+          ('AssetInspections', true, true, false, false),
+          ('ComponentChanges', true, true, false, false),
+          ('ProductServiceEvents', true, true, false, false),
+          ('AssetComponents', true, true, false, false),
+          ('CustomerProducts', true, true, false, false)
+      ) AS m(name, sel, ins, upd, del)
+      WHERE has_table_privilege('goldtech_runtime', format('public.%I', m.name), 'SELECT') IS DISTINCT FROM m.sel
+         OR has_table_privilege('goldtech_runtime', format('public.%I', m.name), 'INSERT') IS DISTINCT FROM m.ins
+         OR has_table_privilege('goldtech_runtime', format('public.%I', m.name), 'UPDATE') IS DISTINCT FROM m.upd
+         OR has_table_privilege('goldtech_runtime', format('public.%I', m.name), 'DELETE') IS DISTINCT FROM m.del
+         OR has_table_privilege('goldtech_runtime', format('public.%I', m.name), 'TRUNCATE,REFERENCES,TRIGGER'))
+  AND NOT EXISTS (
+      SELECT FROM unnest(ARRAY['AssetServiceTags','product_service_number']) AS seq(name)
+      WHERE NOT has_sequence_privilege('goldtech_runtime', format('public.%I', seq.name), 'USAGE')
+         OR has_sequence_privilege('goldtech_runtime', format('public.%I', seq.name), 'SELECT,UPDATE'))
 ")" == t ]]
 python3 - "$image_id" "$backup_digest" "$work/ids" <<'PY'
 import json

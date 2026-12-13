@@ -1,7 +1,9 @@
 """Two-stage barrier-safe Render deployment and fresh transition revalidation."""
 import argparse
 from datetime import datetime, timedelta, timezone
+import os
 from pathlib import Path
+import secrets
 from urllib.parse import urlsplit
 
 from infra.cloud import populated_barrier as barrier
@@ -80,7 +82,7 @@ def revalidate_transition(manifest, commitment, pf, *, render, lock_guard=None,
 
 
 def _load_or_create_deploy_plan(ledger, manifest, commitment, bar, *, image, phase,
-                                canary_duration_seconds, canary_expires_at, instant):
+                                closed_phase, canary_duration_seconds, canary_expires_at, instant):
     plan_name = f'{phase}-plan'
     service_id = manifest['service']
     barrier_expires = barrier._parse_instant(bar['expires_at'])
@@ -111,7 +113,7 @@ def _load_or_create_deploy_plan(ledger, manifest, commitment, bar, *, image, pha
             'service_id': service_id,
             'image': image,
             'phase': phase,
-            'closed_phase': f'{phase}-closed',
+            'closed_phase': closed_phase or f'{phase}-closed',
             'barrier_expires_at': bar['expires_at'],
             'canary_expires_at': canary_expires_iso,
             'closed_verified': False,
@@ -145,8 +147,9 @@ def _live_matches_image(render, service_id, image):
 
 
 def deploy_two_stage_canary(ledger, manifest, commitment, contract, *, render, exec_sql,
-                            image, phase, canary_duration_seconds=300, canary_expires_at=None,
-                            now=None, session_app_name=None, smoke_factory=Smoke, lock_guard=None):
+                            image, phase, closed_phase=None, canary_duration_seconds=300,
+                            canary_expires_at=None, now=None, session_app_name=None,
+                            smoke_factory=Smoke, lock_guard=None):
     """Execute zero-deadlock two-stage deploy: closed (DB locked) -> verify -> unlock -> canary."""
     if not hasattr(render, 'deploy') or not hasattr(render, 'environment'):
         raise ValueError('Render deploy client is required for populated deployments')
@@ -163,7 +166,7 @@ def deploy_two_stage_canary(ledger, manifest, commitment, contract, *, render, e
     plan_name = f'{phase}-plan'
     plan = _load_or_create_deploy_plan(
         ledger, manifest, commitment, bar, image=image, phase=phase,
-        canary_duration_seconds=canary_duration_seconds,
+        closed_phase=closed_phase, canary_duration_seconds=canary_duration_seconds,
         canary_expires_at=canary_expires_at, instant=instant,
     )
     base_env = barrier.strip_barrier_env_vars(render.environment(service_id))
@@ -235,6 +238,85 @@ def deploy_two_stage_canary(ledger, manifest, commitment, contract, *, render, e
     return canary_deploy_id, closed_deploy_id, plan['canary_expires_at']
 
 
+def allocate_recovery_attempt(ledger, manifest, commitment, recovery_plan, *, now=None):
+    """Allocate or resume an immutable, target-bound recovery attempt preserving original release history."""
+    instant = _utc_now(now)
+    target_sha = preflight.target_digest(manifest)
+    try:
+        history = ledger.read('recovery-history')
+    except FileNotFoundError:
+        history = {'commitment': commitment, 'target_sha256': target_sha, 'attempts': []}
+    if history.get('commitment') != commitment or history.get('target_sha256') != target_sha:
+        raise ValueError('Recovery history is bound to another release commitment')
+    attempts = list(history.get('attempts') or [])
+    if attempts and attempts[-1].get('status') == 'in_progress':
+        active = attempts[-1]
+        if (active.get('recovery_image') == recovery_plan['recovery_image']
+                and active.get('mode') == recovery_plan['mode']
+                and active.get('forward_fix_sha') == recovery_plan['forward_fix_sha']):
+            return active
+        raise ValueError('Prior recovery attempt is still in progress for another plan; reconcile before starting a new one')
+    seq = len(attempts) + 1
+    attempt_id = f'r{seq}-{secrets.token_hex(4)}'
+    attempt = {
+        'attempt_number': seq,
+        'attempt_id': attempt_id,
+        'commitment': commitment,
+        'target_sha256': target_sha,
+        'service_id': manifest['service'],
+        'mode': recovery_plan['mode'],
+        'recovery_image': recovery_plan['recovery_image'],
+        'forward_fix_sha': recovery_plan['forward_fix_sha'],
+        'closed_phase': f'recovery-{attempt_id}-closed',
+        'canary_phase': f'recovery-{attempt_id}-canary',
+        'release_phase': f'recovery-{attempt_id}-release',
+        'status': 'in_progress',
+        'started_at': instant.isoformat(),
+    }
+    attempts.append(attempt)
+    ledger.write(f'recovery-attempt-{attempt_id}', attempt)
+    ledger.write('recovery-history', history | {'attempts': attempts})
+    return attempt
+
+
+def complete_recovery_attempt(ledger, attempt, *, deploy_id, release_deploy_id, now=None):
+    """Mark a recovery attempt completed in recovery-history without mutating original release files."""
+    instant = _utc_now(now)
+    history = ledger.read('recovery-history')
+    updated = attempt | {
+        'status': 'completed',
+        'deploy_id': deploy_id,
+        'release_deploy_id': release_deploy_id,
+        'completed_at': instant.isoformat(),
+    }
+    attempts = [updated if item.get('attempt_id') == attempt['attempt_id'] else item
+                for item in history.get('attempts', [])]
+    ledger.write(f"recovery-attempt-{attempt['attempt_id']}", updated)
+    ledger.write('recovery-history', history | {'attempts': attempts})
+    return updated
+
+
+def owner_env_from_os(manifest, owner_role):
+    return {
+        'PGHOST': os.environ['GOLDTECH_OWNER_PGHOST'], 'PGPORT': '5432',
+        'PGDATABASE': manifest['database'], 'PGUSER': owner_role,
+        'PGPASSWORD': os.environ['GOLDTECH_OWNER_PGPASSWORD'],
+        'PGSSLMODE': 'verify-full', 'PGSSLROOTCERT': 'system',
+        'PGCHANNELBINDING': 'require', 'PGGSSENCMODE': 'disable',
+    }
+
+
+def build_render_inventory(render, service_id, load_deploys_fn):
+    svc, _ = render.service(service_id)
+    deploys, deploys_ok = load_deploys_fn(render, service_id)
+    return {
+        'service': svc, 'environment': render.environment(service_id), 'deployments': deploys,
+        'inventory': {'deployments_complete': deploys_ok, 'domains_complete': True, 'domains': [],
+                      'environment_groups_complete': True, 'linked_environment_groups': [],
+                      'secret_files_complete': True, 'secret_files': []},
+    }
+
+
 def build_cli_parser():
     parser = argparse.ArgumentParser(description='Populated incremental Neon & Render operator CLI')
     parser.add_argument('command', choices=['preflight', 'backup', 'migrate', 'deploy', 'verify', 'complete', 'recover'])
@@ -247,6 +329,7 @@ def build_cli_parser():
     parser.add_argument('--confirm-commitment', required=True)
     parser.add_argument('--archive', type=Path)
     parser.add_argument('--recovery-key', type=Path)
+    parser.add_argument('--canary-credentials', type=Path)
     parser.add_argument('--rehearsal-run', type=int)
     parser.add_argument('--schema-approval-comment', type=int)
     parser.add_argument('--release-approval-comment', type=int)

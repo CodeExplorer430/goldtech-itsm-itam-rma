@@ -82,16 +82,7 @@ class PopulatedRestoreTests(unittest.TestCase):
                 restore.sanitize_roles_sql(payload)
 
     def test_verify_roles_and_acls_fails_closed_on_any_violation(self):
-        passing = {
-            'database_owner_ok': True,
-            'objects_owned_by_owner': True,
-            'runtime_attributes_ok': True,
-            'runtime_not_privileged_member': True,
-            'public_schema_hardened': True,
-            'migrations_history_readonly': True,
-            'audit_tables_append_only': True,
-            'operations_schema_hardened': True,
-        }
+        passing = {key: True for key in restore.REQUIRED_ACL_CHECKS}
         acls = [{'name': 'Tickets', 'owner': restore.OWNER, 'can_select': True,
                  'can_insert': True, 'can_update': True, 'can_delete': False, 'can_truncate': False}]
 
@@ -122,6 +113,8 @@ class PopulatedRestoreTests(unittest.TestCase):
             )
 
         def runner(query):
+            if 'database_owner_ok' in query:
+                return json.dumps({key: True for key in restore.REQUIRED_ACL_CHECKS})
             if 'pg_attribute' in query:
                 return json.dumps(table_meta)
             if 'row_count' in query:
@@ -138,13 +131,6 @@ class PopulatedRestoreTests(unittest.TestCase):
                 return json.dumps(migrations)
             if 'goldtech_operations.seed_target' in query and 'CASE' in query:
                 return 'goldtech-neon-synthetic-v1/p/br-1/goldtech_synthetic'
-            if 'database_owner_ok' in query:
-                return json.dumps({
-                    'database_owner_ok': True, 'objects_owned_by_owner': True,
-                    'runtime_attributes_ok': True, 'runtime_not_privileged_member': True,
-                    'public_schema_hardened': True, 'migrations_history_readonly': True,
-                    'audit_tables_append_only': True, 'operations_schema_hardened': True,
-                })
             return json.dumps([{'name': 'Tickets', 'owner': restore.OWNER}])
 
         return runner

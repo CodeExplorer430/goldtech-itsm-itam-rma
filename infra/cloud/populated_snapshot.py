@@ -15,6 +15,7 @@ REQUIRED_TABLES = (
 REQUIRED_SEQUENCES = ('AssetServiceTags', 'product_service_number')
 CANARY_WRITABLE_TABLES = frozenset({'Tickets', 'Events', 'Diagnoses', 'Commands'})
 _UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+_MARKER_RE = re.compile(r'^goldtech-neon-synthetic-v1/[a-z0-9-]+/br-[a-z0-9-]+/goldtech_synthetic$')
 
 
 def quote_ident(name):
@@ -27,19 +28,26 @@ def read_seed_target_marker(exec_sql):
     raw = exec_sql("""
         SELECT CASE
             WHEN to_regclass('goldtech_operations.seed_target') IS NULL THEN NULL
-            ELSE (SELECT marker FROM goldtech_operations.seed_target WHERE singleton)
+            ELSE (xpath('/table/row/marker/text()', query_to_xml(
+                'SELECT marker FROM goldtech_operations.seed_target WHERE singleton', false, false, ''
+            )))[1]::text
         END;
     """)
-    return raw or None
+    if not isinstance(raw, str):
+        return None
+    stripped = raw.strip()
+    return stripped or None
 
 
-def verify_seed_target_marker(exec_sql, expected_marker, *, required=False):
+def verify_seed_target_marker(exec_sql, expected_marker, *, required=True):
+    if not isinstance(expected_marker, str) or not _MARKER_RE.fullmatch(expected_marker):
+        raise ValueError('Invalid expected goldtech_operations.seed_target marker')
     actual = read_seed_target_marker(exec_sql)
     if actual is None:
         if required:
             raise ValueError('Missing goldtech_operations.seed_target marker')
         return None
-    if actual != expected_marker:
+    if not _MARKER_RE.fullmatch(actual) or actual != expected_marker:
         raise ValueError('Database seed_target marker does not match approved Neon target')
     return actual
 
@@ -70,7 +78,108 @@ def _non_canary_checksums(exec_sql, tables_cols, canary_ticket_ids):
     return result
 
 
-def capture_snapshot(exec_sql, *, projected_columns=None, canary_ticket_ids=None):
+def _capture_commands_state(exec_sql, cols, *, reference_at=None):
+    """Capture per-row digests and expiry status for public.Commands relative to snapshot time."""
+    if not cols or 'Id' not in cols:
+        return None
+    select_cols = ', '.join(f'c.{quote_ident(col)}' for col in cols)
+    has_expiry = 'ExpiresAt' in cols
+    if reference_at is None:
+        ts_raw = exec_sql("""
+            SELECT to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"');
+        """)
+        captured_at = ts_raw.strip() if isinstance(ts_raw, str) and ts_raw.strip().endswith('Z') else None
+    else:
+        captured_at = reference_at
+    if has_expiry and captured_at:
+        if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z', captured_at):
+            raise ValueError('Invalid snapshot timestamp for Commands preservation')
+        unexpired_expr = f'c."ExpiresAt" > \'{captured_at}\'::timestamptz'
+    elif has_expiry:
+        unexpired_expr = 'c."ExpiresAt" > NOW()'
+    else:
+        unexpired_expr = 'true'
+    actor_col = 'lower(u."UserName")' if 'ActorId' in cols else 'NULL::text'
+    actor_join = 'LEFT JOIN public."AspNetUsers" u ON u."Id" = c."ActorId"' if 'ActorId' in cols else ''
+    op_expr = 'c."Operation"' if 'Operation' in cols else 'NULL::text'
+    raw = exec_sql(f"""
+        SELECT coalesce(json_agg(row_to_json(x) ORDER BY x.id), '[]'::json)::text
+        FROM (
+            SELECT c."Id"::text AS id,
+                   encode(sha256(convert_to(row_to_json((SELECT r FROM (SELECT {select_cols}) r))::text, 'UTF8')), 'hex') AS sha256,
+                   ({unexpired_expr}) AS unexpired,
+                   {op_expr} AS operation,
+                   {actor_col} AS actor
+            FROM public."Commands" c
+            {actor_join}
+        ) x;
+    """)
+    rows = json.loads(raw)
+    if not isinstance(rows, list):
+        return None
+    by_id = {}
+    unexpired_ids = []
+    for item in rows:
+        if not isinstance(item, dict) or 'id' not in item or 'sha256' not in item:
+            return None
+        row_id = str(item['id'])
+        by_id[row_id] = {
+            'sha256': item['sha256'],
+            'unexpired': bool(item.get('unexpired', True)),
+            'operation': item.get('operation'),
+            'actor': item.get('actor'),
+        }
+        if item.get('unexpired', True):
+            unexpired_ids.append(row_id)
+    return {
+        'captured_at': captured_at,
+        'rows': by_id,
+        'unexpired_ids': sorted(unexpired_ids),
+    }
+
+
+def _verify_commands_preservation(before_cmd, after_cmd, canary_ticket_ids, *,
+                                  canary_accounts=None, allowed_canary_operations=None):
+    if before_cmd is None or after_cmd is None:
+        return
+    before_rows = before_cmd.get('rows') or {}
+    after_rows = after_cmd.get('rows') or {}
+    unexpired_before = set(before_cmd.get('unexpired_ids') or ())
+    # 1. Every pre-existing unexpired Commands row must survive unmodified.
+    for row_id in unexpired_before:
+        if row_id not in after_rows:
+            raise ValueError('Pre-existing unexpired Commands row deleted during canary')
+        if after_rows[row_id]['sha256'] != before_rows[row_id]['sha256']:
+            raise ValueError('Pre-existing unexpired Commands row mutated during canary')
+    # 2. Pre-existing expired rows may be deleted (expiration cleanup) but never mutated in place.
+    for row_id, prior in before_rows.items():
+        if row_id not in unexpired_before and row_id in after_rows:
+            if after_rows[row_id]['sha256'] != prior['sha256']:
+                raise ValueError('Pre-existing Commands row mutated during canary')
+    # 3. Newly inserted Commands rows must match designated canary tickets/operations and actor scope.
+    allowed_ops = set(allowed_canary_operations) if allowed_canary_operations is not None else {
+        'record_work_log', 'verify_diagnosis',
+    }
+    expected_cmd_ops = set()
+    for tid in canary_ticket_ids:
+        if 'record_work_log' in allowed_ops:
+            expected_cmd_ops.add(f'{tid}/worklogs')
+        if 'verify_diagnosis' in allowed_ops:
+            expected_cmd_ops.add(f'{tid}/diagnosis')
+    allowed_actors = {a.casefold() for a in canary_accounts} if canary_accounts else None
+    for row_id, info in after_rows.items():
+        if row_id in before_rows:
+            continue
+        if info.get('operation') not in expected_cmd_ops:
+            raise ValueError('Unexpected non-canary Commands row inserted during canary')
+        if allowed_actors is not None:
+            actor = info.get('actor')
+            if not isinstance(actor, str) or actor.casefold() not in allowed_actors:
+                raise ValueError('Commands row inserted by non-canary actor during canary')
+
+
+def capture_snapshot(exec_sql, *, projected_columns=None, canary_ticket_ids=None,
+                     commands_reference_at=None):
     """Capture full-row checksums, counts, sequences, constraints, seed marker, and migrations."""
     table_meta = json.loads(exec_sql("""
         SELECT coalesce(json_agg(row_to_json(x) ORDER BY x.name), '[]'::json)::text
@@ -151,6 +260,11 @@ def capture_snapshot(exec_sql, *, projected_columns=None, canary_ticket_ids=None
         snapshot['non_canary_checksums'] = _non_canary_checksums(
             exec_sql, {k: v['columns'] for k, v in tables.items()}, canary_ticket_ids,
         )
+        cmd_state = _capture_commands_state(
+            exec_sql, tables['Commands']['columns'], reference_at=commands_reference_at,
+        )
+        if cmd_state is not None:
+            snapshot['commands_state'] = cmd_state
     snapshot['snapshot_sha256'] = hashlib.sha256(canonical(snapshot)).hexdigest()
     return snapshot
 
@@ -203,10 +317,16 @@ def verify_preservation(before, exec_sql, expected_before, expected_after, *,
 
 
 def verify_canary_preservation(before_canary, exec_sql, expected_after, canary_ticket_ids, *,
-                               verify_acls_fn, require_login=True, require_connect=True):
-    """Prove scoped canary writes touched ONLY designated canary tickets and append-only logs."""
+                               verify_acls_fn, require_login=True, require_connect=True,
+                               canary_accounts=None, allowed_canary_operations=None):
+    """Prove scoped canary writes touched ONLY designated canary tickets, audit logs, and canary commands."""
     projected = {name: info['columns'] for name, info in before_canary['tables'].items()}
-    after = capture_snapshot(exec_sql, projected_columns=projected, canary_ticket_ids=canary_ticket_ids)
+    before_cmd = before_canary.get('commands_state')
+    ref_at = before_cmd.get('captured_at') if isinstance(before_cmd, dict) else None
+    after = capture_snapshot(
+        exec_sql, projected_columns=projected, canary_ticket_ids=canary_ticket_ids,
+        commands_reference_at=ref_at,
+    )
     if after['migrations'] != expected_after:
         raise ValueError('Post-canary migration history mismatch')
     if after.get('seed_target_marker') != before_canary.get('seed_target_marker'):
@@ -226,6 +346,15 @@ def verify_canary_preservation(before_canary, exec_sql, expected_after, canary_t
         elif name in ('Events', 'Diagnoses'):
             if current['row_count'] < prior['row_count']:
                 raise ValueError(f'Append-only table lost rows during canary: {name}')
+        elif name == 'Commands':
+            if before_cmd is not None:
+                _verify_commands_preservation(
+                    before_cmd, after.get('commands_state'), canary_ticket_ids,
+                    canary_accounts=canary_accounts,
+                    allowed_canary_operations=allowed_canary_operations,
+                )
+            elif current['row_count'] != prior['row_count'] or current['sha256'] != prior['sha256']:
+                raise ValueError('Commands table mutated without pre-canary command state baseline')
     if before_canary.get('non_canary_checksums') != after.get('non_canary_checksums'):
         raise ValueError('Non-canary ticket or audit rows mutated during scoped canary')
     for seq, prior in before_canary['sequences'].items():
