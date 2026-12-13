@@ -235,7 +235,11 @@ export const Header: React.FC<HeaderProps> = ({
 
             <button
               type="button"
-              onClick={() => logout()}
+              onClick={() => {
+                void logout().catch(() => {
+                  // Fail-closed logout handles revocation failures without unhandled rejections.
+                });
+              }}
               title="Sign Out"
               aria-label="Sign Out"
               className="flex items-center gap-1 text-xs text-text-secondary hover:text-status-danger px-2 py-1 rounded-md hover:bg-surface-secondary transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus-ring"
