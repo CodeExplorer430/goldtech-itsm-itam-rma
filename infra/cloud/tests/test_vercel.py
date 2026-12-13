@@ -50,6 +50,7 @@ class VercelTests(unittest.TestCase):
             gate.assert_called_once_with(SHA)
             create = network.call_args_list[1]
             self.assertEqual(f'https://api.vercel.com/v13/deployments?teamId={TEAM}', create.args[0])
+            self.assertEqual(release.ARTIFACT_UPLOAD_TIMEOUT_SECONDS, create.kwargs['timeout'])
             body = create.kwargs['data']
             self.assertEqual(PROJECT, body['project'])
             self.assertEqual(deployed['meta'], body['meta'])

@@ -95,7 +95,7 @@ def web(root: Path, output: Path) -> None:
         raise RuntimeError(f"Node must be exactly {NODE_VERSION}")
     if not (cwd / "package-lock.json").is_file():
         raise RuntimeError("Web package-lock.json is required")
-    command(["npm", "ci", "--no-audit", "--no-fund"], cwd)
+    command(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd)
     command(["npm", "run", "check"], cwd)
     report = output / "web-tests.json"
     report.unlink(missing_ok=True)

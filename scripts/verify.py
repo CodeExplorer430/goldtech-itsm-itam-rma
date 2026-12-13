@@ -79,11 +79,11 @@ def bootstrap() -> None:
     print('NOTE bootstrap does NOT compile code, verify credentials, run AI, or prove cross-platform flows.')
 
 
-def run(command: list[str], cwd: Path = ROOT) -> None:
+def run(command: list[str], cwd: Path = ROOT, env: dict[str, str] | None = None) -> None:
     if shutil.which(command[0]) is None:
         raise RuntimeError(f'Missing prerequisite CLI: {command[0]}')
     print(f'RUN in {cwd.relative_to(ROOT) or "."}: {" ".join(command)}', flush=True)
-    completed = subprocess.run(command, cwd=cwd, check=False)
+    completed = subprocess.run(command, cwd=cwd, env=env, check=False)
     if completed.returncode != 0:
         raise RuntimeError(f'Command failed with exit {completed.returncode}: {command}')
 
@@ -99,16 +99,20 @@ def api() -> None:
 def web() -> None:
     if not (ROOT / 'apps/web/package-lock.json').exists():
         raise RuntimeError('No npm lockfile; run npm install once, review and commit package-lock.json before npm ci.')
-    run(['npm', 'ci', '--no-audit', '--no-fund'], ROOT / 'apps/web')
+    run(['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], ROOT / 'apps/web')
     run(['npm', 'run', 'check'], ROOT / 'apps/web')
 
 
 def landing() -> None:
     if not (ROOT / 'apps/landing/package-lock.json').exists():
         raise RuntimeError('No npm lockfile for apps/landing; run npm install once, review and commit package-lock.json before npm ci.')
-    run(['npm', 'ci', '--no-audit', '--no-fund'], ROOT / 'apps/landing')
-    run(['npm', 'run', 'check'], ROOT / 'apps/landing')
-    run(['npm', 'test'], ROOT / 'apps/landing')
+    landing_env = {
+        **os.environ,
+        'VITE_PORTAL_URL': os.environ.get('VITE_PORTAL_URL', 'https://goldtech-service-portal.onrender.com'),
+    }
+    run(['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], ROOT / 'apps/landing', env=landing_env)
+    run(['npm', 'run', 'check'], ROOT / 'apps/landing', env=landing_env)
+    run(['npm', 'test'], ROOT / 'apps/landing', env=landing_env)
 
 
 def mobile() -> None:

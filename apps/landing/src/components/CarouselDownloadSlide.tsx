@@ -27,18 +27,16 @@ export interface DownloadSlideConfig {
 }
 
 const SIGNATURE_LABELS: Record<SignatureStatus, string> = {
-  verified: "Verified",
+  signed: "Signed",
   "test-signed": "Test-Signed",
-  "self-signed": "Self-Signed",
   unsigned: "Unsigned",
-  "not-applicable": "N/A",
 };
 
 function formatPackageStatus(packageType: PackageType, signatureStatus: SignatureStatus): string {
   const packageLabel =
     packageType === "zip"
       ? "Portable ZIP"
-      : signatureStatus === "verified"
+      : signatureStatus === "signed"
         ? "Release APK"
         : "Evaluation APK";
   return `${packageLabel} · ${SIGNATURE_LABELS[signatureStatus]}`;
@@ -85,7 +83,7 @@ export function CarouselDownloadSlide({
     artifact?.isAvailable && isSafeDistributionUrl(artifact.distributionUrl)
       ? artifact.distributionUrl
       : null;
-  const isVerified = Boolean(safeUrl && artifact?.signatureStatus === "verified");
+  const isVerified = Boolean(safeUrl && artifact?.signatureStatus === "signed");
   const packageStatus = artifact
     ? formatPackageStatus(artifact.packageType, artifact.signatureStatus)
     : defaultPackageStatus;

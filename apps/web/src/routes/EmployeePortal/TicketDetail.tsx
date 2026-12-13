@@ -15,17 +15,13 @@ import {
   Building2,
   PauseCircle,
 } from "lucide-react";
-import {
-  Diagnosis,
-  HistoryPage,
-  Ticket,
-  TicketEvent,
-} from "../../lib/types";
+import { Diagnosis, HistoryPage, Ticket, TicketEvent } from "../../lib/types";
 import {
   apiClient,
   ApiError,
   buildCommandFingerprint,
   formatApiError,
+  isValidUuid,
   PendingCommandKeyState,
   resolvePendingCommandKey,
   shouldRotateCommandKey,
@@ -72,13 +68,16 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
   const { id } = useParams<{ id: string }>();
   const { session, isSupervisor } = useAuth();
 
+  const hasInvalidRouteId = Boolean(id && !isValidUuid(id));
   const [ticket, setTicket] = useState<Ticket | null>(initialTicket);
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(initialDiagnosis);
   const [history, setHistory] = useState<TicketEvent[]>(initialHistory);
   const [historyNextCursor, setHistoryNextCursor] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(initialTicket === null);
+  const [isLoading, setIsLoading] = useState(initialTicket === null && !hasInvalidRouteId);
   const [isLoadingMoreHistory, setIsLoadingMoreHistory] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(
+    hasInvalidRouteId ? "Invalid support request identifier." : null
+  );
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
 
@@ -87,22 +86,29 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
 
   const fetchTicketData = useCallback(async () => {
     if (!id) return;
+    if (!isValidUuid(id)) {
+      setTicket(null);
+      setDiagnosis(null);
+      setHistory([]);
+      setHistoryNextCursor(null);
+      setErrorMsg("Invalid support request identifier.");
+      setIsLoading(false);
+      return;
+    }
+    const encodedId = encodeURIComponent(id.trim());
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const ticketRes = await apiClient<Ticket>(`/api/v1/tickets/${id}`);
+      const ticketRes = await apiClient<Ticket>(`/api/v1/tickets/${encodedId}`);
       setTicket(ticketRes.data);
-
-      const historyRes = await apiClient<HistoryPage>(
-        `/api/v1/tickets/${id}/history?limit=25`
-      );
+      const historyRes = await apiClient<HistoryPage>(`/api/v1/tickets/${encodedId}/history?limit=25`);
       setHistory(historyRes.data.items);
       setHistoryNextCursor(historyRes.data.nextCursor ?? null);
 
       const technicalAccess = canReadTicketTechnical(session, ticketRes.data);
       if (technicalAccess && ticketRes.data.verifiedDiagnosisId) {
         try {
-          const diagRes = await apiClient<Diagnosis>(`/api/v1/tickets/${id}/diagnosis`);
+          const diagRes = await apiClient<Diagnosis>(`/api/v1/tickets/${encodedId}/diagnosis`);
           setDiagnosis(isValidDiagnosisPayload(diagRes.data) ? diagRes.data : null);
         } catch (diagErr) {
           if (diagErr instanceof ApiError && (diagErr.status === 403 || diagErr.status === 404)) {
@@ -122,17 +128,13 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
   }, [id, session]);
 
   const loadMoreHistory = async () => {
-    if (!id || historyNextCursor === null || isLoadingMoreHistory) return;
+    if (!isValidUuid(id) || historyNextCursor === null || isLoadingMoreHistory) return;
+    const encodedId = encodeURIComponent(id.trim());
     setIsLoadingMoreHistory(true);
     setErrorMsg(null);
     try {
-      const params = new URLSearchParams({
-        limit: "25",
-        after: String(historyNextCursor),
-      });
-      const historyRes = await apiClient<HistoryPage>(
-        `/api/v1/tickets/${id}/history?${params.toString()}`
-      );
+      const params = new URLSearchParams({ limit: "25", after: String(historyNextCursor) });
+      const historyRes = await apiClient<HistoryPage>(`/api/v1/tickets/${encodedId}/history?${params.toString()}`);
       setHistory((prev) => {
         const seen = new Set(prev.map((item) => item.id));
         const olderOrNewItems = historyRes.data.items.filter((item) => !seen.has(item.id));
@@ -416,7 +418,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/reopen`)}
+                onClick={() => handleCommand(`/api/v1/tickets/${encodeURIComponent(ticket.id)}/reopen`)}
                 isLoading={isSubmittingAction}
                 className="gap-1 border-status-warning text-status-warning hover:bg-status-warning/10"
               >
@@ -426,7 +428,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => handleCommand(`/api/v1/tickets/${ticket.id}/close`)}
+                onClick={() => handleCommand(`/api/v1/tickets/${encodeURIComponent(ticket.id)}/close`)}
                 isLoading={isSubmittingAction}
                 className="gap-1 bg-status-success-solid hover:bg-status-success-hover"
               >

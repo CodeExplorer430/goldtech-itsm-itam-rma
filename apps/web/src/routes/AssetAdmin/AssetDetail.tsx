@@ -33,6 +33,7 @@ import {
   buildCommandFingerprint,
   formatApiError,
   isValidQrToken,
+  isValidUuid,
   PendingCommandKeyState,
   resolvePendingCommandKey,
   shouldRotateCommandKey,
@@ -58,9 +59,12 @@ export const AssetDetail: React.FC = () => {
   const [technicalReport, setTechnicalReport] = useState<AssetTechnicalReport | null>(null);
   const [technicalNotice, setTechnicalNotice] = useState<string | null>(null);
 
-  const [isLoading, setIsLoading] = useState(true);
+  const hasInvalidRouteId = !isValidUuid(id);
+  const [isLoading, setIsLoading] = useState(!hasInvalidRouteId);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(
+    hasInvalidRouteId ? "Invalid equipment identifier." : null
+  );
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
   const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
 
@@ -78,23 +82,29 @@ export const AssetDetail: React.FC = () => {
   const pendingTechKeyRef = useRef<PendingCommandKeyState | null>(null);
 
   const fetchAssetBundle = useCallback(async () => {
-    if (!id) return;
+    if (!isValidUuid(id)) {
+      setAsset(null);
+      setErrorMessage("Invalid equipment identifier.");
+      setIsLoading(false);
+      return;
+    }
+    const encodedId = encodeURIComponent(id.trim());
     setIsLoading(true);
     setErrorMessage(null);
     setTechnicalNotice(null);
 
     try {
-      const assetRes = await apiClient<AssetView>(`/api/v1/assets/${id}`);
+      const assetRes = await apiClient<AssetView>(`/api/v1/assets/${encodedId}`);
       setAsset(assetRes.data);
       setCustodyUserId(assetRes.data.custodianId ?? "");
       setTechAssignId(assetRes.data.technicianId ?? "");
 
       const [histRes, compRes, changeRes, inspRes, reportRes] = await Promise.allSettled([
-        apiClient<AssetHistoryPage>(`/api/v1/assets/${id}/history?limit=25`),
-        apiClient<ComponentPage>(`/api/v1/assets/${id}/components?limit=25`),
-        apiClient<ComponentChangePage>(`/api/v1/assets/${id}/component-changes?limit=25`),
-        apiClient<InspectionPage>(`/api/v1/assets/${id}/inspections?limit=25`),
-        apiClient<AssetTechnicalReport>(`/api/v1/assets/${id}/technical-report?limit=25`, {
+        apiClient<AssetHistoryPage>(`/api/v1/assets/${encodedId}/history?limit=25`),
+        apiClient<ComponentPage>(`/api/v1/assets/${encodedId}/components?limit=25`),
+        apiClient<ComponentChangePage>(`/api/v1/assets/${encodedId}/component-changes?limit=25`),
+        apiClient<InspectionPage>(`/api/v1/assets/${encodedId}/inspections?limit=25`),
+        apiClient<AssetTechnicalReport>(`/api/v1/assets/${encodedId}/technical-report?limit=25`, {
           version: assetRes.data.version,
         }),
       ]);
@@ -191,7 +201,7 @@ export const AssetDetail: React.FC = () => {
       note: custodyNote.trim() ? custodyNote.trim() : null,
     };
 
-    const url = `/api/v1/assets/${asset.id}/custody`;
+    const url = `/api/v1/assets/${encodeURIComponent(asset.id)}/custody`;
     const fingerprint = buildCommandFingerprint(url, asset.version, payload);
     const keyState = resolvePendingCommandKey(pendingCustodyKeyRef.current, fingerprint);
     pendingCustodyKeyRef.current = keyState;
@@ -230,7 +240,7 @@ export const AssetDetail: React.FC = () => {
       note: techAssignNote.trim() ? techAssignNote.trim() : null,
     };
 
-    const url = `/api/v1/assets/${asset.id}/technician-assignment`;
+    const url = `/api/v1/assets/${encodeURIComponent(asset.id)}/technician-assignment`;
     const fingerprint = buildCommandFingerprint(url, asset.version, payload);
     const keyState = resolvePendingCommandKey(pendingTechKeyRef.current, fingerprint);
     pendingTechKeyRef.current = keyState;
