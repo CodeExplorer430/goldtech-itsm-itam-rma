@@ -5,82 +5,46 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Goldtech.Api.Security;
 
-public sealed class MaintenanceBarrierMiddleware(RequestDelegate next, IConfiguration configuration, TimeProvider timeProvider)
+public enum MaintenanceBarrierState
+{
+    Off,
+    Closed,
+    Canary,
+    InvalidOrExpired
+}
+
+public static class MaintenanceBarrierPolicy
 {
     private static readonly HashSet<string> KnownOperations = new(StringComparer.Ordinal)
     {
         "read_ticket", "record_work_log", "verify_diagnosis", "read_asset", "read_rma"
     };
 
-    public async Task InvokeAsync(HttpContext context)
+    public static MaintenanceBarrierState EvaluateState(IConfiguration configuration, TimeProvider timeProvider)
     {
-        var path = context.Request.Path;
-        if (path.Equals("/health/live", StringComparison.OrdinalIgnoreCase) ||
-            path.Equals("/health/ready", StringComparison.OrdinalIgnoreCase))
-        {
-            await next(context);
-            return;
-        }
-
         var modeRaw = configuration["MaintenanceBarrier:Mode"]?.Trim();
         if (string.IsNullOrEmpty(modeRaw) || modeRaw.Equals("off", StringComparison.OrdinalIgnoreCase))
-        {
-            await next(context);
-            return;
-        }
-
-        if (!path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
-        {
-            await next(context);
-            return;
-        }
+            return MaintenanceBarrierState.Off;
 
         if (!TryParseActiveExpiry(configuration["MaintenanceBarrier:ExpiresAt"], timeProvider.GetUtcNow()))
-        {
-            await RejectAsync(context);
-            return;
-        }
+            return MaintenanceBarrierState.InvalidOrExpired;
 
         if (modeRaw.Equals("closed", StringComparison.OrdinalIgnoreCase))
-        {
-            await RejectAsync(context);
-            return;
-        }
+            return MaintenanceBarrierState.Closed;
 
-        if (!modeRaw.Equals("canary", StringComparison.OrdinalIgnoreCase))
-        {
-            await RejectAsync(context);
-            return;
-        }
+        if (modeRaw.Equals("canary", StringComparison.OrdinalIgnoreCase))
+            return MaintenanceBarrierState.Canary;
 
-        if (path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase))
-        {
-            await RejectAsync(context);
-            return;
-        }
-
-        if (!TryLoadCanaryPolicy(configuration, out var accounts, out var tickets, out var operations))
-        {
-            await RejectAsync(context);
-            return;
-        }
-
-        if (!await IsAuthorizedCanaryUserAsync(context, accounts))
-        {
-            await RejectAsync(context);
-            return;
-        }
-
-        if (!IsAllowedCanaryRequest(context.Request.Method, path, tickets, operations))
-        {
-            await RejectAsync(context);
-            return;
-        }
-
-        await next(context);
+        return MaintenanceBarrierState.InvalidOrExpired;
     }
 
-    private static bool TryParseActiveExpiry(string? raw, DateTimeOffset now)
+    public static bool IsClosedBootstrapActive(IConfiguration configuration, TimeProvider timeProvider) =>
+        EvaluateState(configuration, timeProvider) == MaintenanceBarrierState.Closed;
+
+    public static bool IsLoginPath(PathString path) =>
+        string.Equals(RenderIngress.NormalizePath(path), "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase);
+
+    public static bool TryParseActiveExpiry(string? raw, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(raw))
             return false;
@@ -93,7 +57,7 @@ public sealed class MaintenanceBarrierMiddleware(RequestDelegate next, IConfigur
                now < expiresAt;
     }
 
-    private static bool TryLoadCanaryPolicy(
+    public static bool TryLoadCanaryPolicy(
         IConfiguration configuration,
         out HashSet<string> accounts,
         out HashSet<Guid> tickets,
@@ -140,6 +104,105 @@ public sealed class MaintenanceBarrierMiddleware(RequestDelegate next, IConfigur
         return single.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
     }
 
+    public static Task RejectAsync(HttpContext context) =>
+        Results.Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Service temporarily unavailable",
+            extensions: new Dictionary<string, object?> { ["code"] = "maintenance_barrier" }
+        ).ExecuteAsync(context);
+}
+
+// Registered BEFORE UseAuthentication(): rejects closed, invalid, or expired barrier states and /api/v1/auth/login
+// with HTTP 503 maintenance_barrier and zero database queries.
+public sealed class MaintenanceBarrierPreAuthMiddleware(RequestDelegate next, IConfiguration configuration, TimeProvider timeProvider)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        var path = context.Request.Path;
+        if (RenderIngress.IsHealthProbePath(path))
+        {
+            await next(context);
+            return;
+        }
+
+        var state = MaintenanceBarrierPolicy.EvaluateState(configuration, timeProvider);
+        if (state == MaintenanceBarrierState.Off)
+        {
+            await next(context);
+            return;
+        }
+
+        if (!path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+        {
+            await next(context);
+            return;
+        }
+
+        if (state is MaintenanceBarrierState.Closed or MaintenanceBarrierState.InvalidOrExpired)
+        {
+            await MaintenanceBarrierPolicy.RejectAsync(context);
+            return;
+        }
+
+        if (MaintenanceBarrierPolicy.IsLoginPath(path) ||
+            !MaintenanceBarrierPolicy.TryLoadCanaryPolicy(configuration, out _, out _, out _))
+        {
+            await MaintenanceBarrierPolicy.RejectAsync(context);
+            return;
+        }
+
+        await next(context);
+    }
+}
+
+// Registered BETWEEN UseAuthentication() and UseAuthorization(): enforces authenticated canary allowlists.
+public sealed class MaintenanceBarrierCanaryMiddleware(RequestDelegate next, IConfiguration configuration, TimeProvider timeProvider)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        var path = context.Request.Path;
+        if (RenderIngress.IsHealthProbePath(path))
+        {
+            await next(context);
+            return;
+        }
+
+        var state = MaintenanceBarrierPolicy.EvaluateState(configuration, timeProvider);
+        if (state == MaintenanceBarrierState.Off)
+        {
+            await next(context);
+            return;
+        }
+
+        if (!path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+        {
+            await next(context);
+            return;
+        }
+
+        if (state != MaintenanceBarrierState.Canary ||
+            MaintenanceBarrierPolicy.IsLoginPath(path) ||
+            !MaintenanceBarrierPolicy.TryLoadCanaryPolicy(configuration, out var accounts, out var tickets, out var operations))
+        {
+            await MaintenanceBarrierPolicy.RejectAsync(context);
+            return;
+        }
+
+        if (!await IsAuthorizedCanaryUserAsync(context, accounts))
+        {
+            await MaintenanceBarrierPolicy.RejectAsync(context);
+            return;
+        }
+
+        if (!IsAllowedCanaryRequest(context.Request.Method, path, tickets, operations))
+        {
+            await MaintenanceBarrierPolicy.RejectAsync(context);
+            return;
+        }
+
+        await next(context);
+    }
+
     private static async Task<bool> IsAuthorizedCanaryUserAsync(HttpContext context, HashSet<string> accounts)
     {
         var principal = context.User;
@@ -172,12 +235,13 @@ public sealed class MaintenanceBarrierMiddleware(RequestDelegate next, IConfigur
         HashSet<Guid> tickets,
         HashSet<string> operations)
     {
+        var normalized = RenderIngress.NormalizePath(path);
         var isRead = HttpMethods.IsGet(method) || HttpMethods.IsHead(method);
-        if (isRead && (path.Equals("/api/v1/auth/me", StringComparison.OrdinalIgnoreCase) ||
-                       path.Equals("/api/v1/auth/csrf", StringComparison.OrdinalIgnoreCase)))
+        if (isRead && (normalized.Equals("/api/v1/auth/me", StringComparison.OrdinalIgnoreCase) ||
+                       normalized.Equals("/api/v1/auth/csrf", StringComparison.OrdinalIgnoreCase)))
             return true;
 
-        var segments = (path.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length < 3 ||
             !segments[0].Equals("api", StringComparison.OrdinalIgnoreCase) ||
             !segments[1].Equals("v1", StringComparison.OrdinalIgnoreCase))
@@ -210,11 +274,4 @@ public sealed class MaintenanceBarrierMiddleware(RequestDelegate next, IConfigur
 
         return false;
     }
-
-    private static Task RejectAsync(HttpContext context) =>
-        Results.Problem(
-            statusCode: StatusCodes.Status503ServiceUnavailable,
-            title: "Service temporarily unavailable",
-            extensions: new Dictionary<string, object?> { ["code"] = "maintenance_barrier" }
-        ).ExecuteAsync(context);
 }

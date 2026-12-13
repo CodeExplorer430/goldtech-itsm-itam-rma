@@ -47,6 +47,7 @@ public sealed class AiProviderLeakTests(PilotFixture f)
         };
         host = f.WithWebHostBuilder(b =>
         {
+            b.UseEnvironment("Staging");
             b.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings));
             b.ConfigureServices(s => s.AddHttpClient<IAiDocumentDraftService, OllamaDraftService>().ConfigurePrimaryHttpMessageHandler(() => provider));
         });

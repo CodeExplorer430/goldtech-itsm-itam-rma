@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Goldtech.Api.Data;
 using Goldtech.Api.Identity;
+using Goldtech.Api.Security;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -12,7 +13,7 @@ public static class Endpoints
     private static Guid Actor(HttpContext c) => Guid.Parse(c.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private static bool Staff(HttpContext c) => c.User.IsInRole("ServiceStaff");
     private static IQueryable<ProductServiceCase> Visible(Database db, HttpContext c) => Staff(c) || c.User.IsInRole("Supervisor") ? db.Set<ProductServiceCase>() : db.Set<ProductServiceCase>().Where(x => c.User.IsInRole("Technician") && x.TechnicianId == Actor(c));
-    private static bool Text(string? value, int max = 10000) => !string.IsNullOrWhiteSpace(value) && value.Length <= max;
+    private static bool Text(string? value, int max = 10000) => !string.IsNullOrWhiteSpace(value) && value.Length <= max && !InputText.HasNul(value);
     private static IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
     private static Task<CaseDto> Dto(Database db, ProductServiceCase record, CancellationToken ct) => LoadDto(db, record, ct);
     private static async Task<CaseDto> LoadDto(Database db, ProductServiceCase record, CancellationToken ct) => new(record,
@@ -74,7 +75,7 @@ public static class Endpoints
             var op = operation;
             g.MapPost("/{id:guid}/" + op, async (Guid id, ServiceCommand input, HttpContext c, Database db) =>
             {
-                if (input.Findings?.Length > 10000 || input.Evidence?.Length > 10000 || input.Disposition?.Length > 200 || input.RecipientReference?.Length > 200 || input.ExternalApprovalReference?.Length > 200) return Error(400, "invalid_command");
+                if (input.Findings?.Length > 10000 || input.Evidence?.Length > 10000 || input.Disposition?.Length > 200 || input.RecipientReference?.Length > 200 || input.ExternalApprovalReference?.Length > 200 || InputText.HasAnyNul(input.Findings, input.Evidence, input.Disposition, input.RecipientReference, input.ExternalApprovalReference)) return Error(400, "invalid_command");
                 return await Execute(c, db, $"{id}/{op}", input, async () =>
                 {
                     var record = await Visible(db, c).SingleOrDefaultAsync(x => x.Id == id, c.RequestAborted) ?? throw new Rejected(404, "not_found");
@@ -85,7 +86,7 @@ public static class Endpoints
                     {
                         if (!c.User.IsInRole("Supervisor")) throw new Rejected(403, "supervisor_required");
                         if (record.Status is not ("Received" or "Assigned")) throw new Rejected(409, "invalid_transition");
-                        if (input.TechnicianId is null || !await db.Users.AnyAsync(u => u.Id == input.TechnicianId && u.Enabled && db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician")))) throw new Rejected(400, "invalid_technician");
+                        if (input.TechnicianId is null || !await db.Users.AnyAsync(u => u.Id == input.TechnicianId && u.Enabled && db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician")), c.RequestAborted)) throw new Rejected(400, "invalid_technician");
                         record.TechnicianId = input.TechnicianId; record.Status = "Assigned";
                     }
                     else if (op == "release")
@@ -130,7 +131,7 @@ public static class Endpoints
     private static async Task<IResult> Execute(HttpContext c, Database db, string operation, object request, Func<Task<CaseDto>> mutate)
     {
         var key = c.Request.Headers["Idempotency-Key"].ToString();
-        if (string.IsNullOrWhiteSpace(key) || key.Length > 128) return Error(400, "idempotency_key_required");
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 128 || InputText.HasNul(key)) return Error(400, "idempotency_key_required");
         var operationKey = "product-service/" + operation;
         var actor = Actor(c);
         var hash = SessionAuth.Hash(JsonSerializer.Serialize(request) + c.Request.Headers.IfMatch);
