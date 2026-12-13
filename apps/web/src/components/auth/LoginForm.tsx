@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Lock, User, AlertCircle, LogIn, ShieldCheck, Building2, Moon, Sun } from "lucide-react";
+import { Lock, User, AlertCircle, AlertTriangle, LogIn, LogOut, ShieldCheck, Building2, Moon, Sun } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
 import { useTheme } from "../../lib/theme-context";
 import { ApiError } from "../../lib/api-client";
@@ -7,11 +7,27 @@ import { Button } from "../ui/Button";
 import { BrandLogo } from "../brand/BrandLogo";
 
 export const LoginForm: React.FC = () => {
-  const { login, isLoading } = useAuth();
+  const {
+    login,
+    logout,
+    retryLogout,
+    isLoading,
+    logoutPending = false,
+    logoutWarning = null,
+    isRetryingLogout = false,
+  } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleRetrySignOut = () => {
+    setErrorMsg(null);
+    const fn = retryLogout ?? logout;
+    void fn().catch(() => {
+      // Fail-closed logout reports revocation status via auth context warning state.
+    });
+  };
 
   const themeToggleLabel =
     theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
@@ -96,6 +112,40 @@ export const LoginForm: React.FC = () => {
               Goldtech Service Portal
             </p>
           </div>
+
+          {(logoutPending || logoutWarning) && (
+            <div
+              role="alert"
+              className="alert-enter mb-4 space-y-2.5 rounded-lg border border-status-warning/40 bg-status-warning/10 p-3 text-xs text-text-primary"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-status-warning" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p className="font-semibold text-text-primary">
+                    Server sign-out confirmation pending
+                  </p>
+                  <p className="text-text-secondary">
+                    {logoutWarning ||
+                      "Signed out on this browser, but server revocation of the previous session cookie could not be confirmed. Retry sign-out once connected, or sign in again to replace the session."}
+                  </p>
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRetrySignOut}
+                  isLoading={isRetryingLogout}
+                  disabled={isLoading || isRetryingLogout}
+                  className="gap-1.5 text-xs"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Retry Sign Out</span>
+                </Button>
+              </div>
+            </div>
+          )}
 
           {errorMsg && (
             <div
