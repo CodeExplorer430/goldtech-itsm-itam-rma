@@ -30,7 +30,7 @@ up)
   set -a; . "$STATE/secrets.env"; set +a
   docker run -d --name "$CONTAINER" --label purpose=goldtech-wpf-integration \
     -e POSTGRES_DB=goldtech_it -e POSTGRES_USER=goldtech_it -e "POSTGRES_PASSWORD=$DBPW" \
-    -p "127.0.0.1:$PG_PORT:5432" postgres:18 >/dev/null
+    -p "127.0.0.1:$PG_PORT:5432" postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 >/dev/null
   for _ in $(seq 1 60); do docker exec "$CONTAINER" pg_isready -U goldtech_it -d goldtech_it >/dev/null 2>&1 && break; sleep 1; done
   export ConnectionStrings__Database="Host=127.0.0.1;Port=$PG_PORT;Database=goldtech_it;Username=goldtech_it;Password=$DBPW"
   dotnet publish "$SRC/src/Goldtech.Api/Goldtech.Api.csproj" -c Release --self-contained false -p:UseAppHost=false -o "$STATE/api" >"$STATE/publish.log" 2>&1 \

@@ -36,7 +36,17 @@ public sealed class PilotFixture : WebApplicationFactory<Program>, IAsyncLifetim
         if (!new NpgsqlConnectionStringBuilder(connection).Database!.EndsWith("_test", StringComparison.Ordinal))
             throw new InvalidOperationException("Integration database must end _test; no shared application database is allowed.");
         builder.UseEnvironment("Testing");
-        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Database"] = connection }));
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Database"] = connection,
+            ["OpenApi:Enabled"] = "true",
+            // Shared fixture executes hundreds of tests under the same synthetic accounts; dedicated rate-limit suites construct isolated factories with production defaults.
+            ["RateLimits:AnonymousPerMinute"] = "10000",
+            ["RateLimits:AuthenticatedUserPerMinute"] = "10000",
+            ["RateLimits:GlobalAuthenticatedPerMinute"] = "10000",
+            ["RateLimits:AiPerUserPerMinute"] = "10000",
+            ["RateLimits:ReportsPerUserPerMinute"] = "10000"
+        }));
     }
     public async Task InitializeAsync()
     {

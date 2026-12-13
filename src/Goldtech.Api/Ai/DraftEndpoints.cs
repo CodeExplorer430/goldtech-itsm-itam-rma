@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Goldtech.Api.Data;
 using Goldtech.Api.ProductService;
+using Goldtech.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace Goldtech.Api.Ai;
@@ -22,7 +23,7 @@ public static class DraftEndpoints
         {
             try
             {
-                var provider = DraftProvider.Resolve(config);
+                var provider = DraftProvider.Resolve(config, env);
                 return new DraftCapability(true, provider.External, Qualified: QualificationBinding.IsQualified(provider, config, env.EnvironmentName), ConsentRequired: provider.External);
             }
             catch (AiDraftFailure)
@@ -35,7 +36,7 @@ public static class DraftEndpoints
         app.MapPost("/api/v1/ai/document-drafts", async (DraftRequest input, HttpContext ctx, Database db, IAiDocumentDraftService service, DraftCapacity capacity, IRmaNarrativeContextReader rmaReader, ILoggerFactory loggers) =>
         {
             IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
-            if (input.Task is not ("refine_ticket" or "refine_worklog" or "draft_report_narrative") || input.Language is not ("en" or "fil" or "taglish") || input.RecordKind is not ("ticket" or "product_service_case") || (input.Task != "draft_report_narrative" && (string.IsNullOrWhiteSpace(input.SourceText) || input.SourceText.Length > 4000)))
+            if (input.Task is not ("refine_ticket" or "refine_worklog" or "draft_report_narrative") || input.Language is not ("en" or "fil" or "taglish") || input.RecordKind is not ("ticket" or "product_service_case") || InputText.HasNul(input.SourceText) || (input.Task != "draft_report_narrative" && (string.IsNullOrWhiteSpace(input.SourceText) || input.SourceText.Length > 4000)))
                 return Error(400, "ai_invalid_input");
             var source = input.SourceText ?? "";
             var actor = Guid.Parse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);

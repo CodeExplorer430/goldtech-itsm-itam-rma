@@ -158,7 +158,7 @@ void main() {
       expect(storage.token, 'fresh_token');
     });
 
-    test('logout() preserves session on network failure', () async {
+    test('logout() fails closed and clears local session on network failure', () async {
       final storage = MemorySessionStorage()
         ..token = 'opaque_test_bearer_token'
         ..username = 'mark.technician';
@@ -169,13 +169,22 @@ void main() {
       final api = MobileApiService(
         authToken: 'opaque_test_bearer_token',
         username: 'mark.technician',
+        userId: 'ffffffff-1111-2222-3333-444444444444',
         client: mockClient,
         sessionStorage: storage,
       );
 
-      await expectLater(() => api.logout(), throwsA(isA<ApiException>()));
-      expect(api.isAuthenticated, isTrue);
-      expect(storage.token, 'opaque_test_bearer_token');
+      final result = await api.logout();
+      expect(result.remoteRevoked, isFalse);
+      expect(result.localStorageCleared, isTrue);
+      expect(result.noticeMessage, isNotNull);
+      expect(api.isAuthenticated, isFalse);
+      expect(api.authToken, isNull);
+      expect(api.currentUsername, isNull);
+      expect(api.currentUserId, isNull);
+      expect(api.currentRoles, isEmpty);
+      expect(storage.token, isNull);
+      expect(storage.username, isNull);
     });
 
     test('MobileApiService rejects cleartext http:// baseUrl and triggers onUnauthorized on 401', () async {

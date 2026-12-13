@@ -85,7 +85,10 @@ services:
   landing:
     <<: *runtime
     build:
-      args: {BASE_PATH: /showcase/}
+      args:
+        BASE_PATH: /showcase/
+        VITE_PORTAL_URL: https://${STAGING_HOST:?required}
+        VITE_APPROVED_PORTAL_ORIGINS: https://${STAGING_HOST:?required}
       context: ${STAGING_LANDING_SOURCE:?set_client_owner_source}
       dockerfile: ${STAGING_CLIENT_DOCKERFILE:?absolute_Dockerfile_client_path}
     networks: [edge]

@@ -93,6 +93,8 @@ public sealed class AiQualificationBindingTests : IDisposable
     // change is enforced by review and by the message below, not by code: re-pinning without a bump would pass.
     // Documented exception: the only change since bf617558...636f4 is the operator log line in DraftEndpoints (a fixed policy/reason token when a suggestion is refused).
     // The checks and the HTTP response are unchanged, so the versions stay punctuation-v1/bounded-v1 and an existing record stays valid; the fingerprint was re-pinned only.
+    // Documented exception (2026-12-12): DraftEndpoints.cs gained F-38 NUL input rejection (HTTP 400 ai_invalid_input before inference) and F-39 IHostEnvironment forwarding to DraftProvider.Resolve.
+    // The fidelity checkers, lexicon, thresholds, prompts, and output screening are unchanged, so punctuation-v1/bounded-v7 and existing records stay valid; the fingerprint was re-pinned only.
     [Fact]
     public void CheckerSourceIsPinnedToItsSafetyPolicyVersions()
     {
@@ -102,7 +104,7 @@ public sealed class AiQualificationBindingTests : IDisposable
             + $"\n--- ProductService/RmaNarrativeContextReader.cs ---\n{Lf(Path.Combine(src, "ProductService", "RmaNarrativeContextReader.cs"))}";
         var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
         // DocumentDrafts.cs holds the strict guard (punctuation-v1); Bounded*, OutputScreen, and RmaNarrativeContextReader are bounded-v7; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
-        Assert.True(("punctuation-v1", "bounded-v7", "3e0886106d27b2fbf3384801dd39672b0e0d6974f95407681aa6aa990353d6ec") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+        Assert.True(("punctuation-v1", "bounded-v7", "48cc22bb13aa41e46bd22debdea820d7a61137898e81b6d0e37ba05c7d8d2c2c") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
             $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
             "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
             "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");
@@ -217,8 +219,16 @@ public sealed class AiQualificationBindingTests : IDisposable
         var config = QualificationFixtures.ConfigWithRecord(settings, path);
         Assert.Equal(new QualificationResult(true, "ok"), QualificationFixtures.Evaluate(QualificationFixtures.Resolve(settings), config));
         using var http = new HttpClient(new Capture(_ => { }));
-        var draft = await new OllamaDraftService(http, config, null, QualificationFixtures.Dev).DraftAsync(new("refine_ticket", "Not tested.", "en", true), default);
-        Assert.Equal("qualified", draft.Provenance!.Qualification);
+        if (hosted)
+        {
+            var draft = await new OllamaDraftService(http, config, null, QualificationFixtures.Host("Staging")).DraftAsync(new("refine_ticket", "Not tested.", "en", true), default);
+            Assert.Equal("unqualified", draft.Provenance!.Qualification);
+        }
+        else
+        {
+            var draft = await new OllamaDraftService(http, config, null, QualificationFixtures.Dev).DraftAsync(new("refine_ticket", "Not tested.", "en", true), default);
+            Assert.Equal("qualified", draft.Provenance!.Qualification);
+        }
     }
 
     [Fact]
@@ -258,13 +268,13 @@ public sealed class AiQualificationCapabilityTests(PilotFixture f) : IDisposable
     [Fact]
     public async Task ACapabilityIsQualifiedOnlyWithAMatchingRecord()
     {
-        var settings = QualificationFixtures.Groq();
+        var settings = QualificationFixtures.Local();
         var good = fixtures.Write(QualificationFixtures.ValidFor(QualificationFixtures.Resolve(settings)));
-        var matching = await Capability(QualificationFixtures.Groq(), good);
+        var matching = await Capability(QualificationFixtures.Local(), good);
         Assert.True(matching.GetProperty("qualified").GetBoolean());
         Assert.True(matching.GetProperty("enabled").GetBoolean());
-        Assert.False((await Capability(QualificationFixtures.Groq(("Ai:Model", "openai/gpt-oss-120b")), good)).GetProperty("qualified").GetBoolean());
-        Assert.False((await Capability(QualificationFixtures.Groq(), fixtures.MissingPath())).GetProperty("qualified").GetBoolean());
+        Assert.False((await Capability(QualificationFixtures.Local(("Ai:Model", "other-model:1b")), good)).GetProperty("qualified").GetBoolean());
+        Assert.False((await Capability(QualificationFixtures.Local(), fixtures.MissingPath())).GetProperty("qualified").GetBoolean());
     }
 
     [Theory]
@@ -272,10 +282,11 @@ public sealed class AiQualificationCapabilityTests(PilotFixture f) : IDisposable
     [InlineData("Production")]
     public async Task ARecordPathOverrideIsIgnoredWhenTheHostIsNotDevelopmentOrTesting(string environment)
     {
-        var good = fixtures.Write(QualificationFixtures.ValidFor(QualificationFixtures.Resolve(QualificationFixtures.Groq())));
-        var body = await Capability(QualificationFixtures.Groq(("ASPNETCORE_ENVIRONMENT", "Staging")), good, environment);
+        var good = fixtures.Write(QualificationFixtures.ValidFor(QualificationFixtures.Resolve(QualificationFixtures.Local())));
+        var body = await Capability(QualificationFixtures.Local(), good, environment);
+        Assert.True(body.GetProperty("enabled").GetBoolean());
         Assert.False(body.GetProperty("qualified").GetBoolean());
-        Assert.True((await Capability(QualificationFixtures.Groq(), good, "Development")).GetProperty("qualified").GetBoolean());
+        Assert.True((await Capability(QualificationFixtures.Local(), good, "Development")).GetProperty("qualified").GetBoolean());
     }
 
     [Theory]
@@ -287,7 +298,8 @@ public sealed class AiQualificationCapabilityTests(PilotFixture f) : IDisposable
     public async Task AValidRecordNeverEnablesAProviderWhoseGatesAreOff(string key, string value)
     {
         var good = fixtures.Write(QualificationFixtures.ValidFor(QualificationFixtures.Resolve(QualificationFixtures.Groq())));
-        var body = await Capability(QualificationFixtures.Groq((key, value)), good);
+        var hostEnv = key == "ASPNETCORE_ENVIRONMENT" ? value : "Staging";
+        var body = await Capability(QualificationFixtures.Groq((key, value)), good, hostEnv);
         Assert.False(body.GetProperty("enabled").GetBoolean());
         Assert.False(body.GetProperty("qualified").GetBoolean());
     }

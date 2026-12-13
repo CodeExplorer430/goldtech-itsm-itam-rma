@@ -1,11 +1,6 @@
 export type PlatformTarget = "windows-x64" | "android-arm64" | "android-universal";
 export type PackageType = "zip" | "apk";
-export type SignatureStatus =
-  | "verified"
-  | "test-signed"
-  | "self-signed"
-  | "unsigned"
-  | "not-applicable";
+export type SignatureStatus = "unsigned" | "test-signed" | "signed";
 
 export interface ReleaseArtifact {
   platform: PlatformTarget;
