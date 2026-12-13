@@ -117,6 +117,7 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
         b.Entity<Ticket>().Property(x => x.PendingReason).HasMaxLength(40);
         b.Entity<Ticket>().Property(x => x.PendingNote).HasMaxLength(1000);
         b.Entity<Session>().HasIndex(x => x.TokenHash).IsUnique();
+        b.Entity<Session>().HasIndex(x => x.ExpiresAt);
         b.Entity<Session>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Ticket>().Property(x => x.Version).IsConcurrencyToken();
         b.Entity<Ticket>().Property(x => x.Title).HasMaxLength(200);
@@ -127,7 +128,9 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
         b.Entity<Ticket>().HasOne<User>().WithMany().HasForeignKey(x => x.TechnicianId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<AuditEvent>().HasOne<Ticket>().WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<AuditEvent>().HasOne<User>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<AuditEvent>().HasIndex(x => new { x.TicketId, x.Action, x.Id });
         b.Entity<CommandResult>().HasIndex(x => new { x.ActorId, x.Operation, x.Key }).IsUnique();
+        b.Entity<CommandResult>().HasIndex(x => x.ExpiresAt);
     }
     public override Task<int> SaveChangesAsync(CancellationToken ct = default)
     {

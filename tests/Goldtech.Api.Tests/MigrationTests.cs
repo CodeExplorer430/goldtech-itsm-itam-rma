@@ -227,4 +227,65 @@ public sealed class MigrationTests
             await drop.ExecuteNonQueryAsync();
         }
     }
+
+    [Fact]
+    public async Task RmaHandoverAndRetentionMigrationPreservesExistingAssessingCasesAndCreatesIndexes()
+    {
+        var connection = Environment.GetEnvironmentVariable("ConnectionStrings__Database") ?? throw new InvalidOperationException("Isolated test database required");
+        var config = new NpgsqlConnectionStringBuilder(connection);
+        Assert.EndsWith("_test", config.Database);
+        var schema = "migration_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection);
+        await admin.OpenAsync();
+        await using (var create = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", admin)) await create.ExecuteNonQueryAsync();
+        try
+        {
+            config.SearchPath = schema;
+            config.Pooling = false;
+            var options = new DbContextOptionsBuilder<Database>().UseNpgsql(config.ConnectionString, o => o.MigrationsHistoryTable("__EFMigrationsHistory", schema)).Options;
+            await using var db = new Database(options);
+            var migrator = db.GetService<IMigrator>();
+            var prior = db.Database.GetMigrations().Single(m => m.EndsWith("_HonestDiagnosisProvenance", StringComparison.Ordinal));
+            await migrator.MigrateAsync(prior);
+
+            var userId = Guid.NewGuid();
+            var productId = Guid.NewGuid();
+            var caseId = Guid.NewGuid();
+            var rmaId = Guid.NewGuid();
+            var now = new DateTimeOffset(2026, 12, 12, 0, 0, 0, TimeSpan.Zero);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "AspNetUsers" ("Id", "Enabled", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount")
+                VALUES ({userId}, TRUE, FALSE, FALSE, FALSE, FALSE, 0);
+                INSERT INTO "CustomerProducts" ("Id", "CustomerReference", "Model", "SerialNumber")
+                VALUES ({productId}, 'legacy-cust', 'Legacy Model', 'SN-LEG-01');
+                INSERT INTO "ProductServiceCases" ("Id", "Number", "ProductId", "IntakeBy", "ReceivedAt", "TechnicianId", "Status", "ReportedIssue", "IntakeCondition", "Findings", "Disposition", "Evidence", "Version")
+                VALUES ({caseId}, 1, {productId}, {userId}, {now}, {userId}, 'Assessing', 'Issue', 'OK', 'Existing findings', 'Repair', 'Bench evidence', 3);
+                INSERT INTO "RmaRecords" ("Id", "CaseId", "Reference")
+                VALUES ({rmaId}, {caseId}, 'GT-RMA-000001');
+                """);
+
+            await migrator.MigrateAsync();
+
+            var migratedCase = await db.Set<Goldtech.Api.ProductService.ProductServiceCase>().SingleAsync(c => c.Id == caseId);
+            Assert.Equal("Assessing", migratedCase.Status);
+            Assert.Equal("Existing findings", migratedCase.Findings);
+            Assert.False(migratedCase.AssessmentReconfirmationRequired);
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+            Assert.False(db.Database.HasPendingModelChanges());
+
+            await using var idxCmd = new NpgsqlCommand("SELECT indexname FROM pg_indexes WHERE schemaname = @schema", admin);
+            idxCmd.Parameters.AddWithValue("schema", schema);
+            var indexes = new HashSet<string>(StringComparer.Ordinal);
+            await using (var reader = await idxCmd.ExecuteReaderAsync())
+                while (await reader.ReadAsync()) indexes.Add(reader.GetString(0));
+            Assert.Contains("IX_Events_TicketId_Action_Id", indexes);
+            Assert.Contains("IX_Sessions_ExpiresAt", indexes);
+            Assert.Contains("IX_Commands_ExpiresAt", indexes);
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", admin);
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
 }

@@ -67,9 +67,28 @@ public static class DraftEndpoints
                 if (input.SourceVersion != ticket.Version) return Error(412, "stale_source_version");
                 if (input.Task == "draft_report_narrative")
                 {
-                    var notes = await db.Events.AsNoTracking().Where(e => e.TicketId == ticket.Id && (e.Action == "worklogs" || e.Action == "resolve")).OrderBy(e => e.Id).Select(e => e.Text).ToListAsync(ctx.RequestAborted);
-                    source = string.Join("\n", new[] { ticket.Title, ticket.Description, ticket.Findings }.Concat(notes).Where(x => !string.IsNullOrWhiteSpace(x)));
-                    if (source.Length > 4000) return Error(413, "ai_context_too_large");
+                    var builder = new System.Text.StringBuilder(4096);
+                    static bool TryAppendPart(System.Text.StringBuilder sb, string? part)
+                    {
+                        if (string.IsNullOrWhiteSpace(part)) return true;
+                        var extra = (sb.Length > 0 ? 1 : 0) + part.Length;
+                        if (sb.Length + extra > 4000) return false;
+                        if (sb.Length > 0) sb.Append('\n');
+                        sb.Append(part);
+                        return true;
+                    }
+                    if (!TryAppendPart(builder, ticket.Title) || !TryAppendPart(builder, ticket.Description) || !TryAppendPart(builder, ticket.Findings))
+                        return Error(413, "ai_context_too_large");
+                    await foreach (var note in db.Events.AsNoTracking()
+                        .Where(e => e.TicketId == ticket.Id && (e.Action == "worklogs" || e.Action == "resolve"))
+                        .OrderBy(e => e.Id)
+                        .Select(e => e.Text)
+                        .AsAsyncEnumerable()
+                        .WithCancellation(ctx.RequestAborted))
+                    {
+                        if (!TryAppendPart(builder, note)) return Error(413, "ai_context_too_large");
+                    }
+                    source = builder.ToString();
                 }
                 // No identities, customer records, credentials or unrelated history sent to the model.
             }

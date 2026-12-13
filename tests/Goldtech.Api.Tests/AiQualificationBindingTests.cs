@@ -95,6 +95,8 @@ public sealed class AiQualificationBindingTests : IDisposable
     // The checks and the HTTP response are unchanged, so the versions stay punctuation-v1/bounded-v1 and an existing record stays valid; the fingerprint was re-pinned only.
     // Documented exception (2026-12-12): DraftEndpoints.cs gained F-38 NUL input rejection (HTTP 400 ai_invalid_input before inference) and F-39 IHostEnvironment forwarding to DraftProvider.Resolve.
     // The fidelity checkers, lexicon, thresholds, prompts, and output screening are unchanged, so punctuation-v1/bounded-v7 and existing records stay valid; the fingerprint was re-pinned only.
+    // Documented exception (2026-12-13): DraftEndpoints.cs replaced unbounded Events.ToListAsync() with pre-inference AsAsyncEnumerable() streaming that aborts immediately past 4000 characters (F-16).
+    // The fidelity checkers, lexicon, thresholds, prompts, and output screening are unchanged, so punctuation-v1/bounded-v7 and existing records stay valid; the fingerprint was re-pinned only.
     [Fact]
     public void CheckerSourceIsPinnedToItsSafetyPolicyVersions()
     {
@@ -104,7 +106,7 @@ public sealed class AiQualificationBindingTests : IDisposable
             + $"\n--- ProductService/RmaNarrativeContextReader.cs ---\n{Lf(Path.Combine(src, "ProductService", "RmaNarrativeContextReader.cs"))}";
         var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
         // DocumentDrafts.cs holds the strict guard (punctuation-v1); Bounded*, OutputScreen, and RmaNarrativeContextReader are bounded-v7; EditPolicy holds both versions and prompts; DraftEndpoints picks the checker.
-        Assert.True(("punctuation-v1", "bounded-v7", "48cc22bb13aa41e46bd22debdea820d7a61137898e81b6d0e37ba05c7d8d2c2c") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
+        Assert.True(("punctuation-v1", "bounded-v7", "487f05d3f425b4064f2ad4249e70d73646bfdff9eab2fda10daf2662f12b8676") == (EditPolicy.PunctuationVersion, EditPolicy.BoundedVersion, fingerprint),
             $"The AI checker source changed (fingerprint {fingerprint}, versions {EditPolicy.PunctuationVersion}/{EditPolicy.BoundedVersion}). " +
             "Bump EditPolicy.BoundedVersion and/or EditPolicy.PunctuationVersion (the safety_policy_version) for the policy whose checker, lexicon or thresholds changed, " +
             "pin the new versions and fingerprint here, and re-qualify: an existing qualification record no longer covers this behaviour.");

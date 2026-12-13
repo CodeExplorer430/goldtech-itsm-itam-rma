@@ -6,6 +6,7 @@ using Goldtech.Api.Data;
 using Goldtech.Api.Helpdesk;
 using Goldtech.Api.Identity;
 using Goldtech.Api.ProductService;
+using Goldtech.Api.Reports;
 using Goldtech.Api.Security;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -38,6 +39,8 @@ builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.S
 var renderIngress = builder.Configuration.GetSection("RenderIngress").Exists() ? new RenderIngress(builder.Configuration) : null;
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ReadinessProbe>();
+builder.Services.AddSingleton<ExpiredRecordCleanupRunner>();
+builder.Services.AddHostedService<ExpiredRecordCleanupService>();
 var activeSessionIndex = new ActiveSessionRateLimitIndex(TimeProvider.System);
 builder.Services.AddSingleton(activeSessionIndex);
 builder.Services.AddSingleton(sp => new AuthenticatedRateLimiter(sp.GetRequiredService<IConfiguration>(), renderIngress is not null));
@@ -193,6 +196,7 @@ app.MapProductService();
 app.MapAssetEndpoints();
 app.MapAssetTechnicalEndpoints();
 app.MapAssetTechnicalReport();
+app.MapOperationalSummaryEndpoints();
 app.MapDrafts();
 if (renderIngress is not null)
 {
