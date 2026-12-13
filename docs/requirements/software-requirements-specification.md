@@ -124,3 +124,15 @@ The practical documentation policy line (`bounded-v5`, `bounded-v6`, and `bounde
   2. **AI qualification activation:** Two distinct real human reviewers, Miguel's Issue #43 acceptance comment, and Taglish stratum follow-up are required before activating `docs/ai/qualification-record.json` or setting `Ai__Enabled=true` in staging.
   3. **Client operational validation and unresolved backlog:** Current Goldtech operational confirmation is still required for priority levels, ticket taxonomy, retention periods, module role/schema policies, and end-to-end Web/Desktop/Android user acceptance. Candidate backlog items (Issue #5: allowed actions, display names, ticket/asset links, work-log reads, stable session error codes) require scoped contracts where not yet specified.
   4. **Production boundary:** No production deployment, third-party real-data AI processing, or confidential Goldtech operational data ingestion is authorized by this specification.
+
+---
+
+## 9. Security Remediation & Operational Boundary Addendum (2026-12-13)
+
+Goldtech International Distributors, Inc. remains the sole intended client; affiliated-company employees receive support only within approved access scopes. The December 13, 2026 remediation sprint (`PR #153`–`#159`, tracked in `docs/security/remediation-2026-12-13.md`) records the following clarifications without expanding product scope:
+
+1. **Web vs. WPF Technical Boundary (`F-29`, `D-02=A`):** Consistent with `ADR-0002`, the Web Portal displays ticket technical history, diagnosis, and worklogs as read-only for authorized staff; all technician technical mutations remain exclusively in the WPF Technician Workbench.
+2. **RMA Assessing Handover (`F-14`):** Supervisors may reassign an `Assessing` product-service case (`POST /api/v1/product-service-cases/{id}/reassign`) when the assigned technician becomes unavailable, preserving prior assessment notes and attribution while requiring the receiving technician to review and save an updated assessment (`AssessmentReconfirmationRequired`) before completion.
+3. **Session & Command Retention (`F-17`):** Expired `Sessions` and `Commands` rows are purged in bounded batches by `ExpiredRecordCleanupService` (pausing during maintenance barriers) while preserving append-only audit history (`Events`, `SecurityEvents`, `AssetHistory`, `ProductServiceEvents`).
+4. **Android Release Signing Boundary (`F-26`, `D-03=A`):** Default Android `release` builds fail closed unless external release keystore credentials are provided; academic evaluation APKs require explicit `-PgoldtechAllowTestSigning=true` opt-in and must remain truthfully labeled `test-signed`.
+5. **Known Free-Tier & Platform Limitations:** Render Free public ingress lacks a paid per-IP edge WAF (`F-02`/`F-03`), idle-to-zero sleep pauses periodic cleanup timers until boot (`F-17`), offline client devices cannot remotely revoke server tokens or browser `HttpOnly` cookies (`F-05`/`F-06`), and native Windows 11 interactive GUI acceptance remains outside headless CI (`F-44`).

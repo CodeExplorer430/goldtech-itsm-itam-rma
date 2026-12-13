@@ -14,3 +14,8 @@ Before migrating an existing staging database, stop application writes, take a p
 | Use independently allocated sequences | Asset service tags and product service numbers |
 
 Future tables, sequences and additional operations need a reviewed grant. A failed migration or grant reconciliation blocks runtime restart. Re-run verification on the exact candidate after changing credentials or database ownership. Preserve successful append-only inserts and reject runtime attempts to alter or truncate audit records, write migration history or create permanent schema objects. Retain the backup until health and domain workflow checks pass.
+
+## 2026-12-13 Role Hardening & Effective Privilege Verification (`F-11`, `F-33`)
+
+- `infra/staging/init-runtime.sql` provisions `goldtech_runtime` with explicit `NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` flags and executes `REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC`.
+- Populated preflight, restore, and `infra/cloud/rehearse-migration.sh` require a non-empty, matching `seed_target` marker (failing closed when absent or mismatched) and verify effective privileges across all 21 application/Identity/audit tables, sequences, `PUBLIC`, role memberships, `TRUNCATE`/`REFERENCES`/`TRIGGER`, and `pg_default_acl`.

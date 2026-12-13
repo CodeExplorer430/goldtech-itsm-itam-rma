@@ -26,3 +26,18 @@ This is the backend-owned integration baseline for the user-approved academic pi
 No client source files are changed by this baseline. Per `ADR-0002` and `WFA-05`, Web owns employee intake, upgraded `/manual-intake`, and requester history; WPF owns technician work (unassigned queue/claim, findings, pending reason, verified diagnosis, resolution) and links to Web `/manual-intake` via a `"Record request (Web)"` toolbar shortcut rather than duplicating intake writes. Android does not gain ticket technical-write scope from this change. AI remains human-reviewed drafting only and cannot save verified diagnosis or trigger resolution autonomously.
 
 Legacy two-field diagnosis submissions must be upgraded to send both status choices; missing choices receive `400 verification_status_required`. Existing records with unproven status provenance appear as `LegacyUnknown` and need fresh verification before resolution.
+
+---
+
+## 2026-12-13 Security Remediation Amendment & Capability-by-Platform Matrix (`F-04`, `F-14`, `F-23`, `F-29`, `F-30`)
+
+| Capability / Endpoint | Backend Implemented | Web Portal | WPF Desktop | Flutter Mobile | Intended Roles | Staging Status (`2026-12-13`) |
+|---|---|---|---|---|---|---|
+| Operational summary (`GET /api/v1/reports/operational-summary`) | Yes (SQL aggregate) | Implemented (single request + scope badges) | Not applicable | Not applicable | All authenticated (role-scoped) | Merged on `main`; deploy deferred (`DEC-REM-DEPLOY-02=B`) |
+| Ticket technical history & diagnosis read (`GET /api/v1/tickets/{id}/{history,diagnosis}`) | Yes | Implemented (read-only per `D-02=A` / `ADR-0002`) | Implemented (primary workbench) | Not applicable | Assigned `Technician`, `Supervisor` | Merged on `main`; deploy deferred |
+| Ticket technical execution (`claim`, `start`, `worklogs`, `findings`, `pending`, `diagnosis`, `resolve`) | Yes | Deliberately read-only (`D-02=A`) | Implemented (sole execution surface) | Not applicable | `Technician` (`Supervisor` read/assign) | Merged on `main`; deploy deferred |
+| Ticket draft origins (`GET /api/v1/tickets/{id}/draft-origins`) | Yes (privacy-scoped) | Typed client adapter | `HttpTicketApi.GetDraftOriginsAsync` | Not applicable | Requester (own description only); assigned `Technician`/`Supervisor` (technical) | Merged on `main`; deploy deferred |
+| RMA `Assessing` Supervisor handover (`POST /api/v1/product-service-cases/{id}/reassign`) | Yes (`AssessmentReconfirmationRequired`) | Typed client support | Completion blocked until receiving technician re-saves assessment | Not applicable | `Supervisor` reassigns; receiving `Technician` re-confirms | Merged on `main`; deploy deferred |
+| Component reinstall (`POST /api/v1/assets/{id}/component-changes` with `installedComponentId`) | Yes | Typed client support | `ComponentChange.InstalledComponentId` + `HttpAssetRepairApi` | Not applicable | Assigned `Technician` | Merged on `main`; deploy deferred |
+| AI `draft_report_narrative` (`POST /api/v1/ai/document-drafts`, `ticket` & `product_service_case`) | Yes (bounded 4000-char stream) | Typed client adapter (`recordKind`) | `HttpAiDraftApi` (`DraftReportNarrative`) | Not applicable | Assigned `Technician` / authorized RMA actor | **Disabled in staging** (`Ai__Enabled=false`) |
+| On-site asset inspection (`POST /api/v1/assets/{id}/inspections`) | Yes | Read-only history | Read-only history | Gated on `Technician` && `currentUserId == asset.technicianId` | Assigned `Technician` only | Merged on `main`; rebuild deferred |
