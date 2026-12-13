@@ -193,7 +193,7 @@ public class HttpAssetRepairApiTests
     public async Task Records_stop_at_the_page_bound_and_say_the_list_is_truncated()
     {
         var (api, handler) = Make(r => r.RequestUri!.AbsolutePath.EndsWith("/components", StringComparison.Ordinal)
-            ? StubHandler.Json(Page(ComponentJson(Install1), Install2.ToString())) // a server that never ends
+            ? StubHandler.Json(Page(ComponentJson(Install1), Guid.NewGuid().ToString())) // advancing cursors beyond page bound
             : StubHandler.Json(Page(string.Empty, null)));
 
         var result = await api.GetRecordsAsync(Id, Ct);

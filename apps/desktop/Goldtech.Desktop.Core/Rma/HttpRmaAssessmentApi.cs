@@ -19,7 +19,8 @@ public sealed class HttpRmaAssessmentApi(HttpClient http) : IRmaAssessmentApi
 
     private sealed record CaseBody(
         Guid Id, long Number, Guid ProductId, Guid IntakeBy, DateTimeOffset ReceivedAt, Guid? TechnicianId, string? Status,
-        string? ReportedIssue, string? IntakeCondition, string? Findings, string? Disposition, string? Evidence, long Version);
+        string? ReportedIssue, string? IntakeCondition, string? Findings, string? Disposition, string? Evidence, long Version,
+        bool AssessmentReconfirmationRequired = false);
 
     private sealed record ProductBody(Guid Id, string? CustomerReference, string? Model, string? SerialNumber);
 
@@ -56,7 +57,7 @@ public sealed class HttpRmaAssessmentApi(HttpClient http) : IRmaAssessmentApi
 
             if (next <= after)
             {
-                break; // a cursor that does not advance is a server defect: stop instead of looping
+                return ApiResult<RmaCaseList>.Fail(new ApiError(ApiErrorKind.Server, Code: "invalid_response"));
             }
 
             after = next;
@@ -89,7 +90,7 @@ public sealed class HttpRmaAssessmentApi(HttpClient http) : IRmaAssessmentApi
 
             if (next <= after)
             {
-                break;
+                return ApiResult<ServiceHistory>.Fail(new ApiError(ApiErrorKind.Server, Code: "invalid_response"));
             }
 
             after = next;
@@ -179,6 +180,7 @@ public sealed class HttpRmaAssessmentApi(HttpClient http) : IRmaAssessmentApi
             new CustomerProduct(p.Id, p.CustomerReference ?? string.Empty, p.Model ?? string.Empty, p.SerialNumber ?? string.Empty),
             r.ReleasedAt,
             c.Version,
-            etag ?? $"\"{c.Version.ToString(CultureInfo.InvariantCulture)}\"");
+            etag ?? $"\"{c.Version.ToString(CultureInfo.InvariantCulture)}\"",
+            c.AssessmentReconfirmationRequired);
     }
 }

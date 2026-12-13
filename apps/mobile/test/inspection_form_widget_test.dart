@@ -248,6 +248,7 @@ void main() {
       final api = MobileApiService(
         authToken: 'active_token',
         username: 'mark.technician',
+        userId: 'ffffffff-1111-2222-3333-444444444444',
         roles: const ['Technician'],
         client: mockClient,
         sessionStorage: storage,

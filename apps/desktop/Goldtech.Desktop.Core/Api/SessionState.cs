@@ -3,6 +3,9 @@ using Goldtech.Desktop.Core.Models;
 
 namespace Goldtech.Desktop.Core.Api;
 
+/// <summary>Atomic snapshot of the active bearer token, session generation and user identity.</summary>
+public readonly record struct SessionSnapshot(string? AccessToken, long Generation, CurrentUser? User = null);
+
 /// <summary>
 /// Native session. The opaque bearer token lives only in memory and is never persisted, logged or shown; closing the
 /// app or signing out discards it. A 401 marks the session expired so the shell asks for sign-in again.
@@ -27,8 +30,13 @@ public sealed partial class SessionState : ObservableObject
 
     public CurrentUser? User
     {
-        get => _user;
-        private set => SetProperty(ref _user, value);
+        get
+        {
+            lock (_gate)
+            {
+                return _user;
+            }
+        }
     }
 
     /// <summary>False whenever the sign-in screen covers the workbench; view models refuse commands then.</summary>
@@ -37,8 +45,26 @@ public sealed partial class SessionState : ObservableObject
     /// <summary>Monotonically incremented on every session boundary so delayed async replies cannot cross sessions.</summary>
     public long Generation => Volatile.Read(ref _generation);
 
-    /// <summary>Read by the HTTP bearer handler only.</summary>
-    public string? AccessToken => _token;
+    /// <summary>Read atomically under the session gate.</summary>
+    public string? AccessToken
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _token;
+            }
+        }
+    }
+
+    /// <summary>Atomically captures the current bearer token, generation and user so they always belong to the same session.</summary>
+    public SessionSnapshot GetSnapshot()
+    {
+        lock (_gate)
+        {
+            return new SessionSnapshot(_token, _generation, _user);
+        }
+    }
 
     /// <summary>True only when a session is active and still on the captured generation.</summary>
     public bool IsCurrentSession(long generation) => IsSignedIn && Generation == generation;
@@ -48,12 +74,13 @@ public sealed partial class SessionState : ObservableObject
         lock (_gate)
         {
             _token = login.AccessToken;
+            _user = currentUser;
             Interlocked.Increment(ref _generation);
         }
 
         ExpiresAt = login.ExpiresAt;
         IsExpired = false;
-        User = currentUser;
+        OnPropertyChanged(nameof(User));
         OnPropertyChanged(nameof(IsSignedIn));
     }
 
@@ -105,12 +132,13 @@ public sealed partial class SessionState : ObservableObject
         lock (_gate)
         {
             _token = null;
+            _user = null;
             Interlocked.Increment(ref _generation);
         }
 
         ExpiresAt = null;
         IsExpired = false;
-        User = null;
+        OnPropertyChanged(nameof(User));
         OnPropertyChanged(nameof(IsSignedIn));
     }
 }

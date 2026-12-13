@@ -171,8 +171,10 @@ public sealed partial class WorkQueueViewModel : ObservableObject
             return;
         }
 
-        _claimCts?.Cancel();
-        var claimCts = _claimCts = new CancellationTokenSource();
+        var previousClaim = _claimCts;
+        using var claimCts = new CancellationTokenSource();
+        _claimCts = claimCts;
+        previousClaim?.Cancel();
         var ct = claimCts.Token;
         IsClaiming = true;
         StatusMessage = null;
@@ -223,10 +225,13 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         }
         finally
         {
-            if (ReferenceEquals(_claimCts, claimCts) && _session.Generation == sessionGen)
+            if (ReferenceEquals(_claimCts, claimCts))
             {
                 _claimCts = null;
-                IsClaiming = false;
+                if (_session.Generation == sessionGen)
+                {
+                    IsClaiming = false;
+                }
             }
         }
     }
@@ -278,8 +283,10 @@ public sealed partial class WorkQueueViewModel : ObservableObject
             return; // also covers a direct call: key bindings stay live under the sign-in screen
         }
 
-        _current?.Cancel();
-        var cts = _current = new CancellationTokenSource();
+        var previousLoad = _current;
+        using var cts = new CancellationTokenSource();
+        _current = cts;
+        previousLoad?.Cancel();
         var ct = cts.Token;
         IsLoading = true;
         try
@@ -320,9 +327,13 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         }
         finally
         {
-            if (ReferenceEquals(_current, cts) && _session.Generation == sessionGen)
+            if (ReferenceEquals(_current, cts))
             {
-                IsLoading = false;
+                _current = null;
+                if (_session.Generation == sessionGen)
+                {
+                    IsLoading = false;
+                }
             }
         }
     }
@@ -335,8 +346,10 @@ public sealed partial class WorkQueueViewModel : ObservableObject
             return;
         }
 
-        _current?.Cancel();
-        var cts = _current = new CancellationTokenSource();
+        var previousLoad = _current;
+        using var cts = new CancellationTokenSource();
+        _current = cts;
+        previousLoad?.Cancel();
         var ct = cts.Token;
         IsLoading = true;
         try
@@ -381,9 +394,13 @@ public sealed partial class WorkQueueViewModel : ObservableObject
         }
         finally
         {
-            if (ReferenceEquals(_current, cts) && _session.Generation == sessionGen)
+            if (ReferenceEquals(_current, cts))
             {
-                IsLoading = false;
+                _current = null;
+                if (_session.Generation == sessionGen)
+                {
+                    IsLoading = false;
+                }
             }
         }
     }

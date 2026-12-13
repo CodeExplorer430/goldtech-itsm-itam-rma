@@ -170,6 +170,11 @@ public sealed partial class RmaAssessmentViewModel
                 return "Add or clear the typed repair action or notes first; completion would leave them out.";
             }
 
+            if (Current.AssessmentReconfirmationRequired)
+            {
+                return "This case was reassigned while in progress. Review and save your assessment before completing.";
+            }
+
             return Current.HasSavedAssessment ? null : "Save findings, a recommended disposition and repair or diagnostic evidence before completing.";
         }
     }

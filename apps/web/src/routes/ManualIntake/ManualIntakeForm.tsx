@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   PhoneCall,
@@ -51,7 +51,8 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
   const [submittedTicket, setSubmittedTicket] = useState<Ticket | null>(null);
   const [submittedRequesterLabel, setSubmittedRequesterLabel] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [pendingKey, setPendingKey] = useState<PendingCommandKeyState | null>(null);
+  const pendingKeyRef = useRef<PendingCommandKeyState | null>(null);
+  const isSubmittingRef = useRef(false);
 
   if (!canIntake) {
     return (
@@ -84,11 +85,12 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
     setDepartment("");
     setShowOptionalDetails(false);
     setErrorMsg(null);
-    setPendingKey(null);
+    pendingKeyRef.current = null;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
     setErrorMsg(null);
 
     const trimmedTitle = title.trim();
@@ -109,9 +111,10 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
     };
 
     const fingerprint = buildCommandFingerprint("/api/v1/tickets", null, payload);
-    const nextKeyState = resolvePendingCommandKey(pendingKey, fingerprint);
-    setPendingKey(nextKeyState);
+    const nextKeyState = resolvePendingCommandKey(pendingKeyRef.current, fingerprint);
+    pendingKeyRef.current = nextKeyState;
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
       const res = await apiClient<Ticket>("/api/v1/tickets", {
@@ -128,13 +131,14 @@ export const ManualIntakeForm: React.FC<ManualIntakeFormProps> = ({
 
       setSubmittedRequesterLabel(requesterSummary);
       setSubmittedTicket(res.data);
-      setPendingKey(null);
+      pendingKeyRef.current = null;
     } catch (err) {
       if (shouldRotateCommandKey(err)) {
-        setPendingKey(null);
+        pendingKeyRef.current = null;
       }
       setErrorMsg(formatApiError(err, "Could not save the support request. Please try again."));
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };

@@ -211,6 +211,8 @@ describe("OpenAPI Asset & RMA adapter contracts", () => {
       verifiedBy: assignedTechSession.id,
       text: "Faulty power supply rail",
       evidence: "Multimeter 3.1V on 5V rail",
+      causeStatus: "ConfirmedCause",
+      outcomeStatus: "VerifiedResolved",
       at: "2026-12-08T02:00:00Z",
     };
 

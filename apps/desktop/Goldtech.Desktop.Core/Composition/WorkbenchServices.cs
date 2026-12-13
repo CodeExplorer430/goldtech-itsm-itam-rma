@@ -78,7 +78,7 @@ public static class WorkbenchServices
         }
 
         var manualIntakeUri = PortalLinks.ResolveManualIntakeUri(
-            getEnvironmentVariable(PortalLinks.EnvironmentVariable), settingsFolder, apiOrigin);
+            getEnvironmentVariable(PortalLinks.EnvironmentVariable), settingsFolder, apiOrigin, approvedOrigins);
 
         // Each module is a real adapter or demo content only when its API exists (or --demo is explicit); otherwise it is
         // unavailable and the shell says so. Nothing here ever falls back from real to demo.

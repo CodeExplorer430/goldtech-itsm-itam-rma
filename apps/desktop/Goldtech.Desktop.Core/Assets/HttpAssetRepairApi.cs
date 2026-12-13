@@ -43,6 +43,7 @@ public sealed class HttpAssetRepairApi(HttpClient http) : IAssetRepairApi
     private sealed record ChangeBody(
         string Notes,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? RemovedInstallationId,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? InstalledComponentId,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NewComponentBody? NewComponent,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Slot);
 
@@ -113,6 +114,7 @@ public sealed class HttpAssetRepairApi(HttpClient http) : IAssetRepairApi
         var body = new ChangeBody(
             change.Notes,
             change.RemovedInstallationId,
+            change.InstalledComponentId,
             change.NewComponent is { } part ? new NewComponentBody(part.Category, part.SerialNumber) : null,
             change.Slot);
         return ApiCall.SendAsync(http, ApiCall.Post($"api/v1/assets/{id}/component-changes", body, etag, idempotencyKey), ReadAsset, ct);
@@ -123,6 +125,7 @@ public sealed class HttpAssetRepairApi(HttpClient http) : IAssetRepairApi
     {
         var all = new List<TItem>();
         TCursor? after = null;
+        var seenCursors = new HashSet<TCursor>();
         for (var page = 0; page < MaxRecordPages; page++)
         {
             var url = $"{path}?limit={RecordPageSize.ToString(CultureInfo.InvariantCulture)}"
@@ -142,6 +145,11 @@ public sealed class HttpAssetRepairApi(HttpClient http) : IAssetRepairApi
             if (result.Value.NextCursor is not { } next)
             {
                 return ApiResult<Collected<TItem>>.Ok(new Collected<TItem>(all, false));
+            }
+
+            if (!seenCursors.Add(next) || (after is long prevId && next is long nextId && nextId <= prevId))
+            {
+                return ApiResult<Collected<TItem>>.Fail(new ApiError(ApiErrorKind.Server, Code: "invalid_response"));
             }
 
             after = next;

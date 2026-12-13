@@ -33,13 +33,30 @@ export function sanitizeErrorText(value: string | undefined | null, maxLength = 
   return `${cleaned.slice(0, maxLength - 3)}...`;
 }
 
+export function parseRetryAfterSeconds(headerValue: string | null): number | undefined {
+  if (!headerValue) return undefined;
+  const trimmed = headerValue.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const parsed = Number.parseInt(trimmed, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return Math.min(parsed, 3600);
+  }
+  const dateMs = Date.parse(trimmed);
+  if (!Number.isNaN(dateMs)) {
+    const deltaSeconds = Math.ceil((dateMs - Date.now()) / 1000);
+    if (deltaSeconds > 0) return Math.min(deltaSeconds, 3600);
+  }
+  return undefined;
+}
+
 export class ApiError extends Error {
   public code?: string;
   public correlationId?: string;
+  public retryAfterSeconds?: number;
 
   constructor(
     public status: number,
-    public problem: ProblemDetails
+    public problem: ProblemDetails,
+    retryAfterSeconds?: number
   ) {
     const safeDetail = sanitizeErrorText(problem.detail);
     const safeTitle = sanitizeErrorText(problem.title);
@@ -49,6 +66,7 @@ export class ApiError extends Error {
     this.correlationId = problem.correlationId
       ? sanitizeErrorText(problem.correlationId, 80)
       : undefined;
+    this.retryAfterSeconds = retryAfterSeconds;
     this.problem = {
       ...problem,
       title: safeTitle || `HTTP ${status}`,

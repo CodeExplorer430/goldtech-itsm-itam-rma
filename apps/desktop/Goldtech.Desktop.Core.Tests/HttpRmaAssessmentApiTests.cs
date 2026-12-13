@@ -103,7 +103,8 @@ public class HttpRmaAssessmentApiTests
 
         var result = await api.ListCasesAsync(Ct);
 
-        Assert.True(result.Value!.IsTruncated);
+        Assert.False(result.IsSuccess);
+        Assert.Equal("invalid_response", result.Error!.Code);
         Assert.Equal(2, handler.Requests.Count);
     }
 

@@ -14,8 +14,10 @@ public sealed partial class RmaAssessmentViewModel
             return;
         }
 
-        _auxCts?.Cancel();
-        var cts = _auxCts = new CancellationTokenSource();
+        var previousAux = _auxCts;
+        using var cts = new CancellationTokenSource();
+        _auxCts = cts;
+        previousAux?.Cancel();
         try
         {
             var historyResult = await _api.GetHistoryAsync(caseId, cts.Token).ConfigureAwait(true);
@@ -69,6 +71,13 @@ public sealed partial class RmaAssessmentViewModel
         {
             // superseded by a newer load or a reset
         }
+        finally
+        {
+            if (ReferenceEquals(_auxCts, cts))
+            {
+                _auxCts = null;
+            }
+        }
     }
 
     private void ForgetExpiredSession()
@@ -94,6 +103,59 @@ public sealed partial class RmaAssessmentViewModel
         if (error.Kind == ApiErrorKind.Unauthorized)
         {
             _session?.ReportExpiredIfCurrent(sessionGen);
+        }
+    }
+
+    private bool Handle(ApiResult<RmaCase> result, long sessionGen, Action<RmaCase> onSuccess)
+    {
+        if (!IsCurrentSession(sessionGen))
+        {
+            return false;
+        }
+
+        if (result.IsSuccess)
+        {
+            ErrorMessage = null;
+            HasConflict = false;
+            onSuccess(result.Value!);
+            return true;
+        }
+
+        ReportFailure(result.Error!, sessionGen);
+        return false;
+    }
+
+    private void ReportFailure(ApiError error, long sessionGen)
+    {
+        if (error.Kind == ApiErrorKind.Unauthorized && _session is not null && !_session.ReportExpiredIfCurrent(sessionGen))
+        {
+            return;
+        }
+
+        ErrorMessage = RmaErrorText.For(error);
+        if (error.Code == ApiError.OutcomeUnknownCode)
+        {
+            HasConflict = true; // offers "Reload latest"
+        }
+
+        switch (error.Kind)
+        {
+            case ApiErrorKind.Forbidden:
+            case ApiErrorKind.NotFound: // reassigned or removed: the server will not take this input any more
+                IsReadOnly = true;
+                break;
+            case ApiErrorKind.StaleVersion:
+                HasConflict = true;
+                break;
+        }
+    }
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is not null && Inputs.Contains(e.PropertyName))
+        {
+            Refresh();
         }
     }
 }

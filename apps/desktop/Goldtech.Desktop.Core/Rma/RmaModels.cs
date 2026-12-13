@@ -62,6 +62,7 @@ public static class RmaPresentation
     {
         "intake" => "Received (intake in Web)",
         "assign" => "Assigned to a technician",
+        "reassign" => "Reassigned to another technician",
         "start" => "Assessment started",
         "assessment" => "Assessment saved (revision)",
         "complete" => "Assessment completed",
@@ -93,7 +94,8 @@ public sealed record RmaCase(
     CustomerProduct Product,
     DateTimeOffset? ReleasedAt,
     long Version,
-    string ETag)
+    string ETag,
+    bool AssessmentReconfirmationRequired = false)
 {
     /// <summary>True once the server holds nonblank findings, disposition and evidence (what completion requires).</summary>
     public bool HasSavedAssessment =>

@@ -55,7 +55,7 @@ describe("API health & reachability resilience", () => {
       .fn<typeof fetch>()
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ service: "api", status: "up", phase: "live" }), {
+        new Response(JSON.stringify({ status: "up" }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         })
@@ -64,7 +64,7 @@ describe("API health & reachability resilience", () => {
 
     const result = await checkApiHealth({ retries: 1, retryDelayMs: 0, timeoutMs: 2000 });
 
-    expect(result).toEqual({ service: "api", status: "up", phase: "live" });
+    expect(result).toEqual({ status: "up" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const firstInit = fetchMock.mock.calls[0]?.[1];
     expect(firstInit?.credentials).toBe("include");
@@ -144,7 +144,7 @@ describe("API health & reachability resilience", () => {
 
     // 4. Probe failure within 45s grace window keeps Online even after two failures,
     //    and only clears to Unreachable once traffic is stale (> 45s) and failures >= 2
-    state = applyHealthProbeSuccess(state, { service: "api", status: "up", phase: "live" }, t0 + 30_000);
+    state = applyHealthProbeSuccess(state, { status: "up" }, t0 + 30_000);
     expect(renderToStaticMarkup(<Header initialHealthState={state} />)).toContain("Online");
 
     state = applyHealthProbeFailure(state, t0 + 40_000);

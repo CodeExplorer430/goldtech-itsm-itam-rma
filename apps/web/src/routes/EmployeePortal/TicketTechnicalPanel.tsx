@@ -1,35 +1,29 @@
-import React, { useState } from "react";
-import { Play } from "lucide-react";
+import React from "react";
+import { Monitor, Sparkles } from "lucide-react";
 import {
   formatCauseStatusLabel,
   formatOutcomeStatusLabel,
   isExplicitDiagnosisVerification,
 } from "../../lib/directory";
-import { Diagnosis, Ticket } from "../../lib/types";
+import { AcceptedDraftOrigin, Diagnosis, Ticket } from "../../lib/types";
 import { Badge } from "../../components/ui/Badge";
-import { Button } from "../../components/ui/Button";
 import { getVisibleTechnicalSummary } from "./ticketVisibility";
 
 interface TicketTechnicalPanelProps {
   ticket: Ticket;
   diagnosis: Diagnosis | null;
+  draftOrigins?: AcceptedDraftOrigin[];
   canReadTechnical: boolean;
   canOperateTechnical: boolean;
-  isSubmittingAction: boolean;
-  onCommand: (commandUrl: string, body?: unknown) => Promise<boolean>;
 }
 
 export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
   ticket,
   diagnosis,
+  draftOrigins = [],
   canReadTechnical,
   canOperateTechnical,
-  isSubmittingAction,
-  onCommand,
 }) => {
-  const [worklogText, setWorklogText] = useState("");
-  const [resolutionText, setResolutionText] = useState("");
-
   const technicalSummary = getVisibleTechnicalSummary(
     ticket,
     diagnosis,
@@ -39,32 +33,6 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
   const visibleDiagnosis = technicalSummary.diagnosis;
   const hasExplicitStatus = isExplicitDiagnosisVerification(visibleDiagnosis);
   const isLegacyUnverified = Boolean(visibleDiagnosis) && !hasExplicitStatus;
-
-  const handleStartInvestigation = async () => {
-    await onCommand(`/api/v1/tickets/${ticket.id}/start`);
-  };
-
-  const handleAppendWorklog = async () => {
-    const trimmed = worklogText.trim();
-    if (!trimmed) return;
-    const ok = await onCommand(`/api/v1/tickets/${ticket.id}/worklogs`, {
-      text: trimmed,
-    });
-    if (ok) {
-      setWorklogText("");
-    }
-  };
-
-  const handleResolveTicket = async () => {
-    const trimmed = resolutionText.trim();
-    if (!trimmed) return;
-    const ok = await onCommand(`/api/v1/tickets/${ticket.id}/resolve`, {
-      text: trimmed,
-    });
-    if (ok) {
-      setResolutionText("");
-    }
-  };
 
   return (
     <>
@@ -83,9 +51,12 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
         </div>
       ) : (
         <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            {isLegacyUnverified ? "Findings & Recorded Outcome" : "Findings & Verified Outcome"}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+              {isLegacyUnverified ? "Findings & Recorded Outcome" : "Findings & Verified Outcome"}
+            </h2>
+            <Badge variant="neutral">Read-only on Web</Badge>
+          </div>
           <div className="space-y-2 text-xs">
             <div>
               <span className="text-3xs uppercase font-semibold text-text-secondary block mb-1">
@@ -147,99 +118,59 @@ export const TicketTechnicalPanel: React.FC<TicketTechnicalPanelProps> = ({
                 </p>
               )}
             </div>
+
+            {draftOrigins.length > 0 && (
+              <div className="pt-2 border-t border-border-default space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-brand-primary" aria-hidden="true" />
+                  <span className="text-3xs uppercase font-semibold text-text-secondary">
+                    Accepted AI Draft Provenance ({draftOrigins.length})
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {draftOrigins.map((origin) => (
+                    <div
+                      key={origin.id}
+                      className="rounded-lg bg-canvas p-2.5 text-3xs border border-border-default space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-text-secondary font-mono">
+                        <span>{origin.operation} (v{origin.acceptedTicketVersion})</span>
+                        <span>{new Date(origin.at).toLocaleString()}</span>
+                      </div>
+                      <p className="text-text-secondary">
+                        <span className="font-semibold text-text-primary">Original: </span>
+                        {origin.sourceText}
+                      </p>
+                      <p className="text-text-primary">
+                        <span className="font-semibold">Accepted: </span>
+                        {origin.acceptedText}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {canReadTechnical && canOperateTechnical && (
-        <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
-            Technician Actions
-          </h2>
-
-          {ticket.status === "Assigned" && (
-            <div>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleStartInvestigation}
-                isLoading={isSubmittingAction}
-                className="gap-1.5 bg-brand-primary"
-              >
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Start Work</span>
-              </Button>
-            </div>
-          )}
-
-          {ticket.status === "InProgress" && (
-            <div className="space-y-3 pt-2">
-              <div>
-                <label
-                  htmlFor="ticket-worklog-text"
-                  className="block text-3xs font-semibold text-text-primary mb-1"
-                >
-                  Add Work Note
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="ticket-worklog-text"
-                    type="text"
-                    placeholder="Record what was checked or tested..."
-                    value={worklogText}
-                    onChange={(e) => setWorklogText(e.target.value)}
-                    className="flex-1 rounded-md border border-border-default bg-canvas px-2.5 py-1 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!worklogText.trim()}
-                    onClick={handleAppendWorklog}
-                    isLoading={isSubmittingAction}
-                  >
-                    Save Note
-                  </Button>
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-surface-secondary border border-border-default p-3 text-3xs text-text-secondary">
-                <span className="font-semibold text-text-primary block mb-0.5">
-                  Desktop Workbench Reminder:
-                </span>
-                Bench checks and verified findings are recorded in the technician desktop app before
-                resolving a request.
-              </div>
-
-              <div className="pt-2 border-t border-border-default">
-                <label
-                  htmlFor="ticket-resolution-text"
-                  className="block text-3xs font-semibold text-text-primary mb-1"
-                >
-                  Resolution Summary (required to resolve request)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="ticket-resolution-text"
-                    type="text"
-                    placeholder="Summarize the resolution or outcome..."
-                    value={resolutionText}
-                    onChange={(e) => setResolutionText(e.target.value)}
-                    className="flex-1 rounded-md border border-border-default bg-canvas px-2.5 py-1 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                  />
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={!resolutionText.trim()}
-                    onClick={handleResolveTicket}
-                    isLoading={isSubmittingAction}
-                    className="bg-status-success-solid hover:bg-status-success-hover"
-                  >
-                    Resolve Request
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
+        <div
+          role="note"
+          className="rounded-xl border border-brand-primary/25 bg-surface-secondary p-4 text-xs text-text-secondary flex items-start gap-2.5"
+        >
+          <Monitor className="h-4 w-4 shrink-0 text-brand-primary mt-0.5" aria-hidden="true" />
+          <div className="space-y-1">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-text-primary">
+              Use Desktop Workbench for Technical Actions
+            </h2>
+            <p className="text-3xs leading-relaxed">
+              Per Goldtech platform ownership (ADR-0002), starting work, recording findings, saving
+              work notes, setting pending status, verifying diagnosis, and resolving requests are
+              performed exclusively in the Goldtech Technician Desktop (WPF) application. The Web
+              portal displays technical history and outcomes read-only.
+            </p>
+          </div>
         </div>
       )}
     </>
