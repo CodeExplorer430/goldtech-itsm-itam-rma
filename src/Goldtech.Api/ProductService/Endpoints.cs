@@ -17,43 +17,64 @@ public static class Endpoints
     private static IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
     private static Task<CaseDto> Dto(Database db, ProductServiceCase record, CancellationToken ct) => LoadDto(db, record, ct);
     private static async Task<CaseDto> LoadDto(Database db, ProductServiceCase record, CancellationToken ct) => new(record,
-        await db.Set<CustomerProduct>().SingleAsync(x => x.Id == record.ProductId, ct), await db.Set<RmaRecord>().SingleAsync(x => x.CaseId == record.Id, ct));
+        await db.Set<CustomerProduct>().SingleAsync(x => x.Id == record.ProductId, ct),
+        await db.Set<RmaRecord>().SingleAsync(x => x.CaseId == record.Id, ct));
+    private static IQueryable<CaseDto> JoinCases(Database db, IQueryable<ProductServiceCase> cases) =>
+        from record in cases
+        join product in db.Set<CustomerProduct>().AsNoTracking() on record.ProductId equals product.Id
+        join rma in db.Set<RmaRecord>().AsNoTracking() on record.Id equals rma.CaseId
+        select new CaseDto(record, product, rma);
     public static void MapProductService(this WebApplication app)
     {
         var g = app.MapGroup("/api/v1/product-service-cases").WithTags("Product Service").RequireAuthorization();
         g.MapGet("", async (HttpContext c, Database db, long? after, int? limit) =>
         {
-            await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
             int count = limit ?? 25;
             if (count is < 1 or > 100 || after < 0) return Error(400, "invalid_page");
-            var rows = await Visible(db, c).Where(x => x.Number > (after ?? 0)).OrderBy(x => x.Number).Take(count + 1).ToListAsync(c.RequestAborted);
-            var page = new List<CaseDto>();
-            foreach (var row in rows.Take(count)) page.Add(await Dto(db, row, c.RequestAborted));
-            return Results.Ok(new CasePage(page, rows.Count > count ? rows[count - 1].Number : null));
+            await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
+            await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", c.RequestAborted);
+            var minNumber = after ?? 0;
+            var rows = await (
+                from record in Visible(db, c).AsNoTracking()
+                join product in db.Set<CustomerProduct>().AsNoTracking() on record.ProductId equals product.Id
+                join rma in db.Set<RmaRecord>().AsNoTracking() on record.Id equals rma.CaseId
+                where record.Number > minNumber
+                orderby record.Number
+                select new CaseDto(record, product, rma)
+            ).Take(count + 1).ToListAsync(c.RequestAborted);
+            await snapshot.CommitAsync(c.RequestAborted);
+            var page = rows.Take(count).ToList();
+            return Results.Ok(new CasePage(page, rows.Count > count ? page[^1].Case.Number : null));
         }).Produces<CasePage>();
         g.MapGet("/{id:guid}", async (Guid id, HttpContext c, Database db) =>
         {
             await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
-            var record = await Visible(db, c).SingleOrDefaultAsync(x => x.Id == id, c.RequestAborted);
-            if (record is null) return Error(404, "not_found");
-            c.Response.Headers.ETag = $"\"{record.Version}\"";
-            return Results.Ok(await Dto(db, record, c.RequestAborted));
+            await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", c.RequestAborted);
+            var dto = await JoinCases(db, Visible(db, c).AsNoTracking().Where(x => x.Id == id)).SingleOrDefaultAsync(c.RequestAborted);
+            if (dto is null) return Error(404, "not_found");
+            await snapshot.CommitAsync(c.RequestAborted);
+            c.Response.Headers.ETag = $"\"{dto.Case.Version}\"";
+            return Results.Ok(dto);
         }).Produces<CaseDto>();
         g.MapGet("/{id:guid}/history", async (Guid id, HttpContext c, Database db, long? after, int? limit) =>
         {
-            await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
-            if (!await Visible(db, c).AnyAsync(x => x.Id == id, c.RequestAborted)) return Error(404, "not_found");
             int count = limit ?? 25;
             if (count is < 1 or > 100 || after < 0) return Error(400, "invalid_page");
-            var rows = await db.Set<ProductServiceEvent>().Where(x => x.CaseId == id && x.Id > (after ?? 0)).OrderBy(x => x.Id).Take(count + 1).ToListAsync(c.RequestAborted);
+            await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
+            await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", c.RequestAborted);
+            if (!await Visible(db, c).AsNoTracking().AnyAsync(x => x.Id == id, c.RequestAborted)) return Error(404, "not_found");
+            var rows = await db.Set<ProductServiceEvent>().AsNoTracking().Where(x => x.CaseId == id && x.Id > (after ?? 0)).OrderBy(x => x.Id).Take(count + 1).ToListAsync(c.RequestAborted);
+            await snapshot.CommitAsync(c.RequestAborted);
             return Results.Ok(new ServiceHistoryPage(rows.Take(count).ToList(), rows.Count > count ? rows[count - 1].Id : null));
         }).Produces<ServiceHistoryPage>();
         g.MapGet("/{id:guid}/report", async (Guid id, HttpContext c, Database db) =>
         {
             await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, c.RequestAborted);
-            var record = await Visible(db, c).SingleOrDefaultAsync(x => x.Id == id, c.RequestAborted);
-            if (record is null) return Error(404, "not_found");
-            return Results.Ok(new ServiceReport(await Dto(db, record, c.RequestAborted), "", "", record.Status is not ("Assessed" or "Released")));
+            await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", c.RequestAborted);
+            var dto = await JoinCases(db, Visible(db, c).AsNoTracking().Where(x => x.Id == id)).SingleOrDefaultAsync(c.RequestAborted);
+            if (dto is null) return Error(404, "not_found");
+            await snapshot.CommitAsync(c.RequestAborted);
+            return Results.Ok(new ServiceReport(dto, "", "", dto.Case.Status is not ("Assessed" or "Released")));
         }).Produces<ServiceReport>();
         g.MapPost("", async (IntakeRequest input, HttpContext c, Database db) =>
         {
@@ -75,19 +96,31 @@ public static class Endpoints
             var op = operation;
             g.MapPost("/{id:guid}/" + op, async (Guid id, ServiceCommand input, HttpContext c, Database db) =>
             {
-                if (input.Findings?.Length > 10000 || input.Evidence?.Length > 10000 || input.Disposition?.Length > 200 || input.RecipientReference?.Length > 200 || input.ExternalApprovalReference?.Length > 200 || InputText.HasAnyNul(input.Findings, input.Evidence, input.Disposition, input.RecipientReference, input.ExternalApprovalReference)) return Error(400, "invalid_command");
+                if (input.Findings?.Length > 10000 || input.Evidence?.Length > 10000 || input.Disposition?.Length > 200 || input.RecipientReference?.Length > 200 || input.ExternalApprovalReference?.Length > 200 || input.Reason?.Length > 1000 || InputText.HasAnyNul(input.Findings, input.Evidence, input.Disposition, input.RecipientReference, input.ExternalApprovalReference, input.Reason)) return Error(400, "invalid_command");
                 return await Execute(c, db, $"{id}/{op}", input, async () =>
                 {
                     var record = await Visible(db, c).SingleOrDefaultAsync(x => x.Id == id, c.RequestAborted) ?? throw new Rejected(404, "not_found");
                     if (!c.Request.Headers.ContainsKey("If-Match")) throw new Rejected(428, "precondition_required");
                     if (c.Request.Headers.IfMatch != $"\"{record.Version}\"") throw new Rejected(412, "stale_version");
                     var technical = c.User.IsInRole("Technician") && record.TechnicianId == Actor(c);
+                    string? eventDetail = null;
                     if (op == "assign")
                     {
                         if (!c.User.IsInRole("Supervisor")) throw new Rejected(403, "supervisor_required");
-                        if (record.Status is not ("Received" or "Assigned")) throw new Rejected(409, "invalid_transition");
+                        if (record.Status is not ("Received" or "Assigned" or "Assessing")) throw new Rejected(409, "invalid_transition");
                         if (input.TechnicianId is null || !await db.Users.AnyAsync(u => u.Id == input.TechnicianId && u.Enabled && db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician")), c.RequestAborted)) throw new Rejected(400, "invalid_technician");
-                        record.TechnicianId = input.TechnicianId; record.Status = "Assigned";
+                        var previousTechnicianId = record.TechnicianId;
+                        var previousStatus = record.Status;
+                        if (record.Status == "Assessing") record.AssessmentReconfirmationRequired = true;
+                        record.TechnicianId = input.TechnicianId;
+                        record.Status = "Assigned";
+                        eventDetail = JsonSerializer.Serialize(new
+                        {
+                            previousTechnicianId,
+                            technicianId = input.TechnicianId,
+                            previousStatus,
+                            reason = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim()
+                        });
                     }
                     else if (op == "release")
                     {
@@ -111,16 +144,17 @@ public static class Endpoints
                             if (record.Status != "Assessing") throw new Rejected(409, "invalid_transition");
                             if (!Text(input.Findings) || !Text(input.Disposition, 200) || !Text(input.Evidence)) throw new Rejected(400, "invalid_assessment");
                             record.Findings = input.Findings!; record.Disposition = input.Disposition!; record.Evidence = input.Evidence!;
+                            record.AssessmentReconfirmationRequired = false;
                         }
                         else
                         {
                             if (record.Status != "Assessing") throw new Rejected(409, "invalid_transition");
-                            if (!Text(record.Findings) || !Text(record.Disposition, 200) || !Text(record.Evidence)) throw new Rejected(409, "assessment_required");
+                            if (record.AssessmentReconfirmationRequired || !Text(record.Findings) || !Text(record.Disposition, 200) || !Text(record.Evidence)) throw new Rejected(409, "assessment_required");
                             record.Status = "Assessed";
                         }
                     }
                     record.Version++;
-                    AddEvent(db, record, Actor(c), op, JsonSerializer.Serialize(input));
+                    AddEvent(db, record, Actor(c), op, eventDetail ?? JsonSerializer.Serialize(input));
                     return await Dto(db, record, c.RequestAborted);
                 });
             }).Produces<CaseDto>();

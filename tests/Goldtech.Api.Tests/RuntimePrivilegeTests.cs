@@ -78,6 +78,12 @@ public sealed class RuntimePrivilegeTests
                 await Execute(runtime, """SELECT nextval('public."AssetServiceTags"'), nextval('public.product_service_number')""");
 
                 await Execute(runtime, """DELETE FROM public."Sessions" WHERE false; DELETE FROM public."Commands" WHERE false""");
+                await Execute(runtime, """
+                    WITH expired AS (SELECT "Id" FROM public."Sessions" WHERE "ExpiresAt" <= now() ORDER BY "ExpiresAt", "Id" LIMIT 10)
+                    DELETE FROM public."Sessions" s USING expired e WHERE s."Id" = e."Id";
+                    WITH expired AS (SELECT "Id" FROM public."Commands" WHERE "ExpiresAt" <= now() ORDER BY "ExpiresAt", "Id" LIMIT 10)
+                    DELETE FROM public."Commands" c USING expired e WHERE c."Id" = e."Id";
+                    """);
                 foreach (var sql in new[] {
                     """UPDATE public."Events" SET "Action" = 'forged' WHERE false""",
                     """TRUNCATE public."Events" """,

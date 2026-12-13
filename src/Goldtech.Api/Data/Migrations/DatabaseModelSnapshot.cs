@@ -354,7 +354,7 @@ namespace Goldtech.Api.Data.Migrations
 
                     b.HasIndex("ActorId");
 
-                    b.HasIndex("TicketId");
+                    b.HasIndex("TicketId", "Action", "Id");
 
                     b.ToTable("Events");
                 });
@@ -393,6 +393,8 @@ namespace Goldtech.Api.Data.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
 
                     b.HasIndex("ActorId", "Operation", "Key")
                         .IsUnique();
@@ -500,6 +502,8 @@ namespace Goldtech.Api.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
 
                     b.HasIndex("TokenHash")
                         .IsUnique();
@@ -700,6 +704,11 @@ namespace Goldtech.Api.Data.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AssessmentReconfirmationRequired")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Disposition")
                         .IsRequired()

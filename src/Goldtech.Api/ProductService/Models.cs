@@ -25,6 +25,7 @@ public sealed class ProductServiceCase
     public string Findings { get; set; } = "";
     public string Disposition { get; set; } = "";
     public string Evidence { get; set; } = "";
+    public bool AssessmentReconfirmationRequired { get; set; }
     public long Version { get; set; } = 1;
 }
 public sealed class RmaRecord
@@ -70,6 +71,7 @@ public sealed class CaseConfiguration : IEntityTypeConfiguration<ProductServiceC
         b.Property(x => x.Findings).HasMaxLength(10000);
         b.Property(x => x.Evidence).HasMaxLength(10000);
         b.Property(x => x.Disposition).HasMaxLength(200);
+        b.Property(x => x.AssessmentReconfirmationRequired).HasDefaultValue(false);
         b.HasOne<CustomerProduct>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.IntakeBy).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.TechnicianId).OnDelete(DeleteBehavior.Restrict);
@@ -99,7 +101,7 @@ public sealed class EventConfiguration : IEntityTypeConfiguration<ProductService
     }
 }
 public record IntakeRequest(string CustomerReference, string Model, string SerialNumber, string ReportedIssue, string IntakeCondition);
-public record ServiceCommand(Guid? TechnicianId = null, string? Findings = null, string? Disposition = null, string? Evidence = null, string? RecipientReference = null, string? ExternalApprovalReference = null);
+public record ServiceCommand(Guid? TechnicianId = null, string? Findings = null, string? Disposition = null, string? Evidence = null, string? RecipientReference = null, string? ExternalApprovalReference = null, string? Reason = null);
 public record CaseDto(ProductServiceCase Case, CustomerProduct Product, RmaRecord Rma);
 public record CasePage(List<CaseDto> Items, long? NextCursor);
 public record ServiceHistoryPage(List<ProductServiceEvent> Items, long? NextCursor);

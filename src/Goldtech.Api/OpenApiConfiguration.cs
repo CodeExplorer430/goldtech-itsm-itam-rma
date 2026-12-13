@@ -23,6 +23,7 @@ public static class OpenApiConfiguration
             document.Components.Schemas["PilotProblem"] = ProblemSchema();
             ApplyTicketSchemas(document);
             ApplyAssetSchemas(document);
+            ApplyReportSchemas(document);
             foreach (var (path, item) in document.Paths)
             {
                 if (item.Operations is null) continue;
@@ -32,6 +33,10 @@ public static class OpenApiConfiguration
                     var write = method == HttpMethod.Post;
                     operation.OperationId ??= method.Method.ToLowerInvariant() + "_" + path.Trim('/').Replace('/', '_').Replace("{", "").Replace("}", "");
                     operation.Responses ??= new OpenApiResponses();
+                    if (path == "/health/ready")
+                    {
+                        operation.Responses["503"] = new OpenApiResponse { Description = "Database readiness probe failed or timed out." };
+                    }
                     if (path.EndsWith("/technical-report", StringComparison.Ordinal))
                     {
                         AddHeader(operation, "If-Match", false, "Optional quoted source asset version; changed source returns 412 when paging report sections.");
@@ -68,6 +73,8 @@ public static class OpenApiConfiguration
                     }
                     if (path == "/api/v1/ai/document-drafts")
                         AddProblem(operation, document, "403", "Actor lacks permission, or ai_consent_required: the configured provider is external and externalProcessingConsent was not true.");
+                    if (path.StartsWith("/api/v1/reports/", StringComparison.Ordinal))
+                        AddProblem(operation, document, "429", "Operational report request limit exceeded.");
                     if (path == "/api/v1/auth/login")
                     {
                         AddHeader(operation, "Origin", false, "Required for useCookies=true; must exactly match the API origin.");
@@ -77,13 +84,19 @@ public static class OpenApiConfiguration
                         AddProblem(operation, document, "429", "Login request limit exceeded.");
                     }
                     if (path.StartsWith("/api/v1/auth/", StringComparison.Ordinal)) AddAuthResponse(operation, path);
-                    if ((path.StartsWith("/api/v1/tickets", StringComparison.Ordinal) || path.StartsWith("/api/v1/product-service-cases", StringComparison.Ordinal) || path.StartsWith("/api/v1/assets", StringComparison.Ordinal)) && (write || path.EndsWith("/{id}", StringComparison.Ordinal)))
+                    var emitsEtag = (path.StartsWith("/api/v1/tickets", StringComparison.Ordinal) || path.StartsWith("/api/v1/product-service-cases", StringComparison.Ordinal) || path.StartsWith("/api/v1/assets", StringComparison.Ordinal))
+                        && (write
+                            || path.EndsWith("/{id}", StringComparison.Ordinal)
+                            || path == "/api/v1/tickets/{id}/diagnosis"
+                            || path == "/api/v1/assets/qr/{token}"
+                            || path == "/api/v1/assets/{id}/technical-report");
+                    if (emitsEtag)
                     {
                         foreach (var (status, response) in operation.Responses)
                             if (status.StartsWith('2') && response is OpenApiResponse success)
                             {
                                 success.Headers ??= new Dictionary<string, IOpenApiHeader>();
-                                success.Headers["ETag"] = new OpenApiHeader { Description = "Quoted current ticket version; send unchanged in If-Match on the next write.", Schema = new OpenApiSchema { Type = JsonSchemaType.String } };
+                                success.Headers["ETag"] = new OpenApiHeader { Description = "Quoted current record version; send unchanged in If-Match on the next write or paged report read.", Schema = new OpenApiSchema { Type = JsonSchemaType.String } };
                             }
                     }
                     foreach (var response in operation.Responses.Values.OfType<OpenApiResponse>())
@@ -104,6 +117,8 @@ public static class OpenApiConfiguration
         schemas["ProductServiceStatus"] = StringEnum("Received", "Assigned", "Assessing", "Assessed", "Released");
         if (schemas.TryGetValue("ProductServiceCase", out var serviceCase) && serviceCase.Properties is { } caseProperties)
             caseProperties["status"] = new OpenApiSchemaReference("ProductServiceStatus", document);
+        if (schemas.TryGetValue("ServiceCommand", out var serviceCommand) && serviceCommand.Properties is { } serviceCommandProperties && serviceCommandProperties.TryGetValue("reason", out var reason) && reason is OpenApiSchema reasonSchema)
+            reasonSchema.MaxLength = 1000;
         schemas["TicketStatus"] = StringEnum("Open", "Assigned", "InProgress", "Resolved", "Closed");
         schemas["TicketSource"] = StringEnum("Web", "Phone", "Viber", "WalkIn", "VoIP");
         schemas["DiagnosisCauseStatus"] = StringEnum("ConfirmedCause", "CauseUnconfirmed", "NotApplicable", "LegacyUnknown");
@@ -185,6 +200,20 @@ public static class OpenApiConfiguration
         foreach (var name in new[] { "TransferCustody", "AssignAssetTechnician" })
             if (schemas.TryGetValue(name, out var schema) && schema.Properties is { } properties && properties.TryGetValue("note", out var note) && note is OpenApiSchema text)
                 text.MaxLength = 2000;
+    }
+
+    private static void ApplyReportSchemas(OpenApiDocument document)
+    {
+        var schemas = document.Components!.Schemas!;
+        schemas["TicketSummaryScope"] = StringEnum("company", "assigned", "personal");
+        schemas["AssetSummaryScope"] = StringEnum("company", "restricted");
+        schemas["RmaSummaryScope"] = StringEnum("company", "assigned", "restricted");
+        if (schemas.TryGetValue("TicketSummarySection", out var tickets) && tickets.Properties is { } ticketProps)
+            ticketProps["scope"] = new OpenApiSchemaReference("TicketSummaryScope", document);
+        if (schemas.TryGetValue("AssetSummarySection", out var assets) && assets.Properties is { } assetProps)
+            assetProps["scope"] = new OpenApiSchemaReference("AssetSummaryScope", document);
+        if (schemas.TryGetValue("RmaSummarySection", out var rma) && rma.Properties is { } rmaProps)
+            rmaProps["scope"] = new OpenApiSchemaReference("RmaSummaryScope", document);
     }
 
     private static OpenApiSchema StringEnum(params string[] values) => new()

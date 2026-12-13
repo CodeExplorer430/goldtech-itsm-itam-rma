@@ -40,6 +40,8 @@ public sealed class PilotFixture : WebApplicationFactory<Program>, IAsyncLifetim
         {
             ["ConnectionStrings:Database"] = connection,
             ["OpenApi:Enabled"] = "true",
+            // Prevent the live background retention timer from racing against explicit retention tests on the shared test database.
+            ["Retention:Enabled"] = "false",
             // Shared fixture executes hundreds of tests under the same synthetic accounts; dedicated rate-limit suites construct isolated factories with production defaults.
             ["RateLimits:AnonymousPerMinute"] = "10000",
             ["RateLimits:AuthenticatedUserPerMinute"] = "10000",
