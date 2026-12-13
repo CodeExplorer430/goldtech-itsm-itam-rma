@@ -1,4 +1,5 @@
 using Goldtech.Api.Data;
+using Goldtech.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace Goldtech.Api.Identity;
@@ -34,7 +35,7 @@ public static class DirectoryEndpoints
     {
         var size = limit ?? 25;
         if (size < 1 || size > 25) return Error(400, "invalid_page");
-        if (q is { Length: > 120 }) return Error(400, "invalid_query");
+        if (q is { Length: > 120 } || InputText.HasNul(q)) return Error(400, "invalid_query");
 
         var query = db.Users.AsNoTracking().Where(u => u.Enabled && u.UserName != null);
         if (techniciansOnly)

@@ -15,14 +15,13 @@ public static class StagingProxy
             throw new InvalidOperationException("Configure an exact staging proxy IP address and canonical host.");
         var options = new ForwardedHeadersOptions
         {
-            ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost,
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost,
             ForwardLimit = 1
         };
         options.KnownProxies.Clear();
         options.KnownIPNetworks.Clear();
         options.KnownProxies.Add(proxy);
         options.AllowedHosts.Add(uri.Host);
-        // Keep the gateway peer for conservative rate limiting; unverified visitor IPs are never trusted.
         return options;
     }
 }

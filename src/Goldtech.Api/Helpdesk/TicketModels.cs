@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
 using Goldtech.Api.Data;
+using Goldtech.Api.Security;
 
 namespace Goldtech.Api.Helpdesk;
 
@@ -61,6 +62,11 @@ internal static class TicketRules
         {
             normalized = null;
             return true;
+        }
+        if (InputText.HasNul(value))
+        {
+            normalized = null;
+            return false;
         }
         var trimmed = value.Trim();
         if (trimmed.Length > 120)

@@ -37,7 +37,20 @@ jobs:
           node-version: 26.11.1
       - name: Build independent locked landing
         working-directory: apps/landing
+        env:
+          VITE_PORTAL_URL: ${{ vars.VITE_PORTAL_URL }}
+          VITE_APPROVED_PORTAL_ORIGINS: ${{ vars.VITE_APPROVED_PORTAL_ORIGINS }}
         run: |
+          if [ -z "$VITE_PORTAL_URL" ]; then
+            echo "VITE_PORTAL_URL staging variable is required" >&2
+            exit 1
+          fi
+          case "$VITE_PORTAL_URL" in
+            https://localhost*|https://127.*|https://\[::1\]*|http://*)
+              echo "VITE_PORTAL_URL must be an approved non-localhost HTTPS origin" >&2
+              exit 1
+              ;;
+          esac
           npm ci --ignore-scripts
           npm run build
           npm test
@@ -52,7 +65,7 @@ jobs:
         run: python3 infra/cloud/release.py deploy --sha "$SOURCE_SHA" --provider vercel --artifact landing.zip
       - name: Preserve checksums and deployment provenance
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: cloud-staging-${{ github.run_id }}
           path: |

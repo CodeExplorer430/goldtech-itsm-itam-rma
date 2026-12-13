@@ -6,6 +6,8 @@ class MemorySessionStorage implements SessionStorage {
   int clearCalls = 0;
   int writeCalls = 0;
   bool throwOnRead = false;
+  bool throwOnWrite = false;
+  bool throwOnClear = false;
 
   MemorySessionStorage({this.token, this.username});
 
@@ -20,6 +22,9 @@ class MemorySessionStorage implements SessionStorage {
   @override
   Future<void> writeSession({required String token, String? username}) async {
     writeCalls++;
+    if (throwOnWrite) {
+      throw StateError('Simulated keystore write error');
+    }
     this.token = token;
     this.username = username;
   }
@@ -27,8 +32,32 @@ class MemorySessionStorage implements SessionStorage {
   @override
   Future<void> clearSession() async {
     clearCalls++;
+    if (throwOnClear) {
+      throw StateError('Simulated keystore delete error');
+    }
     token = null;
     username = null;
+  }
+}
+
+class MemoryLogoutTombstoneStore implements LogoutTombstoneStore {
+  String? hash;
+  int writeCalls = 0;
+  int clearCalls = 0;
+
+  @override
+  Future<String?> readTombstoneHash() async => hash;
+
+  @override
+  Future<void> writeTombstoneHash(String tokenHash) async {
+    writeCalls++;
+    hash = tokenHash;
+  }
+
+  @override
+  Future<void> clearTombstone() async {
+    clearCalls++;
+    hash = null;
   }
 }
 
