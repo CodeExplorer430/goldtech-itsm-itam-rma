@@ -7,14 +7,18 @@ import unittest
 from infra.cloud import populated_barrier as barrier
 from infra.cloud import populated_preflight as gate
 from infra.cloud.durable_evidence import Ledger
+from infra.cloud.populated_rehearsal_sql import make_rehearsal_smoke
 
 
 class FakeRender:
-    def __init__(self, service_id, suspended='not_suspended'):
+    def __init__(self, service_id, suspended='not_suspended', image=None):
         self.service_id = service_id
         self.suspended = suspended
+        self.image = image or ('ghcr.io/codeexplorer430/goldtech-staging@sha256:' + 'c' * 64)
+        self.deploy_id = 'dep-example123'
         self.env = {'ASPNETCORE_ENVIRONMENT': 'Staging', 'Ai__Enabled': 'false'}
         self.fail_suspend = False
+        self.fail_deploy = False
         self.deploy_calls = []
 
     def set_suspended(self, service_id, flag):
@@ -25,19 +29,29 @@ class FakeRender:
 
     def service(self, service_id):
         assert service_id == self.service_id
-        return {'id': service_id, 'suspended': self.suspended}, 'https://synthetic.onrender.com'
+        return {'id': service_id, 'suspended': self.suspended, 'imagePath': self.image}, 'https://synthetic.onrender.com'
 
     def environment(self, service_id):
         return dict(self.env)
 
-    def set_environment(self, service_id, settings):
-        self.env = dict(settings)
+    def current(self, service_id):
+        return [{'id': self.deploy_id, 'status': 'live',
+                 'image': {'ref': self.image, 'sha': self.image.split('@')[1]}}]
 
     def deploy(self, service_id, image, settings, ledger, phase):
+        if self.fail_deploy or self.fail_suspend:
+            raise ValueError('Simulated Render deploy/resume outage')
         self.deploy_calls.append((phase, image, dict(settings)))
+        self.image = image
         self.env = dict(settings)
         self.suspended = 'not_suspended'
-        return 'dep-rel123'
+        if phase == 'release':
+            self.deploy_id = 'dep-rel123'
+        elif phase.endswith('-closed'):
+            self.deploy_id = 'dep-closed123'
+        else:
+            self.deploy_id = 'dep-new123'
+        return self.deploy_id
 
 
 class FakeDb:
@@ -143,10 +157,12 @@ class PopulatedBarrierTests(unittest.TestCase):
         self.assertEqual('suspended', self.render.suspended)
         self.assertFalse(self.db.runtime_can_login)
 
-        # Enter scoped canary window -> sets server-side MaintenanceBarrier__* env vars
+        # Enter scoped canary window -> two-stage closed->canary real Render deploys
+        smoke = make_rehearsal_smoke(self.render)
         canary = barrier.enter_canary_window(
             self.ledger, self.render, self.db.exec_sql, self.contract, self.manifest,
             deploy_id='dep-new123', canary_duration_seconds=300, now=self.now + timedelta(minutes=5),
+            smoke_factory=smoke,
         )
         self.assertEqual('canary', canary['state'])
         self.assertEqual('canary', self.render.env['MaintenanceBarrier__Mode'])
@@ -176,6 +192,7 @@ class PopulatedBarrierTests(unittest.TestCase):
         barrier.enter_canary_window(
             self.ledger, self.render, self.db.exec_sql, self.contract, self.manifest,
             deploy_id='dep-new123', canary_duration_seconds=300, now=self.now + timedelta(minutes=12),
+            smoke_factory=smoke,
         )
         with self.assertRaises(ValueError):
             barrier.release_barrier(
@@ -202,16 +219,16 @@ class PopulatedBarrierTests(unittest.TestCase):
         self.assertEqual('dep-rel123', released['deploy_id'])
         self.assertTrue(released['post_release_edge_verified'])
         self.assertNotIn('MaintenanceBarrier__Mode', self.render.env)
-        self.assertEqual(1, len(self.render.deploy_calls))
-        self.assertEqual('release', self.render.deploy_calls[0][0])
+        self.assertEqual('release', self.render.deploy_calls[-1][0])
 
     def test_db_locked_first_on_render_outage_and_h2_guards_fail_closed(self):
-        # H1: Render API failure still leaves DB locked
+        # H1/F-13: Render API failure still leaves DB locked and persists containment_failed
         self.render.fail_suspend = True
-        with self.assertRaises(ValueError):
+        with self.assertRaises(barrier.ContainmentError):
             barrier.engage_barrier(self.ledger, self.render, self.db.exec_sql, self.contract, self.manifest, now=self.now)
         self.assertFalse(self.db.runtime_can_login)
         self.assertFalse(self.db.runtime_has_connect)
+        self.assertEqual('containment_failed', self.ledger.read('barrier')['state'])
         self.render.fail_suspend = False
 
         # H2: prepared_xacts and unexpected_login_connectors fail closed
@@ -221,15 +238,16 @@ class PopulatedBarrierTests(unittest.TestCase):
                 barrier.engage_barrier(self.ledger, self.render, self.db.exec_sql, self.contract, self.manifest, now=self.now)
             setattr(self.db, attr, 0)
 
-        # H1: enter_canary_window re-locks DB if Render resume fails
+        # H1/F-13: enter_canary_window keeps DB locked and records containment_failed if Render suspend fails
         barrier.engage_barrier(self.ledger, self.render, self.db.exec_sql, self.contract, self.manifest, now=self.now)
         self.render.fail_suspend = True
-        with self.assertRaises(ValueError):
+        with self.assertRaises(barrier.ContainmentError):
             barrier.enter_canary_window(
                 self.ledger, self.render, self.db.exec_sql, self.contract, self.manifest,
-                deploy_id='dep-new123', now=self.now,
+                deploy_id='dep-new123', now=self.now, smoke_factory=make_rehearsal_smoke(self.render),
             )
         self.assertFalse(self.db.runtime_can_login)
+        self.assertEqual('containment_failed', self.ledger.read('barrier')['state'])
 
 
 if __name__ == '__main__':

@@ -1,12 +1,24 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { UserSession } from "./types";
-import { apiClient, clearCachedCsrf, fetchCsrfToken, setOnUnauthorizedCallback } from "./api-client";
+import { advanceAuthSessionEpoch, setOnUnauthorizedCallback } from "./api-client";
+import {
+  LOGOUT_PENDING_RESTORE_WARNING,
+  performExplicitLogin,
+  performFailClosedLogout,
+  performInitialSessionCheck,
+  readLogoutPending,
+  subscribeCrossTabAuth,
+} from "./auth-session-storage";
 
-interface AuthContextValue {
+export interface AuthContextValue {
   session: UserSession | null;
   isLoading: boolean;
+  logoutPending?: boolean;
+  logoutWarning?: string | null;
+  isRetryingLogout?: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  retryLogout?: () => Promise<void>;
   isSupervisor: boolean;
   isTechnician: boolean;
   isRequester: boolean;
@@ -15,28 +27,38 @@ interface AuthContextValue {
   isAuthenticated: boolean;
 }
 
-interface MeResponse {
-  id: string;
-  roles: string[];
-}
-
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<UserSession | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [logoutPending, setLogoutPending] = useState<boolean>(() => readLogoutPending());
+  const [logoutWarning, setLogoutWarning] = useState<string | null>(() =>
+    readLogoutPending() ? LOGOUT_PENDING_RESTORE_WARNING : null
+  );
+  const [isRetryingLogout, setIsRetryingLogout] = useState<boolean>(false);
 
   const checkSession = useCallback(async () => {
     try {
-      const res = await apiClient<MeResponse>("/api/v1/auth/me");
-      setSession(prev => ({
-        id: res.data.id,
-        roles: res.data.roles,
-        username: prev?.username,
-      }));
-      await fetchCsrfToken();
-    } catch {
-      setSession(null);
+      await performInitialSessionCheck({
+        onLogoutPendingBlocked: (warning) => {
+          setSession(null);
+          setLogoutPending(true);
+          setLogoutWarning(warning);
+        },
+        onAuthenticated: (me) => {
+          setLogoutPending(false);
+          setLogoutWarning(null);
+          setSession((prev) => ({
+            id: me.id,
+            roles: me.roles,
+            username: prev?.username,
+          }));
+        },
+        onUnauthenticated: () => {
+          setSession(null);
+        },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -44,49 +66,73 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     setOnUnauthorizedCallback(() => {
+      advanceAuthSessionEpoch({ abortInFlight: true });
       setSession(null);
-      clearCachedCsrf();
     });
-    checkSession();
+
+    const unsubscribeCrossTab = subscribeCrossTabAuth({
+      onRemoteLogout: (pending) => {
+        advanceAuthSessionEpoch({ abortInFlight: true });
+        setSession(null);
+        setIsLoading(false);
+        if (pending) {
+          setLogoutPending(true);
+          setLogoutWarning(LOGOUT_PENDING_RESTORE_WARNING);
+        }
+      },
+      onRemoteLogoutConfirmed: () => {
+        setLogoutPending(false);
+        setLogoutWarning(null);
+      },
+    });
+
+    void checkSession();
+
+    return () => {
+      setOnUnauthorizedCallback(null);
+      unsubscribeCrossTab();
+    };
   }, [checkSession]);
 
-  const login = async (username: string, password: string) => {
+  const login = useCallback(async (username: string, password: string) => {
     setIsLoading(true);
     try {
-      // Step 1: POST /api/v1/auth/login with cookies
-      await apiClient<{ expiresAt: string }>("/api/v1/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ username, password, useCookies: true }),
-        skipCsrf: true, // Login endpoint initializes session cookie
-      });
-
-      // Step 2: Retrieve anti-forgery token with new session cookie
-      await fetchCsrfToken();
-
-      // Step 3: Fetch current authenticated identity
-      const meRes = await apiClient<MeResponse>("/api/v1/auth/me");
-      setSession({
-        id: meRes.data.id,
-        roles: meRes.data.roles,
-        username,
+      await performExplicitLogin(username, password, {
+        onLogoutPendingCleared: () => {
+          setLogoutPending(false);
+          setLogoutWarning(null);
+        },
+        onAuthenticated: (nextSession) => {
+          setSession(nextSession);
+        },
       });
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  const logout = async () => {
-    setIsLoading(true);
+  const logout = useCallback(async () => {
+    setIsRetryingLogout(true);
     try {
-      await apiClient("/api/v1/auth/logout", {
-        method: "POST",
+      await performFailClosedLogout({
+        onImmediateLocalSignOut: () => {
+          setSession(null);
+          setIsLoading(false);
+          setLogoutPending(true);
+        },
+        onRevocationConfirmed: () => {
+          setLogoutPending(false);
+          setLogoutWarning(null);
+        },
+        onRevocationUnconfirmed: (warning) => {
+          setLogoutPending(true);
+          setLogoutWarning(warning);
+        },
       });
-      setSession(null);
-      clearCachedCsrf();
     } finally {
-      setIsLoading(false);
+      setIsRetryingLogout(false);
     }
-  };
+  }, []);
 
   const isSupervisor = Boolean(session?.roles?.includes("Supervisor"));
   const isTechnician = Boolean(session?.roles?.includes("Technician"));
@@ -100,8 +146,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         session,
         isLoading,
+        logoutPending,
+        logoutWarning,
+        isRetryingLogout,
         login,
         logout,
+        retryLogout: logout,
         isSupervisor,
         isTechnician,
         isRequester,

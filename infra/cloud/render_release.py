@@ -1,8 +1,10 @@
 """Deploy exactly one staging service using the authenticated Render API."""
+import hashlib
 import http.cookiejar
 import json
 import os
 import re
+import secrets
 import time
 import urllib.error
 import urllib.parse
@@ -15,6 +17,76 @@ POPULATED_NAME = 'goldtech-service-portal'
 SERVICE_ID = r'srv-[a-z0-9]+'
 DEPLOY_ID = r'dep-[a-z0-9]+'
 ACTIVE = {'created', 'queued', 'build_in_progress', 'pre_deploy_in_progress', 'update_in_progress'}
+STRICT_CSP = (
+    "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; "
+    "img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; "
+    "font-src 'self'; form-action 'self'"
+)
+REQUIRED_PERMISSIONS_TOKENS = ('camera=()', 'microphone=()', 'geolocation=()')
+
+
+def _parse_csp(header_value):
+    if not isinstance(header_value, str) or not header_value.strip():
+        return None
+    directives = {}
+    for raw in header_value.split(';'):
+        part = raw.strip()
+        if not part:
+            continue
+        pieces = part.split(None, 1)
+        if len(pieces) != 2:
+            return None
+        name = pieces[0].casefold()
+        value = ' '.join(pieces[1].split())
+        if name in directives or not value:
+            return None
+        directives[name] = value
+    return directives or None
+
+
+STRICT_CSP_DIRECTIVES = _parse_csp(STRICT_CSP)
+LEGACY_MINIMAL_CSP_DIRECTIVES = {'frame-ancestors': "'none'"}
+
+
+def validate_ingress_headers(headers, *, require_strict_csp=False, suffix=''):
+    """Validate Render HTTPS security headers, supporting strict F-19 CSP + Permissions-Policy."""
+    if not headers.get('Strict-Transport-Security'):
+        raise ValueError(f'Render HTTPS response lacks HSTS{suffix}')
+    expected = {
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Cache-Control': 'no-store',
+    }
+    if any(headers.get(name) != value for name, value in expected.items()):
+        raise ValueError(f'Render security headers differ from the reviewed ingress policy{suffix}')
+    parsed_csp = _parse_csp(headers.get('Content-Security-Policy'))
+    csp_ok = parsed_csp == STRICT_CSP_DIRECTIVES or (
+        not require_strict_csp and parsed_csp == LEGACY_MINIMAL_CSP_DIRECTIVES
+    )
+    if not csp_ok or parsed_csp.get('frame-ancestors') != "'none'":
+        raise ValueError(f'Render security headers differ from the reviewed ingress policy{suffix}')
+    permissions = headers.get('Permissions-Policy')
+    if require_strict_csp or permissions is not None:
+        if not isinstance(permissions, str):
+            raise ValueError(f'Render security headers differ from the reviewed ingress policy{suffix}')
+        tokens = {item.strip().casefold() for item in permissions.split(',') if item.strip()}
+        if not all(token in tokens for token in REQUIRED_PERMISSIONS_TOKENS):
+            raise ValueError(f'Render security headers differ from the reviewed ingress policy{suffix}')
+
+
+def settings_digest(settings):
+    if not isinstance(settings, dict) or any(
+        not isinstance(k, str) or not isinstance(v, str) for k, v in settings.items()
+    ):
+        raise ValueError('Invalid Render environment settings')
+    raw = json.dumps(settings, sort_keys=True, separators=(',', ':')).encode('utf-8')
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _barrier_commitment(settings):
+    mode = settings.get('MaintenanceBarrier__Mode')
+    expires = settings.get('MaintenanceBarrier__ExpiresAt')
+    return mode, (expires if mode == 'canary' else None)
 
 
 def validate_service(service, workspace, service_id=None, *, expected_name=NAME):
@@ -105,31 +177,96 @@ class Render:
             'Ai__Enabled': 'false', 'Ai__AllowExternalSynthetic': 'false', 'Ai__SyntheticDataOnly': 'false',
         }
 
-    def deploy(self, service, image, settings, ledger, phase):
-        path = f'/services/{service}'
+    def _validate_pending_commitment(self, pending, service, image, phase, settings):
+        env_hash = settings_digest(settings)
+        barrier_mode, canary_expires_at = _barrier_commitment(settings)
+        if pending.get('service_id') != service or pending.get('image') != image:
+            raise ValueError('Render operation is bound to another release')
+        if 'phase' in pending and pending['phase'] != phase:
+            raise ValueError('Render operation phase mismatch')
+        if 'barrier_mode' in pending and pending['barrier_mode'] != barrier_mode:
+            raise ValueError('Render operation barrier mode mismatch')
+        if 'canary_expires_at' in pending and pending['canary_expires_at'] != canary_expires_at:
+            raise ValueError('Render operation canary_expires_at mismatch')
+        if 'env_sha256' in pending and pending['env_sha256'] != env_hash:
+            raise ValueError('Render operation environment drift against persisted commitment')
+
+    def check_deploy_preconditions(self, service, image, settings, ledger, phase):
+        """Read-only reconciliation before mutating DB or Render on a potential retry."""
         phase_name = phase + '-operation'
         try:
             pending = ledger.read(phase_name)
         except FileNotFoundError:
+            return None
+        self._validate_pending_commitment(pending, service, image, phase, settings)
+        if self.environment(service) != settings:
+            if pending.get('requested') or pending.get('deploy_id'):
+                raise ValueError('Render environment drift after a deployment request')
+        if 'deploy_id' in pending:
+            if not re.fullmatch(DEPLOY_ID, pending['deploy_id']):
+                raise ValueError('Invalid recorded Render deployment ID')
+        else:
+            new = [d for d in self.current(service) if d['id'] not in pending['previous_ids']]
+            if len(new) > 1:
+                raise ValueError('Concurrent Render deployments require reconciliation')
+            if not new and pending.get('requested'):
+                raise ValueError('Prior Render deploy request has an unknown outcome')
+            if new and not pending.get('requested'):
+                raise ValueError('Concurrent Render deployments require reconciliation')
+            if new and (new[0].get('image') or {}).get('ref') not in (None, image):
+                raise ValueError('Concurrent Render deployments require reconciliation')
+        return pending
+
+    def _patch_service_image(self, service, service_state, image):
+        image_patch = {'imagePath': image}
+        cred_id = (service_state.get('registryCredential') or {}).get('id')
+        if cred_id:
+            image_patch['registryCredentialId'] = cred_id
+        self.api(f'/services/{service}', {'image': image_patch}, method='PATCH')
+        refreshed, _ = self.service(service)
+        if refreshed.get('imagePath') != image:
+            raise ValueError('Render service image update did not match target image')
+        return refreshed
+
+    def deploy(self, service, image, settings, ledger, phase):
+        path = f'/services/{service}'
+        phase_name = phase + '-operation'
+        env_hash = settings_digest(settings)
+        barrier_mode, canary_expires_at = _barrier_commitment(settings)
+        try:
+            pending = ledger.read(phase_name)
+        except FileNotFoundError:
             before = self.current(service)
-            pending = dict(service_id=service, image=image, previous_ids=[d['id'] for d in before])
+            pending = {
+                'service_id': service,
+                'image': image,
+                'phase': phase,
+                'env_sha256': env_hash,
+                'barrier_mode': barrier_mode,
+                'canary_expires_at': canary_expires_at,
+                'operation_id': secrets.token_hex(16),
+                'previous_ids': [d['id'] for d in before],
+            }
             ledger.write(phase_name, pending)
-        if pending['service_id'] != service or pending['image'] != image:
-            raise ValueError('Render operation is bound to another release')
+        self._validate_pending_commitment(pending, service, image, phase, settings)
         if self.environment(service) != settings:
             if pending.get('requested') or pending.get('deploy_id'):
                 raise ValueError('Render environment drift after a deployment request')
             # An initial image-backed service can attempt startup before configuration. It has no DB secret.
             until = time.monotonic() + 300
-            while any(d['status'] in ACTIVE for d in self.current(service)):
+            while True:
+                deploys_now = self.current(service)
+                if any(d['id'] not in pending['previous_ids'] for d in deploys_now):
+                    raise ValueError('Concurrent Render deployments require reconciliation')
+                if not any(d['status'] in ACTIVE for d in deploys_now):
+                    break
                 if time.monotonic() >= until:
                     raise ValueError('A previous Render deploy did not settle')
                 time.sleep(5)
-            pending['previous_ids'] = [d['id'] for d in self.current(service)]
-            ledger.write(phase_name, pending)
             self.api(path + '/env-vars', [dict(key=k, value=v) for k, v in settings.items()], method='PUT')
             if self.environment(service) != settings:
                 raise ValueError('Render runtime environment does not match')
+
         def new_deploys():
             new = [d for d in self.current(service) if d['id'] not in pending['previous_ids']]
             if len(new) > 1:
@@ -143,15 +280,25 @@ class Render:
             new = new_deploys()
             if not new and pending.get('requested'):
                 raise ValueError('Prior Render deploy request has an unknown outcome')
+            if new and not pending.get('requested'):
+                raise ValueError('Concurrent Render deployments require reconciliation')
+            if new and (new[0].get('image') or {}).get('ref') not in (None, image):
+                raise ValueError('Concurrent Render deployments require reconciliation')
         service_state, _ = self.service(service)
         if service_state['suspended'] == 'suspended':
             if service_state.get('imagePath') != image:
-                raise ValueError('Suspended Render service points to another image')
+                if pending.get('requested') or pending.get('deploy_id'):
+                    raise ValueError('Suspended Render service points to another image')
+                service_state = self._patch_service_image(service, service_state, image)
             self.set_suspended(service, False)
             if 'deploy_id' not in pending:
                 new = new_deploys()
+                if new and not pending.get('requested'):
+                    raise ValueError('Concurrent Render deployments require reconciliation')
         if 'deploy_id' not in pending:
             if not new:
+                if self.environment(service) != settings:
+                    raise ValueError('Render environment drift before deployment request')
                 pending['requested'] = True
                 ledger.write(phase_name, pending)
                 new = [self.api(path + '/deploys', {'imageUrl': image})]
@@ -212,34 +359,30 @@ class Smoke:
             raw = response.read(1024 * 1024)
             return response.headers, json.loads(raw) if raw and 'json' in response.headers.get('Content-Type', '') else None
 
-    def ready(self):
+    def ready(self, *, expected_status=None):
         self.call('/health/live', {200})
-        self.call('/health/ready', {200})
+        _, body = self.call('/health/ready', {200})
+        if expected_status is not None:
+            if not isinstance(body, dict) or body.get('status') != expected_status:
+                raise ValueError(
+                    f'Render /health/ready returned unexpected status (expected {expected_status})'
+                )
 
-    def wait_ready(self):
+    def wait_ready(self, *, expected_status=None):
         deadline = time.monotonic() + 180
         while True:
             try:
-                self.ready()
+                self.ready(expected_status=expected_status)
                 return
             except (ValueError, OSError):
                 if time.monotonic() >= deadline:
                     raise ValueError('Render edge readiness timed out') from None
                 time.sleep(4)
 
-    def edge(self):
+    def edge(self, *, require_strict_csp=False):
         self.wait_ready()
         headers, _ = self.call('/', {200})
-        if not headers.get('Strict-Transport-Security'):
-            raise ValueError('Render HTTPS response lacks HSTS')
-        expected = {
-            'X-Content-Type-Options': 'nosniff',
-            'Referrer-Policy': 'no-referrer',
-            'Cache-Control': 'no-store',
-            'Content-Security-Policy': "frame-ancestors 'none'",
-        }
-        if any(headers.get(name) != value for name, value in expected.items()):
-            raise ValueError('Render security headers differ from the reviewed ingress policy')
+        validate_ingress_headers(headers, require_strict_csp=require_strict_csp)
         self.call('/openapi/v1.json', {404})
         problem_headers, problem = self.call('/api/v1/auth/login', {400}, payload={'username': '', 'password': ''})
         if (problem_headers.get('Content-Type', '').split(';', 1)[0] != 'application/problem+json'

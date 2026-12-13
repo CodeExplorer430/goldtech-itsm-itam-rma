@@ -23,6 +23,45 @@ AUDIT_TABLES = (
     'Events', 'SecurityEvents', 'Diagnoses', 'DraftOrigins',
     'AssetHistory', 'AssetInspections', 'ComponentChanges', 'ProductServiceEvents',
 )
+# Authoritative privilege matrix from docs/security/staging-runtime-grants.md & StagingRuntimeGrants.cs
+# (table_name, select, insert, update, delete) — TRUNCATE, REFERENCES, TRIGGER always forbidden.
+RUNTIME_PRIVILEGE_MATRIX = (
+    ('__EFMigrationsHistory', True, False, False, False),
+    ('AspNetRoles', True, False, False, False),
+    ('AspNetUserRoles', True, False, False, False),
+    ('AspNetUsers', True, False, True, False),
+    ('Sessions', True, True, False, True),
+    ('Commands', True, True, False, True),
+    ('Tickets', True, True, True, False),
+    ('InternalAssets', True, True, True, False),
+    ('ComponentInstallations', True, True, True, False),
+    ('ProductServiceCases', True, True, True, False),
+    ('RmaRecords', True, True, True, False),
+    ('Events', True, True, False, False),
+    ('SecurityEvents', True, True, False, False),
+    ('Diagnoses', True, True, False, False),
+    ('DraftOrigins', True, True, False, False),
+    ('AssetHistory', True, True, False, False),
+    ('AssetInspections', True, True, False, False),
+    ('ComponentChanges', True, True, False, False),
+    ('ProductServiceEvents', True, True, False, False),
+    ('AssetComponents', True, True, False, False),
+    ('CustomerProducts', True, True, False, False),
+)
+REQUIRED_ACL_CHECKS = frozenset({
+    'database_owner_ok',
+    'objects_owned_by_owner',
+    'runtime_attributes_ok',
+    'runtime_not_privileged_member',
+    'public_schema_hardened',
+    'migrations_history_readonly',
+    'audit_tables_append_only',
+    'table_privilege_matrix_ok',
+    'sequence_privileges_ok',
+    'default_acl_clean',
+    'public_privileges_revoked',
+    'operations_schema_hardened',
+})
 NEON_SYSTEM_ROLES = frozenset({'neon_superuser', 'cloud_admin', 'neon_service', 'web_access', 'neon_monitoring'})
 _IDENT = r'(?:"[A-Za-z_][A-Za-z0-9_]*"|[A-Za-z_][A-Za-z0-9_]*)'
 _RESTRICT_RE = re.compile(r'^\\(?:un)?restrict [A-Za-z0-9]+$')
@@ -169,10 +208,15 @@ def _container_sql(container_id, query, *, user='postgres', database=DATABASE, a
 
 
 def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True):
-    """Verify database/object ownership, least-privilege role flags, memberships, and ACLs."""
+    """Verify database/object ownership, least-privilege role flags, memberships, and full ACL matrix."""
     audit_values = ','.join(f"('{table}')" for table in AUDIT_TABLES)
-    login_check = "AND r.rolcanlogin" if require_login else ""
-    connect_check = f"AND has_database_privilege('{RUNTIME}', '{DATABASE}', 'CONNECT')" if require_connect else ""
+    matrix_values = ','.join(
+        f"('{name}', {str(sel).lower()}, {str(ins).lower()}, {str(upd).lower()}, {str(del_).lower()})"
+        for name, sel, ins, upd, del_ in RUNTIME_PRIVILEGE_MATRIX
+    )
+    seq_values = ','.join(f"'{seq}'" for seq in REQUIRED_SEQUENCES)
+    login_check = 'AND r.rolcanlogin' if require_login else ''
+    connect_check = f"AND has_database_privilege('{RUNTIME}', '{DATABASE}', 'CONNECT')" if require_connect else ''
     query = f"""
         SELECT json_build_object(
             'database_owner_ok', (
@@ -203,37 +247,104 @@ def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True)
                 NOT has_schema_privilege('public', 'public', 'CREATE')
                 AND NOT has_schema_privilege('{RUNTIME}', 'public', 'CREATE')
                 AND has_schema_privilege('{RUNTIME}', 'public', 'USAGE')
+                AND NOT has_database_privilege('public', '{DATABASE}', 'CONNECT')
+                AND NOT has_database_privilege('public', '{DATABASE}', 'TEMPORARY')
                 AND NOT has_database_privilege('{RUNTIME}', '{DATABASE}', 'CREATE')
+                AND NOT has_database_privilege('{RUNTIME}', '{DATABASE}', 'TEMPORARY')
                 {connect_check}
             ),
             'migrations_history_readonly', (
                 has_table_privilege('{RUNTIME}', 'public."__EFMigrationsHistory"', 'SELECT')
                 AND NOT has_table_privilege('{RUNTIME}', 'public."__EFMigrationsHistory"',
-                                            'INSERT,UPDATE,DELETE,TRUNCATE')
+                                            'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
             ),
             'audit_tables_append_only', NOT EXISTS (
                 SELECT 1 FROM (VALUES {audit_values}) AS audit(name)
                 WHERE NOT has_table_privilege('{RUNTIME}', format('public.%I', name), 'SELECT')
                    OR NOT has_table_privilege('{RUNTIME}', format('public.%I', name), 'INSERT')
-                   OR has_table_privilege('{RUNTIME}', format('public.%I', name), 'UPDATE,DELETE,TRUNCATE')
+                   OR has_table_privilege('{RUNTIME}', format('public.%I', name),
+                                          'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+            ),
+            'table_privilege_matrix_ok', (
+                NOT EXISTS (
+                    SELECT 1 FROM (VALUES {matrix_values}) AS m(name, sel, ins, upd, del)
+                    WHERE to_regclass(format('public.%I', m.name)) IS NULL
+                       OR has_table_privilege('{RUNTIME}', format('public.%I', m.name), 'SELECT') IS DISTINCT FROM m.sel
+                       OR has_table_privilege('{RUNTIME}', format('public.%I', m.name), 'INSERT') IS DISTINCT FROM m.ins
+                       OR has_table_privilege('{RUNTIME}', format('public.%I', m.name), 'UPDATE') IS DISTINCT FROM m.upd
+                       OR has_table_privilege('{RUNTIME}', format('public.%I', m.name), 'DELETE') IS DISTINCT FROM m.del
+                       OR has_table_privilege('{RUNTIME}', format('public.%I', m.name), 'TRUNCATE,REFERENCES,TRIGGER')
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+                      AND c.relname NOT IN (SELECT name FROM (VALUES {matrix_values}) AS m(name, sel, ins, upd, del))
+                      AND CASE WHEN c.relkind IN ('r', 'p')
+                               THEN has_table_privilege('{RUNTIME}', c.oid,
+                                                        'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                               ELSE false END
+                )
+            ),
+            'sequence_privileges_ok', (
+                NOT EXISTS (
+                    SELECT 1 FROM unnest(ARRAY[{seq_values}]) AS seq(name)
+                    WHERE to_regclass(format('public.%I', seq.name)) IS NULL
+                       OR NOT has_sequence_privilege('{RUNTIME}', format('public.%I', seq.name), 'USAGE')
+                       OR has_sequence_privilege('{RUNTIME}', format('public.%I', seq.name), 'SELECT,UPDATE')
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relkind = 'S'
+                      AND c.relname NOT IN ({seq_values})
+                      AND CASE WHEN c.relkind = 'S'
+                               THEN has_sequence_privilege('{RUNTIME}', c.oid, 'USAGE,SELECT,UPDATE')
+                               ELSE false END
+                )
+            ),
+            'default_acl_clean', NOT EXISTS (
+                SELECT 1 FROM pg_default_acl d
+                CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+                WHERE a.grantee = 0 OR a.grantee = '{RUNTIME}'::regrole
+            ),
+            'public_privileges_revoked', (
+                NOT EXISTS (
+                    SELECT 1 FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname IN ('public', 'goldtech_operations') AND c.relkind IN ('r', 'p')
+                      AND CASE WHEN c.relkind IN ('r', 'p')
+                               THEN has_table_privilege('public', c.oid,
+                                                        'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                               ELSE false END
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname IN ('public', 'goldtech_operations') AND c.relkind = 'S'
+                      AND CASE WHEN c.relkind = 'S'
+                               THEN has_sequence_privilege('public', c.oid, 'USAGE,SELECT,UPDATE')
+                               ELSE false END
+                )
             ),
             'operations_schema_hardened', (
-                to_regnamespace('goldtech_operations') IS NULL
-                OR (
-                    NOT has_schema_privilege('{RUNTIME}', 'goldtech_operations', 'CREATE')
-                    AND (
-                        to_regclass('goldtech_operations.seed_target') IS NULL
-                        OR (
-                            has_table_privilege('{RUNTIME}', 'goldtech_operations.seed_target', 'SELECT')
-                            AND NOT has_table_privilege('{RUNTIME}', 'goldtech_operations.seed_target',
-                                                        'INSERT,UPDATE,DELETE,TRUNCATE')
-                        )
-                    )
-                )
+                to_regnamespace('goldtech_operations') IS NOT NULL
+                AND to_regclass('goldtech_operations.seed_target') IS NOT NULL
+                AND NOT has_schema_privilege('public', 'goldtech_operations', 'USAGE,CREATE')
+                AND NOT has_schema_privilege('{RUNTIME}', 'goldtech_operations', 'CREATE')
+                AND CASE WHEN to_regclass('goldtech_operations.seed_target') IS NOT NULL THEN (
+                    length(trim(coalesce((xpath('/table/row/marker/text()', query_to_xml(
+                        'SELECT marker FROM goldtech_operations.seed_target WHERE singleton', false, false, ''
+                    )))[1]::text, ''))) > 0
+                    AND NOT has_table_privilege('{RUNTIME}', 'goldtech_operations.seed_target',
+                                                'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                ) ELSE false END
             )
         )::text;
     """
     checks = json.loads(exec_sql(query))
+    if not isinstance(checks, dict) or not REQUIRED_ACL_CHECKS <= set(checks):
+        raise ValueError('Role/ACL verification payload is incomplete')
     failed = [name for name, ok in checks.items() if ok is not True]
     if failed:
         raise ValueError('Role/ACL verification failed: ' + ', '.join(sorted(failed)))
@@ -246,7 +357,9 @@ def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True)
                    has_table_privilege('{RUNTIME}', c.oid, 'INSERT') AS can_insert,
                    has_table_privilege('{RUNTIME}', c.oid, 'UPDATE') AS can_update,
                    has_table_privilege('{RUNTIME}', c.oid, 'DELETE') AS can_delete,
-                   has_table_privilege('{RUNTIME}', c.oid, 'TRUNCATE') AS can_truncate
+                   has_table_privilege('{RUNTIME}', c.oid, 'TRUNCATE') AS can_truncate,
+                   has_table_privilege('{RUNTIME}', c.oid, 'REFERENCES') AS can_references,
+                   has_table_privilege('{RUNTIME}', c.oid, 'TRIGGER') AS can_trigger
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
@@ -266,11 +379,14 @@ def verify_preservation(before, exec_sql, expected_before, expected_after, *,
 
 
 def verify_canary_preservation(before_canary, exec_sql, expected_after, canary_ticket_ids, *,
-                               require_login=True, require_connect=True):
+                               require_login=True, require_connect=True,
+                               canary_accounts=None, allowed_canary_operations=None):
     return snapshot_mod.verify_canary_preservation(
         before_canary, exec_sql, expected_after, canary_ticket_ids,
         verify_acls_fn=verify_roles_and_acls,
         require_login=require_login, require_connect=require_connect,
+        canary_accounts=canary_accounts,
+        allowed_canary_operations=allowed_canary_operations,
     )
 
 

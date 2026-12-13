@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 
+export function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Progressive reveal observer for landing sections.
  * Content remains visible by default if IntersectionObserver is absent or reduced motion is preferred.
@@ -13,11 +24,7 @@ export function useReveal<T extends HTMLElement = HTMLDivElement>() {
     if (!el || typeof IntersectionObserver === "undefined") {
       return;
     }
-    const reduced =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
+    if (prefersReducedMotion()) {
       return;
     }
 

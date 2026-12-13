@@ -10,6 +10,7 @@ import {
   Smartphone,
   type LucideIcon,
 } from "lucide-react";
+import { tryResolvePortalUrl } from "../lib/portalUrl";
 import type { ReleaseArtifact } from "../types/release";
 import { CarouselDownloadSlide, type DownloadSlideConfig } from "./CarouselDownloadSlide";
 
@@ -167,6 +168,10 @@ export function ApplicationCarousel({
   };
 
   const isWebActive = activeIndex === 0;
+  const safePortalUrl = tryResolvePortalUrl(portalUrl, {
+    isDev: import.meta.env.DEV,
+    approvedOriginsRaw: import.meta.env.VITE_APPROVED_PORTAL_ORIGINS,
+  });
 
   return (
     <div
@@ -326,14 +331,26 @@ export function ApplicationCarousel({
               </div>
 
               <div className="mt-6 pt-2">
-                <a
-                  href={portalUrl}
-                  tabIndex={isWebActive ? undefined : -1}
-                  className="landing-primary-action inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-strong px-5 text-sm font-semibold text-on-brand hover:bg-brand-hover"
-                >
-                  Open Web Portal
-                  <ExternalLink className="size-4" aria-hidden="true" />
-                </a>
+                {safePortalUrl ? (
+                  <a
+                    href={safePortalUrl}
+                    tabIndex={isWebActive ? undefined : -1}
+                    className="landing-primary-action inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-strong px-5 text-sm font-semibold text-on-brand hover:bg-brand-hover"
+                  >
+                    Open Web Portal
+                    <ExternalLink className="size-4" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    tabIndex={isWebActive ? undefined : -1}
+                    className="inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-line bg-surface px-5 text-sm font-semibold text-ink-muted opacity-70"
+                  >
+                    Web Portal Unavailable
+                  </button>
+                )}
               </div>
             </div>
           </article>
