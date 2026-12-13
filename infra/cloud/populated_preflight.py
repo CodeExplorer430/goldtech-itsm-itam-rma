@@ -38,8 +38,25 @@ REHEARSAL_CHECKS = (
 )
 
 
+NON_RUNTIME_DOC_PATTERNS = (
+    re.compile(r'^README\.md$'),
+    re.compile(r'^CHANGELOG\.md$'),
+    re.compile(r'^docs/security/audit-[0-9]{4}-[0-9]{2}-[0-9]{2}\.md$'),
+    re.compile(r'^docs/security/remediation-[0-9]{4}-[0-9]{2}-[0-9]{2}\.md$'),
+    re.compile(r'^docs/security/post-remediation-audit\.md$'),
+    re.compile(r'^docs/operations/[a-z0-9][a-z0-9._-]*\.md$'),
+    re.compile(r'^specs/[0-9]{3}-[a-z0-9-]+/[a-z0-9._-]+\.md$'),
+)
+
+
 def _matches(value, pattern):
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def _is_non_runtime_doc(path):
+    if not isinstance(path, str) or not path or '..' in path.split('/'):
+        return False
+    return any(pattern.fullmatch(path) for pattern in NON_RUNTIME_DOC_PATTERNS)
 
 
 def validate_manifest(manifest):
@@ -98,28 +115,39 @@ def release_lines(manifest, commitment):
     ]
 
 
-def validate_release_approval(comment, manifest, commitment, comments, comments_complete):
-    if validate_manifest(manifest) != commitment:
-        raise ValueError('Release commitment does not match the private manifest')
-    if (not isinstance(comment, dict) or comment.get('issue_url') != ISSUE
-            or (comment.get('user') or {}).get('login') != OWNER
+def validate_owner_issue_approval(comment, expected_lines, comments, comments_complete, *,
+                                  issue_url=ISSUE, owner=OWNER, label='release'):
+    """Validate an unedited, exact-body owner attestation with full-pagination revocation checks."""
+    if (not isinstance(comment, dict) or comment.get('issue_url') != issue_url
+            or not isinstance(comment.get('user'), dict)
+            or comment['user'].get('login') != owner
             or comment.get('author_association') != 'OWNER'
             or type(comment.get('id')) is not int or comment['id'] < 1
             or not isinstance(comment.get('body'), str)
-            or comment['body'].strip() != '\n'.join(release_lines(manifest, commitment))
+            or comment['body'].strip() != '\n'.join(expected_lines)
             or not isinstance(comments, list) or comments_complete is not True):
-        raise ValueError('Require the owner release attestation for this exact bundle')
+        raise ValueError(f'Require the owner {label} attestation for this exact bundle')
     created = _instant(comment.get('created_at'))
     if _instant(comment.get('updated_at')) != created:
-        raise ValueError('An edited release approval must be replaced')
+        raise ValueError(f'An edited {label} approval must be replaced')
     for item in comments:
-        if (not isinstance(item, dict) or type(item.get('id')) is not int
-                or not isinstance((item.get('user') or {}).get('login'), str)):
+        if (not isinstance(item, dict) or type(item.get('id')) is not int or item['id'] < 1
+                or not isinstance(item.get('user'), dict)
+                or not isinstance(item['user'].get('login'), str) or not item['user']['login']):
             raise ValueError('Invalid approval comment inventory')
         at, updated = _instant(item.get('created_at')), _instant(item.get('updated_at'))
-        if ((item['user']['login'] == OWNER and item['id'] != comment['id'])
+        if (item['user']['login'] == owner and item['id'] != comment['id']
                 and (at > created or (at == created and item['id'] > comment['id']) or updated > created)):
-            raise ValueError('A later owner comment requires renewed release approval')
+            raise ValueError(f'A later owner comment requires renewed {label} approval')
+
+
+def validate_release_approval(comment, manifest, commitment, comments, comments_complete):
+    if validate_manifest(manifest) != commitment:
+        raise ValueError('Release commitment does not match the private manifest')
+    validate_owner_issue_approval(
+        comment, release_lines(manifest, commitment), comments, comments_complete,
+        issue_url=ISSUE, owner=OWNER, label='release',
+    )
 
 
 def _instant(value):
@@ -269,15 +297,23 @@ def validate_runtime_connection(connection, expected_host, expected_database):
 def verify_reviewed_source(root, reviewed_head, merge_commit, source_sha):
     if any(not _matches(value, r'[0-9a-f]{40}') for value in (reviewed_head, merge_commit, source_sha)):
         raise ValueError('Require exact reviewed and release revisions')
-    checks = [
-        ['merge-base', '--is-ancestor', merge_commit, source_sha],
-        ['diff', '--quiet', reviewed_head, source_sha, '--',
-         'src/Goldtech.Api', ':(exclude)src/Goldtech.Api/Ai', 'docs/api/openapi-v1.json'],
-    ]
-    for args in checks:
-        result = subprocess.run(['git', '-C', str(root), *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if result.returncode:
-            raise ValueError('Current source does not contain the exact reviewed backend')
+    try:
+        ancestor = subprocess.run(
+            ['git', '-C', str(root), 'merge-base', '--is-ancestor', merge_commit, source_sha],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
+        )
+        if ancestor.returncode:
+            raise ValueError('Current source does not descend from the reviewed merge commit')
+        diff = subprocess.run(
+            ['git', '-C', str(root), 'diff', '--name-only', '-z', reviewed_head, source_sha],
+            capture_output=True, timeout=30, check=True,
+        )
+    except (subprocess.SubprocessError, OSError):
+        raise ValueError('Current source does not contain the exact reviewed backend') from None
+    changed = [entry.decode('utf-8', errors='strict') for entry in diff.stdout.split(b'\x00') if entry]
+    disallowed = [path for path in changed if not _is_non_runtime_doc(path)]
+    if disallowed:
+        raise ValueError('Current source modifies release-affecting files outside the reviewed revision')
 
 
 def validate_neon_target(manifest, project, branch, database, endpoints):

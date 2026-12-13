@@ -302,7 +302,8 @@ class PopulatedStateMachineFaultTests(unittest.TestCase):
                 )
                 self.assertTrue(rec['recovery_verified'])
                 self.assertEqual('released', self.fx['ledger'].read('barrier')['state'])
-                self.assertEqual('recovery-release', self.fx['ledger'].read('recovery-release-operation')['phase'])
+                rel_phase = f"recovery-{rec['attempt_id']}-release"
+                self.assertEqual(rel_phase, self.fx['ledger'].read(rel_phase + '-operation')['phase'])
                 self.assertEqual(self.fx['recovery_plan']['recovery_image'], self.sim.live_container_image)
                 self.sim.assert_zero_unsafe_unlock_invariant(
                     self.fx['recovery_plan']['recovery_image'], start_index=rec_start,

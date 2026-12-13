@@ -396,6 +396,13 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
             'commitment': self.fx['commitment'], 'endpoint_host': self.fx['host'],
             'release_approval_comment_id': 11,
         })
+        canary_dir = self.root / 'canary-creds'; canary_dir.mkdir(mode=0o700)
+        canary_file = canary_dir / 'creds.json'
+        canary_file.write_text(json.dumps({
+            'account': self.fx['contract']['canary_accounts'][0],
+            'bearer_token': 'synthetic-canary-token',
+        }))
+        canary_file.chmod(0o600)
         captured = {}
         sentinel_guard = object()
         sentinel_auth = {'gh_token': 'tok', 'release_approval': {'id': 11}, 'issue_comments': [], 'inventories_complete': True}
@@ -414,6 +421,7 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
                 args = SimpleNamespace(
                     command=command, release_approval_comment=None,
                     archive=self.root / 'a.gpg', recovery_key=self.root / 'k',
+                    canary_credentials=canary_file,
                 )
                 def fake_cmd(*pos, **kw):
                     captured['kwargs'] = kw
@@ -438,6 +446,9 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
                 self.assertIs(sentinel_auth, kw['auth_bundle'])
                 self.assertIs(release.verify_main, kw['main_verifier'])
                 self.assertIs(release.verify_image, kw['image_verifier'])
+                if command in ('verify', 'recover'):
+                    self.assertIs(True, kw['require_canary_probe'])
+                    self.assertTrue(callable(kw['canary_probe']))
 
 
 if __name__ == '__main__':

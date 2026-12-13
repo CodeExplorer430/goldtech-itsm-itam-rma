@@ -5,22 +5,20 @@ unrelated Neon branches, never rolls back to an incompatible pre-migration image
 and never runs destructive Down migrations.
 """
 from datetime import datetime, timezone
-import json
-import os
+import json, os, re, secrets, subprocess, sys, urllib.error
 from pathlib import Path
-import re
-import secrets
-import subprocess
-import sys
-import urllib.error
 
-from infra.cloud import populated_backup as backup
-from infra.cloud import populated_barrier as barrier
-from infra.cloud import populated_preflight as preflight
-from infra.cloud import populated_restore as restore
+from infra.cloud import (
+    populated_backup as backup, populated_barrier as barrier,
+    populated_preflight as preflight, populated_restore as restore,
+)
 from infra.cloud.durable_evidence import Ledger, private_directory
 from infra.cloud.migration_artifact import fresh, verify_disposable
-from infra.cloud.populated_deploy import build_cli_parser, deploy_two_stage_canary, revalidate_transition
+from infra.cloud.populated_canary import build_forward_fix_runner, build_http_canary_probe, read_canary_credentials
+from infra.cloud.populated_deploy import (
+    allocate_recovery_attempt, build_cli_parser, build_render_inventory,
+    complete_recovery_attempt, deploy_two_stage_canary, owner_env_from_os, revalidate_transition,
+)
 from infra.cloud.populated_recovery import (
     RECOVERY_FIELDS, RECOVERY_PREFIX, apply_ef_migration as _apply_ef_migration,
     check_clean_checkout as _check_clean_checkout, compute_missing_migrations, expected_seed_marker,
@@ -128,8 +126,8 @@ def _begin_transition(ledger, manifest, commitment, owner_env, *, render, lock_g
                       auth_bundle=None, main_verifier=None, image_verifier=None,
                       require_fresh_auth=False, expected_image=None,
                       expected_config_digest=None, expected_source_sha=None,
-                      allow_barrier_vars=True):
-    pf = _require_checkpoint(ledger, 'preflight', commitment)
+                      allow_barrier_vars=True, max_age_check=True):
+    pf = _require_checkpoint(ledger, 'preflight', commitment, max_age_check=max_age_check)
     _assert_bound_host(owner_env, pf['endpoint_host'])
     _, origin, _ = revalidate_transition(
         manifest, commitment, pf, render=render, lock_guard=lock_guard,
@@ -175,8 +173,7 @@ def cmd_backup(ledger, manifest, commitment, contract, *, render, exec_sql,
         'pre_snapshot_sha256': snapshot['snapshot_sha256'], 'pre_snapshot_file_sha256': snap_file_sha,
         'recorded_at': _utc_now().isoformat(),
     }
-    ledger.write('backup', record)
-    return record
+    ledger.write('backup', record); return record
 
 
 def cmd_migrate(ledger, manifest, commitment, contract, *, render, exec_sql,
@@ -206,23 +203,17 @@ def cmd_migrate(ledger, manifest, commitment, contract, *, render, exec_sql,
         if lock_guard is not None:
             lock_guard.assert_held()
         if migrate_runner is _apply_ef_migration:
-            migrate_runner(
-                manifest['candidate_image'], owner_env, exec_sql=exec_sql,
-                operation='populated-migrate', expected_before=expected_before,
-                expected_after=expected_after,
-            )
+            migrate_runner(manifest['candidate_image'], owner_env, exec_sql=exec_sql,
+                           operation='populated-migrate', expected_before=expected_before, expected_after=expected_after)
         else:
             migrate_runner(manifest['candidate_image'], owner_env)
         barrier.verify_barrier(ledger, render, exec_sql, contract, manifest,
                                allow_canary=False, session_app_name=session_app_name)
-        preserved = restore.verify_preservation(
-            before, exec_sql, expected_before, expected_after,
-            require_login=False, require_connect=False,
-        )
+        preserved = restore.verify_preservation(before, exec_sql, expected_before, expected_after,
+                                                require_login=False, require_connect=False)
     except Exception as exc:
         barrier.reengage_barrier(ledger, render, exec_sql, contract, manifest,
-                                 reason='migration_failed', root_error=exc,
-                                 session_app_name=session_app_name)
+                                 reason='migration_failed', root_error=exc, session_app_name=session_app_name)
         raise
     record = {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
@@ -237,20 +228,18 @@ def cmd_migrate(ledger, manifest, commitment, contract, *, render, exec_sql,
 def _deploy_under_barrier(render, exec_sql, contract, manifest, image, ledger, phase, *,
                           commitment=None, canary_duration_seconds=300, canary_expires_at=None,
                           session_app_name=None, smoke_factory=Smoke, lock_guard=None):
-    deploy_id, _, _ = deploy_two_stage_canary(
+    return deploy_two_stage_canary(
         ledger, manifest, commitment or preflight.validate_manifest(manifest), contract,
         render=render, exec_sql=exec_sql, image=image, phase=phase,
         canary_duration_seconds=canary_duration_seconds, canary_expires_at=canary_expires_at,
         session_app_name=session_app_name, smoke_factory=smoke_factory, lock_guard=lock_guard,
-    )
-    return deploy_id
+    )[0]
 
 
 def cmd_deploy(ledger, manifest, commitment, contract, *, render, exec_sql,
                owner_env=None, canary_duration_seconds=300, canary_expires_at=None,
                session_app_name=None, smoke_factory=Smoke, lock_guard=None,
-               auth_bundle=None, main_verifier=None, image_verifier=None,
-               require_fresh_auth=False):
+               auth_bundle=None, main_verifier=None, image_verifier=None, require_fresh_auth=False):
     """Two-stage deploy: closed (DB locked) -> verify -> unlock -> canary with immutable expiry."""
     _, origin = _begin_transition(
         ledger, manifest, commitment, owner_env, render=render, lock_guard=lock_guard,
@@ -268,23 +257,21 @@ def cmd_deploy(ledger, manifest, commitment, contract, *, render, exec_sql,
     pre_canary_file_sha = write_private_json(ledger.directory, 'pre-canary-snapshot.json', pre_canary)
     try:
         deploy_id, closed_deploy_id, persisted_canary_expires = deploy_two_stage_canary(
-            ledger, manifest, commitment, contract,
-            render=render, exec_sql=exec_sql, image=manifest['candidate_image'], phase='populated',
+            ledger, manifest, commitment, contract, render=render, exec_sql=exec_sql,
+            image=manifest['candidate_image'], phase='populated',
             canary_duration_seconds=canary_duration_seconds, canary_expires_at=canary_expires_at,
             session_app_name=session_app_name, smoke_factory=smoke_factory, lock_guard=lock_guard,
         )
     except Exception as exc:
         barrier.reengage_barrier(ledger, render, exec_sql, contract, manifest,
-                                 reason='deployment_failed', root_error=exc,
-                                 session_app_name=session_app_name)
+                                 reason='deployment_failed', root_error=exc, session_app_name=session_app_name)
         raise
     record = {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
         'service_id': manifest['service'], 'origin': origin, 'deploy_id': deploy_id,
         'closed_deploy_id': closed_deploy_id, 'canary_expires_at': persisted_canary_expires,
         'candidate_image': manifest['candidate_image'],
-        'pre_canary_snapshot_file_sha256': pre_canary_file_sha,
-        'recorded_at': _utc_now().isoformat(),
+        'pre_canary_snapshot_file_sha256': pre_canary_file_sha, 'recorded_at': _utc_now().isoformat(),
     }
     ledger.write('deploy', record)
     return record
@@ -292,9 +279,11 @@ def cmd_deploy(ledger, manifest, commitment, contract, *, render, exec_sql,
 
 def cmd_verify(ledger, manifest, commitment, contract, *, render, exec_sql,
                owner_env=None, session_app_name=None, smoke_factory=Smoke, canary_probe=None,
-               lock_guard=None, auth_bundle=None, main_verifier=None,
+               require_canary_probe=False, lock_guard=None, auth_bundle=None, main_verifier=None,
                image_verifier=None, require_fresh_auth=False):
     """Run live HTTPS release acceptance and canary-aware preservation BEFORE releasing barrier."""
+    if require_canary_probe and canary_probe is None:
+        raise ValueError('Authenticated canary probe is required for release verification')
     _begin_transition(
         ledger, manifest, commitment, owner_env, render=render, lock_guard=lock_guard,
         auth_bundle=auth_bundle, main_verifier=main_verifier, image_verifier=image_verifier,
@@ -313,18 +302,19 @@ def cmd_verify(ledger, manifest, commitment, contract, *, render, exec_sql,
         _run_live_acceptance(dp['origin'], contract, smoke_factory=smoke_factory, canary_probe=canary_probe)
         restore.verify_canary_preservation(
             pre_canary, exec_sql, mg['migrations_after'], contract['canary_ticket_ids'],
-            require_login=True, require_connect=True,
+            require_login=True, require_connect=True, canary_accounts=contract['canary_accounts'],
+            allowed_canary_operations=contract['allowed_canary_operations'],
         )
     except Exception as exc:
         barrier.reengage_barrier(ledger, render, exec_sql, contract, manifest,
-                                 reason='acceptance_failed', root_error=exc,
-                                 session_app_name=session_app_name)
+                                 reason='acceptance_failed', root_error=exc, session_app_name=session_app_name)
         raise
     record = {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
         'barrier_contract_sha256': manifest['barrier_contract_sha256'],
         'candidate_image': manifest['candidate_image'], 'deploy_id': dp['deploy_id'],
-        'acceptance_passed': True, 'recorded_at': _utc_now().isoformat(),
+        'acceptance_passed': True, 'canary_probe_executed': canary_probe is not None,
+        'recorded_at': _utc_now().isoformat(),
     }
     ledger.write('verify', record)
     return record
@@ -340,10 +330,8 @@ def cmd_complete(ledger, manifest, commitment, contract, *, render, exec_sql,
         auth_bundle=auth_bundle, main_verifier=main_verifier, image_verifier=image_verifier,
         require_fresh_auth=require_fresh_auth,
     )
-    _require_checkpoint(ledger, 'backup', commitment)
-    _require_checkpoint(ledger, 'migrate', commitment)
-    dp = _require_checkpoint(ledger, 'deploy', commitment)
-    vf = _require_checkpoint(ledger, 'verify', commitment)
+    _require_checkpoint(ledger, 'backup', commitment); _require_checkpoint(ledger, 'migrate', commitment)
+    dp = _require_checkpoint(ledger, 'deploy', commitment); vf = _require_checkpoint(ledger, 'verify', commitment)
     restore.verify_seed_target_marker(exec_sql, expected_seed_marker(manifest))
     if vf.get('acceptance_passed') is not True or vf.get('deploy_id') != dp['deploy_id']:
         raise ValueError('Live release acceptance must pass before completing release')
@@ -354,8 +342,7 @@ def cmd_complete(ledger, manifest, commitment, contract, *, render, exec_sql,
     record = {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
         'deploy_id': released['deploy_id'], 'pre_release_deploy_id': dp['deploy_id'],
-        'barrier_state': released['state'],
-        'post_release_edge_verified': released['post_release_edge_verified'],
+        'barrier_state': released['state'], 'post_release_edge_verified': released['post_release_edge_verified'],
         'completed_at': _utc_now().isoformat(),
     }
     ledger.write('complete', record)
@@ -364,65 +351,67 @@ def cmd_complete(ledger, manifest, commitment, contract, *, render, exec_sql,
 
 def cmd_recover(ledger, manifest, commitment, contract, recovery_plan, *,
                 render, exec_sql, owner_env=None, session_app_name=None,
-                image_verifier=verify_image, smoke_factory=Smoke,
-                canary_probe=None, forward_fix_runner=None,
-                lock_guard=None, auth_bundle=None, main_verifier=None,
-                require_fresh_auth=False):
+                image_verifier=verify_image, smoke_factory=Smoke, canary_probe=None,
+                require_canary_probe=False, forward_fix_runner=None, recovery_duration_seconds=None,
+                now=None, lock_guard=None, auth_bundle=None, main_verifier=None, require_fresh_auth=False):
     """Recover via schema-compatible image or reviewed forward-fix; never old image or Down migration."""
     validate_recovery_plan(recovery_plan, manifest)
     mode, recovery_image = recovery_plan['mode'], recovery_plan['recovery_image']
+    if mode == 'forward-fix' and forward_fix_runner is None:
+        raise ValueError('Forward-fix recovery requires an explicit reviewed forward-fix step')
+    if require_canary_probe and canary_probe is None:
+        raise ValueError('Authenticated canary probe is required for recovery verification')
     source_sha = recovery_plan['forward_fix_sha'] or manifest['source_sha']
     _, origin = _begin_transition(
         ledger, manifest, commitment, owner_env, render=render, lock_guard=lock_guard,
         auth_bundle=auth_bundle, main_verifier=main_verifier, image_verifier=image_verifier,
         require_fresh_auth=require_fresh_auth, expected_image=recovery_image,
         expected_config_digest=recovery_plan['recovery_config_digest'],
-        expected_source_sha=source_sha,
+        expected_source_sha=source_sha, max_age_check=False,
     )
     restore.verify_seed_target_marker(exec_sql, expected_seed_marker(manifest))
-    barrier.reengage_barrier(ledger, render, exec_sql, contract, manifest,
-                             reason='recovery_started', session_app_name=session_app_name)
+    instant = now or _utc_now()
+    attempt = allocate_recovery_attempt(ledger, manifest, commitment, recovery_plan, now=instant)
+    barrier.reengage_barrier(
+        ledger, render, exec_sql, contract, manifest, reason='recovery_started',
+        now=instant, session_app_name=session_app_name,
+        fresh_recovery_window=True, recovery_duration_seconds=recovery_duration_seconds,
+    )
     try:
         if mode == 'forward-fix':
-            if forward_fix_runner is None:
-                raise ValueError('Forward-fix recovery requires an explicit reviewed forward-fix step')
             if lock_guard is not None:
                 lock_guard.assert_held()
             forward_fix_runner(recovery_image, recovery_plan)
-        deploy_id, _, _ = deploy_two_stage_canary(
-            ledger, manifest, commitment, contract,
-            render=render, exec_sql=exec_sql, image=recovery_image, phase='recovery',
-            session_app_name=session_app_name, smoke_factory=smoke_factory, lock_guard=lock_guard,
+        deploy_id, closed_deploy_id, _ = deploy_two_stage_canary(
+            ledger, manifest, commitment, contract, render=render, exec_sql=exec_sql,
+            image=recovery_image, phase=attempt['canary_phase'], closed_phase=attempt['closed_phase'],
+            now=instant, session_app_name=session_app_name, smoke_factory=smoke_factory, lock_guard=lock_guard,
         )
         _run_live_acceptance(origin, contract, smoke_factory=smoke_factory, canary_probe=canary_probe)
         restore.verify_roles_and_acls(exec_sql, require_login=True, require_connect=True)
     except Exception as exc:
-        barrier.reengage_barrier(ledger, render, exec_sql, contract, manifest,
-                                 reason='recovery_failed', root_error=exc,
-                                 session_app_name=session_app_name)
+        barrier.reengage_barrier(ledger, render, exec_sql, contract, manifest, reason='recovery_failed',
+                                 root_error=exc, now=instant, session_app_name=session_app_name)
         raise
     recovery_record = {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
         'barrier_contract_sha256': manifest['barrier_contract_sha256'], 'mode': mode,
-        'recovery_image': recovery_image, 'deploy_id': deploy_id, 'recovery_verified': True,
+        'attempt_id': attempt['attempt_id'], 'attempt_number': attempt['attempt_number'],
+        'recovery_image': recovery_image, 'deploy_id': deploy_id, 'closed_deploy_id': closed_deploy_id,
+        'recovery_verified': True, 'canary_probe_executed': canary_probe is not None,
         'prior_backup_is_zero_loss': False, 'used_down_migration': False,
-        'preserves_post_cutover_records': True, 'recorded_at': _utc_now().isoformat(),
+        'preserves_post_cutover_records': True, 'recorded_at': instant.isoformat(),
     }
+    released = barrier.release_barrier(
+        ledger, render, exec_sql, contract, manifest, recovery_record, now=instant,
+        session_app_name=session_app_name, smoke_factory=smoke_factory,
+        lock_guard=lock_guard, release_phase=attempt['release_phase'],
+    )
+    recovery_record['release_deploy_id'] = released['deploy_id']
+    complete_recovery_attempt(ledger, attempt, deploy_id=deploy_id,
+                              release_deploy_id=released['deploy_id'], now=instant)
     ledger.write('recover', recovery_record)
-    barrier.release_barrier(ledger, render, exec_sql, contract, manifest, recovery_record,
-                            session_app_name=session_app_name, smoke_factory=smoke_factory,
-                            lock_guard=lock_guard)
     return recovery_record
-
-
-def _owner_env_from_os(manifest):
-    return {
-        'PGHOST': os.environ['GOLDTECH_OWNER_PGHOST'], 'PGPORT': '5432',
-        'PGDATABASE': manifest['database'], 'PGUSER': restore.OWNER,
-        'PGPASSWORD': os.environ['GOLDTECH_OWNER_PGPASSWORD'],
-        'PGSSLMODE': 'verify-full', 'PGSSLROOTCERT': 'system',
-        'PGCHANNELBINDING': 'require', 'PGGSSENCMODE': 'disable',
-    }
 
 
 def _dispatch_cli(args, ledger, manifest, commitment, contract, recovery_plan, render, owner_env, session_app_name):
@@ -432,24 +421,21 @@ def _dispatch_cli(args, ledger, manifest, commitment, contract, recovery_plan, r
         _assert_bound_host(owner_env, preflight.validate_neon_target(
             manifest, provider['project'], provider['branch'], provider['database'], provider['endpoints'],
         ))
-        exec_sql = _owner_sql_runner(owner_env, session_app_name=session_app_name)
-        svc, _ = render.service(manifest['service'])
-        deploys, deploys_ok = load_render_deploys(render, manifest['service'])
-        render_inv = {
-            'service': svc, 'environment': render.environment(manifest['service']), 'deployments': deploys,
-            'inventory': {'deployments_complete': deploys_ok, 'domains_complete': True, 'domains': [],
-                          'environment_groups_complete': True, 'linked_environment_groups': [],
-                          'secret_files_complete': True, 'secret_files': []},
-        }
-        return cmd_preflight(ledger, manifest, commitment, contract, recovery_plan,
-                             provider=provider, render_inventory=render_inv, github_bundle=github_bundle,
-                             exec_sql=exec_sql, owner_env=owner_env, rehearsal_run=args.rehearsal_run)
-    pf = _require_checkpoint(ledger, 'preflight', commitment)
+        return cmd_preflight(
+            ledger, manifest, commitment, contract, recovery_plan, provider=provider,
+            render_inventory=build_render_inventory(render, manifest['service'], load_render_deploys),
+            github_bundle=github_bundle, exec_sql=_owner_sql_runner(owner_env, session_app_name=session_app_name),
+            owner_env=owner_env, rehearsal_run=args.rehearsal_run,
+        )
+    pf = _require_checkpoint(ledger, 'preflight', commitment, max_age_check=(args.command != 'recover'))
     _assert_bound_host(owner_env, pf['endpoint_host'])
     exec_sql = _owner_sql_runner(owner_env, session_app_name=session_app_name)
-    auth_bundle = _load_release_approval_bundle(
-        args.release_approval_comment or pf.get('release_approval_comment_id'),
-    )
+    auth_bundle = _load_release_approval_bundle(args.release_approval_comment or pf.get('release_approval_comment_id'))
+    canary_probe = None
+    if args.command in ('verify', 'recover'):
+        if not getattr(args, 'canary_credentials', None):
+            raise ValueError('Supply --canary-credentials for authenticated canary verification')
+        canary_probe = build_http_canary_probe(read_canary_credentials(args.canary_credentials, contract))
     with barrier.db_advisory_lock(owner_env, session_app_name=session_app_name, exec_sql=exec_sql) as lock_guard:
         common = dict(
             render=render, exec_sql=exec_sql, owner_env=owner_env, session_app_name=session_app_name,
@@ -461,10 +447,17 @@ def _dispatch_cli(args, ledger, manifest, commitment, contract, recovery_plan, r
                 raise ValueError('Supply --archive and --recovery-key for backup')
             return cmd_backup(ledger, manifest, commitment, contract, provider=_load_neon_provider(manifest),
                               archive_path=args.archive, key_path=args.recovery_key, **common)
+        if args.command == 'verify':
+            return cmd_verify(ledger, manifest, commitment, contract,
+                              canary_probe=canary_probe, require_canary_probe=True, **common)
         if args.command == 'recover':
-            return cmd_recover(ledger, manifest, commitment, contract, recovery_plan, **common)
-        fn = {'migrate': cmd_migrate, 'deploy': cmd_deploy, 'verify': cmd_verify, 'complete': cmd_complete}[args.command]
-        return fn(ledger, manifest, commitment, contract, **common)
+            ff = build_forward_fix_runner(owner_env, exec_sql, manifest, recovery_plan, root=ROOT) \
+                if recovery_plan['mode'] == 'forward-fix' else None
+            return cmd_recover(ledger, manifest, commitment, contract, recovery_plan, canary_probe=canary_probe,
+                               require_canary_probe=True, forward_fix_runner=ff, **common)
+        return {'migrate': cmd_migrate, 'deploy': cmd_deploy, 'complete': cmd_complete}[args.command](
+            ledger, manifest, commitment, contract, **common,
+        )
 
 
 def main():
@@ -482,10 +475,12 @@ def main():
         contract, _ = barrier.read_contract(args.barrier_contract)
         recovery_plan, _ = read_recovery_plan(args.recovery_plan, manifest)
         render = Render(manifest['workspace'], expected_name=POPULATED_NAME)
-        session_app_name = 'goldtech-populated-' + secrets.token_hex(16)
         with ledger.lock():
-            result = _dispatch_cli(args, ledger, manifest, commitment, contract, recovery_plan,
-                                   render, _owner_env_from_os(manifest), session_app_name)
+            result = _dispatch_cli(
+                args, ledger, manifest, commitment, contract, recovery_plan,
+                render, owner_env_from_os(manifest, restore.OWNER),
+                'goldtech-populated-' + secrets.token_hex(16),
+            )
         print(json.dumps(result, sort_keys=True))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, urllib.error.URLError) as error:
         diagnosis = f' {error}' if isinstance(error, ValueError) else ''
