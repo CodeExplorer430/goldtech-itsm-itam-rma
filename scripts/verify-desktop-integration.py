@@ -78,7 +78,13 @@ with tempfile.TemporaryDirectory(prefix='goldtech-desktop-ci-') as scratch:
     process = None
     try:
         environment = {**os.environ, 'ASPNETCORE_Kestrel__Certificates__Default__Path': str(cert),
-            'ASPNETCORE_Kestrel__Certificates__Default__KeyPath': str(key)}
+            'ASPNETCORE_Kestrel__Certificates__Default__KeyPath': str(key),
+            # 48 sequential integration tests share three fixture accounts over a few seconds; keep login limiter real.
+            'RateLimits__AnonymousPerMinute': '2000',
+            'RateLimits__AuthenticatedUserPerMinute': '2000',
+            'RateLimits__AiPerUserPerMinute': '200',
+            'RateLimits__ReportsPerUserPerMinute': '200',
+            'RateLimits__GlobalAuthenticatedPerMinute': '4000'}
         if composed:
             fake = client / 'apps/desktop/tools/fake-ollama.py'
             if not fake.is_file():

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Goldtech.Api.Data;
 using Goldtech.Api.ProductService;
+using Goldtech.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace Goldtech.Api.Ai;
@@ -22,7 +23,7 @@ public static class DraftEndpoints
         {
             try
             {
-                var provider = DraftProvider.Resolve(config);
+                var provider = DraftProvider.Resolve(config, env);
                 return new DraftCapability(true, provider.External, Qualified: QualificationBinding.IsQualified(provider, config, env.EnvironmentName), ConsentRequired: provider.External);
             }
             catch (AiDraftFailure)
@@ -35,7 +36,7 @@ public static class DraftEndpoints
         app.MapPost("/api/v1/ai/document-drafts", async (DraftRequest input, HttpContext ctx, Database db, IAiDocumentDraftService service, DraftCapacity capacity, IRmaNarrativeContextReader rmaReader, ILoggerFactory loggers) =>
         {
             IResult Error(int status, string code) => Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
-            if (input.Task is not ("refine_ticket" or "refine_worklog" or "draft_report_narrative") || input.Language is not ("en" or "fil" or "taglish") || input.RecordKind is not ("ticket" or "product_service_case") || (input.Task != "draft_report_narrative" && (string.IsNullOrWhiteSpace(input.SourceText) || input.SourceText.Length > 4000)))
+            if (input.Task is not ("refine_ticket" or "refine_worklog" or "draft_report_narrative") || input.Language is not ("en" or "fil" or "taglish") || input.RecordKind is not ("ticket" or "product_service_case") || InputText.HasNul(input.SourceText) || (input.Task != "draft_report_narrative" && (string.IsNullOrWhiteSpace(input.SourceText) || input.SourceText.Length > 4000)))
                 return Error(400, "ai_invalid_input");
             var source = input.SourceText ?? "";
             var actor = Guid.Parse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -66,9 +67,28 @@ public static class DraftEndpoints
                 if (input.SourceVersion != ticket.Version) return Error(412, "stale_source_version");
                 if (input.Task == "draft_report_narrative")
                 {
-                    var notes = await db.Events.AsNoTracking().Where(e => e.TicketId == ticket.Id && (e.Action == "worklogs" || e.Action == "resolve")).OrderBy(e => e.Id).Select(e => e.Text).ToListAsync(ctx.RequestAborted);
-                    source = string.Join("\n", new[] { ticket.Title, ticket.Description, ticket.Findings }.Concat(notes).Where(x => !string.IsNullOrWhiteSpace(x)));
-                    if (source.Length > 4000) return Error(413, "ai_context_too_large");
+                    var builder = new System.Text.StringBuilder(4096);
+                    static bool TryAppendPart(System.Text.StringBuilder sb, string? part)
+                    {
+                        if (string.IsNullOrWhiteSpace(part)) return true;
+                        var extra = (sb.Length > 0 ? 1 : 0) + part.Length;
+                        if (sb.Length + extra > 4000) return false;
+                        if (sb.Length > 0) sb.Append('\n');
+                        sb.Append(part);
+                        return true;
+                    }
+                    if (!TryAppendPart(builder, ticket.Title) || !TryAppendPart(builder, ticket.Description) || !TryAppendPart(builder, ticket.Findings))
+                        return Error(413, "ai_context_too_large");
+                    await foreach (var note in db.Events.AsNoTracking()
+                        .Where(e => e.TicketId == ticket.Id && (e.Action == "worklogs" || e.Action == "resolve"))
+                        .OrderBy(e => e.Id)
+                        .Select(e => e.Text)
+                        .AsAsyncEnumerable()
+                        .WithCancellation(ctx.RequestAborted))
+                    {
+                        if (!TryAppendPart(builder, note)) return Error(413, "ai_context_too_large");
+                    }
+                    source = builder.ToString();
                 }
                 // No identities, customer records, credentials or unrelated history sent to the model.
             }

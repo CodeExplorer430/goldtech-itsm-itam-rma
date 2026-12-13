@@ -6,6 +6,8 @@ using Goldtech.Api.Data;
 using Goldtech.Api.Helpdesk;
 using Goldtech.Api.Identity;
 using Goldtech.Api.ProductService;
+using Goldtech.Api.Reports;
+using Goldtech.Api.Security;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -13,7 +15,7 @@ using Microsoft.EntityFrameworkCore;
 
 if (args.Contains("--healthcheck"))
 {
-    using var health = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+    using var health = new HttpClient { Timeout = ReadinessProbe.HealthcheckTimeout };
     // The Render image listens on PORT (see start-render.sh); the Compose image on 8080.
     var renderHost = Environment.GetEnvironmentVariable("RenderIngress__Host");
     var port = renderHost is null ? "8080" : Environment.GetEnvironmentVariable("PORT") is { Length: > 0 } configured ? configured : "10000";
@@ -37,17 +39,30 @@ builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.S
 var renderIngress = builder.Configuration.GetSection("RenderIngress").Exists() ? new RenderIngress(builder.Configuration) : null;
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ReadinessProbe>();
+builder.Services.AddSingleton<ExpiredRecordCleanupRunner>();
+builder.Services.AddHostedService<ExpiredRecordCleanupService>();
+var activeSessionIndex = new ActiveSessionRateLimitIndex(TimeProvider.System);
+builder.Services.AddSingleton(activeSessionIndex);
+builder.Services.AddSingleton(sp => new AuthenticatedRateLimiter(sp.GetRequiredService<IConfiguration>(), renderIngress is not null));
 // Behind Render no source address is trustworthy, so one window covers everyone and Identity lockout covers each account.
 builder.Services.AddRateLimiter(o =>
 {
-    o.RejectionStatusCode = 429;
-    if (renderIngress is not null)
-        o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(RenderIngress.CreateGlobalPartition);
-    o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(renderIngress is null ? c.Connection.RemoteIpAddress?.ToString() ?? "unknown" : "render", _ => new FixedWindowRateLimiterOptions { PermitLimit = renderIngress is null ? 10 : RenderIngress.LoginsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.OnRejected = (context, cancellationToken) => ApiRateLimiting.WriteRejectedAsync(context.HttpContext, context.Lease, cancellationToken);
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
+        renderIngress is not null
+            ? RenderIngress.CreateGlobalPartition(activeSessionIndex)
+            : ApiRateLimiting.CreateDefaultGlobalPartition(builder.Configuration, activeSessionIndex));
+    o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(renderIngress is null ? ApiRateLimiting.PeerPartitionKey("login", c.Connection.RemoteIpAddress) : "render", _ => new FixedWindowRateLimiterOptions { PermitLimit = renderIngress is null ? 10 : RenderIngress.LoginsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c => { c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier; c.ProblemDetails.Extensions.TryAdd("code", $"http_{c.ProblemDetails.Status}"); });
 builder.Services.AddPilotOpenApi();
 builder.Services.AddDrafting();
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = 1024 * 1024;
+});
 var proxyOptions = builder.Configuration.GetSection("StagingProxy").Exists() ? StagingProxy.CreateOptions(builder.Configuration) : null;
 if (proxyOptions is not null)
     builder.Services.Configure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o => o.AllowedHosts = proxyOptions.AllowedHosts.ToArray());
@@ -55,11 +70,6 @@ if (renderIngress is not null)
 {
     if (proxyOptions is not null)
         throw new InvalidOperationException("Configure only one ingress policy.");
-    builder.WebHost.ConfigureKestrel(options =>
-    {
-        options.AddServerHeader = false;
-        options.Limits.MaxRequestBodySize = 1024 * 1024;
-    });
     builder.Services.Configure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(options =>
         options.AllowedHosts = [builder.Configuration["RenderIngress:Host"]!]);
 }
@@ -123,9 +133,17 @@ app.Use(async (ctx, next) =>
 });
 if (proxyOptions is not null) app.UseForwardedHeaders(proxyOptions);
 renderIngress?.Configure(app);
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Correlation-ID"] = ctx.TraceIdentifier;
+    ctx.Response.Headers.CacheControl = "no-store";
+    ctx.Response.Headers.XContentTypeOptions = "nosniff";
+    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    ctx.Response.Headers["Permissions-Policy"] = RenderIngress.PermissionsPolicy;
+    await next();
+});
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-app.Use(async (ctx, next) => { ctx.Response.Headers["X-Correlation-ID"] = ctx.TraceIdentifier; ctx.Response.Headers.CacheControl = "no-store"; await next(); });
 app.UseHttpsRedirection();
 app.Use(async (ctx, next) =>
 {
@@ -145,14 +163,16 @@ if (renderIngress is not null)
 {
     app.UseWhen(context => context.Request.IsHttps && RenderIngress.IsPortalPath(context.Request.Path), portal => portal.UseStaticFiles());
 }
+app.UseMiddleware<MaintenanceBarrierPreAuthMiddleware>();
 app.UseAuthentication();
+app.UseMiddleware<MaintenanceBarrierCanaryMiddleware>();
+app.UseMiddleware<AuthenticatedRateLimitMiddleware>();
 app.UseAuthorization();
-app.UseMiddleware<Goldtech.Api.Security.MaintenanceBarrierMiddleware>();
 app.Use(async (ctx, next) =>
 {
     if (ctx.Request.Cookies.ContainsKey("__Host-Goldtech") && !ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && ctx.Request.Method is not ("GET" or "HEAD" or "OPTIONS")
         // A dead session cannot fetch a CSRF token; cookie login is guarded by its same-origin Origin check.
-        && !ctx.Request.Path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase))
+        && !MaintenanceBarrierPolicy.IsLoginPath(ctx.Request.Path))
     {
         try { await ctx.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(ctx); }
         catch (AntiforgeryValidationException) { await Results.Problem(statusCode: 400, title: "csrf_validation_failed").ExecuteAsync(ctx); return; }
@@ -161,8 +181,14 @@ app.Use(async (ctx, next) =>
 });
 app.MapGet("/health/live", () => Results.Ok(new { status = "up" }));
 app.MapGet("/health/ready", async (ReadinessProbe probe, CancellationToken ct) =>
-    await probe.IsReadyAsync(ct) ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503));
-if (renderIngress is null) app.MapOpenApi();
+    await probe.CheckAsync(ct) switch
+    {
+        ReadinessStatus.Ready => Results.Ok(new { status = "ready" }),
+        ReadinessStatus.MaintenanceBootstrap => Results.Ok(new { status = "maintenance_bootstrap" }),
+        _ => Results.StatusCode(503)
+    });
+if (renderIngress is null && (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("OpenApi:Enabled")))
+    app.MapOpenApi();
 app.MapIdentityEndpoints();
 app.MapDirectoryEndpoints();
 app.MapTicketEndpoints();
@@ -170,6 +196,7 @@ app.MapProductService();
 app.MapAssetEndpoints();
 app.MapAssetTechnicalEndpoints();
 app.MapAssetTechnicalReport();
+app.MapOperationalSummaryEndpoints();
 app.MapDrafts();
 if (renderIngress is not null)
 {

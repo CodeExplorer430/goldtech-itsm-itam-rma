@@ -86,7 +86,7 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
     public static bool ForwardsToCloud(string? model) => model?.TrimEnd() is { } name &&
         (name.EndsWith("-cloud", StringComparison.OrdinalIgnoreCase) || name.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase));
 
-    public static DraftProvider Resolve(IConfiguration config)
+    public static DraftProvider Resolve(IConfiguration config, IHostEnvironment? host = null)
     {
         if (string.Equals(config["Ai:Enabled"], "false", StringComparison.OrdinalIgnoreCase)) throw new AiDraftFailure("ai_disabled", 503);
         var provider = NameFrom(config);
@@ -101,7 +101,10 @@ public sealed record DraftProvider(string Name, string Model, bool External, Uri
                 throw new AiDraftFailure("ai_configuration", 503);
             return new(provider, model, false, new(origin, provider == "ollama" ? "/api/chat" : "/v1/chat/completions"), null, spec, Policy: EditPolicy.Resolve(config));
         }
-        if (config["Ai:AllowExternalSynthetic"] != "true" || config["Ai:SyntheticDataOnly"] != "true" || config["ASPNETCORE_ENVIRONMENT"] != "Staging")
+        var isStaging = host is not null
+            ? host.IsStaging()
+            : string.Equals(config["ASPNETCORE_ENVIRONMENT"] ?? config["DOTNET_ENVIRONMENT"] ?? config["environment"], Environments.Staging, StringComparison.OrdinalIgnoreCase);
+        if (config["Ai:AllowExternalSynthetic"] != "true" || config["Ai:SyntheticDataOnly"] != "true" || !isStaging)
             throw new AiDraftFailure("ai_configuration", 503);
         var key = config[$"Ai:{provider}:ApiKey"];
         if (string.IsNullOrWhiteSpace(key) || key.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))) throw new AiDraftFailure("ai_configuration", 503);

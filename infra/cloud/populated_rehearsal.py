@@ -132,12 +132,14 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
     })
 
     # 5. Fault injections: deployment failure & unknown provider outcome
+    ok_smoke = _make_rehearsal_smoke(render)
     for fail_mode, check_name in (('deploy', 'failed_deployment_verified'),
                                   ('unknown_outcome', 'unknown_provider_outcome_verified')):
         render.fail_mode = fail_mode
         try:
             release.cmd_deploy(ledger, manifest, commitment, contract, render=render,
-                               exec_sql=exec_sql, session_app_name=session_app_name)
+                               exec_sql=exec_sql, session_app_name=session_app_name,
+                               smoke_factory=ok_smoke)
             raise AssertionError(f'Expected {fail_mode} failure')
         except ValueError:
             barrier.verify_barrier(ledger, render, exec_sql, contract, manifest,
@@ -147,13 +149,14 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
 
     # 6. Deploy candidate into server-side canary mode + readiness & acceptance failures
     release.cmd_deploy(ledger, manifest, commitment, contract, render=render,
-                       exec_sql=exec_sql, session_app_name=session_app_name)
+                       exec_sql=exec_sql, session_app_name=session_app_name,
+                       smoke_factory=ok_smoke)
     if render.env.get('MaintenanceBarrier__Mode') != 'canary':
         raise ValueError('Server-side canary barrier env was not applied before deploy')
 
     class _FailReadiness:
         def __init__(self, origin): pass
-        def wait_ready(self): raise ValueError('Injected /health/ready 503 failure')
+        def wait_ready(self, **kwargs): raise ValueError('Injected /health/ready 503 failure')
 
     try:
         release.cmd_verify(ledger, manifest, commitment, contract, render=render,
@@ -165,8 +168,8 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
         checks['failed_readiness_verified'] = True
 
     barrier.enter_canary_window(ledger, render, exec_sql, contract, manifest,
-                                deploy_id='dep-reh001', session_app_name=session_app_name)
-    ok_smoke = _make_rehearsal_smoke(render)
+                                deploy_id='dep-reh001', session_app_name=session_app_name,
+                                smoke_factory=ok_smoke)
 
     try:
         release.cmd_verify(ledger, manifest, commitment, contract, render=render,
@@ -185,7 +188,8 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
 
     # 7. Scoped canary passes (including real canary audit write) & completes cleanly
     barrier.enter_canary_window(ledger, render, exec_sql, contract, manifest,
-                                deploy_id='dep-reh001', session_app_name=session_app_name)
+                                deploy_id='dep-reh001', session_app_name=session_app_name,
+                                smoke_factory=ok_smoke)
 
     def _ok_canary(origin, ctr):
         barrier.validate_canary_request(

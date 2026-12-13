@@ -14,6 +14,9 @@ import sys
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+from infra.cloud import populated_backup as _backup
+from infra.cloud.populated_restore import RUNTIME_PRIVILEGE_MATRIX
+
 
 PROJECT = "proud-union-14853659"
 DURABLE = "br-cold-surf-bi7vni8w"
@@ -153,15 +156,24 @@ def normalized_schema(schema):
 def backup_restore(config, archive, passphrase, *, verify_data=False):
     require(re.match(rb"pg_dump \(PostgreSQL\) 18\.", run(["pg_dump", "--version"], "PostgreSQL client version")),
             "Put the PostgreSQL 18 client tools first on PATH")
+    try:
+        secret = _backup.load_separate_recovery_key(archive, passphrase)
+    except (ValueError, OSError) as error:
+        raise RehearsalError(str(error) if isinstance(error, ValueError) else "Invalid recovery key location") from None
     # Plaintext is held in memory and sent to the restore container over stdin.
     dump = run(["pg_dump", "--format=custom", "--no-acl", "--no-owner", *dump_scopes(config)],
                "Direct TLS PostgreSQL backup", env=pg_env(config))
-    gpg = ["gpg", "--batch", "--no-options", "--pinentry-mode", "loopback",
-           "--passphrase-file", str(passphrase)]
-    encrypted = run([*gpg, "--symmetric", "--cipher-algo", "AES256"], "Backup encryption", data=dump)
+    try:
+        encrypted = _backup.gpg_symmetric(secret, dump, decrypt=False)
+    except ValueError as error:
+        raise RehearsalError(str(error)) from None
     with archive.open("xb") as file:
+        os.fchmod(file.fileno(), 0o600)
         file.write(encrypted)
-    recovered = run([*gpg, "--decrypt", str(archive)], "Backup decryption")
+    try:
+        recovered = _backup.gpg_symmetric(secret, archive.read_bytes(), decrypt=True)
+    except ValueError as error:
+        raise RehearsalError(str(error)) from None
     require(recovered == dump, "Recovered backup differs from original archive")
 
     nonce = secrets.token_hex(16)
@@ -212,42 +224,115 @@ def backup_restore(config, archive, passphrase, *, verify_data=False):
     return hashlib.sha256(archive.read_bytes()).hexdigest()
 
 
+def _terminate_migration_backend(config, mig_app_name):
+    require(re.fullmatch(r'goldtech-mig-[0-9a-f]{32}', mig_app_name), 'Invalid migration application_name')
+    sql(config, f"""
+        SELECT pg_terminate_backend(pid, 5000)
+        FROM pg_stat_activity
+        WHERE datname = '{DATABASE}'
+          AND pid <> pg_backend_pid()
+          AND usename = '{OWNER}'
+          AND application_name = '{mig_app_name}';
+    """, "Terminate timed-out rehearsal migration backend")
+
+
 def migrate(args, config):
+    nonce = secrets.token_hex(16)
+    container_name = "goldtech-mig-" + nonce
+    mig_app_name = container_name
     escaped = {k: '"' + v.replace('"', '""') + '"' for k, v in config.items()}
     conn = (f'Host={escaped["PGHOST"]};Database={DATABASE};Username={OWNER};'
-            f'Password={escaped["PGPASSWORD"]};SSL Mode=VerifyFull;Channel Binding=Require;'
+            f'Password={escaped["PGPASSWORD"]};Application Name={mig_app_name};'
+            'SSL Mode=VerifyFull;Channel Binding=Require;'
             'GSS Encryption Mode=Disable;Include Error Detail=false')
     env = pg_env({}) | {"ConnectionStrings__Database": conn, "StagingRuntimeRole": "true"}
-    if args.image:
-        require(re.fullmatch(r"[a-z0-9./_-]+@sha256:[a-f0-9]{64}", args.image),
-                "Expected an immutable migration image reference")
-        command = ["docker", "run", "--rm", "--entrypoint", "dotnet",
-                   "-e", "ConnectionStrings__Database", "-e", "StagingRuntimeRole",
-                   args.image, "Goldtech.Api.dll", "--migrate"]
-    else:
-        command = ["dotnet", str(args.dll.resolve()), "--migrate"]
-    run(command, "EF migration and runtime grants", env=env)
+    if not args.image:
+        run(["dotnet", str(args.dll.resolve()), "--migrate"], "EF migration and runtime grants", env=env)
+        return
+    require(re.fullmatch(r"[a-z0-9./_-]+@sha256:[a-f0-9]{64}", args.image),
+            "Expected an immutable migration image reference")
+    label = "goldtech.migration-run"
+    container_id = None
+    failed_or_interrupted = False
+    try:
+        created = run(
+            ["docker", "create", "--name", container_name,
+             "--label", "goldtech.operation=neon-rehearsal-migrate",
+             "--label", f"{label}={nonce}",
+             "--entrypoint", "dotnet",
+             "-e", "ConnectionStrings__Database", "-e", "StagingRuntimeRole",
+             args.image, "Goldtech.Api.dll", "--migrate"],
+            "Create EF migration container", env=env, timeout=60,
+        ).decode("ascii").strip()
+        require(re.fullmatch(r"[0-9a-f]{64}", created), "Migration container returned an invalid ID")
+        container_id = created
+        run(["docker", "start", "-a", container_id], "EF migration and runtime grants", env=env, timeout=300)
+    except BaseException:
+        failed_or_interrupted = True
+        raise
+    finally:
+        target = container_id
+        if target is None:
+            try:
+                matches = run(
+                    ["docker", "ps", "-aq", "--no-trunc", "--filter", f"label={label}={nonce}"],
+                    "Find migration container", env=env, timeout=30,
+                ).decode("ascii").splitlines()
+                if len(matches) == 1 and re.fullmatch(r"[0-9a-f]{64}", matches[0]):
+                    target = matches[0]
+            except RehearsalError:
+                pass
+        try:
+            run(["docker", "rm", "-fv", target or container_name], "Migration container cleanup", env=env, timeout=60)
+        except RehearsalError:
+            pass
+        if failed_or_interrupted:
+            try:
+                _terminate_migration_backend(config, mig_app_name)
+            except RehearsalError:
+                pass
 
 
 def runtime_assertions(runtime):
-    tables = ",".join(f"('{table}')" for table in AUDIT)
+    matrix = ",".join(
+        f"('{name}', {str(sel).lower()}, {str(ins).lower()}, {str(upd).lower()}, {str(del_).lower()})"
+        for name, sel, ins, upd, del_ in RUNTIME_PRIVILEGE_MATRIX
+    )
     policy = f"""
         SELECT current_user = '{RUNTIME}'
           AND current_database() = '{DATABASE}'
-          AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
-          AND NOT pg_has_role(current_user, 'neon_superuser', 'MEMBER')
+          AND NOT (rolsuper OR rolinherit OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+          AND NOT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = current_user)
+          AND NOT has_schema_privilege('public', 'public', 'CREATE')
           AND NOT has_schema_privilege('public', 'CREATE')
+          AND has_schema_privilege('public', 'USAGE')
+          AND NOT has_schema_privilege('public', 'goldtech_operations', 'USAGE,CREATE')
           AND NOT has_schema_privilege('goldtech_operations', 'CREATE')
-          AND NOT has_table_privilege('goldtech_operations.seed_target', 'INSERT,UPDATE,DELETE,TRUNCATE')
+          AND to_regclass('goldtech_operations.seed_target') IS NOT NULL
+          AND NOT has_table_privilege('goldtech_operations.seed_target', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          AND NOT has_database_privilege('public', current_database(), 'CONNECT')
+          AND NOT has_database_privilege('public', current_database(), 'TEMPORARY')
           AND NOT has_database_privilege(current_database(), 'CREATE')
+          AND NOT has_database_privilege(current_database(), 'TEMPORARY')
           AND NOT EXISTS (
             SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-             WHERE n.nspname='public' AND pg_has_role(c.relowner, 'MEMBER'))
+             WHERE n.nspname IN ('public', 'goldtech_operations') AND pg_has_role(c.relowner, 'MEMBER'))
           AND NOT EXISTS (
-            SELECT FROM (VALUES {tables}) AS audit(name)
-             WHERE NOT has_table_privilege(format('public.%I', name), 'SELECT')
-                OR NOT has_table_privilege(format('public.%I', name), 'INSERT')
-                OR has_table_privilege(format('public.%I', name), 'UPDATE,DELETE,TRUNCATE'))
+            SELECT FROM pg_default_acl d CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+             WHERE a.grantee = 0 OR a.grantee = current_user::regrole)
+          AND NOT EXISTS (
+            SELECT FROM (VALUES {matrix}) AS m(name, sel, ins, upd, del)
+             WHERE to_regclass(format('public.%I', m.name)) IS NULL
+                OR has_table_privilege(format('public.%I', m.name), 'SELECT') IS DISTINCT FROM m.sel
+                OR has_table_privilege(format('public.%I', m.name), 'INSERT') IS DISTINCT FROM m.ins
+                OR has_table_privilege(format('public.%I', m.name), 'UPDATE') IS DISTINCT FROM m.upd
+                OR has_table_privilege(format('public.%I', m.name), 'DELETE') IS DISTINCT FROM m.del
+                OR has_table_privilege(format('public.%I', m.name), 'TRUNCATE,REFERENCES,TRIGGER'))
+          AND NOT EXISTS (
+            SELECT FROM unnest(ARRAY['AssetServiceTags','product_service_number']) AS seq(name)
+             WHERE to_regclass(format('public.%I', seq.name)) IS NULL
+                OR NOT has_sequence_privilege(format('public.%I', seq.name), 'USAGE')
+                OR has_sequence_privilege(format('public.%I', seq.name), 'SELECT,UPDATE'))
         FROM pg_roles WHERE rolname=current_user;
     """
     require(sql(runtime, policy) == "t", "Runtime role privilege check failed")
@@ -285,9 +370,11 @@ def rehearse(args):
     require_empty_database(owner)
 
     backups = eligible_backup_directory(args.backup_directory)
-    passphrase = backups / "recovery-key"
-    with passphrase.open("x") as file:
-        file.write(secrets.token_hex(32) + "\n")
+    passphrase = Path(args.recovery_key)
+    try:
+        _backup.load_separate_recovery_key(backups / "pre-migration.dump.gpg", passphrase)
+    except (ValueError, OSError) as error:
+        raise RehearsalError(str(error) if isinstance(error, ValueError) else "Invalid --recovery-key path") from None
     require(sql(owner, f"SELECT to_regrole('{RUNTIME}') IS NULL;") == "t",
             "Expected a fresh branch without the runtime role")
     pre = backup_restore(owner, backups / "pre-migration.dump.gpg", passphrase)
@@ -333,6 +420,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--branch", required=True)
     parser.add_argument("--backup-directory", required=True, type=Path)
+    parser.add_argument("--recovery-key", required=True, type=Path)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--image")
     source.add_argument("--dll", type=Path)

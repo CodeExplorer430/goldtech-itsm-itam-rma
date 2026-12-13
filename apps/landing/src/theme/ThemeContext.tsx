@@ -8,13 +8,30 @@ type ThemeContextValue = {
 };
 
 const ThemeContext = createContext<ThemeContextValue>({ theme: "light", toggleTheme: () => undefined });
-const storageKey = "goldtech-portal-theme";
+export const THEME_STORAGE_KEY = "goldtech-portal-theme";
 
-function preferredTheme(): Theme {
+export function preferredTheme(): Theme {
   if (typeof window === "undefined") return "light";
-  const stored = window.localStorage.getItem(storageKey);
-  if (stored === "light" || stored === "dark") return stored;
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  try {
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === "light" || stored === "dark") return stored;
+  } catch {
+    // Restricted browser storage (e.g., SecurityError); fall back safely.
+  }
+  try {
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+export function persistTheme(theme: Theme): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Storage quota exceeded or access denied; preserve in-memory theme state.
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -24,7 +41,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0d151f" : "#f5f8fc");
-    window.localStorage.setItem(storageKey, theme);
+    persistTheme(theme);
   }, [theme]);
 
   const value = useMemo<ThemeContextValue>(() => ({

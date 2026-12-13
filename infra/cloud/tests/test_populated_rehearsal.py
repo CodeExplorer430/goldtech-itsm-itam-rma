@@ -52,6 +52,14 @@ class FakeRehearsalDb:
             return ''
         if 'WHERE "Id" = 99' in query:
             return '1' if self.post_cutover_inserted else '0'
+        if 'database_owner_ok' in query:
+            return json.dumps({key: True for key in restore.REQUIRED_ACL_CHECKS} | {
+                'audit_tables_append_only': not self.grant_drifted,
+            })
+        if 'to_char(NOW()' in query:
+            return '2026-12-12T06:00:00.000000Z'
+        if 'FROM public."Commands" c' in query:
+            return json.dumps([])
         if 'pg_attribute' in query:
             return json.dumps([
                 {'name': t, 'owner': restore.OWNER,
@@ -70,13 +78,6 @@ class FakeRehearsalDb:
             return json.dumps(self.migrations)
         if 'goldtech_operations.seed_target' in query and 'CASE' in query:
             return 'goldtech-neon-synthetic-v1/project-example-1234/br-staging-example-1234/goldtech_synthetic'
-        if 'database_owner_ok' in query:
-            return json.dumps({
-                'database_owner_ok': True, 'objects_owned_by_owner': True,
-                'runtime_attributes_ok': True, 'runtime_not_privileged_member': True,
-                'public_schema_hardened': True, 'migrations_history_readonly': True,
-                'audit_tables_append_only': not self.grant_drifted, 'operations_schema_hardened': True,
-            })
         return json.dumps([{'name': 'Tickets', 'owner': restore.OWNER}])
 
 
@@ -248,6 +249,14 @@ class PopulatedRehearsalTests(unittest.TestCase):
             if 'SELECT count(*) FROM public."Events" WHERE "Id" =' in query:
                 eid = int(query.split('=')[1].strip().rstrip(';'))
                 return '1' if eid in state['ids'] else '0'
+            if 'database_owner_ok' in query:
+                return json.dumps({key: True for key in restore.REQUIRED_ACL_CHECKS} | {
+                    'audit_tables_append_only': not state['grant_drifted'],
+                })
+            if 'to_char(NOW()' in query:
+                return '2026-12-12T06:00:00.000000Z'
+            if 'FROM public."Commands" c' in query:
+                return json.dumps([])
             if 'pg_attribute' in query:
                 return json.dumps([{'name': t, 'owner': restore.OWNER, 'columns': ['Id', 'Name']} for t in restore.REQUIRED_TABLES])
             if 'row_count' in query:
@@ -262,13 +271,6 @@ class PopulatedRehearsalTests(unittest.TestCase):
                 return json.dumps(migrations)
             if 'goldtech_operations.seed_target' in query and 'CASE' in query:
                 return 'goldtech-neon-synthetic-v1/project-example-1234/br-staging-example-1234/goldtech_synthetic'
-            if 'database_owner_ok' in query:
-                return json.dumps({
-                    'database_owner_ok': True, 'objects_owned_by_owner': True,
-                    'runtime_attributes_ok': True, 'runtime_not_privileged_member': True,
-                    'public_schema_hardened': True, 'migrations_history_readonly': True,
-                    'audit_tables_append_only': not state['grant_drifted'], 'operations_schema_hardened': True,
-                })
             return json.dumps([{'name': 'Tickets', 'owner': restore.OWNER}])
 
         def migrate_runner(image, owner_env):

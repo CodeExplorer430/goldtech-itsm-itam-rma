@@ -49,6 +49,17 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Database readiness probe failed or timed out.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -506,6 +517,12 @@
           "200": {
             "description": "OK",
             "headers": {
+              "ETag": {
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Correlation-ID": {
                 "description": "Server-generated request correlation identifier.",
                 "schema": {
@@ -595,6 +612,97 @@
           },
           "404": {
             "description": "Record absent or outside actor's resource scope.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/operational-summary": {
+      "get": {
+        "tags": [
+          "Operational reports"
+        ],
+        "description": "Return bounded role-scoped operational counts aggregated directly in PostgreSQL. Restricted sections return scope=\"restricted\" with null counts rather than zeroes.",
+        "operationId": "get_api_v1_reports_operational-summary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or session expired/revoked.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor lacks permission for this operation.",
+            "headers": {
+              "X-Correlation-ID": {
+                "description": "Server-generated request correlation identifier.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PilotProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Operational report request limit exceeded.",
             "headers": {
               "X-Correlation-ID": {
                 "description": "Server-generated request correlation identifier.",
@@ -1322,7 +1430,7 @@
             "description": "Created",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -1560,7 +1668,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -2006,7 +2114,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -2185,6 +2293,12 @@
           "200": {
             "description": "OK",
             "headers": {
+              "ETag": {
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Correlation-ID": {
                 "description": "Server-generated request correlation identifier.",
                 "schema": {
@@ -2203,6 +2317,12 @@
           "204": {
             "description": "No Content",
             "headers": {
+              "ETag": {
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Correlation-ID": {
                 "description": "Server-generated request correlation identifier.",
                 "schema": {
@@ -2350,7 +2470,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -2565,7 +2685,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -2781,7 +2901,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -2996,7 +3116,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -3211,7 +3331,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -3426,7 +3546,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -3641,7 +3761,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -3856,7 +3976,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -4071,7 +4191,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -4382,7 +4502,7 @@
             "description": "Created",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -4507,7 +4627,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -4930,7 +5050,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -5145,7 +5265,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -5360,7 +5480,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -5575,7 +5695,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -5790,7 +5910,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -6097,7 +6217,7 @@
             "description": "Created",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -6222,7 +6342,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -6345,6 +6465,12 @@
           "200": {
             "description": "OK",
             "headers": {
+              "ETag": {
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Correlation-ID": {
                 "description": "Server-generated request correlation identifier.",
                 "schema": {
@@ -6644,7 +6770,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -6859,7 +6985,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -7074,7 +7200,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -7430,7 +7556,7 @@
             "description": "OK",
             "headers": {
               "ETag": {
-                "description": "Quoted current ticket version; send unchanged in If-Match on the next write.",
+                "description": "Quoted current record version; send unchanged in If-Match on the next write or paged report read.",
                 "schema": {
                   "type": "string"
                 }
@@ -8038,6 +8164,84 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "AssetSummaryScope": {
+        "enum": [
+          "company",
+          "restricted"
+        ],
+        "type": "string"
+      },
+      "AssetSummarySection": {
+        "required": [
+          "scope",
+          "total",
+          "active",
+          "inRepair",
+          "retired",
+          "assignedToCustodian",
+          "assignedToTechnician"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/AssetSummaryScope"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "active": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "inRepair": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "retired": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assignedToCustodian": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assignedToTechnician": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -9050,6 +9254,30 @@
         },
         "additionalProperties": false
       },
+      "OperationalSummary": {
+        "required": [
+          "generatedAt",
+          "tickets",
+          "assets",
+          "rmaCases"
+        ],
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tickets": {
+            "$ref": "#/components/schemas/TicketSummarySection"
+          },
+          "assets": {
+            "$ref": "#/components/schemas/AssetSummarySection"
+          },
+          "rmaCases": {
+            "$ref": "#/components/schemas/RmaSummarySection"
+          }
+        }
+      },
       "PendingRequest": {
         "type": "object",
         "properties": {
@@ -9213,6 +9441,9 @@
           },
           "evidence": {
             "type": "string"
+          },
+          "assessmentReconfirmationRequired": {
+            "type": "boolean"
           },
           "version": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -9441,6 +9672,85 @@
           }
         }
       },
+      "RmaSummaryScope": {
+        "enum": [
+          "company",
+          "assigned",
+          "restricted"
+        ],
+        "type": "string"
+      },
+      "RmaSummarySection": {
+        "required": [
+          "scope",
+          "total",
+          "received",
+          "assigned",
+          "assessing",
+          "assessed",
+          "released"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/RmaSummaryScope"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "received": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assigned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assessing": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assessed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "released": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "ServiceCommand": {
         "type": "object",
         "properties": {
@@ -9476,6 +9786,13 @@
             ]
           },
           "externalApprovalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "maxLength": 1000,
             "type": [
               "null",
               "string"
@@ -9717,6 +10034,98 @@
         ],
         "type": "string"
       },
+      "TicketSummaryScope": {
+        "enum": [
+          "company",
+          "assigned",
+          "personal"
+        ],
+        "type": "string"
+      },
+      "TicketSummarySection": {
+        "required": [
+          "scope",
+          "total",
+          "open",
+          "assigned",
+          "inProgress",
+          "pending",
+          "resolved",
+          "closed",
+          "unassigned"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/TicketSummaryScope"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "open": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "assigned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "inProgress": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pending": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "resolved": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "closed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "unassigned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "TransferCustody": {
         "required": [
           "userId"
@@ -9846,6 +10255,9 @@
     },
     {
       "name": "Asset technical reports"
+    },
+    {
+      "name": "Operational reports"
     },
     {
       "name": "AI documentation"

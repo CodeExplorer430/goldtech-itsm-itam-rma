@@ -12,9 +12,12 @@ import sys
 import urllib.error
 
 from infra.cloud import durable_database as db
+from infra.cloud import populated_backup as _backup
 from infra.cloud.durable_evidence import Ledger, private_directory, private_file, require_bindings
 from infra.cloud.migration_artifact import fresh, verify_disposable
 from infra.cloud.operator_preflight import BASE, TARGET, preflight
+from infra.cloud.populated_preflight import validate_owner_issue_approval
+from infra.cloud.populated_recovery import _github_paginated
 from infra.cloud.registry_release import verify_image
 from infra.cloud.release import request, verify_main
 from infra.cloud.render_release import NAME, Render, Smoke
@@ -40,21 +43,22 @@ def report_digest(path):
 
 
 def approved_review(args, ledger, binding, qa):
-    if not args.approval_comment or args.approval_comment < 1:
+    if type(args.approval_comment) is not int or args.approval_comment < 1:
         raise ValueError('Provide the project-owner security review comment from coordination issue #43')
     file_hashes = {name: report_digest(ledger.directory / name) for name in
                    ('image-scan.json', 'dependency-scan.json')}
-    comment = request(f'{BASE}/issues/comments/{args.approval_comment}', os.environ['GH_TOKEN'])
+    gh_token = os.environ['GH_TOKEN']
+    comment = request(f'{BASE}/issues/comments/{args.approval_comment}', gh_token)
+    comments, comments_complete = _github_paginated(f'{BASE}/issues/43/comments', gh_token)
     expected = [
         'Goldtech durable synthetic staging approved',
         binding['source_sha'], binding['image'], TARGET, binding['workspace'], qa['service_id'],
         qa['deploy_id'], file_hashes['image-scan.json'], file_hashes['dependency-scan.json'],
     ]
-    if (comment.get('issue_url') != BASE + '/issues/43' or comment['user']['login'] != OWNER
-            or comment.get('author_association') != 'OWNER'
-            or not isinstance(comment.get('body'), str)
-            or not set(expected) <= set(comment['body'].splitlines())):
-        raise ValueError('Security approval is not bound to this release, QA deployment and reports')
+    validate_owner_issue_approval(
+        comment, expected, comments, comments_complete,
+        issue_url=BASE + '/issues/43', owner=OWNER, label='security',
+    )
     return file_hashes
 
 
@@ -193,8 +197,10 @@ def confirm_backups(ledger, backups):
 
 
 def run_durable(args, ledger, binding, qa, owner, runtime, marker):
-    recovery_key = ledger.directory / 'database-recovery-key'
-    db.local_password(recovery_key)
+    if not getattr(args, 'recovery_key', None):
+        raise ValueError('Supply --recovery-key outside the release ledger directory for durable backups')
+    recovery_key = Path(args.recovery_key)
+    _backup.load_separate_recovery_key(ledger.directory / 'pre-validation.dump.gpg', recovery_key)
     expected = binding | dict(service_id=qa['service_id'], qa_deploy_id=qa['deploy_id'])
     try:
         checkpoint = ledger.read('durable-start')
@@ -333,11 +339,14 @@ def main():
     parser.add_argument('--qa-branch')
     parser.add_argument('--registry-credential', default='')
     parser.add_argument('--approval-comment', type=int)
+    parser.add_argument('--recovery-key', type=Path, help='Separate mode 0600 recovery key outside state-root')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,80}', args.release):
         parser.error('Invalid local release directory name')
     if args.command != 'rollback' and not (args.sha and args.image and args.built_config and args.rehearsal_run):
         parser.error('Supply --sha, --image, --built-config, and --rehearsal-run')
+    if args.command == 'migrate' and not args.recovery_key:
+        parser.error('Supply --recovery-key outside the release directory for migrate')
     try:
         root = private_directory(args.state_root)
         ledger = Ledger(root / args.release, args.key)

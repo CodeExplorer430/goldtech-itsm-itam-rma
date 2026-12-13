@@ -7,11 +7,12 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Goldtech.Api.Data;
+using Goldtech.Api.Security;
 
 namespace Goldtech.Api.Identity;
 
 public sealed class SessionAuth(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger,
-    UrlEncoder encoder, Database db, UserManager<User> users) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    UrlEncoder encoder, Database db, UserManager<User> users, ActiveSessionRateLimitIndex sessionIndex) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "PilotSession";
     public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -26,7 +27,12 @@ public sealed class SessionAuth(IOptionsMonitor<AuthenticationSchemeOptions> opt
         // Lockout gates sign-in only: anyone who knows a username can trigger it, so it must not end live sessions.
         var session = await db.Sessions.SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiresAt > DateTimeOffset.UtcNow, Context.RequestAborted);
         var user = session is null ? null : await users.FindByIdAsync(session.UserId.ToString());
-        if (user is null || !user.Enabled || session!.SecurityStamp != user.SecurityStamp) return AuthenticateResult.Fail("Invalid session");
+        if (user is null || !user.Enabled || session!.SecurityStamp != user.SecurityStamp)
+        {
+            sessionIndex.Remove(hash);
+            return AuthenticateResult.Fail("Invalid session");
+        }
+        sessionIndex.Track(hash, session.ExpiresAt);
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, user.Id.ToString()), new("session", session!.Id.ToString()) };
         claims.AddRange((await users.GetRolesAsync(user)).Select(r => new Claim(ClaimTypes.Role, r)));
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName)), SchemeName));
@@ -44,9 +50,9 @@ public static class IdentityEndpoints
     {
         app.MapGet("/api/v1/auth/csrf", (HttpContext ctx, Microsoft.AspNetCore.Antiforgery.IAntiforgery csrf) =>
             Results.Ok(new { token = csrf.GetAndStoreTokens(ctx).RequestToken })).RequireAuthorization();
-        app.MapPost("/api/v1/auth/login", async (LoginRequest input, HttpContext ctx, UserManager<User> users, SignInManager<User> signin, Database db) =>
+        app.MapPost("/api/v1/auth/login", async (LoginRequest input, HttpContext ctx, UserManager<User> users, SignInManager<User> signin, Database db, ActiveSessionRateLimitIndex sessionIndex) =>
         {
-            if (string.IsNullOrWhiteSpace(input.Username) || input.Username.Length > 256 || string.IsNullOrEmpty(input.Password) || input.Password.Length > 1024)
+            if (string.IsNullOrWhiteSpace(input.Username) || input.Username.Length > 256 || string.IsNullOrEmpty(input.Password) || input.Password.Length > 1024 || InputText.HasAnyNul(input.Username, input.Password))
                 return Results.Problem(statusCode: 400, title: "Invalid login input");
             // Login CSRF: browsers must send the configured same-origin Origin header.
             if (input.UseCookies && ctx.Request.Headers.Origin != $"{ctx.Request.Scheme}://{ctx.Request.Host}")
@@ -55,18 +61,22 @@ public static class IdentityEndpoints
             if (user is null)
                 return Results.Problem(statusCode: 401, title: "Invalid credentials");
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            var tokenHash = SessionAuth.Hash(token);
             var expiry = DateTimeOffset.UtcNow.AddHours(8);
+            string? revokedPreviousHash = null;
             await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
             // A replaced cookie would otherwise stay valid until expiry with nobody able to sign it out.
             if (input.UseCookies && ctx.Request.Cookies["__Host-Goldtech"] is { Length: > 0 and <= 128 } previous)
             {
                 var previousHash = SessionAuth.Hash(previous);
-                await Revoke(db, db.Sessions.Where(x => x.TokenHash == previousHash), ctx.RequestAborted);
+                revokedPreviousHash = await Revoke(db, db.Sessions.Where(x => x.TokenHash == previousHash), ctx.RequestAborted);
             }
-            db.Sessions.Add(new Session { Id = Guid.NewGuid(), UserId = user.Id, SecurityStamp = user.SecurityStamp!, TokenHash = SessionAuth.Hash(token), ExpiresAt = expiry });
+            db.Sessions.Add(new Session { Id = Guid.NewGuid(), UserId = user.Id, SecurityStamp = user.SecurityStamp!, TokenHash = tokenHash, ExpiresAt = expiry });
             db.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, Action = "login", At = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync(ctx.RequestAborted);
             await tx.CommitAsync(ctx.RequestAborted);
+            if (revokedPreviousHash is not null) sessionIndex.Remove(revokedPreviousHash);
+            sessionIndex.Track(tokenHash, expiry);
             ctx.Response.Headers.CacheControl = "no-store";
             if (input.UseCookies)
             {
@@ -76,13 +86,15 @@ public static class IdentityEndpoints
             return Results.Ok(new { accessToken = token, tokenType = "Bearer", expiresAt = expiry });
         }).RequireRateLimiting("login");
         app.MapGet("/api/v1/auth/me", (ClaimsPrincipal user) => Results.Ok(new { id = user.FindFirstValue(ClaimTypes.NameIdentifier), roles = user.FindAll(ClaimTypes.Role).Select(x => x.Value) })).RequireAuthorization();
-        app.MapPost("/api/v1/auth/logout", async (HttpContext ctx, Database db) =>
+        app.MapPost("/api/v1/auth/logout", async (HttpContext ctx, Database db, ActiveSessionRateLimitIndex sessionIndex) =>
         {
             var id = Guid.Parse(ctx.User.FindFirstValue("session")!);
             await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
-            if (!await Revoke(db, db.Sessions.Where(x => x.Id == id), ctx.RequestAborted)) return Results.NoContent();
+            var revokedHash = await Revoke(db, db.Sessions.Where(x => x.Id == id), ctx.RequestAborted);
+            if (revokedHash is null) return Results.NoContent();
             await db.SaveChangesAsync(ctx.RequestAborted);
             await tx.CommitAsync(ctx.RequestAborted);
+            sessionIndex.Remove(revokedHash);
             ctx.Response.Cookies.Delete("__Host-Goldtech", new CookieOptions { Secure = true, Path = "/" });
             return Results.NoContent();
         }).RequireAuthorization();
@@ -108,11 +120,11 @@ public static class IdentityEndpoints
         finally { gate.Release(); }
     }
     // The delete row-locks: of concurrent revocations only one removes the row, so only one is audited.
-    private static async Task<bool> Revoke(Database db, IQueryable<Session> target, CancellationToken ct)
+    private static async Task<string?> Revoke(Database db, IQueryable<Session> target, CancellationToken ct)
     {
-        var actor = await target.Select(x => (Guid?)x.UserId).SingleOrDefaultAsync(ct);
-        if (actor is null || await target.ExecuteDeleteAsync(ct) == 0) return false;
-        db.SecurityEvents.Add(new SecurityEvent { ActorId = actor.Value, Action = "logout", At = DateTimeOffset.UtcNow });
-        return true;
+        var session = await target.Select(x => new { x.UserId, x.TokenHash }).SingleOrDefaultAsync(ct);
+        if (session is null || await target.ExecuteDeleteAsync(ct) == 0) return null;
+        db.SecurityEvents.Add(new SecurityEvent { ActorId = session.UserId, Action = "logout", At = DateTimeOffset.UtcNow });
+        return session.TokenHash;
     }
 }

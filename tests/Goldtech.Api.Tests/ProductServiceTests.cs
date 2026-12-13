@@ -139,5 +139,38 @@ public sealed partial class ProductServiceTests(PilotFixture f)
         }
         Assert.Equal(4, references.Distinct().Count());
     }
+    [Fact]
+    public async Task ReleaseResponseAndIdempotentReplayIncludePopulatedRmaReleaseMetadata()
+    {
+        using var staff = await Staff(); using var supervisor = f.Client(f.SupervisorId); using var tech = f.Client(f.TechnicianId);
+        var (path, version, _) = await Create(staff);
+        foreach (var step in new (HttpClient Client, string Op, object Input)[] {
+            (supervisor, "assign", new { technicianId = f.TechnicianId }),
+            (tech, "start", new { }),
+            (tech, "assessment", new { findings = "Synthetic check", disposition = "Return unit", evidence = "Bench check" }),
+            (tech, "complete", new { }) })
+        {
+            var r = await Post(step.Client, path + "/" + step.Op, step.Input, version);
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            version = r.Headers.ETag!.ToString();
+        }
+        var releaseKey = Guid.NewGuid().ToString();
+        var releaseBody = new { recipientReference = "recipient-release-check", externalApprovalReference = "paper-approval-check" };
+        var fresh = await Post(staff, path + "/release", releaseBody, version, releaseKey);
+        Assert.Equal(HttpStatusCode.OK, fresh.StatusCode);
+        var freshJson = await Body(fresh);
+        var freshRma = freshJson.GetProperty("rma");
+        Assert.Equal("recipient-release-check", freshRma.GetProperty("recipientReference").GetString());
+        Assert.Equal("paper-approval-check", freshRma.GetProperty("externalApprovalReference").GetString());
+        Assert.Equal(JsonValueKind.String, freshRma.GetProperty("releasedBy").ValueKind);
+        Assert.NotEqual(Guid.Empty, freshRma.GetProperty("releasedBy").GetGuid());
+        Assert.Equal(JsonValueKind.String, freshRma.GetProperty("releasedAt").ValueKind);
+        Assert.True(DateTimeOffset.TryParse(freshRma.GetProperty("releasedAt").GetString(), out _));
+
+        var replay = await Post(staff, path + "/release", releaseBody, version, releaseKey);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(fresh.Headers.ETag, replay.Headers.ETag);
+        Assert.Equal(freshJson.GetRawText(), (await Body(replay)).GetRawText());
+    }
 
 }

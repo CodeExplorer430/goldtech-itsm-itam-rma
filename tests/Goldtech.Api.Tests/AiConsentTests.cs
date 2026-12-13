@@ -51,6 +51,8 @@ public sealed class AiConsentTests(PilotFixture f)
     {
         host = f.WithWebHostBuilder(b =>
         {
+            if (settings.TryGetValue("ASPNETCORE_ENVIRONMENT", out var env) && !string.IsNullOrEmpty(env))
+                b.UseEnvironment(env);
             b.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(settings);

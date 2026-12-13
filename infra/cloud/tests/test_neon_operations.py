@@ -107,9 +107,13 @@ class NeonTargets(unittest.TestCase):
                 patch.object(ops, "run", side_effect=fake_run), \
                 patch.object(ops, "snapshot", return_value=([b"schema"], "")), \
                 patch.object(ops, "dump_scopes", return_value=[]):
-            archive = Path(directory) / "backup"
-            passphrase = Path(directory) / "passphrase"
-            passphrase.write_text("secret")
+            root = Path(directory)
+            archive_dir = root / "archives"; archive_dir.mkdir(mode=0o700)
+            key_dir = root / "keys"; key_dir.mkdir(mode=0o700)
+            archive = archive_dir / "backup"
+            passphrase = key_dir / "passphrase"
+            passphrase.write_text("a" * 64)
+            passphrase.chmod(0o600)
             if failed_at:
                 with self.assertRaises(ops.RehearsalError):
                     ops.backup_restore({}, archive, passphrase, verify_data=verify_data)
