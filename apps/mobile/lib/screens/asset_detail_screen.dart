@@ -7,6 +7,19 @@ import '../widgets/asset_records_cards.dart';
 import '../widgets/field_transitions.dart';
 import 'inspection_form_screen.dart';
 
+bool canSubmitOnSiteInspection({
+  required Iterable<String> roles,
+  required String? currentUserId,
+  required String? assetTechnicianId,
+}) {
+  final uid = currentUserId?.trim();
+  final techId = assetTechnicianId?.trim();
+  if (uid == null || uid.isEmpty || techId == null || techId.isEmpty) {
+    return false;
+  }
+  return roles.contains('Technician') && uid == techId;
+}
+
 class AssetDetailScreen extends StatefulWidget {
   final AssetModel asset;
   final MobileApiService apiService;
@@ -241,21 +254,55 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
 
             const SizedBox(height: 16),
 
-            // On-site Check Action Button (48dp target)
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton.icon(
-                icon: const Icon(Icons.checklist_rtl),
-                label: const Text('Record On-site Check', style: TextStyle(fontSize: 15)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            // On-site Check Action Button (48dp target) — strictly gated to assigned Technician (F-24)
+            if (canSubmitOnSiteInspection(
+              roles: widget.apiService.currentRoles,
+              currentUserId: widget.apiService.currentUserId,
+              assetTechnicianId: _asset.technicianId,
+            ))
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  icon: const Icon(Icons.checklist_rtl),
+                  label: const Text('Record On-site Check', style: TextStyle(fontSize: 15)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onPressed: _openInspectionForm,
                 ),
-                onPressed: _openInspectionForm,
+              )
+            else
+              Card(
+                elevation: 0,
+                color: colorScheme.surfaceContainerHighest,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: colorScheme.outline),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14.0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.lock_outline, size: 18, color: colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          widget.apiService.currentRoles.contains('Technician')
+                              ? 'Read-only view: on-site inspections can only be recorded by the technician assigned to this equipment.'
+                              : 'Read-only view: on-site inspections require the Technician role and active assignment to this equipment.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
 
             const SizedBox(height: 20),
 

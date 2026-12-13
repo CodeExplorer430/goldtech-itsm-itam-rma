@@ -92,8 +92,10 @@ export interface DraftProvenance {
   editPolicy?: string | null;
 }
 
+export type DraftResponseStatus = "suggested" | "needs_clarification" | "unavailable";
+
 export interface DraftResponse {
-  status: "success" | "needs_clarification" | string;
+  status: DraftResponseStatus;
   suggestion: string | null;
   warnings: string[];
   requiresUserReview: boolean;
@@ -216,16 +218,17 @@ export interface Diagnosis {
   verifiedBy: string;
   text: string;
   evidence: string;
-  causeStatus?: DiagnosisCauseStatus | string | null;
-  outcomeStatus?: DiagnosisOutcomeStatus | string | null;
+  causeStatus: DiagnosisCauseStatus;
+  outcomeStatus: DiagnosisOutcomeStatus;
+  explicitVerification?: boolean;
   at: string;
 }
 
 export interface DiagnosisRequest {
   diagnosis: string;
   evidence: string;
-  causeStatus?: CauseStatus;
-  outcomeStatus?: OutcomeStatus;
+  causeStatus: CauseStatus;
+  outcomeStatus: OutcomeStatus;
 }
 
 export interface FindingsRequest {
@@ -440,6 +443,7 @@ export interface ProductServiceCase {
   findings?: string;
   disposition?: string;
   evidence?: string;
+  assessmentReconfirmationRequired?: boolean;
   version: number;
 }
 
@@ -464,6 +468,7 @@ export interface IntakeRequest {
 
 export interface ServiceCommand {
   technicianId?: string | null;
+  reason?: string | null;
   findings?: string | null;
   disposition?: string | null;
   evidence?: string | null;
@@ -481,14 +486,6 @@ export interface ProductServiceEvent {
   at: string;
 }
 
-export interface ServiceHistoryPage {
-  items: ProductServiceEvent[];
-  nextCursor: number | null;
-}
-
-export interface ServiceReport {
-  record: CaseDto;
-  physicalSignature: string;
-  approvalSignature: string;
-  isDraft: boolean;
-}
+export interface ServiceHistoryPage { items: ProductServiceEvent[]; nextCursor: number | null; }
+export interface ServiceReport { record: CaseDto; physicalSignature: string; approvalSignature: string; isDraft: boolean; }
+export type * from "./reports-types";

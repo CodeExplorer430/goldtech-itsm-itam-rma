@@ -271,12 +271,11 @@ describe("Web accessibility and rendering invariants", () => {
         diagnosis={null}
         canReadTechnical={true}
         canOperateTechnical={true}
-        isSubmittingAction={false}
-        onCommand={vi.fn(async () => true)}
       />
     );
-    expect(techPanelHtml).toContain("Resolution Summary (required to resolve request)");
-    expect(techPanelHtml).toContain("Resolve Request");
+    expect(techPanelHtml).toContain("Read-only on Web");
+    expect(techPanelHtml).toContain("Use Desktop Workbench for Technical Actions");
+    expect(techPanelHtml).not.toContain("Resolve Request");
     expect(techPanelHtml).not.toContain("Mark Problem Fixed");
     expect(techPanelHtml).not.toContain("mark problem fixed");
   });
@@ -348,8 +347,6 @@ describe("Web accessibility and rendering invariants", () => {
         diagnosis={legacyDiagnosis}
         canReadTechnical={true}
         canOperateTechnical={false}
-        isSubmittingAction={false}
-        onCommand={vi.fn(async () => true)}
       />
     );
     expect(staffLegacyHtml).toContain("Findings &amp; Recorded Outcome");
@@ -376,8 +373,6 @@ describe("Web accessibility and rendering invariants", () => {
         diagnosis={mixedLegacyDiagnosis}
         canReadTechnical={true}
         canOperateTechnical={false}
-        isSubmittingAction={false}
-        onCommand={vi.fn(async () => true)}
       />
     );
     expect(staffMixedHtml).toContain("Recorded Outcome (Legacy)");
@@ -392,8 +387,6 @@ describe("Web accessibility and rendering invariants", () => {
         diagnosis={privateDiagnosis}
         canReadTechnical={true}
         canOperateTechnical={false}
-        isSubmittingAction={false}
-        onCommand={vi.fn(async () => true)}
       />
     );
     expect(staffVerifiedHtml).toContain("Findings &amp; Verified Outcome");

@@ -8,48 +8,101 @@ import 'asset_detail_screen.dart';
 class QrScannerScreen extends StatefulWidget {
   final MobileApiService apiService;
   final bool isActive;
+  final Widget Function(BuildContext context, Future<void> Function(String rawValue) onRawToken)?
+      scannerBuilder;
 
   const QrScannerScreen({
     super.key,
     required this.apiService,
     this.isActive = true,
+    this.scannerBuilder,
   });
 
   @override
   State<QrScannerScreen> createState() => _QrScannerScreenState();
 }
 
-class _QrScannerScreenState extends State<QrScannerScreen> {
-  late final MobileScannerController _controller = MobileScannerController(
-    detectionSpeed: DetectionSpeed.normal,
-    facing: CameraFacing.back,
-    torchEnabled: false,
-    autoStart: widget.isActive,
-  );
+class _QrScannerScreenState extends State<QrScannerScreen> with WidgetsBindingObserver {
+  MobileScannerController? _controller;
 
   bool _isProcessing = false;
+  bool _isLookingUp = false;
+  bool _isManualDialogOpen = false;
+  bool _isAppBackgrounded = false;
   String? _errorMessage;
+
+  bool get _usesNativeScanner => widget.scannerBuilder == null;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (_usesNativeScanner) {
+      _controller = MobileScannerController(
+        detectionSpeed: DetectionSpeed.normal,
+        facing: CameraFacing.back,
+        torchEnabled: false,
+        autoStart: widget.isActive,
+      );
+    }
+  }
+
+  Future<void> _pauseCamera() async {
+    final controller = _controller;
+    if (controller == null) return;
+    try {
+      await controller.stop();
+    } catch (_) {
+      // Ignore platform camera stop errors in headless/unavailable states.
+    }
+  }
+
+  Future<void> _resumeCameraIfAllowed() async {
+    final controller = _controller;
+    if (controller == null || !mounted || !widget.isActive || _isAppBackgrounded || _isProcessing || _isManualDialogOpen) {
+      return;
+    }
+    try {
+      await controller.start();
+    } catch (_) {
+      // Ignore platform camera start errors in headless/unavailable states.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _isAppBackgrounded = true;
+      void _ = _pauseCamera();
+    } else if (state == AppLifecycleState.resumed) {
+      _isAppBackgrounded = false;
+      void _ = _resumeCameraIfAllowed();
+    }
+  }
 
   @override
   void didUpdateWidget(covariant QrScannerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive != oldWidget.isActive) {
       if (widget.isActive) {
-        _controller.start();
+        void _ = _resumeCameraIfAllowed();
       } else {
-        _controller.stop();
+        void _ = _pauseCamera();
       }
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _controller?.dispose();
     super.dispose();
   }
 
   Future<void> _handleBarcode(BarcodeCapture capture) async {
-    if (_isProcessing) return;
+    if (_isProcessing || _isManualDialogOpen || _isAppBackgrounded || !widget.isActive) return;
 
     final barcode = capture.barcodes.firstOrNull;
     if (barcode == null || barcode.rawValue == null) return;
@@ -59,15 +112,21 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   }
 
   Future<void> _resolveToken(String rawValue) async {
+    if (_isProcessing || !mounted) return;
+    _isProcessing = true;
+    _isLookingUp = true;
     setState(() {
-      _isProcessing = true;
       _errorMessage = null;
     });
+
+    await _pauseCamera();
 
     try {
       final asset = await widget.apiService.lookupAssetByQrToken(rawValue);
 
       if (!mounted) return;
+      _isLookingUp = false;
+      setState(() {});
       await Navigator.push(
         context,
         FieldPageRoute(
@@ -79,24 +138,27 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      final msg = e is ApiException ? e.toString() : 'Failed to resolve token: $e';
+      final msg = e is ApiException ? e.toString() : 'Unable to resolve QR code. Please try again.';
+      _isLookingUp = false;
       setState(() {
         _errorMessage = msg;
       });
-      _showErrorDialog(msg);
+      await _showErrorDialog(msg);
     } finally {
+      _isLookingUp = false;
+      _isProcessing = false;
       if (mounted) {
-        setState(() {
-          _isProcessing = false;
-        });
+        setState(() {});
+        await _resumeCameraIfAllowed();
       }
     }
   }
 
-  void _showErrorDialog(String error) {
+  Future<void> _showErrorDialog(String error) {
     final colorScheme = Theme.of(context).colorScheme;
-    showDialog<void>(
+    return showDialog<void>(
       context: context,
+      barrierDismissible: true,
       builder: (dialogContext) => AlertDialog(
         title: Row(
           children: [
@@ -118,13 +180,26 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     );
   }
 
-  void _showManualEntryDialog() {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => _ManualTokenDialog(
-        onLookup: (token) => _resolveToken(token),
-      ),
-    );
+  Future<void> _showManualEntryDialog() async {
+    if (_isProcessing || _isManualDialogOpen || !mounted) return;
+    _isManualDialogOpen = true;
+    await _pauseCamera();
+    String? enteredToken;
+    try {
+      if (!mounted) return;
+      enteredToken = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => const _ManualTokenDialog(),
+      );
+    } finally {
+      _isManualDialogOpen = false;
+    }
+    if (!mounted) return;
+    if (enteredToken != null) {
+      await _resolveToken(enteredToken);
+    } else {
+      await _resumeCameraIfAllowed();
+    }
   }
 
   @override
@@ -138,34 +213,39 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
       appBar: AppBar(
         title: const Text('Scan Equipment QR Label'),
         actions: [
-          IconButton(
-            icon: ValueListenableBuilder<MobileScannerState>(
-              valueListenable: _controller,
-              builder: (context, state, _) {
-                switch (state.torchState) {
-                  case TorchState.on:
-                    return Icon(Icons.flash_on, color: statusColors.brandGold);
-                  default:
-                    return const Icon(Icons.flash_off);
-                }
-              },
+          if (_controller != null) ...[
+            IconButton(
+              icon: ValueListenableBuilder<MobileScannerState>(
+                valueListenable: _controller!,
+                builder: (context, state, _) {
+                  switch (state.torchState) {
+                    case TorchState.on:
+                      return Icon(Icons.flash_on, color: statusColors.brandGold);
+                    default:
+                      return const Icon(Icons.flash_off);
+                  }
+                },
+              ),
+              tooltip: 'Toggle Flashlight',
+              onPressed: () => _controller?.toggleTorch(),
             ),
-            tooltip: 'Toggle Flashlight',
-            onPressed: () => _controller.toggleTorch(),
-          ),
-          IconButton(
-            icon: const Icon(Icons.cameraswitch_outlined),
-            tooltip: 'Switch Camera',
-            onPressed: () => _controller.switchCamera(),
-          ),
+            IconButton(
+              icon: const Icon(Icons.cameraswitch_outlined),
+              tooltip: 'Switch Camera',
+              onPressed: () => _controller?.switchCamera(),
+            ),
+          ],
         ],
       ),
       body: Stack(
         children: [
-          MobileScanner(
-            controller: _controller,
-            onDetect: _handleBarcode,
-            errorBuilder: (context, error) {
+          if (widget.scannerBuilder != null)
+            widget.scannerBuilder!(context, _resolveToken)
+          else
+            MobileScanner(
+              controller: _controller!,
+              onDetect: _handleBarcode,
+              errorBuilder: (context, error) {
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24.0),
@@ -220,28 +300,29 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
           ),
 
           // Stitch 240x240dp Reticle Viewport (hidden when camera has error)
-          ValueListenableBuilder<MobileScannerState>(
-            valueListenable: _controller,
-            builder: (context, state, _) {
-              if (state.error != null) {
-                return const SizedBox.shrink();
-              }
-              return Center(
-                child: AnimatedContainer(
-                  duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 180),
-                  width: 240,
-                  height: 240,
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: _isProcessing ? const Color(0xFFE7C26B) : Colors.white,
-                      width: 2.5,
+          if (_controller != null)
+            ValueListenableBuilder<MobileScannerState>(
+              valueListenable: _controller!,
+              builder: (context, state, _) {
+                if (state.error != null) {
+                  return const SizedBox.shrink();
+                }
+                return Center(
+                  child: AnimatedContainer(
+                    duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 180),
+                    width: 240,
+                    height: 240,
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: _isProcessing ? const Color(0xFFE7C26B) : Colors.white,
+                        width: 2.5,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    borderRadius: BorderRadius.circular(16),
                   ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
 
           // Bottom Guidance Bar (dark scrim over live viewfinder)
           Positioned(
@@ -258,7 +339,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: Row(
                   children: [
-                    if (_isProcessing)
+                    if (_isLookingUp)
                       const SizedBox(
                         width: 18,
                         height: 18,
@@ -269,9 +350,11 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        _isProcessing
+                        _isLookingUp
                             ? 'Looking up asset...'
-                            : 'Align 240×240 frame with asset QR code',
+                            : _isProcessing
+                                ? 'Scanner paused while reviewing result...'
+                                : 'Align 240×240 frame with asset QR code',
                         style: const TextStyle(color: Colors.white, fontSize: 12),
                       ),
                     ),
@@ -318,9 +401,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
 }
 
 class _ManualTokenDialog extends StatefulWidget {
-  final ValueChanged<String> onLookup;
-
-  const _ManualTokenDialog({required this.onLookup});
+  const _ManualTokenDialog();
 
   @override
   State<_ManualTokenDialog> createState() => _ManualTokenDialogState();
@@ -374,8 +455,7 @@ class _ManualTokenDialogState extends State<_ManualTokenDialog> {
           ),
           onPressed: () {
             final entered = _textController.text.trim();
-            Navigator.pop(context);
-            widget.onLookup(entered);
+            Navigator.pop(context, entered);
           },
           child: const Text('Lookup Asset'),
         ),

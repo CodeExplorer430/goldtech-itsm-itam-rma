@@ -249,7 +249,7 @@ describe("AI document draft contract", () => {
 
   it("produces DraftOriginInput with reviewAccepted: true upon human acceptance", () => {
     const response: DraftResponse = {
-      status: "success",
+      status: "suggested",
       suggestion: "Packing station 3 barcode scanner is unresponsive when powered.",
       warnings: ["Verify station number."],
       requiresUserReview: true,

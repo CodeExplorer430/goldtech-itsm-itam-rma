@@ -72,6 +72,14 @@ export function interpretDraftResponse(response: DraftResponse): InterpretedDraf
     };
   }
 
+  if (response.status === "unavailable") {
+    return {
+      kind: "empty",
+      warnings,
+      provenance,
+    };
+  }
+
   const suggestion = response.suggestion?.trim();
   if (suggestion) {
     return {

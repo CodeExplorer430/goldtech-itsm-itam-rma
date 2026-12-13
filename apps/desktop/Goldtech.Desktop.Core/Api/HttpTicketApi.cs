@@ -23,6 +23,8 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
 
     private sealed record HistoryPageDto(List<HistoryEntry> Items, long? NextCursor);
 
+    private sealed record DraftOriginPageDto(List<AcceptedDraftOriginRecord> Items, Guid? NextCursor);
+
     public async Task<ApiResult<TicketPage>> ListAsync(string? cursor, int limit, CancellationToken ct)
     {
         var path = $"api/v1/tickets?limit={limit}" + (cursor is null ? string.Empty : $"&cursor={Uri.EscapeDataString(cursor)}");
@@ -106,6 +108,20 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
     public Task<ApiResult<Ticket>> ResolveAsync(Guid id, string resolutionText, string etag, string idempotencyKey, CancellationToken ct) =>
         Command(id, "resolve", new { text = resolutionText }, etag, idempotencyKey, ct);
 
+    public async Task<ApiResult<DraftOriginPage>> GetDraftOriginsAsync(Guid id, Guid? after, int limit, CancellationToken ct)
+    {
+        var path = $"api/v1/tickets/{id}/draft-origins?limit={limit}" + (after is { } cursor ? $"&after={Uri.EscapeDataString(cursor.ToString("D"))}" : string.Empty);
+        return await ApiCall.SendAsync(
+            http,
+            new HttpRequestMessage(HttpMethod.Get, path),
+            async (response, token) =>
+            {
+                var dto = await ApiCall.ReadStrictAsync<DraftOriginPageDto>(response, token).ConfigureAwait(false);
+                return new DraftOriginPage([.. ApiCall.NoNulls(dto.Items)], dto.NextCursor);
+            },
+            ct).ConfigureAwait(false);
+    }
+
     private Task<ApiResult<Ticket>> Command(Guid id, string operation, object body, string etag, string key, CancellationToken ct) =>
         ApiCall.SendAsync(http, ApiCall.Post($"api/v1/tickets/{id}/{operation}", body, etag, key), ReadTicket, ct);
 
@@ -113,6 +129,7 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
     {
         var all = new List<HistoryEntry>();
         long? after = null;
+        var seenCursors = new HashSet<long>();
         for (var page = 0; page < MaxHistoryPages; page++)
         {
             var path = $"api/v1/tickets/{id}/history?limit=100" + (after is null ? string.Empty : $"&after={after}");
@@ -135,6 +152,11 @@ public sealed class HttpTicketApi(HttpClient http) : ITicketApi
             if (result.Value.NextCursor is not { } next)
             {
                 return ApiResult<IReadOnlyList<HistoryEntry>>.Ok(all);
+            }
+
+            if (!seenCursors.Add(next) || (after is { } prev && next <= prev))
+            {
+                return ApiResult<IReadOnlyList<HistoryEntry>>.Fail(new ApiError(ApiErrorKind.Server, Code: "invalid_response"));
             }
 
             after = next;

@@ -7,6 +7,7 @@ import {
   isCsrfValidationFailure,
   isValidQrToken,
   isValidUuid,
+  parseRetryAfterSeconds,
   resolveSafeApiUrl,
   sanitizeErrorText,
 } from "./api-safety";
@@ -19,6 +20,7 @@ export {
   isCsrfValidationFailure,
   isValidQrToken,
   isValidUuid,
+  parseRetryAfterSeconds,
   resolveSafeApiUrl,
   sanitizeErrorText,
 };
@@ -464,7 +466,8 @@ export async function apiClient<T>(
           continue;
         }
 
-        throw new ApiError(response.status, problem);
+        const retryAfterSeconds = parseRetryAfterSeconds(response.headers?.get?.("Retry-After") ?? null);
+        throw new ApiError(response.status, problem, retryAfterSeconds);
       }
 
       const etag = response.headers.get("ETag");

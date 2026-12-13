@@ -13,18 +13,21 @@ public sealed class BearerHandler(SessionState session, Uri apiBase) : Delegatin
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         request.Headers.Authorization = null;
-        var sentWith = session.AccessToken;
-        var sentGeneration = session.Generation;
-        if (sentWith is not null && IsApiOrigin(request.RequestUri))
+        var sent = session.GetSnapshot();
+        if (sent.AccessToken is not null && IsApiOrigin(request.RequestUri))
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sentWith);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sent.AccessToken);
         }
 
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.Unauthorized && (sentWith != session.AccessToken || sentGeneration != session.Generation))
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
-            response.Dispose();
-            throw new StaleSessionException();
+            var current = session.GetSnapshot();
+            if (sent.AccessToken != current.AccessToken || sent.Generation != current.Generation)
+            {
+                response.Dispose();
+                throw new StaleSessionException();
+            }
         }
 
         return response;

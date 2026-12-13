@@ -288,14 +288,19 @@ public class HttpAiDraftApiTests
     }
 
     [Fact]
-    public async Task Rma_narrative_drafting_is_refused_without_a_request()
+    public async Task Report_narrative_drafting_sends_record_kind_and_refuses_missing_record_context()
     {
         var (api, handler) = Api(_ => Json(Ok()));
 
-        var result = await api.DraftAsync(Request(task: AiDraftTask.DraftReportNarrative), Ct);
-
-        Assert.Equal("task_not_supported", result.Error!.Code);
+        var missingContext = await api.DraftAsync(new AiDraftRequest(AiDraftTask.DraftReportNarrative, null, "", "en", null, false, "product_service_case"), Ct);
+        Assert.Equal("ai_invalid_input", missingContext.Error!.Code);
         Assert.Empty(handler.Requests);
+
+        var ok = await api.DraftAsync(new AiDraftRequest(AiDraftTask.DraftReportNarrative, TicketId, "", "en", 7, false, "product_service_case"), Ct);
+        Assert.True(ok.IsSuccess);
+        var sent = Assert.Single(handler.Requests);
+        Assert.Contains("\"task\":\"draft_report_narrative\"", sent.Body, StringComparison.Ordinal);
+        Assert.Contains("\"recordKind\":\"product_service_case\"", sent.Body, StringComparison.Ordinal);
     }
 
     [Fact]

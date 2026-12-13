@@ -46,7 +46,10 @@ export const OUTCOME_STATUS_LABELS: Record<OutcomeStatus, string> = {
 };
 
 export function isExplicitDiagnosisVerification(
-  diagnosis: Pick<Diagnosis, "causeStatus" | "outcomeStatus"> | null | undefined
+  diagnosis:
+    | { causeStatus?: string | null; outcomeStatus?: string | null }
+    | null
+    | undefined
 ): boolean {
   if (!diagnosis) return false;
   const { causeStatus, outcomeStatus } = diagnosis;

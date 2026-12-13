@@ -30,7 +30,7 @@ public sealed class HttpAiDraftApi(HttpClient http) : IAiDraftApi
             ["recordId"] = request.RecordId,
             ["sourceVersion"] = request.SourceVersion,
             ["language"] = request.Language ?? AiDraftLanguages.Default,
-            ["recordKind"] = "ticket",
+            ["recordKind"] = request.RecordKind,
         };
         if (request.ExternalProcessingConsent)
         {
@@ -54,16 +54,41 @@ public sealed class HttpAiDraftApi(HttpClient http) : IAiDraftApi
         return new AiProcessing(dto.Enabled, dto.External, dto.ConsentRequired);
     }
 
-    /// <summary>Requests the server would reject anyway, or that the contract gives no safe path for, never leave the machine.</summary>
+    /// <summary>Requests the server would reject anyway never leave the machine.</summary>
     private static ApiError? Refuse(AiDraftRequest request)
     {
-        if (request.Task != AiDraftTask.RefineWorklog)
+        if (request.Task is not (AiDraftTask.RefineWorklog or AiDraftTask.DraftReportNarrative))
         {
             return new ApiError(ApiErrorKind.Validation, Code: "task_not_supported");
         }
 
+        if (request.RecordKind is not ("ticket" or "product_service_case"))
+        {
+            return new ApiError(ApiErrorKind.Validation, Code: "ai_invalid_input");
+        }
+
+        if (request.RecordKind == "product_service_case" && request.Task != AiDraftTask.DraftReportNarrative)
+        {
+            return new ApiError(ApiErrorKind.Validation, Code: "ai_invalid_input");
+        }
+
         var language = request.Language ?? AiDraftLanguages.Default;
-        if (string.IsNullOrWhiteSpace(request.SourceText) || request.SourceText.Length > AiDraftLimits.MaxSourceLength || !AiDraftLanguages.IsKnown(language))
+        if (!AiDraftLanguages.IsKnown(language))
+        {
+            return new ApiError(ApiErrorKind.Validation, Code: "ai_invalid_input");
+        }
+
+        if (request.Task == AiDraftTask.DraftReportNarrative)
+        {
+            if (request.RecordId is null || request.SourceVersion is null || request.SourceText.Length > AiDraftLimits.MaxSourceLength)
+            {
+                return new ApiError(ApiErrorKind.Validation, Code: "ai_invalid_input");
+            }
+
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(request.SourceText) || request.SourceText.Length > AiDraftLimits.MaxSourceLength)
         {
             return new ApiError(ApiErrorKind.Validation, Code: "ai_invalid_input");
         }

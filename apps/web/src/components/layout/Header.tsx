@@ -18,9 +18,7 @@ export interface ApiHealthTrackerState {
 }
 
 const LIVE_TRAFFIC_HEALTH: HealthResponse = {
-  service: "api",
   status: "Online",
-  phase: "live",
 };
 
 export function createInitialHealthState(

@@ -40,4 +40,19 @@ public interface ITicketApi
         string outcomeStatus = TicketPresentation.VerifiedResolved);
 
     Task<ApiResult<Ticket>> ResolveAsync(Guid id, string resolutionText, string etag, string idempotencyKey, CancellationToken ct);
+
+    Task<ApiResult<DraftOriginPage>> GetDraftOriginsAsync(Guid id, Guid? after, int limit, CancellationToken ct) =>
+        Task.FromResult(ApiResult<DraftOriginPage>.Ok(new DraftOriginPage([], null)));
 }
+
+public sealed record AcceptedDraftOriginRecord(
+    Guid Id,
+    Guid TicketId,
+    Guid ActorId,
+    string Operation,
+    string SourceText,
+    string AcceptedText,
+    long AcceptedTicketVersion,
+    DateTimeOffset At);
+
+public sealed record DraftOriginPage(IReadOnlyList<AcceptedDraftOriginRecord> Items, Guid? NextCursor);

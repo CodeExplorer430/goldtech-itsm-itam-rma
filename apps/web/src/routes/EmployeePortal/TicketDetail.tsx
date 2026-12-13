@@ -1,30 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
-  ArrowLeft,
-  Clock,
-  User,
-  CheckCircle2,
-  AlertCircle,
-  RefreshCw,
-  RotateCcw,
-  Check,
-  FileText,
-  Tag,
-  MapPin,
-  Building2,
-  PauseCircle,
+  ArrowLeft, Clock, User, CheckCircle2, AlertCircle, RefreshCw, RotateCcw,
+  Check, FileText, Tag, MapPin, Building2, PauseCircle,
 } from "lucide-react";
-import { Diagnosis, HistoryPage, Ticket, TicketEvent } from "../../lib/types";
+import { AcceptedDraftOrigin, Diagnosis, DraftOriginPage, HistoryPage, Ticket, TicketEvent } from "../../lib/types";
 import {
-  apiClient,
-  ApiError,
-  buildCommandFingerprint,
-  formatApiError,
-  isValidUuid,
-  PendingCommandKeyState,
-  resolvePendingCommandKey,
-  shouldRotateCommandKey,
+  apiClient, ApiError, buildCommandFingerprint, formatApiError, isValidUuid,
+  PendingCommandKeyState, resolvePendingCommandKey, shouldRotateCommandKey,
 } from "../../lib/api-client";
 import { CHANNEL_LABELS, formatPendingReasonLabel } from "../../lib/directory";
 import { useAuth } from "../../lib/auth-context";
@@ -58,12 +41,14 @@ export interface TicketDetailProps {
   initialTicket?: Ticket | null;
   initialDiagnosis?: Diagnosis | null;
   initialHistory?: TicketEvent[];
+  initialDraftOrigins?: AcceptedDraftOrigin[];
 }
 
 export const TicketDetail: React.FC<TicketDetailProps> = ({
   initialTicket = null,
   initialDiagnosis = null,
   initialHistory = [],
+  initialDraftOrigins = [],
 }) => {
   const { id } = useParams<{ id: string }>();
   const { session, isSupervisor } = useAuth();
@@ -71,6 +56,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
   const hasInvalidRouteId = Boolean(id && !isValidUuid(id));
   const [ticket, setTicket] = useState<Ticket | null>(initialTicket);
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(initialDiagnosis);
+  const [draftOrigins, setDraftOrigins] = useState<AcceptedDraftOrigin[]>(initialDraftOrigins);
   const [history, setHistory] = useState<TicketEvent[]>(initialHistory);
   const [historyNextCursor, setHistoryNextCursor] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(initialTicket === null && !hasInvalidRouteId);
@@ -111,14 +97,22 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
           const diagRes = await apiClient<Diagnosis>(`/api/v1/tickets/${encodedId}/diagnosis`);
           setDiagnosis(isValidDiagnosisPayload(diagRes.data) ? diagRes.data : null);
         } catch (diagErr) {
-          if (diagErr instanceof ApiError && (diagErr.status === 403 || diagErr.status === 404)) {
-            setDiagnosis(null);
-          } else {
-            throw diagErr;
-          }
+          if (diagErr instanceof ApiError && (diagErr.status === 403 || diagErr.status === 404)) setDiagnosis(null);
+          else throw diagErr;
         }
       } else {
         setDiagnosis(null);
+      }
+
+      if (technicalAccess) {
+        try {
+          const originsRes = await apiClient<DraftOriginPage>(`/api/v1/tickets/${encodedId}/draft-origins?limit=25`);
+          setDraftOrigins(Array.isArray(originsRes.data.items) ? originsRes.data.items : []);
+        } catch {
+          setDraftOrigins([]);
+        }
+      } else {
+        setDraftOrigins([]);
       }
     } catch (err) {
       setErrorMsg(formatTicketLoadError(err));
@@ -396,10 +390,9 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
       <TicketTechnicalPanel
         ticket={ticket}
         diagnosis={canReadTechnical ? diagnosis : null}
+        draftOrigins={canReadTechnical ? draftOrigins : []}
         canReadTechnical={canReadTechnical}
         canOperateTechnical={canOperateTechnical}
-        isSubmittingAction={isSubmittingAction}
-        onCommand={handleCommand}
       />
 
       {/* Requester Lifecycle Actions (Close / Reopen) */}

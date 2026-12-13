@@ -7,14 +7,25 @@ namespace Goldtech.Desktop.Core.Assets;
 public sealed record NewComponentPart(string Category, string? SerialNumber);
 
 /// <summary>
-/// Body of <c>POST /assets/{id}/component-changes</c> as the client offers it: remove an active installation, install a new
-/// component into a slot, or both in one atomic call. Installing an existing stock component is not offered (no inventory).
+/// Body of <c>POST /assets/{id}/component-changes</c>: remove an active installation, install a new component or reinstall
+/// a previously removed component by <paramref name="InstalledComponentId"/> into a slot, or combine remove + install atomically.
 /// </summary>
-public sealed record ComponentChange(Guid? RemovedInstallationId, NewComponentPart? NewComponent, string? Slot, string Notes)
+public sealed record ComponentChange(
+    Guid? RemovedInstallationId,
+    NewComponentPart? NewComponent,
+    string? Slot,
+    string Notes,
+    Guid? InstalledComponentId = null)
 {
     /// <summary>Stable text that decides whether a retry is the same logical submission (idempotency key reuse).</summary>
     public string Signature => string.Join(
-        "\n", RemovedInstallationId?.ToString("N") ?? "-", NewComponent?.Category ?? "-", NewComponent?.SerialNumber ?? "-", Slot ?? "-", Notes);
+        "\n",
+        RemovedInstallationId?.ToString("N") ?? "-",
+        InstalledComponentId?.ToString("N") ?? "-",
+        NewComponent?.Category ?? "-",
+        NewComponent?.SerialNumber ?? "-",
+        Slot ?? "-",
+        Notes);
 }
 
 public enum VerificationResult { NotRecorded, Passed, Failed }
