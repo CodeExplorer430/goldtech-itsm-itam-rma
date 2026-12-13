@@ -4,6 +4,7 @@ import re
 import secrets
 
 from infra.cloud import populated_restore as restore
+from infra.cloud.render_release import STRICT_CSP
 
 BASELINE_MIGRATIONS = (
     '20261101120408_InitialPilot',
@@ -118,7 +119,18 @@ class SimulatedRender:
         self.image = manifest['current_image']
         self.deploy_id = manifest['current_deploy']
         self.fail_mode = None
-        self.env = {'ASPNETCORE_ENVIRONMENT': 'Staging', 'Ai__Enabled': 'false'}
+        self.env = {
+            'ASPNETCORE_ENVIRONMENT': 'Staging',
+            'ConnectionStrings__Database': (
+                'Host=ep-rehearsal.test.aws.neon.tech;Database=goldtech_synthetic;'
+                'Username=goldtech_runtime;Password=example;SSL Mode=VerifyFull;'
+                'Channel Binding=Require;GSS Encryption Mode=Disable'
+            ),
+            'Ai__Enabled': 'false',
+            'Ai__AllowExternalSynthetic': 'false',
+            'Ai__SyntheticDataOnly': 'false',
+            'RenderIngress__Host': 'synthetic-rehearsal.onrender.com',
+        }
 
     def service(self, service_id):
         assert service_id == self.service_id
@@ -127,8 +139,9 @@ class SimulatedRender:
     def environment(self, service_id):
         return dict(self.env)
 
-    def set_environment(self, service_id, settings):
-        self.env = dict(settings)
+    def current(self, service_id):
+        return [{'id': self.deploy_id, 'status': 'live',
+                 'image': {'ref': self.image, 'sha': self.image.split('@')[1]}}]
 
     def set_suspended(self, service_id, flag):
         self.suspended = 'suspended' if flag else 'not_suspended'
@@ -141,7 +154,14 @@ class SimulatedRender:
         self.image = image
         self.env = dict(settings)
         self.suspended = 'not_suspended'
-        self.deploy_id = {'populated': 'dep-reh001', 'recovery': 'dep-rec001', 'release': 'dep-rel001'}.get(phase, 'dep-reh999')
+        self.deploy_id = {
+            'populated-closed': 'dep-reh000',
+            'populated': 'dep-reh001',
+            'recovery-closed': 'dep-rec000',
+            'recovery': 'dep-rec001',
+            'release': 'dep-rel001',
+            'recovery-release': 'dep-recrel001',
+        }.get(phase, 'dep-reh000' if phase.endswith('-closed') else 'dep-reh001')
         return self.deploy_id
 
 
@@ -150,15 +170,29 @@ def make_rehearsal_smoke(render):
         def __init__(self, origin):
             self.origin = origin
 
-        def wait_ready(self):
+        def wait_ready(self, *, expected_status=None):
             if render.suspended != 'not_suspended':
                 raise ValueError('Render edge readiness timed out')
+            self.call('/health/live', {200})
+            _, body = self.call('/health/ready', {200})
+            if expected_status is not None and (not isinstance(body, dict) or body.get('status') != expected_status):
+                raise ValueError(f'Render /health/ready returned unexpected status (expected {expected_status})')
 
         def call(self, path, expected, *, payload=None, headers=None, method=None, origin=None):
             if origin and origin.startswith('http://'):
                 status, hdrs, body = 301, {'Location': self.origin}, None
             elif headers and headers.get('Host') == 'rejected.invalid':
                 status, hdrs, body = 400, {}, None
+            elif path == '/health/live':
+                status, hdrs, body = (200, {'Content-Type': 'application/json'}, {'status': 'up'}) \
+                    if render.suspended == 'not_suspended' else (503, {}, None)
+            elif path == '/health/ready':
+                if render.suspended != 'not_suspended':
+                    status, hdrs, body = 503, {}, None
+                elif render.env.get('MaintenanceBarrier__Mode') == 'closed':
+                    status, hdrs, body = 200, {'Content-Type': 'application/json'}, {'status': 'maintenance_bootstrap'}
+                else:
+                    status, hdrs, body = 200, {'Content-Type': 'application/json'}, {'status': 'ready'}
             elif path == '/openapi/v1.json':
                 status, hdrs, body = 404, {}, None
             elif path == '/':
@@ -167,7 +201,8 @@ def make_rehearsal_smoke(render):
                     'X-Content-Type-Options': 'nosniff',
                     'Referrer-Policy': 'no-referrer',
                     'Cache-Control': 'no-store',
-                    'Content-Security-Policy': "frame-ancestors 'none'",
+                    'Content-Security-Policy': STRICT_CSP,
+                    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
                 }, None
             elif path == '/api/v1/auth/login':
                 if render.env.get('MaintenanceBarrier__Mode') in ('canary', 'closed'):
@@ -185,7 +220,7 @@ def make_rehearsal_smoke(render):
             return hdrs, body
 
         def edge(self):
-            self.wait_ready()
+            self.wait_ready(expected_status='ready')
             self.call('/api/v1/auth/login', {400}, payload={'username': '', 'password': ''})
 
     return _Smoke
