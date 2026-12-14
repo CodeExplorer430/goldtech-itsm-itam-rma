@@ -9,33 +9,10 @@ using Npgsql;
 
 namespace Goldtech.Api.Identity;
 
-public record AccountSummary(
-    Guid Id, string Username, string? DisplayName, string? Department, string? SupportedOrganization,
-    string? Site, string AccessCategory, DateTimeOffset? AccessExpiresAt, bool Enabled,
-    bool PendingActivation, bool IsLockedOut, bool IsProtected, long AccountVersion, string[] Roles);
-
-public record AccountPage(List<AccountSummary> Items, string? NextCursor);
-
-public record AccountResponsibilities(
-    int ActiveTickets, int PendingTickets, int AssignedAssets, int CustodyAssets,
-    int AssignedRmaCases, int ActiveSessions);
-
-public record CreateAccountRequest(
-    string Username, string? DisplayName, string? Department, string? SupportedOrganization,
-    string? Site, string? AccessCategory, DateTimeOffset? AccessExpiresAt, string[]? Roles);
-
-public record CreateAccountResponse(AccountSummary Account, string ActivationCode, DateTimeOffset ExpiresAt);
-public record UpdateAccountRequest(
-    string? DisplayName, string? Department, string? SupportedOrganization,
-    string? Site, string? AccessCategory, DateTimeOffset? AccessExpiresAt, bool ClearAccessExpiresAt = false);
-public record UpdateRolesRequest(string[] Roles);
-public record AccountActionReasonRequest(string? Reason);
-public record ReactivateAccountRequest(string? Reason, DateTimeOffset? AccessExpiresAt, bool ClearAccessExpiresAt = false);
-public record IssuedCodeResponse(string Code, DateTimeOffset ExpiresAt, string Purpose);
-public record DisableAccountResponse(AccountSummary Account, AccountResponsibilities Responsibilities);
-
 public static class AccountAdminEndpoints
 {
+    private static readonly string[] AllowedVerificationChannels = ["WalkIn", "Phone", "VoIP", "Viber", "Other"];
+
     internal static IResult Problem(int status, string code, string title) =>
         Results.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
 
@@ -58,9 +35,13 @@ public static class AccountAdminEndpoints
         {
             return Problem(409, "username_exists", "An account with this username already exists");
         }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.DeadlockDetected)
+        {
+            return Problem(412, "concurrency_conflict", "Account was updated concurrently; refresh and retry");
+        }
     }
 
-    private static bool TryParseIfMatch(HttpContext c, out long version)
+    internal static bool TryParseIfMatch(HttpContext c, out long version)
     {
         version = 0;
         var raw = c.Request.Headers.IfMatch.ToString().Trim();
@@ -68,18 +49,38 @@ public static class AccountAdminEndpoints
         return long.TryParse(raw[1..^1], out version) && version >= 1;
     }
 
-    internal static async Task<IResult?> RequireAdminAndReauthAsync(HttpContext c, Database db, TimeProvider clock, bool requireReauth)
+    internal static async Task<IResult?> RequireAdminReadAsync(HttpContext c, Database db, TimeProvider clock) =>
+        await VerifyActorAsync(c, db, clock.GetUtcNow(), requireReauth: false);
+
+    internal static async Task<IResult?> VerifyActorAsync(HttpContext c, Database db, DateTimeOffset now, bool requireReauth)
     {
         if (!c.User.IsInRole(AccountRoles.AccountAdminRole))
             return Problem(403, "account_admin_required", "Account administration permission required");
-        if (!requireReauth) return null;
-        var now = clock.GetUtcNow();
-        var reauthAt = await db.Sessions.AsNoTracking()
-            .Where(s => s.Id == SessionId(c) && s.UserId == ActorId(c) && s.ExpiresAt > now)
-            .Select(s => s.ReauthenticatedAt)
+
+        var actorId = ActorId(c);
+        var sessionId = SessionId(c);
+        var actor = await db.Users.AsNoTracking()
+            .Where(u => u.Id == actorId)
+            .Select(u => new { u.Enabled, u.PendingActivation, u.AccessExpiresAt, u.SecurityStamp })
             .SingleOrDefaultAsync(c.RequestAborted);
-        if (reauthAt is null || now - reauthAt.Value > AccountRoles.ReauthWindow)
+        if (actor is null || !actor.Enabled || actor.PendingActivation || (actor.AccessExpiresAt is not null && actor.AccessExpiresAt <= now))
+            return Results.Unauthorized();
+
+        var session = await db.Sessions.AsNoTracking()
+            .Where(s => s.Id == sessionId && s.UserId == actorId && s.ExpiresAt > now)
+            .Select(s => new { s.SecurityStamp, s.ReauthenticatedAt })
+            .SingleOrDefaultAsync(c.RequestAborted);
+        if (session is null || !string.Equals(session.SecurityStamp, actor.SecurityStamp, StringComparison.Ordinal))
+            return Results.Unauthorized();
+
+        var hasAdminRole = await db.UserRoles.AsNoTracking()
+            .AnyAsync(ur => ur.UserId == actorId && db.Roles.Any(r => r.Id == ur.RoleId && r.NormalizedName == "ACCOUNTADMIN"), c.RequestAborted);
+        if (!hasAdminRole)
+            return Problem(403, "account_admin_required", "Account administration permission required");
+
+        if (requireReauth && (session.ReauthenticatedAt is null || now - session.ReauthenticatedAt.Value > AccountRoles.ReauthWindow))
             return Problem(403, "reauthentication_required", "Recent password confirmation is required for this administrative action");
+
         return null;
     }
 
@@ -95,7 +96,18 @@ public static class AccountAdminEndpoints
         return null;
     }
 
-    private static async Task<string[]> LoadRolesAsync(Database db, Guid userId, CancellationToken ct) =>
+    internal static string? ValidateVerificationChannel(string? channel, out string? normalized)
+    {
+        normalized = null;
+        if (string.IsNullOrWhiteSpace(channel)) return null;
+        if (InputText.HasNul(channel)) return "invalid_verification_channel";
+        var match = AllowedVerificationChannels.FirstOrDefault(v => v.Equals(channel.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (match is null) return "invalid_verification_channel";
+        normalized = match;
+        return null;
+    }
+
+    internal static async Task<string[]> LoadRolesAsync(Database db, Guid userId, CancellationToken ct) =>
         await (from ur in db.UserRoles.AsNoTracking()
                join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
                where ur.UserId == userId && r.Name != null
@@ -107,20 +119,32 @@ public static class AccountAdminEndpoints
             u.AccessCategory, u.AccessExpiresAt, u.Enabled, u.PendingActivation,
             u.LockoutEnd is not null && u.LockoutEnd > now, u.IsProtected, u.AccountVersion, roles);
 
-    internal static async Task<(User? Target, string[] Roles, IResult? Error)> LoadManageableTargetAsync(
-        HttpContext c, Database db, Guid targetId, bool requireIfMatch)
+    /// <summary>
+    /// Acquires canonical AspNetUsers FOR UPDATE lock on targetId inside an active transaction, then
+    /// re-verifies actor authorization/reauth, target protection, and If-Match AccountVersion.
+    /// </summary>
+    internal static async Task<(User? Target, string[] Roles, IResult? Error)> LockManageableTargetInTransactionAsync(
+        HttpContext c, Database db, DateTimeOffset now, Guid targetId, long expectedVersion, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx)
     {
-        if (requireIfMatch && !TryParseIfMatch(c, out var expectedVersion))
-            return (null, [], Problem(412, "precondition_required", "Current If-Match version is required"));
-        else
-            TryParseIfMatch(c, out expectedVersion);
+        // Step 1: Lock target AspNetUsers row FIRST (canonical lock order).
+        var target = await AccountLifecycleService.LockUserForUpdateAsync(db, targetId, c.RequestAborted);
+        if (await VerifyActorAsync(c, db, now, requireReauth: true) is { } actorErr)
+            return (null, [], actorErr);
+        if (target is null)
+            return (null, [], Problem(404, "account_not_found", "Account not found"));
 
-        var target = await db.Users.SingleOrDefaultAsync(u => u.Id == targetId, c.RequestAborted);
-        if (target is null) return (null, [], Problem(404, "account_not_found", "Account not found"));
         var roles = await LoadRolesAsync(db, target.Id, c.RequestAborted);
         if (target.Id == ActorId(c) || target.IsProtected || roles.Contains(AccountRoles.AccountAdminRole, StringComparer.Ordinal))
+        {
+            db.SecurityEvents.Add(new SecurityEvent
+            {
+                ActorId = ActorId(c), TargetUserId = target.Id, Action = "protected_account_denied", Result = "denied", At = now
+            });
+            await db.SaveChangesAsync(c.RequestAborted);
+            await tx.CommitAsync(c.RequestAborted);
             return (null, [], Problem(403, "protected_account", "Protected and AccountAdmin accounts are managed through the operator channel"));
-        if (requireIfMatch && target.AccountVersion != expectedVersion)
+        }
+        if (target.AccountVersion != expectedVersion)
             return (null, [], Problem(412, "concurrency_conflict", "Account was modified concurrently; refresh and retry"));
         return (target, roles, null);
     }
@@ -148,7 +172,7 @@ public static class AccountAdminEndpoints
 
         g.MapGet("", async (HttpContext c, Database db, TimeProvider clock, string? q, string? status, string? role, string? accessCategory, int? limit, string? cursor) =>
         {
-            if (await RequireAdminAndReauthAsync(c, db, clock, requireReauth: false) is { } err) return err;
+            if (await RequireAdminReadAsync(c, db, clock) is { } err) return err;
             var size = limit ?? 25;
             if (size is < 1 or > 50) return Problem(400, "invalid_page", "Invalid page size");
             if (q is { Length: > 120 } || InputText.HasAnyNul(q, status, role, accessCategory, cursor))
@@ -212,7 +236,7 @@ public static class AccountAdminEndpoints
 
         g.MapGet("/{id:guid}", async (Guid id, HttpContext c, Database db, TimeProvider clock) =>
         {
-            if (await RequireAdminAndReauthAsync(c, db, clock, requireReauth: false) is { } err) return err;
+            if (await RequireAdminReadAsync(c, db, clock) is { } err) return err;
             var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id, c.RequestAborted);
             if (user is null) return Problem(404, "account_not_found", "Account not found");
             var roles = await LoadRolesAsync(db, user.Id, c.RequestAborted);
@@ -222,7 +246,7 @@ public static class AccountAdminEndpoints
 
         g.MapGet("/{id:guid}/responsibilities", async (Guid id, HttpContext c, Database db, TimeProvider clock) =>
         {
-            if (await RequireAdminAndReauthAsync(c, db, clock, requireReauth: false) is { } err) return err;
+            if (await RequireAdminReadAsync(c, db, clock) is { } err) return err;
             if (!await db.Users.AsNoTracking().AnyAsync(u => u.Id == id, c.RequestAborted))
                 return Problem(404, "account_not_found", "Account not found");
             return Results.Ok(await ComputeResponsibilitiesAsync(db, id, clock.GetUtcNow(), c.RequestAborted));
@@ -230,7 +254,7 @@ public static class AccountAdminEndpoints
 
         g.MapGet("/{id:guid}/security-events", async (Guid id, HttpContext c, Database db, TimeProvider clock) =>
         {
-            if (await RequireAdminAndReauthAsync(c, db, clock, requireReauth: false) is { } err) return err;
+            if (await RequireAdminReadAsync(c, db, clock) is { } err) return err;
             var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id, c.RequestAborted);
             if (user is null) return Problem(404, "account_not_found", "Account not found");
             var roles = await LoadRolesAsync(db, user.Id, c.RequestAborted);
@@ -247,9 +271,9 @@ public static class AccountAdminEndpoints
 
         g.MapPost("", async (CreateAccountRequest input, HttpContext c, Database db, UserManager<User> users, IConfiguration config, TimeProvider clock) =>
         {
-            if (await RequireAdminAndReauthAsync(c, db, clock, requireReauth: true) is { } err) return err;
+            var now = clock.GetUtcNow();
             if (!AccountRoles.IsValidUsername(input.Username))
-                return Problem(400, "invalid_username", "Username must be 3-120 valid characters");
+                return Problem(400, "invalid_username", "Username must be 3-100 characters using letters, numbers, '.', '-', '_', or '@'");
             if (ValidateOptionalText(input.DisplayName, 120, out var displayName) is not null ||
                 ValidateOptionalText(input.Department, 120, out var department) is not null ||
                 ValidateOptionalText(input.SupportedOrganization, 120, out var supportedOrg) is not null ||
@@ -259,8 +283,6 @@ public static class AccountAdminEndpoints
             var category = string.IsNullOrWhiteSpace(input.AccessCategory) ? "Employee" : input.AccessCategory.Trim();
             if (!AccountRoles.IsValidAccessCategory(category))
                 return Problem(400, "invalid_access_category", "Unsupported access category");
-
-            var now = clock.GetUtcNow();
             if (input.AccessExpiresAt is not null && input.AccessExpiresAt <= now)
                 return Problem(400, "invalid_access_expiry", "Access expiry must be in the future");
 
@@ -272,16 +294,6 @@ public static class AccountAdminEndpoints
                 return Problem(403, "forbidden_role", "AccountAdmin role cannot be assigned through HTTP administration");
 
             var normalizedUsername = users.NormalizeName(input.Username.Trim());
-            if (await db.Users.AsNoTracking().AnyAsync(u => u.NormalizedUserName == normalizedUsername, c.RequestAborted))
-                return Problem(409, "username_exists", "An account with this username already exists");
-
-            var roleIds = await db.Roles.AsNoTracking()
-                .Where(r => r.Name != null && requestedRoles.Contains(r.Name))
-                .Select(r => new { r.Id, Name = r.Name! })
-                .ToListAsync(c.RequestAborted);
-            if (roleIds.Count != requestedRoles.Length)
-                return Problem(400, "role_catalog_missing", "Required role catalog entries are missing");
-
             var actor = ActorId(c);
             var user = new User
             {
@@ -304,8 +316,20 @@ public static class AccountAdminEndpoints
             };
 
             IssuedCredential issued;
+            db.ChangeTracker.Clear();
             await using (var tx = await db.Database.BeginTransactionAsync(c.RequestAborted))
             {
+                if (await VerifyActorAsync(c, db, now, requireReauth: true) is { } actorErr) return actorErr;
+                if (await db.Users.AsNoTracking().AnyAsync(u => u.NormalizedUserName == normalizedUsername, c.RequestAborted))
+                    return Problem(409, "username_exists", "An account with this username already exists");
+
+                var roleIds = await db.Roles.AsNoTracking()
+                    .Where(r => r.Name != null && requestedRoles.Contains(r.Name))
+                    .Select(r => new { r.Id, Name = r.Name! })
+                    .ToListAsync(c.RequestAborted);
+                if (roleIds.Count != requestedRoles.Length)
+                    return Problem(400, "role_catalog_missing", "Required role catalog entries are missing");
+
                 db.Users.Add(user);
                 foreach (var r in roleIds)
                     db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = r.Id });
@@ -331,30 +355,36 @@ public static class AccountAdminEndpoints
 
         g.MapPatch("/{id:guid}", async (Guid id, UpdateAccountRequest input, HttpContext c, Database db, ActiveSessionRateLimitIndex sessionIndex, TimeProvider clock) =>
         {
-            if (await RequireAdminAndReauthAsync(c, db, clock, requireReauth: true) is { } err) return err;
-            var (target, roles, targetErr) = await LoadManageableTargetAsync(c, db, id, requireIfMatch: true);
-            if (targetErr is not null) return targetErr;
-
+            if (!TryParseIfMatch(c, out var expectedVersion))
+                return Problem(412, "precondition_required", "Current If-Match version is required");
             if (ValidateOptionalText(input.DisplayName, 120, out var displayName) is not null ||
                 ValidateOptionalText(input.Department, 120, out var department) is not null ||
                 ValidateOptionalText(input.SupportedOrganization, 120, out var supportedOrg) is not null ||
                 ValidateOptionalText(input.Site, 120, out var site) is not null)
                 return Problem(400, "invalid_profile", "Invalid account profile field");
 
-            var category = input.AccessCategory is null ? target!.AccessCategory : input.AccessCategory.Trim();
-            if (!AccountRoles.IsValidAccessCategory(category))
-                return Problem(400, "invalid_access_category", "Unsupported access category");
-
             var now = clock.GetUtcNow();
-            var wasExpired = target!.IsExpiredAt(now);
+            User target;
+            string[] roles;
             List<string> evicted = [];
+            db.ChangeTracker.Clear();
             await using (var tx = await db.Database.BeginTransactionAsync(c.RequestAborted))
             {
-                if (input.DisplayName is not null) target!.DisplayName = displayName;
-                if (input.Department is not null) target!.Department = department;
-                if (input.SupportedOrganization is not null) target!.SupportedOrganization = supportedOrg;
-                if (input.Site is not null) target!.Site = site;
-                target!.AccessCategory = category;
+                var (locked, loadedRoles, targetErr) = await LockManageableTargetInTransactionAsync(c, db, now, id, expectedVersion, tx);
+                if (targetErr is not null) return targetErr;
+                target = locked!;
+                roles = loadedRoles;
+
+                var category = input.AccessCategory is null ? target.AccessCategory : input.AccessCategory.Trim();
+                if (!AccountRoles.IsValidAccessCategory(category))
+                    return Problem(400, "invalid_access_category", "Unsupported access category");
+
+                var wasExpired = target.IsExpiredAt(now);
+                if (input.DisplayName is not null) target.DisplayName = displayName;
+                if (input.Department is not null) target.Department = department;
+                if (input.SupportedOrganization is not null) target.SupportedOrganization = supportedOrg;
+                if (input.Site is not null) target.Site = site;
+                target.AccessCategory = category;
                 if (input.ClearAccessExpiresAt) target.AccessExpiresAt = null;
                 else if (input.AccessExpiresAt is not null) target.AccessExpiresAt = input.AccessExpiresAt;
                 target.AccountVersion++;
@@ -376,16 +406,14 @@ public static class AccountAdminEndpoints
             }
 
             AccountLifecycleService.EvictFromIndex(sessionIndex, evicted);
-            c.Response.Headers.ETag = $"\"{target!.AccountVersion}\"";
+            c.Response.Headers.ETag = $"\"{target.AccountVersion}\"";
             return Results.Ok(ToSummary(target, roles, now));
         });
 
         g.MapPut("/{id:guid}/roles", async (Guid id, UpdateRolesRequest input, HttpContext c, Database db, ActiveSessionRateLimitIndex sessionIndex, TimeProvider clock) =>
         {
-            if (await RequireAdminAndReauthAsync(c, db, clock, requireReauth: true) is { } err) return err;
-            var (target, currentRoles, targetErr) = await LoadManageableTargetAsync(c, db, id, requireIfMatch: true);
-            if (targetErr is not null) return targetErr;
-
+            if (!TryParseIfMatch(c, out var expectedVersion))
+                return Problem(412, "precondition_required", "Current If-Match version is required");
             if (input.Roles is null || input.Roles.Length == 0)
                 return Problem(400, "invalid_role", "At least one role is required");
             var desired = input.Roles.Select(r => r?.Trim() ?? "").Distinct(StringComparer.Ordinal).OrderBy(x => x).ToArray();
@@ -394,31 +422,46 @@ public static class AccountAdminEndpoints
             if (desired.Any(r => !AccountRoles.IsOrdinaryRole(r)))
                 return Problem(403, "forbidden_role", "AccountAdmin role cannot be assigned through HTTP administration");
 
-            var roleCatalog = await db.Roles.AsNoTracking()
-                .Where(r => r.Name != null && AccountRoles.OrdinaryRoles.Contains(r.Name))
-                .ToDictionaryAsync(r => r.Name!, r => r.Id, StringComparer.Ordinal, c.RequestAborted);
-            var added = desired.Except(currentRoles, StringComparer.Ordinal).ToArray();
-            var removed = currentRoles.Except(desired, StringComparer.Ordinal).ToArray();
             var now = clock.GetUtcNow();
+            User target;
             List<string> evicted = [];
-
+            db.ChangeTracker.Clear();
             await using (var tx = await db.Database.BeginTransactionAsync(c.RequestAborted))
             {
+                var (locked, currentRoles, targetErr) = await LockManageableTargetInTransactionAsync(c, db, now, id, expectedVersion, tx);
+                if (targetErr is not null) return targetErr;
+                target = locked!;
+
+                var roleCatalog = await db.Roles.AsNoTracking()
+                    .Where(r => r.Name != null && AccountRoles.OrdinaryRoles.Contains(r.Name))
+                    .ToDictionaryAsync(r => r.Name!, r => r.Id, StringComparer.Ordinal, c.RequestAborted);
+                var added = desired.Except(currentRoles, StringComparer.Ordinal).ToArray();
+                var removed = currentRoles.Except(desired, StringComparer.Ordinal).ToArray();
+
+                target.AccountVersion++;
+                target.ConcurrencyStamp = Guid.NewGuid().ToString();
+
+                // Canonical order: AspNetUsers (locked) -> AccountCredentials -> AspNetUserRoles -> Sessions -> SecurityEvents.
+                var permissionChanged = added.Length > 0 || removed.Length > 0;
+                if (permissionChanged)
+                {
+                    target.SecurityStamp = Guid.NewGuid().ToString("N");
+                    await db.AccountCredentials
+                        .Where(ac => ac.TargetUserId == target.Id && ac.ConsumedAt == null && ac.RevokedAt == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(ac => ac.RevokedAt, now), c.RequestAborted);
+                }
+
                 foreach (var r in removed)
                 {
                     if (roleCatalog.TryGetValue(r, out var rid))
-                        await db.UserRoles.Where(ur => ur.UserId == target!.Id && ur.RoleId == rid).ExecuteDeleteAsync(c.RequestAborted);
+                        await db.UserRoles.Where(ur => ur.UserId == target.Id && ur.RoleId == rid).ExecuteDeleteAsync(c.RequestAborted);
                 }
                 foreach (var r in added)
-                    db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = target!.Id, RoleId = roleCatalog[r] });
+                    db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = target.Id, RoleId = roleCatalog[r] });
 
-                target!.AccountVersion++;
-                target.ConcurrencyStamp = Guid.NewGuid().ToString();
-                if (removed.Length > 0)
-                {
-                    target.SecurityStamp = Guid.NewGuid().ToString("N");
+                if (permissionChanged)
                     evicted = await AccountLifecycleService.RevokeAllSessionsAndCredentialsAsync(db, target.Id, now, revokeCredentials: false, c.RequestAborted);
-                }
+
                 db.SecurityEvents.Add(new SecurityEvent
                 {
                     ActorId = ActorId(c), TargetUserId = target.Id, Action = "roles_updated", Result = "succeeded",
@@ -428,7 +471,7 @@ public static class AccountAdminEndpoints
             }
 
             AccountLifecycleService.EvictFromIndex(sessionIndex, evicted);
-            c.Response.Headers.ETag = $"\"{target!.AccountVersion}\"";
+            c.Response.Headers.ETag = $"\"{target.AccountVersion}\"";
             return Results.Ok(ToSummary(target, desired, now));
         });
 

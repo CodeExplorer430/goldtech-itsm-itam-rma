@@ -1,5 +1,13 @@
-import { ApiError } from "./api-client";
-import { AccessCategory, OrdinaryRole } from "./types";
+import { ApiError, formatApiError } from "./api-client";
+import { AccessCategory, OrdinaryRole, VerificationChannel } from "./types";
+
+export const VERIFICATION_CHANNELS: readonly VerificationChannel[] = [
+  "WalkIn",
+  "Phone",
+  "VoIP",
+  "Viber",
+  "Other",
+] as const;
 
 export const ORDINARY_ROLES: readonly OrdinaryRole[] = [
   "Requester",
@@ -76,6 +84,62 @@ export function isReauthenticationRequired(err: unknown): boolean {
   );
 }
 
+export function isWrongPasswordError(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    (err.code === "invalid_current_password" || err.code === "invalid_credentials")
+  );
+}
+
+export type PasswordAuthErrorOutcome =
+  | { kind: "session_expired" }
+  | { kind: "error"; message: string };
+
+export function classifyPasswordAuthError(
+  err: unknown,
+  options: {
+    wrongPasswordMessage: string;
+    fallbackMessage: string;
+    networkErrorMessage: string;
+    rateLimitMessage?: string;
+  }
+): PasswordAuthErrorOutcome {
+  if (err instanceof ApiError) {
+    if (isWrongPasswordError(err)) {
+      return { kind: "error", message: options.wrongPasswordMessage };
+    }
+    if (err.status === 401) {
+      return { kind: "session_expired" };
+    }
+    if (err.status === 429 && options.rateLimitMessage) {
+      return { kind: "error", message: options.rateLimitMessage };
+    }
+    if (err.code === "password_compromised") {
+      return {
+        kind: "error",
+        message:
+          "That password is too common or known to be compromised. Choose a unique 15+ character passphrase.",
+      };
+    }
+    return { kind: "error", message: formatApiError(err, options.fallbackMessage) };
+  }
+  return { kind: "error", message: options.networkErrorMessage };
+}
+
+export const ACCOUNT_ERROR_LABELS: Record<string, string> = {
+  verification_required:
+    "Confirm that you verified this employee's identity through an approved workplace channel before issuing a password reset code.",
+  concurrent_account_change:
+    "This account was modified by another action. Refresh the account details and try again.",
+};
+
+export function formatAccountAdminError(err: unknown, fallbackMessage: string): string {
+  if (err instanceof ApiError && err.code && ACCOUNT_ERROR_LABELS[err.code]) {
+    return ACCOUNT_ERROR_LABELS[err.code];
+  }
+  return formatApiError(err, fallbackMessage);
+}
+
 export function formatRedeemError(
   err: unknown,
   mode: "reset" | "activate"
@@ -111,19 +175,31 @@ const SECURITY_ACTION_LABELS: Record<string, string> = {
   logout: "Signed out",
   logout_all: "Signed out all sessions",
   reauthenticated: "Password confirmed for admin action",
+  reauthentication_failed: "Password confirmation failed",
   password_changed: "Password changed",
+  password_change_failed: "Password change failed",
   password_reset_issued: "Password reset code issued",
   password_reset_completed: "Password reset completed",
+  password_reset_failed: "Password reset attempt failed",
   account_created: "Account created",
   account_updated: "Account profile updated",
   activation_issued: "Activation code issued",
   activation_completed: "Account activated",
+  activation_failed: "Account activation attempt failed",
   account_unlocked: "Account unlocked",
   account_disabled: "Account disabled",
   account_reactivated: "Account reactivated",
   roles_updated: "Roles updated",
   sessions_revoked: "Active sessions revoked",
   access_expired_denied: "Expired access blocked",
+  protected_account_denied: "Protected account action blocked",
+  provision: "Account provisioned by operator",
+  operator_promoted_account_admin: "Promoted to AccountAdmin (operator)",
+  operator_demoted_account_admin: "Demoted from AccountAdmin (operator)",
+  operator_reset_password: "Password reset (operator)",
+  operator_disabled_account: "Account disabled (operator)",
+  operator_enabled_account: "Account enabled (operator)",
+  operator_unlocked_account: "Account unlocked (operator)",
 };
 
 export function formatSecurityEventAction(action: string): string {

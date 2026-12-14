@@ -168,7 +168,8 @@ namespace Goldtech.Api.Data.Migrations
                 WHERE NOT EXISTS (SELECT 1 FROM "AspNetRoles" WHERE "NormalizedName" = 'ACCOUNTADMIN');
                 """);
 
-            // Defense-in-depth database trigger preventing goldtech_runtime from granting, altering, or revoking AccountAdmin memberships.
+            // Defense-in-depth database triggers preventing goldtech_runtime from granting/revoking AccountAdmin,
+            // tampering with IsProtected / AccountAdmin rows, or issuing recovery credentials for protected users.
             migrationBuilder.Sql("""
                 CREATE OR REPLACE FUNCTION guard_account_admin_membership()
                 RETURNS trigger
@@ -176,6 +177,7 @@ namespace Goldtech.Api.Data.Migrations
                 AS $$
                 DECLARE
                     v_role_name text;
+                    v_target_protected boolean;
                 BEGIN
                     IF current_user = 'goldtech_runtime' THEN
                         IF TG_OP IN ('INSERT', 'UPDATE') THEN
@@ -184,12 +186,26 @@ namespace Goldtech.Api.Data.Migrations
                             IF v_role_name = 'ACCOUNTADMIN' THEN
                                 RAISE EXCEPTION 'Runtime role cannot grant or modify AccountAdmin membership' USING ERRCODE = '42501';
                             END IF;
+                            EXECUTE format(
+                                'SELECT EXISTS (SELECT 1 FROM %I."AspNetUsers" u WHERE u."Id" = $1 AND (u."IsProtected" IS TRUE OR EXISTS (SELECT 1 FROM %I."AspNetUserRoles" ur JOIN %I."AspNetRoles" r ON r."Id" = ur."RoleId" WHERE ur."UserId" = u."Id" AND r."NormalizedName" = ''ACCOUNTADMIN'')))',
+                                TG_TABLE_SCHEMA, TG_TABLE_SCHEMA, TG_TABLE_SCHEMA)
+                                INTO v_target_protected USING NEW."UserId";
+                            IF v_target_protected THEN
+                                RAISE EXCEPTION 'Runtime role cannot modify role memberships of protected accounts' USING ERRCODE = '42501';
+                            END IF;
                         END IF;
                         IF TG_OP IN ('DELETE', 'UPDATE') THEN
                             EXECUTE format('SELECT "NormalizedName" FROM %I."AspNetRoles" WHERE "Id" = $1', TG_TABLE_SCHEMA)
                                 INTO v_role_name USING OLD."RoleId";
                             IF v_role_name = 'ACCOUNTADMIN' THEN
                                 RAISE EXCEPTION 'Runtime role cannot revoke or modify AccountAdmin membership' USING ERRCODE = '42501';
+                            END IF;
+                            EXECUTE format(
+                                'SELECT EXISTS (SELECT 1 FROM %I."AspNetUsers" u WHERE u."Id" = $1 AND (u."IsProtected" IS TRUE OR EXISTS (SELECT 1 FROM %I."AspNetUserRoles" ur JOIN %I."AspNetRoles" r ON r."Id" = ur."RoleId" WHERE ur."UserId" = u."Id" AND r."NormalizedName" = ''ACCOUNTADMIN'')))',
+                                TG_TABLE_SCHEMA, TG_TABLE_SCHEMA, TG_TABLE_SCHEMA)
+                                INTO v_target_protected USING OLD."UserId";
+                            IF v_target_protected THEN
+                                RAISE EXCEPTION 'Runtime role cannot revoke role memberships of protected accounts' USING ERRCODE = '42501';
                             END IF;
                         END IF;
                     END IF;
@@ -205,6 +221,120 @@ namespace Goldtech.Api.Data.Migrations
                 BEFORE INSERT OR UPDATE OR DELETE ON "AspNetUserRoles"
                 FOR EACH ROW
                 EXECUTE FUNCTION guard_account_admin_membership();
+
+                CREATE OR REPLACE FUNCTION guard_protected_users()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                AS $$
+                DECLARE
+                    v_is_protected boolean;
+                BEGIN
+                    IF current_user = 'goldtech_runtime' THEN
+                        IF TG_OP = 'INSERT' THEN
+                            IF NEW."IsProtected" IS TRUE THEN
+                                RAISE EXCEPTION 'Runtime role cannot create protected accounts' USING ERRCODE = '42501';
+                            END IF;
+                            RETURN NEW;
+                        END IF;
+
+                        IF NEW."IsProtected" IS DISTINCT FROM OLD."IsProtected" THEN
+                            RAISE EXCEPTION 'Runtime role cannot change IsProtected flag' USING ERRCODE = '42501';
+                        END IF;
+
+                        v_is_protected := OLD."IsProtected" IS TRUE;
+                        IF NOT v_is_protected THEN
+                            EXECUTE format(
+                                'SELECT EXISTS (SELECT 1 FROM %I."AspNetUserRoles" ur JOIN %I."AspNetRoles" r ON r."Id" = ur."RoleId" WHERE ur."UserId" = $1 AND r."NormalizedName" = ''ACCOUNTADMIN'')',
+                                TG_TABLE_SCHEMA, TG_TABLE_SCHEMA)
+                                INTO v_is_protected USING OLD."Id";
+                        END IF;
+
+                        IF v_is_protected THEN
+                            IF NEW."Id" IS DISTINCT FROM OLD."Id"
+                               OR NEW."Enabled" IS DISTINCT FROM OLD."Enabled"
+                               OR NEW."PendingActivation" IS DISTINCT FROM OLD."PendingActivation"
+                               OR NEW."AccessExpiresAt" IS DISTINCT FROM OLD."AccessExpiresAt"
+                               OR NEW."AccessCategory" IS DISTINCT FROM OLD."AccessCategory"
+                               OR NEW."UserName" IS DISTINCT FROM OLD."UserName"
+                               OR NEW."NormalizedUserName" IS DISTINCT FROM OLD."NormalizedUserName"
+                               OR NEW."Email" IS DISTINCT FROM OLD."Email"
+                               OR NEW."NormalizedEmail" IS DISTINCT FROM OLD."NormalizedEmail"
+                               OR NEW."EmailConfirmed" IS DISTINCT FROM OLD."EmailConfirmed"
+                               OR NEW."PhoneNumber" IS DISTINCT FROM OLD."PhoneNumber"
+                               OR NEW."PhoneNumberConfirmed" IS DISTINCT FROM OLD."PhoneNumberConfirmed"
+                               OR NEW."TwoFactorEnabled" IS DISTINCT FROM OLD."TwoFactorEnabled"
+                               OR NEW."LockoutEnabled" IS DISTINCT FROM OLD."LockoutEnabled"
+                               OR NEW."DisplayName" IS DISTINCT FROM OLD."DisplayName"
+                               OR NEW."Department" IS DISTINCT FROM OLD."Department"
+                               OR NEW."SupportedOrganization" IS DISTINCT FROM OLD."SupportedOrganization"
+                               OR NEW."Site" IS DISTINCT FROM OLD."Site"
+                               OR (OLD."PasswordHash" IS NOT NULL AND NEW."PasswordHash" IS NULL)
+                               OR NEW."AccountVersion" < OLD."AccountVersion" THEN
+                                RAISE EXCEPTION 'Runtime role cannot alter protected account status, identity, or metadata' USING ERRCODE = '42501';
+                            END IF;
+                        END IF;
+                    END IF;
+                    RETURN NEW;
+                END;
+                $$;
+
+                DROP TRIGGER IF EXISTS trg_guard_protected_users ON "AspNetUsers";
+                CREATE TRIGGER trg_guard_protected_users
+                BEFORE INSERT OR UPDATE ON "AspNetUsers"
+                FOR EACH ROW
+                EXECUTE FUNCTION guard_protected_users();
+
+                CREATE OR REPLACE FUNCTION guard_protected_account_credentials()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                AS $$
+                DECLARE
+                    v_target_protected boolean;
+                BEGIN
+                    IF current_user = 'goldtech_runtime' THEN
+                        IF TG_OP = 'INSERT' THEN
+                            EXECUTE format(
+                                'SELECT EXISTS (SELECT 1 FROM %I."AspNetUsers" u WHERE u."Id" = $1 AND (u."IsProtected" IS TRUE OR EXISTS (SELECT 1 FROM %I."AspNetUserRoles" ur JOIN %I."AspNetRoles" r ON r."Id" = ur."RoleId" WHERE ur."UserId" = u."Id" AND r."NormalizedName" = ''ACCOUNTADMIN'')))',
+                                TG_TABLE_SCHEMA, TG_TABLE_SCHEMA, TG_TABLE_SCHEMA)
+                                INTO v_target_protected USING NEW."TargetUserId";
+                            IF v_target_protected THEN
+                                RAISE EXCEPTION 'Runtime role cannot issue recovery or activation credentials for protected accounts' USING ERRCODE = '42501';
+                            END IF;
+                            RETURN NEW;
+                        END IF;
+
+                        IF NEW."TargetUserId" IS DISTINCT FROM OLD."TargetUserId" THEN
+                            RAISE EXCEPTION 'Runtime role cannot retarget account credentials' USING ERRCODE = '42501';
+                        END IF;
+
+                        EXECUTE format(
+                            'SELECT EXISTS (SELECT 1 FROM %I."AspNetUsers" u WHERE u."Id" = $1 AND (u."IsProtected" IS TRUE OR EXISTS (SELECT 1 FROM %I."AspNetUserRoles" ur JOIN %I."AspNetRoles" r ON r."Id" = ur."RoleId" WHERE ur."UserId" = u."Id" AND r."NormalizedName" = ''ACCOUNTADMIN'')))',
+                            TG_TABLE_SCHEMA, TG_TABLE_SCHEMA, TG_TABLE_SCHEMA)
+                            INTO v_target_protected USING OLD."TargetUserId";
+                        IF v_target_protected THEN
+                            IF NOT (OLD."RevokedAt" IS NULL AND NEW."RevokedAt" IS NOT NULL
+                                    AND NEW."Id" IS NOT DISTINCT FROM OLD."Id"
+                                    AND NEW."IssuedByUserId" IS NOT DISTINCT FROM OLD."IssuedByUserId"
+                                    AND NEW."Purpose" IS NOT DISTINCT FROM OLD."Purpose"
+                                    AND NEW."SecretHash" IS NOT DISTINCT FROM OLD."SecretHash"
+                                    AND NEW."TargetSecurityStamp" IS NOT DISTINCT FROM OLD."TargetSecurityStamp"
+                                    AND NEW."IssuedAt" IS NOT DISTINCT FROM OLD."IssuedAt"
+                                    AND NEW."ExpiresAt" IS NOT DISTINCT FROM OLD."ExpiresAt"
+                                    AND NEW."ConsumedAt" IS NOT DISTINCT FROM OLD."ConsumedAt"
+                                    AND NEW."FailedAttempts" IS NOT DISTINCT FROM OLD."FailedAttempts") THEN
+                                RAISE EXCEPTION 'Runtime role can only revoke existing credentials for protected accounts' USING ERRCODE = '42501';
+                            END IF;
+                        END IF;
+                    END IF;
+                    RETURN NEW;
+                END;
+                $$;
+
+                DROP TRIGGER IF EXISTS trg_guard_protected_account_credentials ON "AccountCredentials";
+                CREATE TRIGGER trg_guard_protected_account_credentials
+                BEFORE INSERT OR UPDATE ON "AccountCredentials"
+                FOR EACH ROW
+                EXECUTE FUNCTION guard_protected_account_credentials();
                 """);
         }
 
@@ -212,6 +342,10 @@ namespace Goldtech.Api.Data.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""
+                DROP TRIGGER IF EXISTS trg_guard_protected_account_credentials ON "AccountCredentials";
+                DROP FUNCTION IF EXISTS guard_protected_account_credentials();
+                DROP TRIGGER IF EXISTS trg_guard_protected_users ON "AspNetUsers";
+                DROP FUNCTION IF EXISTS guard_protected_users();
                 DROP TRIGGER IF EXISTS trg_guard_account_admin_membership ON "AspNetUserRoles";
                 DROP FUNCTION IF EXISTS guard_account_admin_membership();
                 """);

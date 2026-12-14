@@ -4,8 +4,7 @@ import { Modal } from "../ui/Modal";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { PasswordInput } from "../auth/PasswordInput";
-import { reauthenticateSession } from "../../lib/accounts-api";
-import { ApiError, formatApiError } from "../../lib/api-client";
+import { classifyPasswordAuthError, reauthenticateSession } from "../../lib/accounts-api";
 import { useAuth } from "../../lib/auth-context";
 
 interface ReauthModalProps {
@@ -21,7 +20,7 @@ export const ReauthModal: React.FC<ReauthModalProps> = ({
   onConfirmed,
   actionDescription,
 }) => {
-  const { updateReauthenticatedAt } = useAuth();
+  const { updateReauthenticatedAt, clearLocalSession } = useAuth();
   const [currentPassword, setCurrentPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -48,17 +47,22 @@ export const ReauthModal: React.FC<ReauthModalProps> = ({
       setErrorMsg(null);
       onConfirmed();
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.status === 401) {
-          setErrorMsg("Password verification failed. Check your current password and try again.");
-        } else if (err.status === 429) {
-          setErrorMsg("Too many confirmation attempts. Please wait a moment and try again.");
-        } else {
-          setErrorMsg(formatApiError(err, "Password confirmation failed."));
-        }
-      } else {
-        setErrorMsg("Unable to reach the server to confirm your password.");
+      const outcome = classifyPasswordAuthError(err, {
+        wrongPasswordMessage:
+          "Password verification failed. Check your current password and try again.",
+        fallbackMessage: "Password confirmation failed.",
+        networkErrorMessage: "Unable to reach the server to confirm your password.",
+        rateLimitMessage:
+          "Too many confirmation attempts. Please wait a moment and try again.",
+      });
+      if (outcome.kind === "session_expired") {
+        setCurrentPassword("");
+        setErrorMsg(null);
+        clearLocalSession?.();
+        onClose();
+        return;
       }
+      setErrorMsg(outcome.message);
     } finally {
       setIsSubmitting(false);
     }

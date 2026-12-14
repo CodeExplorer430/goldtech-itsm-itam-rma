@@ -358,9 +358,12 @@ describe("Issue #163 — Recovery, Self-Service Security, Account Admin & Offboa
     await expect(createAccount({ username: "jane.doe", roles: ["Requester"] })).rejects.toThrow(
       SECRET_OUTCOME_UNCERTAIN_MESSAGE
     );
-    await expect(issuePasswordResetCode(ORDINARY_ID, 3)).rejects.toThrow(
-      SECRET_OUTCOME_UNCERTAIN_MESSAGE
-    );
+    await expect(
+      issuePasswordResetCode(ORDINARY_ID, 3, {
+        verificationConfirmed: true,
+        verificationChannel: "WalkIn",
+      })
+    ).rejects.toThrow(SECRET_OUTCOME_UNCERTAIN_MESSAGE);
     await expect(reissueActivationCode(ORDINARY_ID, 3)).rejects.toThrow(
       SECRET_OUTCOME_UNCERTAIN_MESSAGE
     );

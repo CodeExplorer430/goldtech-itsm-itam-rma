@@ -13,6 +13,8 @@ export const LOGOUT_EVENT_STORAGE_KEY = "goldtech-web-logout-event";
 export const AUTH_BROADCAST_CHANNEL_NAME = "goldtech-web-auth";
 export const LOGOUT_REQUEST_TIMEOUT_MS = 8_000;
 
+export type LogoutEndpoint = "/api/v1/auth/logout" | "/api/v1/auth/logout-all";
+
 export const LOGOUT_UNCONFIRMED_WARNING =
   "Signed out on this browser, but the server could not confirm that your session cookie was revoked. Retry sign-out once connected, or sign in again to replace the session.";
 
@@ -115,16 +117,36 @@ function addDefaultStorageListener(
 export function readLogoutPending(storage: StorageLike | null = getDefaultStorage()): boolean {
   if (!storage) return false;
   try {
-    return storage.getItem(LOGOUT_PENDING_STORAGE_KEY) === "true";
+    const val = storage.getItem(LOGOUT_PENDING_STORAGE_KEY);
+    return val === "true" || val === "all";
   } catch {
     return false;
   }
 }
 
-export function markLogoutPending(storage: StorageLike | null = getDefaultStorage()): void {
+export function readLogoutPendingEndpoint(
+  storage: StorageLike | null = getDefaultStorage()
+): LogoutEndpoint {
+  if (!storage) return "/api/v1/auth/logout";
+  try {
+    return storage.getItem(LOGOUT_PENDING_STORAGE_KEY) === "all"
+      ? "/api/v1/auth/logout-all"
+      : "/api/v1/auth/logout";
+  } catch {
+    return "/api/v1/auth/logout";
+  }
+}
+
+export function markLogoutPending(
+  storage: StorageLike | null = getDefaultStorage(),
+  endpoint: LogoutEndpoint = "/api/v1/auth/logout"
+): void {
   if (!storage) return;
   try {
-    storage.setItem(LOGOUT_PENDING_STORAGE_KEY, "true");
+    storage.setItem(
+      LOGOUT_PENDING_STORAGE_KEY,
+      endpoint === "/api/v1/auth/logout-all" ? "all" : "true"
+    );
   } catch {
     // Restricted storage (private mode / quota) must not block fail-closed local sign-out.
   }
@@ -181,7 +203,7 @@ export function subscribeCrossTabAuth(
 
   const removeStorage = addStorageListener((event) => {
     if (event.key === LOGOUT_PENDING_STORAGE_KEY) {
-      if (event.newValue === "true") {
+      if (event.newValue === "true" || event.newValue === "all") {
         handlers.onRemoteLogout(true);
       } else if (event.newValue === null) {
         handlers.onRemoteLogoutConfirmed();
@@ -321,9 +343,10 @@ export async function performFailClosedLogout(
     onRevocationUnconfirmed: (warning: string) => void;
   },
   env: CrossTabAuthEnvironment = {},
-  options: { timeoutMs?: number; endpoint?: "/api/v1/auth/logout" | "/api/v1/auth/logout-all" } = {}
+  options: { timeoutMs?: number; endpoint?: LogoutEndpoint } = {}
 ): Promise<LogoutExecutionResult> {
   const storage = env.storage !== undefined ? env.storage : getDefaultStorage();
+  const endpoint: LogoutEndpoint = options.endpoint ?? "/api/v1/auth/logout";
 
   // Synchronous fail-closed state wipe BEFORE any network call:
   // 1) Advance session generation and abort in-flight authenticated requests
@@ -331,12 +354,12 @@ export async function performFailClosedLogout(
   // 3) Persist non-secret logout-pending marker and notify other tabs
   // 4) Unmount authenticated portal immediately
   const logoutEpoch = advanceAuthSessionEpoch({ abortInFlight: true });
-  markLogoutPending(storage);
+  markLogoutPending(storage, endpoint);
   broadcastAuthEvent("logout", env);
   callbacks.onImmediateLocalSignOut();
 
   try {
-    await apiClient(options.endpoint ?? "/api/v1/auth/logout", {
+    await apiClient(endpoint, {
       method: "POST",
       timeoutMs: options.timeoutMs ?? LOGOUT_REQUEST_TIMEOUT_MS,
       skipUnauthorizedCallback: true,
@@ -368,7 +391,7 @@ export async function performFailClosedLogout(
     }
 
     // Keep logout-pending marker so reloads/new tabs cannot silently auto-sign back in.
-    markLogoutPending(storage);
+    markLogoutPending(storage, endpoint);
     callbacks.onRevocationUnconfirmed(LOGOUT_UNCONFIRMED_WARNING);
     return {
       revoked: false,

@@ -11,11 +11,12 @@ import { useAuth } from "../../lib/auth-context";
 import {
   PASSWORD_MIN_LENGTH,
   changeOwnPassword,
+  classifyPasswordAuthError,
   formatSecurityEventAction,
   getOwnSecurityEvents,
   validateNewPasswordClient,
 } from "../../lib/accounts-api";
-import { ApiError, formatApiError } from "../../lib/api-client";
+import { formatApiError } from "../../lib/api-client";
 import { SecurityEventItem } from "../../lib/types";
 import { PasswordInput } from "../../components/auth/PasswordInput";
 import { Alert } from "../../components/ui/Alert";
@@ -101,19 +102,16 @@ export const ProfileSecurity: React.FC<ProfileSecurityProps> = ({
         await logout();
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.code === "invalid_current_password" || err.status === 401) {
-          setPasswordError("Current password is incorrect.");
-        } else if (err.code === "password_compromised") {
-          setPasswordError(
-            "That password is too common or known to be compromised. Choose a unique 15+ character passphrase."
-          );
-        } else {
-          setPasswordError(formatApiError(err, "Password could not be updated."));
-        }
-      } else {
-        setPasswordError("Unable to reach the server. Please try again.");
+      const outcome = classifyPasswordAuthError(err, {
+        wrongPasswordMessage: "Current password is incorrect.",
+        fallbackMessage: "Password could not be updated.",
+        networkErrorMessage: "Unable to reach the server. Please try again.",
+      });
+      if (outcome.kind === "session_expired") {
+        clearLocalSession?.();
+        return;
       }
+      setPasswordError(outcome.message);
     } finally {
       setIsChangingPassword(false);
     }

@@ -88,11 +88,11 @@ class MobileApiService {
   static final Random _secureRandom = Random.secure();
   static const Set<String> allowedFieldRoles = {'Technician', 'Supervisor'};
 
+  static const String _invalidCredentialsMessage =
+      'Invalid username or password, or account temporarily locked. Enter your Goldtech username or @goldtech.example email.';
+
   static const Map<String, String> _knownProblemMessages = <String, String>{
-    'invalid_credentials':
-        'Invalid username or password, or account temporarily locked. Use your full @goldtech.example email.',
-    'account_expired':
-        'Your temporary access has expired. Contact an authorized Goldtech administrator.',
+    'invalid_credentials': _invalidCredentialsMessage,
     'reauthentication_required':
         'Please re-authenticate in the Goldtech Web Portal to continue.',
     'invalid_or_expired_credential':

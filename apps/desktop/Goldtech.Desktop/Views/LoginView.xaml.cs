@@ -69,7 +69,8 @@ public partial class LoginView : UserControl
     {
         if (DataContext is not ShellViewModel shell
             || !shell.CanOpenForgotPassword
-            || PortalLinks.TryValidatePortalUri(shell.ForgotPasswordUri, PortalLinks.ForgotPasswordPath) is not { } safeUri)
+            || !shell.TryValidatePortalLink(shell.ForgotPasswordUri, PortalLinks.ForgotPasswordPath, out var safeUri)
+            || safeUri is null)
         {
             return;
         }

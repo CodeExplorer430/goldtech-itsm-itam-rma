@@ -3,53 +3,26 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, RefreshCw, ShieldAlert } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
 import {
-  ORDINARY_ROLES,
-  disableAccount,
-  getAccount,
-  getAccountResponsibilities,
-  getAccountSecurityEvents,
-  isReauthenticationRequired,
-  issuePasswordResetCode,
-  reactivateAccount,
-  reissueActivationCode,
-  revokeAccountSessions,
-  unlockAccount,
-  updateAccount,
-  updateAccountRoles,
+  ORDINARY_ROLES, disableAccount, formatAccountAdminError, getAccount,
+  getAccountResponsibilities, getAccountSecurityEvents, isReauthenticationRequired,
+  issuePasswordResetCode, reactivateAccount, reissueActivationCode,
+  revokeAccountSessions, unlockAccount, updateAccount, updateAccountRoles,
 } from "../../lib/accounts-api";
 import { ApiError, formatApiError, isValidUuid } from "../../lib/api-client";
 import {
-  AccountResponsibilities,
-  AccountSummary,
-  OrdinaryRole,
-  SecurityEventItem,
+  AccountResponsibilities, AccountSummary, OrdinaryRole, SecurityEventItem,
 } from "../../lib/types";
 import { Alert } from "../../components/ui/Alert";
 import { Button, buttonVariants } from "../../components/ui/Button";
-import {
-  IssuedCodeModal,
-  OneTimeCodeDisplay,
-} from "../../components/accounts/IssuedCodeModal";
+import { IssuedCodeModal, OneTimeCodeDisplay } from "../../components/accounts/IssuedCodeModal";
 import { ReauthModal } from "../../components/accounts/ReauthModal";
 import {
-  AccountResponsibilitiesCard,
-  AccountSecurityEventsCard,
-  AccountStatusBadges,
-  isAccountExpired,
+  AccountResponsibilitiesCard, AccountSecurityEventsCard, AccountStatusBadges,
+  PasswordResetVerificationState, isAccountExpired, toLocalDateTimeInput,
 } from "./AccountDetailSections";
 import {
-  AccountLifecycleControls,
-  AccountProfileEditorCard,
-  AccountRolesEditorCard,
+  AccountLifecycleControls, AccountProfileEditorCard, AccountRolesEditorCard,
 } from "./AccountDetailPanels";
-
-function toLocalDateTimeInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 interface AccountDetailProps {
   initialAccount?: AccountSummary;
@@ -108,6 +81,11 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
   const [lifecycleReason, setLifecycleReason] = useState("");
   const [reactivateExpiresLocal, setReactivateExpiresLocal] = useState("");
   const [clearExpiryOnReactivate, setClearExpiryOnReactivate] = useState(false);
+  const [resetVerification, setResetVerification] = useState<PasswordResetVerificationState>({
+    confirmed: false,
+    channel: "WalkIn",
+    reason: "",
+  });
 
   const [issuedCode, setIssuedCode] = useState<OneTimeCodeDisplay | null>(null);
   const [reauthOpen, setReauthOpen] = useState(false);
@@ -196,7 +174,7 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
         setReauthOpen(true);
         return;
       }
-      setActionError(formatApiError(err, "Administrative action failed."));
+      setActionError(formatAccountAdminError(err, "Administrative action failed."));
     } finally {
       setBusyAction(null);
     }
@@ -272,13 +250,30 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
     });
   };
 
-  const handleIssueCode = (purpose: "activation" | "password_reset") =>
+  const handleIssueCode = (purpose: "activation" | "password_reset") => {
+    if (purpose === "password_reset" && !resetVerification.confirmed) {
+      setActionError(
+        "Confirm that you verified this employee's identity through an approved workplace channel before issuing a password reset code."
+      );
+      return;
+    }
+    const resetPayload =
+      purpose === "password_reset"
+        ? {
+            verificationConfirmed: true as const,
+            verificationChannel: resetVerification.channel,
+            reason: resetVerification.reason.trim() || undefined,
+          }
+        : null;
     void runAdminMutation(purpose, async () => {
       const res =
         purpose === "activation"
           ? await reissueActivationCode(account.id, accountVersion)
-          : await issuePasswordResetCode(account.id, accountVersion);
+          : await issuePasswordResetCode(account.id, accountVersion, resetPayload!);
       if (res.version) setAccountVersion(res.version);
+      if (purpose === "password_reset") {
+        setResetVerification((prev) => ({ ...prev, confirmed: false, reason: "" }));
+      }
       setIssuedCode({
         purpose,
         username: account.username,
@@ -292,6 +287,7 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
       );
       await loadBundle();
     });
+  };
 
   const handleUnlock = () =>
     void runAdminMutation("unlock", async () => {
@@ -313,7 +309,7 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
     void runAdminMutation("disable", async () => {
       const res = await disableAccount(account.id, accountVersion, lifecycleReason);
       syncFormFromAccount(res.data.account, res.version ?? res.data.account.accountVersion);
-      setResponsibilities(res.data.responsibilities);
+      setResponsibilities(res.data.outstandingResponsibilities);
       setLifecycleReason("");
       setActionSuccess("Account disabled and all active sessions and recovery codes revoked.");
       await loadBundle();
@@ -446,6 +442,8 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
               lifecycleReason={lifecycleReason}
               reactivateExpiresLocal={reactivateExpiresLocal}
               clearExpiryOnReactivate={clearExpiryOnReactivate}
+              resetVerification={resetVerification}
+              onResetVerificationChange={setResetVerification}
               onLifecycleReasonChange={setLifecycleReason}
               onReactivateExpiresChange={setReactivateExpiresLocal}
               onClearExpiryOnReactivateChange={setClearExpiryOnReactivate}

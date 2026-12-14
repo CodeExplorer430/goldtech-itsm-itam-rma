@@ -664,9 +664,14 @@
     "Goldtech.Desktop.Core.Tests.XamlAccessibilityLintTests.Visible_button_text_is_contained_in_the_accessible_name(folder: \"Rma\")"
   ],
   "desktop-integration-count": 9,
-  "web-count": 74,
+  "web-count": 79,
   "mobile-count": 76,
   "web": [
+    "AG-SPEC-AUDIT Security & UX Fixes distinguishes 401 wrong-password from 401 expired/revoked session and clears local session on reset/activation",
+    "AG-SPEC-AUDIT Security & UX Fixes invokes unauthorized callback and throws 401 ApiError on 401 from fetchCsrfToken and postSecretIssuingEndpoint, and removes logoutAllSessions",
+    "AG-SPEC-AUDIT Security & UX Fixes maps all audit security event actions and verification/concurrency error codes to friendly labels",
+    "AG-SPEC-AUDIT Security & UX Fixes preserves /api/v1/auth/logout-all when unconfirmed so retryLogout never downgrades to single-session /logout",
+    "AG-SPEC-AUDIT Security & UX Fixes requires workplace verification checkbox for password reset and sends { verificationConfirmed, verificationChannel, reason } without Idempotency-Key",
     "AI document draft contract never exposes suggestion text when status is needs_clarification",
     "AI document draft contract produces DraftOriginInput with reviewAccepted: true upon human acceptance",
     "AI document draft contract resets hasPreSendConsent after every completed refinement request (suggested, needs_clarification, empty, error)",
@@ -744,7 +749,7 @@
   ],
   "mobile": [
     "Additive /api/v1/auth/me compatibility and new account problem codes login, getMe, and restoreVerifiedSession tolerate additive /auth/me JSON fields",
-    "Additive /api/v1/auth/me compatibility and new account problem codes maps account_expired, reauthentication_required, and invalid_or_expired_credential safely",
+    "Additive /api/v1/auth/me compatibility and new account problem codes maps generic 401 invalid credentials, reauthentication_required, and invalid_or_expired_credential safely",
     "AssetDetailScreen renders honest absent values and real /inspections history",
     "AssetView / AssetModel Contract Parsing AssetView.fromJson keeps absent condition, location, and qrToken null",
     "AssetView / AssetModel Contract Parsing AssetView.fromJson parses full OpenAPI AssetView without inventing absent fields",
@@ -1476,6 +1481,7 @@
     "9f87ce1c80db45697e29d9143893c19d691bd7e335f24ef8832c4d5667625cdb",
     "9ffff6a2639f6d056437ab9e1c5c4948734bf0d4338bde3b019dc4a239f52690",
     "a08ae34a80e3474656c45aa14e377637782f31e35589001bb7dfc878bffe5a13",
+    "a11156341180175cd5193867933eba62e44506965a3d18bc9642d7869fa1528e",
     "a15efa992f37b9d26569b4891662b178f03e78799759e5ca115769b879b8007c",
     "a1600fec357f537b82ceab8b732c664563b4939281f1693564c7ec6d5ff890bb",
     "a17b278762f82cc2776730348cb3098a19302c916527d60018afb4193b00cf98",
@@ -1893,7 +1899,7 @@
     "ff900b65015d2402599da5ec1428a1f9f5d89f44f8009ae5d6d1320546b05587",
     "fffb6f3005d8f42fc0dccdbcb01a2b57d4ea18b3222e771e4a2450b17e65eb1c"
   ],
-  "desktop-unit-count": 1071,
+  "desktop-unit-count": 1072,
   "desktop-integration": [
     "Goldtech.Desktop.Core.Tests.AiDraftIntegrationTests.Fake_model_edited_suggestion_is_saved_as_edited_with_the_original_note_as_its_origin",
     "Goldtech.Desktop.Core.Tests.AiDraftIntegrationTests.Fake_model_failures_are_ai_specific_messages_and_write_nothing(note: \"Swapped fan; SIMULATE-GARBAGE spins now.\", expectedWording: \"could not use\")",

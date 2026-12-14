@@ -24,7 +24,9 @@ void main() {
       expect(e.code, 'invalid_credentials');
       expect(e.title, 'Invalid credentials');
       expect(e.detail, isNot(contains('re-authenticate your technician session')));
+      expect(e.detail, contains('username'));
       expect(e.detail, contains('@goldtech.example'));
+      expect(e.detail, isNot(contains('Use your full @goldtech.example email')));
     }
   });
 

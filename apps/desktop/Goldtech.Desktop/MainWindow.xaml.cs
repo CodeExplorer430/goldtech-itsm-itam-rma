@@ -220,9 +220,9 @@ public partial class MainWindow : FluentWindow
             "Could not open the browser for account settings. Open the Web Portal directly instead.");
     }
 
-    private static void OpenPortalLink(Uri? candidate, string expectedPath, string failureMessage)
+    private void OpenPortalLink(Uri? candidate, string expectedPath, string failureMessage)
     {
-        if (PortalLinks.TryValidatePortalUri(candidate, expectedPath) is not { } safeUri)
+        if (!Shell.TryValidatePortalLink(candidate, expectedPath, out var safeUri) || safeUri is null)
         {
             return;
         }

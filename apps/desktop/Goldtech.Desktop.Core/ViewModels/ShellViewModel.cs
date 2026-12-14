@@ -15,16 +15,31 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private readonly SessionState _session;
     private readonly IAuthApi _auth;
+    private readonly string _approvedPortalOriginsValue;
     private Guid? _lastUserId;
     private string _signOutWarning = string.Empty;
 
-    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null, ServerActivity? activity = null, Uri? manualIntakeUri = null, Uri? forgotPasswordUri = null, Uri? accountSecurityUri = null)
+    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null, ServerActivity? activity = null, Uri? manualIntakeUri = null, Uri? forgotPasswordUri = null, Uri? accountSecurityUri = null, IReadOnlyList<string>? approvedPortalOrigins = null, Uri? portalApiBaseAddress = null)
     {
         Activity = activity ?? new ServerActivity();
         Modules = modules ?? [];
-        ManualIntakeUri = PortalLinks.TryValidateManualIntakeUri(manualIntakeUri);
-        ForgotPasswordUri = PortalLinks.TryValidatePortalUri(forgotPasswordUri, PortalLinks.ForgotPasswordPath);
-        AccountSecurityUri = PortalLinks.TryValidatePortalUri(accountSecurityUri, PortalLinks.AccountSecurityPath);
+        ApprovedPortalOrigins = approvedPortalOrigins is null
+            ? []
+            : approvedPortalOrigins
+                .Where(static origin => !string.IsNullOrWhiteSpace(origin))
+                .Select(static origin => origin.Trim())
+                .ToArray();
+        _approvedPortalOriginsValue = string.Join(';', ApprovedPortalOrigins);
+        PortalApiBaseAddress = portalApiBaseAddress;
+        ManualIntakeUri = TryValidatePortalLink(manualIntakeUri, PortalLinks.ManualIntakePath, out var validManualIntake)
+            ? validManualIntake
+            : null;
+        ForgotPasswordUri = TryValidatePortalLink(forgotPasswordUri, PortalLinks.ForgotPasswordPath, out var validForgotPassword)
+            ? validForgotPassword
+            : null;
+        AccountSecurityUri = TryValidatePortalLink(accountSecurityUri, PortalLinks.AccountSecurityPath, out var validAccountSecurity)
+            ? validAccountSecurity
+            : null;
         Queue = queue;
         Detail = detail;
         Login = login;
@@ -139,6 +154,12 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Where credentials are sent, shown on the sign-in screen so a wrong server is noticed.</summary>
     public string ServerLabel { get; }
 
+    /// <summary>Approved HTTPS portal origins threaded from composition, enforced when validating portal links.</summary>
+    public IReadOnlyList<string> ApprovedPortalOrigins { get; }
+
+    /// <summary>Configured API origin threaded from composition, treated as an approved portal origin.</summary>
+    public Uri? PortalApiBaseAddress { get; }
+
     /// <summary>Validated Web Portal manual-intake URL (WFA-05 / ADR-0002), or null if not configured safely.</summary>
     public Uri? ManualIntakeUri { get; }
 
@@ -153,6 +174,15 @@ public sealed partial class ShellViewModel : ObservableObject
     public Uri? AccountSecurityUri { get; }
 
     public bool CanOpenAccountSecurity => !ShowLogin && AccountSecurityUri is not null;
+
+    /// <summary>
+    /// Validates a portal URI against scheme, exact allowlisted path, and approved portal/API origins before shell launch.
+    /// </summary>
+    public bool TryValidatePortalLink(Uri? candidate, string expectedPath, out Uri? safeUri)
+    {
+        safeUri = PortalLinks.TryValidatePortalUri(candidate, expectedPath, _approvedPortalOriginsValue, PortalApiBaseAddress);
+        return safeUri is not null;
+    }
 
     /// <summary>Requests in flight, for the progress bar and the slow-server notice.</summary>
     public ServerActivity Activity { get; }

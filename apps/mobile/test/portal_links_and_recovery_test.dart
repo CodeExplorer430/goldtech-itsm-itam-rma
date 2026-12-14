@@ -200,17 +200,21 @@ void main() {
       expect(api.currentRoles, ['Technician', 'AccountAdmin']);
     });
 
-    test('maps account_expired, reauthentication_required, and invalid_or_expired_credential safely', () async {
-      final responses = <String, ({int status, String code})>{
-        '/api/v1/auth/login': (status: 401, code: 'account_expired'),
-        '/api/v1/auth/me': (status: 403, code: 'reauthentication_required'),
-        '/api/v1/assets/$sampleAssetId': (status: 400, code: 'invalid_or_expired_credential'),
+    test('maps generic 401 invalid credentials, reauthentication_required, and invalid_or_expired_credential safely', () async {
+      final responses = <String, ({int status, String title, String? code})>{
+        '/api/v1/auth/login': (status: 401, title: 'Invalid credentials', code: null),
+        '/api/v1/auth/me': (status: 403, title: 'Problem', code: 'reauthentication_required'),
+        '/api/v1/assets/$sampleAssetId': (status: 400, title: 'Problem', code: 'invalid_or_expired_credential'),
       };
 
       final mockClient = MockClient((request) async {
         final spec = responses[request.url.path]!;
+        final payload = <String, Object?>{'title': spec.title, 'status': spec.status};
+        if (spec.code != null) {
+          payload['code'] = spec.code;
+        }
         return http.Response(
-          jsonEncode({'title': 'Problem', 'status': spec.status, 'code': spec.code}),
+          jsonEncode(payload),
           spec.status,
           headers: {'content-type': 'application/problem+json'},
         );
@@ -224,15 +228,17 @@ void main() {
       );
 
       await expectLater(
-        () => api.login('intern@goldtech.example', 'SomePassword12345'),
+        () => api.login('jane.santos', 'SomePassword12345'),
         throwsA(
           isA<ApiException>()
-              .having((e) => e.code, 'code', 'account_expired')
-              .having((e) => e.detail, 'detail', contains('temporary access has expired')),
+              .having((e) => e.statusCode, 'statusCode', 401)
+              .having((e) => e.code, 'code', 'invalid_credentials')
+              .having((e) => e.detail, 'detail', contains('username'))
+              .having((e) => e.detail, 'detail', isNot(contains('Use your full @goldtech.example email'))),
         ),
       );
 
-      api.setAuthSession('active_token', username: 'tech@goldtech.example', roles: const ['Technician']);
+      api.setAuthSession('active_token', username: 'jane.santos', roles: const ['Technician']);
       await expectLater(
         () => api.getMe(),
         throwsA(
@@ -273,6 +279,8 @@ void main() {
 
       await tester.pumpWidget(GoldtechFieldApp(apiService: api, portalLinks: portalLinks));
       await tester.pumpAndSettle();
+
+      expect(find.text('e.g. jane.santos or tech-01@goldtech.example'), findsOneWidget);
 
       final forgotButton = find.text('Forgot password? (Open Portal)');
       expect(forgotButton, findsOneWidget);

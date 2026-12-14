@@ -433,6 +433,7 @@ exit 7
         for expr in (
             'import infra.cloud.populated_restore as r, infra.cloud.populated_rehearsal as h; '
             'assert len(r.RUNTIME_PRIVILEGE_MATRIX) == 22; '
+            'assert callable(r.invalidate_restored_credentials_and_sessions); '
             'assert callable(h.run_neon_branch_rehearsal)',
             'import infra.cloud.registry_release as reg; '
             'assert callable(reg.verify_image) and reg.REGISTRY.startswith("ghcr.io/")',
@@ -442,6 +443,23 @@ exit 7
                 cwd=str(ROOT), capture_output=True, text=True, timeout=15,
             )
             self.assertEqual(0, res.returncode, res.stderr)
+
+    def test_acc12_post_restore_invalidation_and_rehearse_script_22_table_matrix(self):
+        captured = []
+        def fake_exec(sql):
+            captured.append(sql)
+            return json.dumps({'revoked_credentials': 2, 'deleted_sessions': 3, 'rotated_users': 2})
+        result = restore.invalidate_restored_credentials_and_sessions(fake_exec)
+        self.assertEqual({'revoked_credentials': 2, 'deleted_sessions': 3, 'rotated_users': 2}, result)
+        self.assertIn('UPDATE public."AccountCredentials"', captured[0])
+        self.assertIn('DELETE FROM public."Sessions"', captured[0])
+        self.assertIn('UPDATE public."AspNetUsers"', captured[0])
+
+        script = (ROOT / 'infra/cloud/rehearse-migration.sh').read_text()
+        self.assertIn("('AccountCredentials', true, true, true, true)", script)
+        self.assertIn("('Sessions', true, true, true, true)", script)
+        self.assertIn("('AspNetUserRoles', true, true, false, true)", script)
+        self.assertIn("('AspNetUsers', true, true, true, false)", script)
 
 
 if __name__ == '__main__':

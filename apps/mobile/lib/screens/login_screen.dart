@@ -276,7 +276,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                         keyboardType: TextInputType.text,
                         decoration: const InputDecoration(
                           labelText: 'Technician Username',
-                          hintText: 'e.g. tech-01@goldtech.example',
+                          hintText: 'e.g. jane.santos or tech-01@goldtech.example',
                           prefixIcon: Icon(Icons.person_outline, size: 20),
                           border: OutlineInputBorder(),
                           contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),

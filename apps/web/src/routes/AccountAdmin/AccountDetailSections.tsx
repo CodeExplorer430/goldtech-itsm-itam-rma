@@ -1,12 +1,25 @@
 import React from "react";
-import { Activity, ClipboardList, Lock } from "lucide-react";
+import { Activity, ClipboardList, KeyRound, Lock } from "lucide-react";
 import {
   AccountResponsibilities,
   AccountSummary,
   SecurityEventItem,
+  VerificationChannel,
 } from "../../lib/types";
-import { formatSecurityEventAction } from "../../lib/accounts-api";
+import {
+  VERIFICATION_CHANNELS,
+  formatSecurityEventAction,
+} from "../../lib/accounts-api";
 import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
+
+export function toLocalDateTimeInput(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export function isAccountExpired(account: Pick<AccountSummary, "accessExpiresAt">): boolean {
   if (!account.accessExpiresAt) return false;
@@ -156,3 +169,90 @@ export const AccountSecurityEventsCard: React.FC<{
     )}
   </section>
 );
+
+export interface PasswordResetVerificationState {
+  confirmed: boolean;
+  channel: VerificationChannel;
+  reason: string;
+}
+
+export const PasswordResetVerificationBox: React.FC<{
+  state: PasswordResetVerificationState;
+  busyAction: string | null;
+  onChange: (next: PasswordResetVerificationState) => void;
+  onIssue: () => void;
+}> = ({ state, busyAction, onChange, onIssue }) => {
+  const isBusyOther = busyAction !== null && busyAction !== "password_reset";
+  const isBusy = busyAction === "password_reset";
+  return (
+    <div className="rounded-lg border border-border-default bg-canvas p-3 space-y-2.5">
+      <div>
+        <label
+          htmlFor="reset-verification-channel"
+          className="block text-3xs font-semibold text-text-primary mb-1"
+        >
+          Workplace Verification Channel
+        </label>
+        <select
+          id="reset-verification-channel"
+          value={state.channel}
+          onChange={(e) =>
+            onChange({ ...state, channel: e.target.value as VerificationChannel })
+          }
+          disabled={busyAction !== null}
+          className="w-full rounded-md border border-border-default bg-surface-pure px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring disabled:opacity-60"
+        >
+          {VERIFICATION_CHANNELS.map((ch) => (
+            <option key={ch} value={ch}>
+              {ch}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label
+          htmlFor="reset-verification-reason"
+          className="block text-3xs font-semibold text-text-primary mb-1"
+        >
+          Reason (Optional, non-sensitive, max 120 characters)
+        </label>
+        <input
+          id="reset-verification-reason"
+          type="text"
+          maxLength={120}
+          placeholder="e.g. Forgot password after leave"
+          value={state.reason}
+          onChange={(e) => onChange({ ...state, reason: e.target.value })}
+          disabled={busyAction !== null}
+          className="w-full rounded-md border border-border-default bg-surface-pure px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring disabled:opacity-60"
+        />
+      </div>
+
+      <label className="flex items-start gap-2 text-xs text-text-primary cursor-pointer">
+        <input
+          id="reset-verification-confirmed"
+          type="checkbox"
+          checked={state.confirmed}
+          onChange={(e) => onChange({ ...state, confirmed: e.target.checked })}
+          disabled={busyAction !== null}
+          className="mt-0.5"
+        />
+        <span>I verified this employee&apos;s identity through an approved workplace channel</span>
+      </label>
+
+      <Button
+        type="button"
+        variant="primary"
+        size="sm"
+        onClick={onIssue}
+        isLoading={isBusy}
+        disabled={!state.confirmed || isBusyOther}
+        className="w-full justify-start gap-2"
+      >
+        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Issue One-Time Password Reset Code</span>
+      </Button>
+    </div>
+  );
+};

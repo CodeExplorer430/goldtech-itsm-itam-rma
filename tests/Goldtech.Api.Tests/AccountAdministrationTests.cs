@@ -165,7 +165,12 @@ public sealed class AccountAdministrationTests(PilotFixture f)
         // 6. Assisted password reset: admin fetches ETag, issues reset code, concurrent redemptions allow strictly 1 winner.
         var detailRes = await adminClient.GetAsync($"/api/v1/accounts/{empId}");
         var etag = detailRes.Headers.ETag!.ToString();
-        var resetIssueRes = await adminClient.SendAsync(WithIfMatch(HttpMethod.Post, $"/api/v1/accounts/{empId}/password-reset", etag));
+        // Password reset without explicit external verification confirmation fails closed (400 verification_required).
+        var unverifiedReset = await adminClient.SendAsync(WithIfMatch(HttpMethod.Post, $"/api/v1/accounts/{empId}/password-reset", etag, new { verificationConfirmed = false }));
+        Assert.Equal(HttpStatusCode.BadRequest, unverifiedReset.StatusCode);
+
+        var resetIssueRes = await adminClient.SendAsync(WithIfMatch(HttpMethod.Post, $"/api/v1/accounts/{empId}/password-reset", etag,
+            new { verificationConfirmed = true, verificationChannel = "WalkIn", reason = "Employee verified at IT desk" }));
         Assert.Equal(HttpStatusCode.Created, resetIssueRes.StatusCode);
         var resetCode = (await ReadJsonAsync(resetIssueRes)).GetProperty("code").GetString()!;
 
@@ -227,7 +232,7 @@ public sealed class AccountAdministrationTests(PilotFixture f)
         {
             var e = (await adminClient.GetAsync($"/api/v1/accounts/{blockedId}")).Headers.ETag!.ToString();
             Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.SendAsync(WithIfMatch(HttpMethod.Post, $"/api/v1/accounts/{blockedId}/disable", e, new { reason = "blocked" }))).StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.SendAsync(WithIfMatch(HttpMethod.Post, $"/api/v1/accounts/{blockedId}/password-reset", e))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.SendAsync(WithIfMatch(HttpMethod.Post, $"/api/v1/accounts/{blockedId}/password-reset", e, new { verificationConfirmed = true, verificationChannel = "Phone" }))).StatusCode);
         }
 
         // 4. Stale reauthentication (>15m) rejected with 403 reauthentication_required; reauthenticate restores access.
@@ -275,7 +280,7 @@ public sealed class AccountAdministrationTests(PilotFixture f)
 
         // Issue reset code, then disable intern -> urgent disable succeeds, sessions + reset code invalidated immediately.
         var internEtag = (await adminClient.GetAsync($"/api/v1/accounts/{internId}")).Headers.ETag!.ToString();
-        var resetRes = await adminClient.SendAsync(WithIfMatch(HttpMethod.Post, $"/api/v1/accounts/{internId}/password-reset", internEtag));
+        var resetRes = await adminClient.SendAsync(WithIfMatch(HttpMethod.Post, $"/api/v1/accounts/{internId}/password-reset", internEtag, new { verificationConfirmed = true, verificationChannel = "Viber" }));
         var resetCode = (await ReadJsonAsync(resetRes)).GetProperty("code").GetString()!;
         var etag2 = resetRes.Headers.ETag!.ToString();
 

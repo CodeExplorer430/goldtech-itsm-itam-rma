@@ -5,6 +5,7 @@ import { AuthPageShell } from "../../components/auth/AuthPageShell";
 import { PasswordInput } from "../../components/auth/PasswordInput";
 import { Alert } from "../../components/ui/Alert";
 import { Button, buttonVariants } from "../../components/ui/Button";
+import { useAuth } from "../../lib/auth-context";
 import {
   PASSWORD_MIN_LENGTH,
   formatRedeemError,
@@ -13,6 +14,7 @@ import {
 } from "../../lib/accounts-api";
 
 export const ResetPassword: React.FC = () => {
+  const { session, isAuthenticated, clearLocalSession } = useAuth();
   const [username, setUsername] = useState("");
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -49,6 +51,9 @@ export const ResetPassword: React.FC = () => {
         code: trimmedCode,
         newPassword,
       });
+      if (isAuthenticated || session) {
+        clearLocalSession?.();
+      }
       setCode("");
       setNewPassword("");
       setConfirmPassword("");

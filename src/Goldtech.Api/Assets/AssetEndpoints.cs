@@ -69,25 +69,25 @@ public static class AssetEndpoints
                 return asset;
             });
         }).RequireAuthorization(p => p.RequireRole("AssetAdmin")).Produces<AssetView>(201);
-        group.MapPost("/{id:guid}/custody", async (Guid id, TransferCustody input, Database db, HttpContext c) =>
+        group.MapPost("/{id:guid}/custody", async (Guid id, TransferCustody input, Database db, HttpContext c, TimeProvider clock) =>
         {
             if (input.Note?.Length > 2000 || InputText.HasNul(input.Note)) return Error(400, "invalid_note");
             return await Execute(db, c, $"asset/{id}/custody", input, id, async () =>
             {
                 var asset = await Editable(db, c, id);
-                var now = DateTimeOffset.UtcNow;
+                var now = clock.GetUtcNow();
                 if (input.UserId.HasValue && !await db.Users.AnyAsync(u => u.Id == input.UserId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now), c.RequestAborted)) throw new AssetError(400, "invalid_custodian");
                 var previous = asset.CustodianId; asset.CustodianId = input.UserId; asset.Version++;
                 History(db, c, asset, "custody", previous, input.UserId, input.Note); return asset;
             });
         }).RequireAuthorization(p => p.RequireRole("AssetAdmin")).Produces<AssetView>();
-        group.MapPost("/{id:guid}/technician-assignment", async (Guid id, AssignAssetTechnician input, Database db, HttpContext c) =>
+        group.MapPost("/{id:guid}/technician-assignment", async (Guid id, AssignAssetTechnician input, Database db, HttpContext c, TimeProvider clock) =>
         {
             if (input.Note?.Length > 2000 || InputText.HasNul(input.Note)) return Error(400, "invalid_note");
             return await Execute(db, c, $"asset/{id}/technician", input, id, async () =>
             {
                 var asset = await Editable(db, c, id);
-                var now = DateTimeOffset.UtcNow;
+                var now = clock.GetUtcNow();
                 if (input.TechnicianId.HasValue && !await db.UserRoles.AnyAsync(ur => ur.UserId == input.TechnicianId && db.Users.Any(u => u.Id == ur.UserId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now)) && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician"), c.RequestAborted)) throw new AssetError(400, "invalid_technician");
                 var previous = asset.TechnicianId; asset.TechnicianId = input.TechnicianId; asset.Version++;
                 History(db, c, asset, "technician_assignment", previous, input.TechnicianId, input.Note); return asset;

@@ -96,17 +96,40 @@ public sealed class RuntimePrivilegeTests
                 Assert.True(await Has("Commands", "DELETE"));
                 Assert.False(await Has("Commands", "UPDATE"));
 
-                // Defense-in-depth trigger: goldtech_runtime cannot grant AccountAdmin even directly in SQL.
+                // Defense-in-depth triggers: goldtech_runtime cannot grant AccountAdmin, tamper with IsProtected,
+                // disable/rename a protected account, or issue recovery credentials targeting a protected account.
                 var testUserId = Guid.NewGuid();
+                var protectedUserId = Guid.NewGuid();
                 await Execute(owner, $"""
-                    INSERT INTO public."AspNetUsers" ("Id", "UserName", "NormalizedUserName", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount", "Enabled", "AccessCategory", "PendingActivation", "IsProtected", "AccountVersion")
-                    VALUES ('{testUserId:D}', 'priv-guard-user', 'PRIV-GUARD-USER', false, false, false, true, 0, true, 'Employee', false, false, 1)
+                    INSERT INTO public."AspNetRoles" ("Id", "Name", "NormalizedName", "ConcurrencyStamp")
+                    SELECT 'a1c00000-0000-4000-8000-000000000002'::uuid, 'Technician', 'TECHNICIAN', 'a1c00000-0000-4000-8000-000000000002'
+                    WHERE NOT EXISTS (SELECT 1 FROM public."AspNetRoles" WHERE "NormalizedName" = 'TECHNICIAN');
+                    INSERT INTO public."AspNetUsers" ("Id", "UserName", "NormalizedUserName", "PasswordHash", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount", "Enabled", "AccessCategory", "PendingActivation", "IsProtected", "AccountVersion", "SecurityStamp")
+                    VALUES
+                        ('{testUserId:D}', 'priv-guard-user', 'PRIV-GUARD-USER', 'hash1', false, false, false, true, 0, true, 'Employee', false, false, 1, 'stamp1'),
+                        ('{protectedUserId:D}', 'priv-protected-admin', 'PRIV-PROTECTED-ADMIN', 'hash2', false, false, false, true, 0, true, 'Employee', false, true, 1, 'stamp2')
                     """);
-                var adminGrantBlocked = await Assert.ThrowsAsync<PostgresException>(() => Execute(runtime, $"""
-                    INSERT INTO public."AspNetUserRoles" ("UserId", "RoleId")
-                    SELECT '{testUserId:D}'::uuid, "Id" FROM public."AspNetRoles" WHERE "NormalizedName" = 'ACCOUNTADMIN'
-                    """));
-                Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, adminGrantBlocked.SqlState);
+                foreach (var blockedSql in new[]
+                {
+                    $"""INSERT INTO public."AspNetUserRoles" ("UserId", "RoleId") SELECT '{testUserId:D}'::uuid, "Id" FROM public."AspNetRoles" WHERE "NormalizedName" = 'ACCOUNTADMIN'""",
+                    $"""INSERT INTO public."AspNetUserRoles" ("UserId", "RoleId") SELECT '{protectedUserId:D}'::uuid, "Id" FROM public."AspNetRoles" WHERE "NormalizedName" = 'TECHNICIAN'""",
+                    $"""INSERT INTO public."AspNetUsers" ("Id", "UserName", "NormalizedUserName", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount", "Enabled", "AccessCategory", "PendingActivation", "IsProtected", "AccountVersion") VALUES ('{Guid.NewGuid():D}', 'rogue-prot', 'ROGUE-PROT', false, false, false, true, 0, true, 'Employee', false, true, 1)""",
+                    $"""UPDATE public."AspNetUsers" SET "IsProtected" = false WHERE "Id" = '{protectedUserId:D}'""",
+                    $"""UPDATE public."AspNetUsers" SET "Enabled" = false WHERE "Id" = '{protectedUserId:D}'""",
+                    $"""UPDATE public."AspNetUsers" SET "UserName" = 'hijacked' WHERE "Id" = '{protectedUserId:D}'""",
+                    $"""INSERT INTO public."AccountCredentials" ("Id", "TargetUserId", "IssuedByUserId", "Purpose", "SecretHash", "TargetSecurityStamp", "IssuedAt", "ExpiresAt", "FailedAttempts") VALUES ('{Guid.NewGuid():D}', '{protectedUserId:D}', '{protectedUserId:D}', 'password_reset', 'forgedhash', 'stamp2', now(), now() + interval '10 minutes', 0)"""
+                })
+                {
+                    var blocked = await Assert.ThrowsAsync<PostgresException>(() => Execute(runtime, blockedSql));
+                    Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, blocked.SqlState);
+                }
+
+                // Legitimate runtime flows for protected users (lockout bookkeeping, password-hash/stamp rotation, self-change) remain permitted.
+                await Execute(runtime, $"""
+                    UPDATE public."AspNetUsers"
+                    SET "AccessFailedCount" = 1, "SecurityStamp" = 'stamp2-rotated', "AccountVersion" = 2
+                    WHERE "Id" = '{protectedUserId:D}'
+                    """);
                 await using (var command = new NpgsqlCommand("SELECT has_sequence_privilege('public.privilege_future_sequence', 'USAGE, SELECT, UPDATE')", runtime))
                     Assert.Equal(false, await command.ExecuteScalarAsync());
                 await Execute(runtime, """SELECT nextval('public."AssetServiceTags"'), nextval('public.product_service_number')""");

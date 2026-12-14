@@ -116,6 +116,7 @@ public sealed class ExpiredRecordCleanupRunner(
                         WHERE "ExpiresAt" <= {cutoff}
                         ORDER BY "ExpiresAt", "Id"
                         LIMIT {batchSize}
+                        FOR UPDATE SKIP LOCKED
                     )
                     DELETE FROM "Sessions" s
                     USING expired e
@@ -140,6 +141,7 @@ public sealed class ExpiredRecordCleanupRunner(
                            OR "RevokedAt" <= {terminalCutoff}
                         ORDER BY "ExpiresAt", "Id"
                         LIMIT {batchSize}
+                        FOR UPDATE SKIP LOCKED
                     )
                     DELETE FROM "AccountCredentials" ac
                     USING expired e

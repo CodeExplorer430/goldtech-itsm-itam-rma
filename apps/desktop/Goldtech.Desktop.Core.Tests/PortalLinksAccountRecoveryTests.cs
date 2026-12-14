@@ -143,6 +143,12 @@ public sealed class PortalLinksAccountRecoveryTests
         Assert.True(shell.CanOpenForgotPassword);
         Assert.Equal("https://portal.goldtech.example/account", shell.AccountSecurityUri?.AbsoluteUri);
         Assert.False(shell.CanOpenAccountSecurity);
+        Assert.Equal(["https://api.goldtech.example", "https://portal.goldtech.example"], shell.ApprovedPortalOrigins);
+        Assert.Equal(ApiOrigin, shell.PortalApiBaseAddress);
+        Assert.True(shell.TryValidatePortalLink(shell.ForgotPasswordUri, PortalLinks.ForgotPasswordPath, out var validForgot));
+        Assert.Equal(shell.ForgotPasswordUri, validForgot);
+        Assert.False(shell.TryValidatePortalLink(new Uri("https://evil.example/forgot-password"), PortalLinks.ForgotPasswordPath, out var evilForgot));
+        Assert.Null(evilForgot);
 
         // Sign in: AccountSecurity becomes enabled.
         var session = build.Services!.GetService(typeof(SessionState)) as SessionState;
@@ -187,6 +193,65 @@ public sealed class PortalLinksAccountRecoveryTests
         Assert.False(shell.CanOpenForgotPassword);
         Assert.Null(shell.AccountSecurityUri);
         Assert.False(shell.CanOpenAccountSecurity);
+    }
+
+    [Fact]
+    public void ShellViewModel_TryValidatePortalLink_rejects_unapproved_origins_even_with_valid_https_scheme_and_path()
+    {
+        var demo = new DemoTicketApi();
+        var auth = new DemoAuthApi();
+        var session = TestSupport.SignedInTechnician();
+        var shell = new ShellViewModel(
+            new WorkQueueViewModel(demo, session),
+            new TicketDetailViewModel(demo, session),
+            new LoginViewModel(auth, session),
+            session,
+            auth,
+            string.Empty,
+            ApiOrigin.Authority,
+            manualIntakeUri: new Uri("https://evil.example/manual-intake"),
+            forgotPasswordUri: new Uri("https://evil.example/forgot-password"),
+            accountSecurityUri: new Uri("https://evil.example/account"),
+            approvedPortalOrigins: ["https://portal.goldtech.example"],
+            portalApiBaseAddress: ApiOrigin);
+
+        // Constructor enforces approved origins and drops unapproved HTTPS links.
+        Assert.Null(shell.ManualIntakeUri);
+        Assert.Null(shell.ForgotPasswordUri);
+        Assert.Null(shell.AccountSecurityUri);
+        Assert.False(shell.CanOpenManualIntake);
+        Assert.False(shell.CanOpenForgotPassword);
+        Assert.False(shell.CanOpenAccountSecurity);
+
+        // Click-time TryValidatePortalLink rejects unapproved HTTPS origins with valid allowlisted paths.
+        Assert.False(shell.TryValidatePortalLink(new Uri("https://evil.example/manual-intake"), PortalLinks.ManualIntakePath, out var badManual));
+        Assert.Null(badManual);
+        Assert.False(shell.TryValidatePortalLink(new Uri("https://evil.example/forgot-password"), PortalLinks.ForgotPasswordPath, out var badForgot));
+        Assert.Null(badForgot);
+        Assert.False(shell.TryValidatePortalLink(new Uri("https://evil.example/account"), PortalLinks.AccountSecurityPath, out var badAccount));
+        Assert.Null(badAccount);
+
+        // Approved portal origin, API origin, and local loopback remain accepted.
+        Assert.True(shell.TryValidatePortalLink(new Uri("https://portal.goldtech.example/forgot-password"), PortalLinks.ForgotPasswordPath, out var okPortal));
+        Assert.Equal("https://portal.goldtech.example/forgot-password", okPortal?.AbsoluteUri);
+        Assert.True(shell.TryValidatePortalLink(new Uri("https://api.goldtech.example/account"), PortalLinks.AccountSecurityPath, out var okApi));
+        Assert.Equal("https://api.goldtech.example/account", okApi?.AbsoluteUri);
+        Assert.True(shell.TryValidatePortalLink(new Uri("http://localhost:5173/manual-intake"), PortalLinks.ManualIntakePath, out var okLoopback));
+        Assert.Equal("http://localhost:5173/manual-intake", okLoopback?.AbsoluteUri);
+
+        // When no approved origins or API origin are supplied (e.g. demo mode), non-loopback HTTPS fails closed.
+        var loopbackOnlyShell = new ShellViewModel(
+            new WorkQueueViewModel(demo, session),
+            new TicketDetailViewModel(demo, session),
+            new LoginViewModel(auth, session),
+            session,
+            auth,
+            "DEMO",
+            "demo");
+        Assert.False(loopbackOnlyShell.TryValidatePortalLink(new Uri("https://evil.example/forgot-password"), PortalLinks.ForgotPasswordPath, out var blocked));
+        Assert.Null(blocked);
+        Assert.True(loopbackOnlyShell.TryValidatePortalLink(new Uri("http://127.0.0.1:5173/forgot-password"), PortalLinks.ForgotPasswordPath, out var allowedLoopback));
+        Assert.Equal("http://127.0.0.1:5173/forgot-password", allowedLoopback?.AbsoluteUri);
     }
 
     [Fact]
@@ -259,7 +324,8 @@ public sealed class PortalLinksAccountRecoveryTests
             string.Empty,
             ApiOrigin.Authority,
             forgotPasswordUri: new Uri("https://api.goldtech.example/forgot-password"),
-            accountSecurityUri: new Uri("https://api.goldtech.example/account"));
+            accountSecurityUri: new Uri("https://api.goldtech.example/account"),
+            portalApiBaseAddress: ApiOrigin);
 
         Assert.False(shell.ShowLogin);
         Assert.True(shell.CanOpenAccountSecurity);
@@ -290,13 +356,15 @@ public sealed class PortalLinksAccountRecoveryTests
 
         Assert.Contains("Content=\"Forgot password? (Web)\"", loginXaml);
         Assert.Contains("IsEnabled=\"{Binding CanOpenForgotPassword}\"", loginXaml);
-        Assert.Contains("PortalLinks.TryValidatePortalUri(shell.ForgotPasswordUri, PortalLinks.ForgotPasswordPath)", loginCode);
+        Assert.Contains("shell.TryValidatePortalLink(shell.ForgotPasswordUri, PortalLinks.ForgotPasswordPath, out var safeUri)", loginCode);
+        Assert.DoesNotContain("PortalLinks.TryValidatePortalUri(shell.ForgotPasswordUri, PortalLinks.ForgotPasswordPath)", loginCode);
         Assert.Contains("UseShellExecute = true", loginCode);
 
         Assert.Contains("Content=\"My Account (Web)\"", mainXaml);
         Assert.Contains("IsEnabled=\"{Binding CanOpenAccountSecurity}\"", mainXaml);
         Assert.Contains("PortalLinks.AccountSecurityPath", mainCode);
-        Assert.Contains("PortalLinks.TryValidatePortalUri(candidate, expectedPath)", mainCode);
+        Assert.Contains("Shell.TryValidatePortalLink(candidate, expectedPath, out var safeUri)", mainCode);
+        Assert.DoesNotContain("PortalLinks.TryValidatePortalUri(candidate, expectedPath)", mainCode);
         Assert.Contains("UseShellExecute = true", mainCode);
     }
 }

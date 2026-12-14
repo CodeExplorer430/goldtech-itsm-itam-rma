@@ -1,14 +1,16 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { UserSession } from "./types";
 import { advanceAuthSessionEpoch, setOnUnauthorizedCallback } from "./api-client";
 import {
   LOGOUT_PENDING_RESTORE_WARNING,
+  LogoutEndpoint,
   completeLocalSignOutAfterRevocation,
   mapMeToUserSession,
   performExplicitLogin,
   performFailClosedLogout,
   performInitialSessionCheck,
   readLogoutPending,
+  readLogoutPendingEndpoint,
   subscribeCrossTabAuth,
 } from "./auth-session-storage";
 
@@ -43,16 +45,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     readLogoutPending() ? LOGOUT_PENDING_RESTORE_WARNING : null
   );
   const [isRetryingLogout, setIsRetryingLogout] = useState<boolean>(false);
+  const pendingLogoutEndpointRef = useRef<LogoutEndpoint>(readLogoutPendingEndpoint());
 
   const checkSession = useCallback(async () => {
     try {
       await performInitialSessionCheck({
         onLogoutPendingBlocked: (warning) => {
+          pendingLogoutEndpointRef.current = readLogoutPendingEndpoint();
           setSession(null);
           setLogoutPending(true);
           setLogoutWarning(warning);
         },
         onAuthenticated: (me) => {
+          pendingLogoutEndpointRef.current = "/api/v1/auth/logout";
           setLogoutPending(false);
           setLogoutWarning(null);
           setSession((prev) => mapMeToUserSession(me, prev?.username));
@@ -78,11 +83,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setSession(null);
         setIsLoading(false);
         if (pending) {
+          pendingLogoutEndpointRef.current = readLogoutPendingEndpoint();
           setLogoutPending(true);
           setLogoutWarning(LOGOUT_PENDING_RESTORE_WARNING);
         }
       },
       onRemoteLogoutConfirmed: () => {
+        pendingLogoutEndpointRef.current = "/api/v1/auth/logout";
         setLogoutPending(false);
         setLogoutWarning(null);
       },
@@ -101,6 +108,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await performExplicitLogin(username, password, {
         onLogoutPendingCleared: () => {
+          pendingLogoutEndpointRef.current = "/api/v1/auth/logout";
           setLogoutPending(false);
           setLogoutWarning(null);
         },
@@ -113,41 +121,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  const executeLogout = useCallback(
-    async (endpoint: "/api/v1/auth/logout" | "/api/v1/auth/logout-all") => {
-      setIsRetryingLogout(true);
-      try {
-        await performFailClosedLogout(
-          {
-            onImmediateLocalSignOut: () => {
-              setSession(null);
-              setIsLoading(false);
-              setLogoutPending(true);
-            },
-            onRevocationConfirmed: () => {
-              setLogoutPending(false);
-              setLogoutWarning(null);
-            },
-            onRevocationUnconfirmed: (warning) => {
-              setLogoutPending(true);
-              setLogoutWarning(warning);
-            },
+  const executeLogout = useCallback(async (endpoint: LogoutEndpoint) => {
+    pendingLogoutEndpointRef.current = endpoint;
+    setIsRetryingLogout(true);
+    try {
+      await performFailClosedLogout(
+        {
+          onImmediateLocalSignOut: () => {
+            setSession(null);
+            setIsLoading(false);
+            setLogoutPending(true);
           },
-          {},
-          { endpoint }
-        );
-      } finally {
-        setIsRetryingLogout(false);
-      }
-    },
-    []
-  );
+          onRevocationConfirmed: () => {
+            pendingLogoutEndpointRef.current = "/api/v1/auth/logout";
+            setLogoutPending(false);
+            setLogoutWarning(null);
+          },
+          onRevocationUnconfirmed: (warning) => {
+            setLogoutPending(true);
+            setLogoutWarning(warning);
+          },
+        },
+        {},
+        { endpoint }
+      );
+    } finally {
+      setIsRetryingLogout(false);
+    }
+  }, []);
 
   const logout = useCallback(() => executeLogout("/api/v1/auth/logout"), [executeLogout]);
   const logoutAll = useCallback(() => executeLogout("/api/v1/auth/logout-all"), [executeLogout]);
+  const retryLogout = useCallback(
+    () => executeLogout(pendingLogoutEndpointRef.current),
+    [executeLogout]
+  );
 
   const clearLocalSession = useCallback(() => {
     completeLocalSignOutAfterRevocation();
+    pendingLogoutEndpointRef.current = "/api/v1/auth/logout";
     setSession(null);
     setIsLoading(false);
     setLogoutPending(false);
@@ -179,7 +191,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logoutAll,
         clearLocalSession,
         updateReauthenticatedAt,
-        retryLogout: logout,
+        retryLogout,
         isSupervisor,
         isTechnician,
         isRequester,

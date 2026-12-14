@@ -152,6 +152,26 @@ if (args.Contains("--provision"))
     await provisionTransaction.CommitAsync();
     return;
 }
+if (args.Contains("--account-op"))
+{
+    using var scope = app.Services.CreateScope();
+    var database = scope.ServiceProvider.GetRequiredService<Database>();
+    var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+    var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+    var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+    var action = Environment.GetEnvironmentVariable("GOLDTECH_ACCOUNT_OP_ACTION")
+        ?? throw new InvalidOperationException("GOLDTECH_ACCOUNT_OP_ACTION is required");
+    var name = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_USERNAME")
+        ?? throw new InvalidOperationException("GOLDTECH_PILOT_USERNAME is required");
+    var newPassword = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_PASSWORD");
+    bool? protectedFlag = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_PROTECTED") is { Length: > 0 } protRaw
+        ? string.Equals(protRaw, "true", StringComparison.OrdinalIgnoreCase)
+        : null;
+    var allowLastAdmin = args.Contains("--allow-last-admin")
+        || string.Equals(Environment.GetEnvironmentVariable("GOLDTECH_ALLOW_LAST_ADMIN"), "true", StringComparison.OrdinalIgnoreCase);
+    await OperatorAccountCommands.ExecuteAsync(database, users, roles, clock, action, name, newPassword, protectedFlag, allowLastAdmin);
+    return;
+}
 var requestLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Goldtech.Requests");
 app.Use(async (ctx, next) =>
 {

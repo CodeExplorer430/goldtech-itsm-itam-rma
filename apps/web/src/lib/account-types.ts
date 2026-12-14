@@ -94,7 +94,7 @@ export interface IssuedCodeResponse {
 
 export interface DisableAccountResponse {
   account: AccountSummary;
-  responsibilities: AccountResponsibilities;
+  outstandingResponsibilities: AccountResponsibilities;
 }
 
 export interface SecurityEventItem {
@@ -125,4 +125,12 @@ export interface RedeemCredentialRequest {
   username: string;
   code: string;
   newPassword: string;
+}
+
+export type VerificationChannel = "WalkIn" | "Phone" | "VoIP" | "Viber" | "Other";
+
+export interface IssuePasswordResetRequest {
+  verificationConfirmed: true;
+  verificationChannel?: VerificationChannel;
+  reason?: string;
 }

@@ -4,11 +4,11 @@ import {
   CSRF_FETCH_TIMEOUT_MS,
   apiClient,
   clearCachedCsrf,
-  createIdempotencyKey,
   fetchCsrfToken,
   getAuthSessionEpoch,
   getSessionAbortSignal,
   markApiReachable,
+  notifyUnauthorized,
   parseRetryAfterSeconds,
   resolveSafeApiUrl,
 } from "./api-client";
@@ -20,6 +20,7 @@ import {
   CreateAccountRequest,
   CreateAccountResponse,
   DisableAccountResponse,
+  IssuePasswordResetRequest,
   IssuedCodeResponse,
   OrdinaryRole,
   ProblemDetails,
@@ -33,13 +34,18 @@ import {
 
 export {
   ACCESS_CATEGORIES,
+  ACCOUNT_ERROR_LABELS,
   ORDINARY_ROLES,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   USERNAME_PATTERN,
+  VERIFICATION_CHANNELS,
+  classifyPasswordAuthError,
+  formatAccountAdminError,
   formatRedeemError,
   formatSecurityEventAction,
   isReauthenticationRequired,
+  isWrongPasswordError,
   validateNewPasswordClient,
   validateUsernameClient,
 } from "./account-validation";
@@ -54,7 +60,7 @@ export const SECRET_OUTCOME_UNCERTAIN_MESSAGE =
  */
 async function postSecretIssuingEndpoint<T>(
   endpoint: string,
-  options: { body?: unknown; version?: number; timeoutMs?: number } = {}
+  options: { body?: unknown; version?: number | string; timeoutMs?: number } = {}
 ): Promise<ApiResponse<T>> {
   const url = resolveSafeApiUrl(endpoint);
   const timeoutMs = options.timeoutMs ?? 12_000;
@@ -65,7 +71,10 @@ async function postSecretIssuingEndpoint<T>(
     csrfToken = await fetchCsrfToken({
       timeoutMs: Math.min(timeoutMs, CSRF_FETCH_TIMEOUT_MS),
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      throw err;
+    }
     throw new ApiError(400, {
       title: "CSRF Token Required",
       status: 400,
@@ -77,13 +86,18 @@ async function postSecretIssuingEndpoint<T>(
   const headers = new Headers({
     Accept: "application/json",
     "X-CSRF-TOKEN": csrfToken,
-    "Idempotency-Key": createIdempotencyKey(),
   });
   if (options.body !== undefined) {
     headers.set("Content-Type", "application/json");
   }
   if (options.version !== undefined && options.version !== null) {
-    headers.set("If-Match", `"${options.version}"`);
+    const etagHeader =
+      typeof options.version === "string"
+        ? options.version.startsWith('"')
+          ? options.version
+          : `"${options.version}"`
+        : `"${options.version}"`;
+    headers.set("If-Match", etagHeader);
   }
 
   const timeoutController = new AbortController();
@@ -121,6 +135,7 @@ async function postSecretIssuingEndpoint<T>(
 
     if (response.status === 401 && requestEpoch === getAuthSessionEpoch()) {
       clearCachedCsrf();
+      notifyUnauthorized();
     }
 
     if (!response.ok) {
@@ -194,13 +209,6 @@ export async function changeOwnPassword(input: ChangePasswordRequest): Promise<v
   await apiClient<void>("/api/v1/auth/change-password", {
     method: "POST",
     body: JSON.stringify(input),
-    skipUnauthorizedCallback: true,
-  });
-}
-
-export async function logoutAllSessions(): Promise<void> {
-  await apiClient<void>("/api/v1/auth/logout-all", {
-    method: "POST",
     skipUnauthorizedCallback: true,
   });
 }
@@ -317,11 +325,18 @@ export async function reissueActivationCode(
 
 export async function issuePasswordResetCode(
   id: string,
-  version: number
+  version: number | string,
+  payload: IssuePasswordResetRequest
 ): Promise<ApiResponse<IssuedCodeResponse>> {
+  const trimmedReason = payload.reason?.trim();
+  const body: IssuePasswordResetRequest = {
+    verificationConfirmed: payload.verificationConfirmed,
+    ...(payload.verificationChannel ? { verificationChannel: payload.verificationChannel } : {}),
+    ...(trimmedReason ? { reason: trimmedReason } : {}),
+  };
   return postSecretIssuingEndpoint<IssuedCodeResponse>(
     `/api/v1/accounts/${encodeURIComponent(id.trim())}/password-reset`,
-    { version }
+    { version, body }
   );
 }
 

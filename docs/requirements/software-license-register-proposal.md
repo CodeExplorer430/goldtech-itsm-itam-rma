@@ -1,48 +1,47 @@
-# Proposal: Lightweight Software License Register (Deferred — Separate Approval Required)
+# Lightweight Software License Register — Standalone Proposal
 
-- **Status:** Proposal only — **not implemented** in Issue `#163`. Requires separate requirements review, ADR/schema approval, and confidentiality sign-off before any code or migration work.
-- **Business Context:** Firsthand operational observations indicate the Business Unit Head handles software-licensing responsibilities alongside account management for Goldtech International Distributors, Inc. This proposal scopes a minimal, practical register without ERP/procurement bloat or secret-storage risk.
+- **Status:** Proposed standalone future module — **NOT implemented** in PR `#164` / `v1.3.0-staging`. Requires separate scope, schema, and role approval before implementation.
+- **Origin:** Firsthand observation that the Business Unit Head handles software licensing alongside account administration.
+- **Beneficiary:** Goldtech International Distributors, Inc. (sole client; no enterprise SAM/ERP suite, no vendor API integration, no procurement or accounting).
 
-## 1. Proposed Scope (In-Scope vs Explicitly Out-of-Scope)
+---
 
-| In-Scope (Lightweight Register) | Explicitly Out-of-Scope |
-|---|---|
-| Catalog of company software license entitlements (counts, renewals, non-secret references) | Storing plaintext product/activation keys, serial keys, or third-party vendor portal passwords |
-| Allocation of seats to existing internal `User` accounts or `InternalAsset` hardware records | Vendor administration API integrations (Microsoft 365, Adobe, Google, etc.) |
-| Append-only seat assignment and renewal audit history | Software procurement, purchase orders, invoicing, payment settlement, or accounting |
-| Expiring-soon visibility and printable summary for external renewal review | Automated software discovery agents, license-enforcement blocking, or formal compliance certification |
+## 1. Clean Separated Data Model (No Mixed Enums)
 
-## 2. Proposed Minimal Data Model
+Earlier drafts combined seat metric, term, and acquisition type in one `LicenseType` enum. This refined proposal separates the three orthogonal dimensions cleanly:
 
-### `SoftwareLicenses` (entitlement header)
-- `Id` (`Guid`)
-- `SoftwareName` (`string`, max 120, required)
-- `Publisher` (`string`, max 120, required)
-- `LicenseType` (`PerUser` | `PerDevice` | `Subscription` | `Perpetual` | `Volume`)
-- `EntitlementQuantity` (`int`, >= 1)
-- `PurchaseReference` (`string?`, max 120 — external PO/invoice reference number only; no financial workflow)
-- `ActivationStatus` (`Active` | `PendingRenewal` | `Expired` | `Retired` — status enum only, **zero activation keys**)
-- `ExpiresAt` (`DateTimeOffset?` — null for perpetual)
-- `Notes` (`string?`, max 1000 — explicitly validated/documented as non-secret operational notes)
-- `Version` (`long`, concurrency token), `CreatedAt`, `CreatedBy`
+| Field | Type / Values | Purpose |
+|---|---|---|
+| `Id` | `uuid` | Immutable server-allocated primary key |
+| `SoftwareName` | `varchar(120)` | Product name (e.g., `"Microsoft 365 Business Basic"`, `"Adobe Acrobat Standard"`) |
+| `Publisher` | `varchar(120)` | Software vendor / publisher |
+| `EntitlementMetric` | `PerUser` \| `PerDevice` \| `SiteWide` \| `ConcurrentSeat` | **How seats are counted** (binds allocation target type: `UserId` vs `InternalAssetId`) |
+| `LicenseTerm` | `Perpetual` \| `Subscription` \| `MaintenanceRenewal` | **Duration / renewal model** |
+| `AcquisitionArrangement` | `Retail` \| `Volume` \| `Oem` \| `OpenSource` \| `VendorBundle` | **How the license was acquired** (informational only; not procurement) |
+| `EntitlementQuantity` | `int` (`>= 1`, nullable only for `SiteWide`) | Authorized seat cap enforced transactionally |
+| `PurchaseReference` | `varchar(120)` (nullable) | Non-secret internal PO/invoice reference number (never financial ledger data) |
+| `ActivationStatus` | `Active` \| `ExpiringSoon` \| `Expired` \| `Retired` | Operational status — **strictly zero activation keys, license files, or vendor credentials** |
+| `ExpiresAt` | `timestamptz` (nullable) | Renewal / expiry visibility date for `Subscription` / `MaintenanceRenewal` |
+| `Version` | `bigint` | Optimistic concurrency token (`ETag` / `If-Match`) |
+| `Notes` | `varchar(1000)` (nullable) | Non-secret operational notes (validated to warn/block key-like strings) |
 
-### `SoftwareLicenseAssignments` (seat allocation)
-- `Id` (`Guid`), `LicenseId` (`Guid`, FK `Restrict`)
-- `AssignedUserId` (`Guid?`, FK `AspNetUsers` `Restrict`) and/or `AssignedAssetId` (`Guid?`, FK `InternalAssets` `Restrict`) — at least one required, matching `LicenseType`
-- `AssignedAt`, `AssignedBy`, `RevokedAt`, `RevokedBy`, `RevokeReason` (max 300)
+### Allocation & Immutable History Tables
+- **`SoftwareLicenseAllocations`:** (`Id`, `LicenseId`, `AssignedUserId?`, `AssignedAssetId?`, `AllocatedAt`, `RevokedAt?`, `AllocatedByUserId`, `RevokedByUserId?`)
+  - **Concurrency-safe seat enforcement:** Allocation locks the parent `SoftwareLicenses` row (`SELECT ... FOR UPDATE`), counts active allocations (`RevokedAt IS NULL`), and rejects over-allocation (`409 seat_limit_reached`) atomically.
+  - Enforces target type consistency (`PerUser` -> active non-expired `UserId`; `PerDevice` -> existing `InternalAssetId`) and unique active allocation per `(LicenseId, Target)` via partial unique index.
+- **`SoftwareLicenseHistory` (append-only DB trigger):** Records every license registration, quantity change, allocation, revocation, and retirement with actor, target, timestamp, and non-secret reason.
 
-### `SoftwareLicenseEvents` (append-only audit)
-- `Id` (`long`), `LicenseId` (`Guid`), `ActorId` (`Guid`), `Action` (`created` | `updated` | `seat_assigned` | `seat_revoked` | `retired`), `Detail` (max 300, non-secret), `At` (`DateTimeOffset`). Protected by PostgreSQL append-only triggers and EF `SaveChangesAsync`.
+---
 
-## 3. Role & Authorization Recommendation
-- **Recommended option:** Reuse a narrowly scoped composable **`LicenseAdmin`** permission role (separate from `AccountAdmin` and `AssetAdmin`, composable so the Business Unit Head may hold `AccountAdmin` + `LicenseAdmin`, and `AssetAdmin` stays strictly internal hardware).
-- **Alternative if minimizing roles:** Permit `AssetAdmin` only if Goldtech explicitly confirms hardware and software licensing share the same operational custodian.
-- **Read-only visibility:** `Supervisor` may optionally receive read-only summary counts (not notes or purchase references) if approved; ordinary `Requester`, `Technician`, and `ServiceStaff` receive `403`.
+## 2. Expiry Visibility & Offboarding Integration
+- **Renewal visibility:** `GET /api/v1/software-licenses?expiringWithinDays=30` surfaces upcoming subscription/maintenance renewals without automated purchasing or vendor calls.
+- **Offboarding responsibility counts:** When implemented, extend `GET /api/v1/accounts/{id}/responsibilities` with an additive `activeLicenseAllocations` count so an `AccountAdmin` / `LicenseAdmin` sees seats to reclaim when an employee or intern leaves (still never blocking urgent account disablement).
 
-## 4. Security, Privacy & Offboarding Integration
-- **Zero secrets invariant:** UI, API validation, and operational policy explicitly prohibit entering product keys, activation codes, or vendor passwords in `Notes` or `PurchaseReference`.
-- **Offboarding hook:** When an employee account is disabled (`ACC-10`), the offboarding responsibilities summary can later add an `assignedSoftwareSeats` count so the license administrator reclaims seats without auto-revoking vendor portals.
-- **Database least privilege:** `goldtech_runtime` would receive `SELECT, INSERT, UPDATE` on `SoftwareLicenses` / `SoftwareLicenseAssignments` and `SELECT, INSERT` (append-only) on `SoftwareLicenseEvents`, with zero `DELETE`/`TRUNCATE` or DDL grants.
+---
 
-## 5. Approval Gate
-No schema migration, API endpoint, or UI route will be built for software licensing until Goldtech/project owner explicitly reviews and approves this scope and role choice (`LicenseAdmin` vs `AssetAdmin`).
+## 3. Roles, Security & Strict Exclusions
+- **Role option:** Recommend a narrow composable `LicenseAdmin` role (or explicit delegation to `AccountAdmin` only if approved by owner) — never auto-granted to `Technician` or `Supervisor`. Read-only summary available to `AssetAdmin` / authorized reviewers.
+- **Strict security prohibitions:**
+  - **Never** store plaintext product keys, MAK/KMS secrets, vendor portal passwords, or subscription billing cards.
+  - **Never** connect to Microsoft/Adobe/vendor administration APIs without separate authorization.
+  - **Never** implement purchasing workflows, budget approvals, financial accounting, or automated legal compliance certification.

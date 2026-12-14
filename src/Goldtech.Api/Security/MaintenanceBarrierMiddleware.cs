@@ -219,22 +219,21 @@ public sealed class MaintenanceBarrierCanaryMiddleware(RequestDelegate next, ICo
 
         var idClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         var nameClaim = principal.FindFirstValue(ClaimTypes.Name) ?? principal.FindFirstValue(ClaimTypes.Email);
+        var db = context.RequestServices.GetService<Database>();
+        if (db is not null && Guid.TryParse(idClaim, out var userId))
+        {
+            var userName = await db.Users.AsNoTracking()
+                .Where(u => u.Id == userId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now))
+                .Select(u => u.UserName)
+                .FirstOrDefaultAsync(context.RequestAborted);
+            if (string.IsNullOrEmpty(userName))
+                return false;
+            return accounts.Contains(userName) || accounts.Contains(idClaim!);
+        }
+
         if (!string.IsNullOrEmpty(nameClaim) && accounts.Contains(nameClaim))
             return true;
-        if (!string.IsNullOrEmpty(idClaim) && accounts.Contains(idClaim))
-            return true;
-        if (!Guid.TryParse(idClaim, out var userId))
-            return false;
-
-        var db = context.RequestServices.GetService<Database>();
-        if (db is null)
-            return false;
-
-        var userName = await db.Users.AsNoTracking()
-            .Where(u => u.Id == userId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now))
-            .Select(u => u.UserName)
-            .FirstOrDefaultAsync(context.RequestAborted);
-        return !string.IsNullOrEmpty(userName) && accounts.Contains(userName);
+        return !string.IsNullOrEmpty(idClaim) && accounts.Contains(idClaim);
     }
 
     private static bool IsAllowedCanaryRequest(

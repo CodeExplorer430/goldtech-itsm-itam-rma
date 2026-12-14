@@ -77,6 +77,8 @@ public static class WorkbenchServices
             server = options.BaseAddress.Authority;
         }
 
+        var approvedOriginList = (approvedOrigins ?? string.Empty)
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var portalEnv = getEnvironmentVariable(PortalLinks.EnvironmentVariable);
         var manualIntakeUri = PortalLinks.ResolveManualIntakeUri(portalEnv, settingsFolder, apiOrigin, approvedOrigins);
         var forgotPasswordUri = PortalLinks.ResolvePortalUri(apiOrigin, PortalLinks.ForgotPasswordPath, portalEnv, settingsFolder, approvedOrigins);
@@ -112,7 +114,9 @@ public static class WorkbenchServices
             sp.GetRequiredService<ServerActivity>(),
             manualIntakeUri,
             forgotPasswordUri,
-            accountSecurityUri));
+            accountSecurityUri,
+            approvedOriginList,
+            apiOrigin));
         return new WorkbenchBuild(services.BuildServiceProvider(), demo, null);
     }
 }

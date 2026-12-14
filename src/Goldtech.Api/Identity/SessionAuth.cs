@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,6 +9,9 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
+
+[assembly: InternalsVisibleTo("Goldtech.Api.Tests")]
 
 namespace Goldtech.Api.Identity;
 
@@ -32,11 +36,23 @@ public sealed class SessionAuth(
         var now = clock.GetUtcNow();
         var hash = Hash(token);
         // Lockout gates sign-in only: anyone who knows a username can trigger it, so it must not end live sessions.
-        var session = await db.Sessions.SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiresAt > now, Context.RequestAborted);
+        var session = await db.Sessions.AsNoTracking().SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiresAt > now, Context.RequestAborted);
         var user = session is null ? null : await users.FindByIdAsync(session.UserId.ToString());
         if (user is null || !user.IsActiveAt(now) || session!.SecurityStamp != user.SecurityStamp)
         {
             sessionIndex.Remove(hash);
+            if (session is not null && user is not null && user.Enabled && !user.PendingActivation && user.IsExpiredAt(now))
+            {
+                // Atomically delete the expired session row so exactly one access_expired_denied audit event is recorded per session.
+                if (await db.Sessions.Where(s => s.Id == session.Id).ExecuteDeleteAsync(Context.RequestAborted) > 0)
+                {
+                    db.SecurityEvents.Add(new SecurityEvent
+                    {
+                        ActorId = user.Id, TargetUserId = user.Id, Action = "access_expired_denied", Result = "denied", At = now
+                    });
+                    await db.SaveChangesAsync(Context.RequestAborted);
+                }
+            }
             return AuthenticateResult.Fail("Invalid session");
         }
         sessionIndex.Track(hash, session.ExpiresAt);
@@ -65,11 +81,12 @@ public record SecurityEventItem(long Id, Guid ActorId, Guid? TargetUserId, strin
 
 public static class IdentityEndpoints
 {
-    // Identity drops a failed-attempt count that collides with another write, so checks run one at a time per username.
-    // Waiting happens here, before any database connection is taken. A fixed set of stripes bounds memory for any input.
-    // shortcut: serialises one API instance only; add a pg_advisory_xact_lock inside the gate before running more than one.
     private static readonly SemaphoreSlim[] SignInGates = Enumerable.Range(0, 4096).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
     private static string? _decoyHash;
+
+    // Test-only deterministic synchronization hook (null in production) for verifying stale-entity & concurrency invariants.
+    internal static Func<Guid, CancellationToken, Task>? OnBeforeChangePasswordTransaction { get; set; }
+    internal static Func<Guid, CancellationToken, Task>? OnBeforeLoginTransaction { get; set; }
 
     private static IResult Problem(int status, string code, string title) =>
         Results.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
@@ -83,28 +100,40 @@ public static class IdentityEndpoints
         {
             if (string.IsNullOrWhiteSpace(input.Username) || input.Username.Length > 256 || string.IsNullOrEmpty(input.Password) || input.Password.Length > 1024 || InputText.HasAnyNul(input.Username, input.Password))
                 return Results.Problem(statusCode: 400, title: "Invalid login input");
-            // Login CSRF: browsers must send the configured same-origin Origin header.
             if (input.UseCookies && ctx.Request.Headers.Origin != $"{ctx.Request.Scheme}://{ctx.Request.Host}")
                 return Results.Problem(statusCode: 403, title: "Same-origin login required");
             var now = clock.GetUtcNow();
             var user = await CheckCredentials(input.Username, input.Password, users, signin, db, now, ctx.RequestAborted);
             if (user is null)
                 return Results.Problem(statusCode: 401, title: "Invalid credentials");
+
+            var userId = user.Id;
+            var expectedStamp = user.SecurityStamp;
+            if (OnBeforeLoginTransaction is { } loginHook) await loginHook(userId, ctx.RequestAborted);
+
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var tokenHash = SessionAuth.Hash(token);
             var expiry = now.AddHours(8);
             string? revokedPreviousHash = null;
-            await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
-            // A replaced cookie would otherwise stay valid until expiry with nobody able to sign it out.
-            if (input.UseCookies && ctx.Request.Cookies["__Host-Goldtech"] is { Length: > 0 and <= 128 } previous)
+
+            db.ChangeTracker.Clear();
+            await using (var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted))
             {
-                var previousHash = SessionAuth.Hash(previous);
-                revokedPreviousHash = await Revoke(db, db.Sessions.Where(x => x.TokenHash == previousHash), now, ctx.RequestAborted);
+                // Canonical lock order: AspNetUsers FOR UPDATE first, re-verifying fresh state before issuing session.
+                var fresh = await AccountLifecycleService.LockUserForUpdateAsync(db, userId, ctx.RequestAborted);
+                if (fresh is null || !fresh.IsActiveAt(now) || !string.Equals(fresh.SecurityStamp, expectedStamp, StringComparison.Ordinal))
+                    return Results.Problem(statusCode: 401, title: "Invalid credentials");
+
+                if (input.UseCookies && ctx.Request.Cookies["__Host-Goldtech"] is { Length: > 0 and <= 128 } previous)
+                {
+                    var previousHash = SessionAuth.Hash(previous);
+                    revokedPreviousHash = await Revoke(db, db.Sessions.Where(x => x.TokenHash == previousHash), now, ctx.RequestAborted);
+                }
+                db.Sessions.Add(new Session { Id = Guid.NewGuid(), UserId = fresh.Id, SecurityStamp = fresh.SecurityStamp!, TokenHash = tokenHash, ExpiresAt = expiry, ReauthenticatedAt = now });
+                db.SecurityEvents.Add(new SecurityEvent { ActorId = fresh.Id, TargetUserId = fresh.Id, Action = "login", Result = "succeeded", At = now });
+                await db.SaveChangesAsync(ctx.RequestAborted);
+                await tx.CommitAsync(ctx.RequestAborted);
             }
-            db.Sessions.Add(new Session { Id = Guid.NewGuid(), UserId = user.Id, SecurityStamp = user.SecurityStamp!, TokenHash = tokenHash, ExpiresAt = expiry, ReauthenticatedAt = now });
-            db.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, TargetUserId = user.Id, Action = "login", Result = "succeeded", At = now });
-            await db.SaveChangesAsync(ctx.RequestAborted);
-            await tx.CommitAsync(ctx.RequestAborted);
             if (revokedPreviousHash is not null) sessionIndex.Remove(revokedPreviousHash);
             sessionIndex.Track(tokenHash, expiry);
             ctx.Response.Headers.CacheControl = "no-store";
@@ -151,12 +180,14 @@ public static class IdentityEndpoints
             var userId = Guid.Parse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var now = clock.GetUtcNow();
             List<string> evicted;
+            db.ChangeTracker.Clear();
             await using (var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted))
             {
-                var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId, ctx.RequestAborted);
+                var user = await AccountLifecycleService.LockUserForUpdateAsync(db, userId, ctx.RequestAborted);
                 if (user is null) return Results.Unauthorized();
                 user.SecurityStamp = Guid.NewGuid().ToString("N");
                 user.ConcurrencyStamp = Guid.NewGuid().ToString();
+                user.AccountVersion++;
                 evicted = await AccountLifecycleService.RevokeAllSessionsAndCredentialsAsync(db, userId, now, revokeCredentials: false, ctx.RequestAborted);
                 db.SecurityEvents.Add(new SecurityEvent { ActorId = userId, TargetUserId = userId, Action = "logout_all", Result = "succeeded", At = now });
                 await db.SaveChangesAsync(ctx.RequestAborted);
@@ -178,10 +209,22 @@ public static class IdentityEndpoints
             if (string.IsNullOrEmpty(userName)) return Results.Unauthorized();
             var verified = await CheckCredentials(userName, input.CurrentPassword, users, signin, db, now, ctx.RequestAborted);
             if (verified is null || verified.Id != userId)
+            {
+                db.ChangeTracker.Clear();
+                db.SecurityEvents.Add(new SecurityEvent { ActorId = userId, TargetUserId = userId, Action = "reauthentication_failed", Result = "failed", At = now });
+                await db.SaveChangesAsync(ctx.RequestAborted);
                 return Problem(401, "invalid_credentials", "Current password verification failed");
+            }
+
+            var expectedStamp = verified.SecurityStamp;
+            db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
+            var fresh = await AccountLifecycleService.LockUserForUpdateAsync(db, userId, ctx.RequestAborted);
+            if (fresh is null || !fresh.IsActiveAt(now) || !string.Equals(fresh.SecurityStamp, expectedStamp, StringComparison.Ordinal))
+                return Results.Unauthorized();
             var session = await db.Sessions.SingleOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId && s.ExpiresAt > now, ctx.RequestAborted);
-            if (session is null) return Results.Unauthorized();
+            if (session is null || !string.Equals(session.SecurityStamp, fresh.SecurityStamp, StringComparison.Ordinal))
+                return Results.Unauthorized();
             session.ReauthenticatedAt = now;
             db.SecurityEvents.Add(new SecurityEvent { ActorId = userId, TargetUserId = userId, Action = "reauthenticated", Result = "succeeded", At = now });
             await db.SaveChangesAsync(ctx.RequestAborted);
@@ -209,15 +252,30 @@ public static class IdentityEndpoints
 
             var verified = await CheckCredentials(userName, input.CurrentPassword, users, signin, db, now, ctx.RequestAborted);
             if (verified is null || verified.Id != userId)
+            {
+                db.ChangeTracker.Clear();
+                db.SecurityEvents.Add(new SecurityEvent { ActorId = userId, TargetUserId = userId, Action = "password_change_failed", Result = "failed", At = now });
+                await db.SaveChangesAsync(ctx.RequestAborted);
                 return Problem(401, "invalid_current_password", "Current password is incorrect");
+            }
+
+            var expectedStamp = verified.SecurityStamp;
+            var expectedVersion = verified.AccountVersion;
+            if (OnBeforeChangePasswordTransaction is { } hook) await hook(userId, ctx.RequestAborted);
 
             List<string> evicted;
+            // Clear tracked entity from CheckCredentials so SELECT ... FOR UPDATE hydrates fresh committed DB state.
+            db.ChangeTracker.Clear();
             await using (var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted))
             {
-                var tracked = await db.Users
-                    .FromSqlInterpolated($"""SELECT * FROM "AspNetUsers" WHERE "Id" = {userId} FOR UPDATE""")
-                    .SingleOrDefaultAsync(ctx.RequestAborted);
-                if (tracked is null || !tracked.IsActiveAt(now)) return Results.Unauthorized();
+                var tracked = await AccountLifecycleService.LockUserForUpdateAsync(db, userId, ctx.RequestAborted);
+                if (tracked is null || !tracked.IsActiveAt(now))
+                    return Results.Unauthorized();
+                if (!string.Equals(tracked.SecurityStamp, expectedStamp, StringComparison.Ordinal) ||
+                    tracked.AccountVersion != expectedVersion)
+                {
+                    return Problem(409, "concurrent_account_change", "Account credentials changed concurrently; sign in again and retry");
+                }
 
                 tracked.PasswordHash = users.PasswordHasher.HashPassword(tracked, input.NewPassword);
                 tracked.SecurityStamp = Guid.NewGuid().ToString("N");
@@ -225,8 +283,19 @@ public static class IdentityEndpoints
                 tracked.AccountVersion++;
                 evicted = await AccountLifecycleService.RevokeAllSessionsAndCredentialsAsync(db, userId, now, revokeCredentials: true, ctx.RequestAborted);
                 db.SecurityEvents.Add(new SecurityEvent { ActorId = userId, TargetUserId = userId, Action = "password_changed", Result = "succeeded", At = now });
-                await db.SaveChangesAsync(ctx.RequestAborted);
-                await tx.CommitAsync(ctx.RequestAborted);
+                try
+                {
+                    await db.SaveChangesAsync(ctx.RequestAborted);
+                    await tx.CommitAsync(ctx.RequestAborted);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    return Problem(409, "concurrent_account_change", "Account credentials changed concurrently; sign in again and retry");
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.DeadlockDetected)
+                {
+                    return Problem(409, "concurrent_account_change", "Account credentials changed concurrently; retry");
+                }
             }
 
             AccountLifecycleService.EvictFromIndex(sessionIndex, evicted);
@@ -270,12 +339,22 @@ public static class IdentityEndpoints
         await gate.WaitAsync(ct);
         try
         {
-            // A live cookie or token already loaded its user; a stale copy would lose the count or miss the lockout.
             db.ChangeTracker.Clear();
             var user = await users.FindByNameAsync(username);
             if (user is null || !user.IsActiveAt(now) || await users.IsLockedOutAsync(user))
             {
-                // Identity would not hash for these; do the same work so timing does not reveal which usernames exist.
+                if (user is not null && user.Enabled && !user.PendingActivation && user.IsExpiredAt(now) && !string.IsNullOrEmpty(user.PasswordHash))
+                {
+                    if (users.PasswordHasher.VerifyHashedPassword(user, user.PasswordHash, password) != PasswordVerificationResult.Failed)
+                    {
+                        db.SecurityEvents.Add(new SecurityEvent
+                        {
+                            ActorId = user.Id, TargetUserId = user.Id, Action = "access_expired_denied", Result = "denied", At = now
+                        });
+                        await db.SaveChangesAsync(ct);
+                    }
+                    return null;
+                }
                 var decoy = new User();
                 users.PasswordHasher.VerifyHashedPassword(decoy, _decoyHash ??= users.PasswordHasher.HashPassword(decoy, Guid.NewGuid().ToString()), password);
                 return null;
@@ -285,7 +364,6 @@ public static class IdentityEndpoints
         finally { gate.Release(); }
     }
 
-    // The delete row-locks: of concurrent revocations only one removes the row, so only one is audited.
     private static async Task<string?> Revoke(Database db, IQueryable<Session> target, DateTimeOffset now, CancellationToken ct)
     {
         var session = await target.Select(x => new { x.UserId, x.TokenHash }).SingleOrDefaultAsync(ct);

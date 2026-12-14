@@ -13,6 +13,10 @@ import { ACCESS_CATEGORIES, ORDINARY_ROLES } from "../../lib/accounts-api";
 import { AccessCategory, AccountSummary, OrdinaryRole } from "../../lib/types";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import {
+  PasswordResetVerificationBox,
+  PasswordResetVerificationState,
+} from "./AccountDetailSections";
 
 export interface ProfileEditorProps {
   displayName: string;
@@ -234,7 +238,7 @@ export const AccountRolesEditorCard: React.FC<{
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <p className="text-3xs text-text-secondary">
-            Removing any role revokes active sessions immediately. AccountAdmin cannot be granted
+            Changing roles revokes active sessions and outstanding recovery codes immediately. AccountAdmin cannot be granted
             here.
           </p>
           <Button
@@ -259,6 +263,8 @@ export const AccountLifecycleControls: React.FC<{
   lifecycleReason: string;
   reactivateExpiresLocal: string;
   clearExpiryOnReactivate: boolean;
+  resetVerification: PasswordResetVerificationState;
+  onResetVerificationChange: (next: PasswordResetVerificationState) => void;
   onLifecycleReasonChange: (v: string) => void;
   onReactivateExpiresChange: (v: string) => void;
   onClearExpiryOnReactivateChange: (v: boolean) => void;
@@ -274,6 +280,8 @@ export const AccountLifecycleControls: React.FC<{
   lifecycleReason,
   reactivateExpiresLocal,
   clearExpiryOnReactivate,
+  resetVerification,
+  onResetVerificationChange,
   onLifecycleReasonChange,
   onReactivateExpiresChange,
   onClearExpiryOnReactivateChange,
@@ -312,18 +320,12 @@ export const AccountLifecycleControls: React.FC<{
         )}
 
         {!account.pendingActivation && account.enabled && !expired && (
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={() => onIssueCode("password_reset")}
-            isLoading={busyAction === "password_reset"}
-            disabled={busyAction !== null && busyAction !== "password_reset"}
-            className="justify-start gap-2"
-          >
-            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Issue One-Time Password Reset Code</span>
-          </Button>
+          <PasswordResetVerificationBox
+            state={resetVerification}
+            busyAction={busyAction}
+            onChange={onResetVerificationChange}
+            onIssue={() => onIssueCode("password_reset")}
+          />
         )}
 
         {account.isLockedOut && (
