@@ -131,6 +131,16 @@ class PopulatedRestoreTests(unittest.TestCase):
                 return json.dumps(migrations)
             if 'goldtech_operations.seed_target' in query and 'CASE' in query:
                 return 'goldtech-neon-synthetic-v1/p/br-1/goldtech_synthetic'
+            if 'has_credentials' in query:
+                return json.dumps({'has_credentials': True, 'has_account_version': True})
+            if 'expected_rotated_users' in query:
+                return json.dumps({
+                    'account_credentials_table_present': True,
+                    'revoked_credentials': 1, 'deleted_sessions': 2,
+                    'expected_rotated_users': 2, 'rotated_users': 2,
+                })
+            if 'remaining_sessions' in query:
+                return json.dumps({'remaining_sessions': 0, 'remaining_active_credentials': 0})
             return json.dumps([{'name': 'Tickets', 'owner': restore.OWNER}])
 
         return runner
@@ -216,6 +226,7 @@ class PopulatedRestoreTests(unittest.TestCase):
             result = restore.verify_restore(self.archive, self.key, self.binding)
         self.assertTrue(result['verified'])
         self.assertTrue(result['ownership_and_acls_restored'])
+        self.assertTrue(result['post_restore_invalidation_verified'])
         create_cmd = next(c for c in commands if c[:2] == ['docker', 'create'])
         self.assertIn('--network', create_cmd)
         self.assertIn('none', create_cmd)

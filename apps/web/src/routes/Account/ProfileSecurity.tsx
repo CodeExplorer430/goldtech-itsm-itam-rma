@@ -13,6 +13,7 @@ import {
   changeOwnPassword,
   classifyPasswordAuthError,
   formatSecurityEventAction,
+  formatSecurityEventActor,
   getOwnSecurityEvents,
   validateNewPasswordClient,
 } from "../../lib/accounts-api";
@@ -358,6 +359,7 @@ export const ProfileSecurity: React.FC<ProfileSecurityProps> = ({
                 <tr className="border-b border-border-default text-3xs uppercase text-text-secondary">
                   <th className="py-2 pr-3">When</th>
                   <th className="py-2 pr-3">Event</th>
+                  <th className="py-2 pr-3">Actor</th>
                   <th className="py-2 pr-3">Result</th>
                   <th className="py-2">Detail</th>
                 </tr>
@@ -370,6 +372,9 @@ export const ProfileSecurity: React.FC<ProfileSecurityProps> = ({
                     </td>
                     <td className="py-2 pr-3 font-medium text-text-primary">
                       {formatSecurityEventAction(ev.action)}
+                    </td>
+                    <td className="py-2 pr-3 text-3xs text-text-secondary whitespace-nowrap">
+                      {formatSecurityEventActor(ev)}
                     </td>
                     <td className="py-2 pr-3">
                       <Badge variant={ev.result === "succeeded" ? "success" : "warning"}>

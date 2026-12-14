@@ -147,7 +147,9 @@ if (args.Contains("--provision"))
     if (!result.Succeeded) throw new InvalidOperationException(string.Join(",", result.Errors.Select(e => e.Code)));
     result = await users.AddToRolesAsync(user, assignedRoles);
     if (!result.Succeeded) throw new InvalidOperationException("Role provisioning failed");
-    database.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, TargetUserId = user.Id, Action = "provision", Result = "succeeded", At = DateTimeOffset.UtcNow });
+    var provDetail = $"{OperatorAccountCommands.OperatorOriginPrefix};roles={string.Join(",", assignedRoles.OrderBy(x => x))}";
+    if (provDetail.Length > 200) provDetail = provDetail[..200];
+    database.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, TargetUserId = user.Id, Action = "provision", Result = "succeeded", Detail = provDetail, At = DateTimeOffset.UtcNow });
     await database.SaveChangesAsync();
     await provisionTransaction.CommitAsync();
     return;

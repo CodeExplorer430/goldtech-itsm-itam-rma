@@ -206,7 +206,7 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
             render=sim, exec_sql=db.exec_sql, owner_env={'PGHOST': self.fx['host']},
             provider=self.fx['provider'], archive_path=self.root / 'pre.dump.gpg',
             key_path=self.root / 'rec.key', capturer=lambda *a, **k: 'f' * 64,
-            restore_verifier=lambda *a, **k: {'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True},
+            restore_verifier=lambda *a, **k: {'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True, 'post_restore_invalidation_verified': True},
         )
         cid = 'c' * 64
 
@@ -365,7 +365,7 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
                 render=sim, exec_sql=db.exec_sql, owner_env={'PGHOST': self.fx['host']},
                 provider=self.fx['provider'], archive_path=self.root / 'pre.dump.gpg',
                 key_path=self.root / 'rec.key', capturer=lambda *a, **k: 'f' * 64,
-                restore_verifier=lambda *a, **k: {'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True},
+                restore_verifier=lambda *a, **k: {'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True, 'post_restore_invalidation_verified': True},
             )
             def ok_mig(img, env):
                 db.migrations.append(self.fx['missing_migration'])

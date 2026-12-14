@@ -126,7 +126,7 @@ internal static class AccountAdminActions
                 target.ConcurrencyStamp = Guid.NewGuid().ToString();
                 target.AccountVersion++;
                 evicted = await AccountLifecycleService.RevokeAllSessionsAndCredentialsAsync(db, target.Id, now, revokeCredentials: true, c.RequestAborted);
-                db.SecurityEvents.Add(new SecurityEvent { ActorId = AccountAdminEndpoints.ActorId(c), TargetUserId = target.Id, Action = "account_disabled", Result = "succeeded", Detail = reason, At = now });
+                db.SecurityEvents.Add(new SecurityEvent { ActorId = AccountAdminEndpoints.ActorId(c), TargetUserId = target.Id, Action = "account_disabled", Result = "succeeded", Detail = reason is null ? null : $"reason={reason}", At = now });
                 if (await AccountAdminEndpoints.TrySaveAndCommitAsync(db, tx, c.RequestAborted) is { } saveErr) return saveErr;
             }
             AccountLifecycleService.EvictFromIndex(sessionIndex, evicted);
@@ -162,7 +162,7 @@ internal static class AccountAdminActions
                 target.ConcurrencyStamp = Guid.NewGuid().ToString();
                 target.AccountVersion++;
                 evicted = await AccountLifecycleService.RevokeAllSessionsAndCredentialsAsync(db, target.Id, now, revokeCredentials: true, c.RequestAborted);
-                db.SecurityEvents.Add(new SecurityEvent { ActorId = AccountAdminEndpoints.ActorId(c), TargetUserId = target.Id, Action = "account_reactivated", Result = "succeeded", Detail = reason, At = now });
+                db.SecurityEvents.Add(new SecurityEvent { ActorId = AccountAdminEndpoints.ActorId(c), TargetUserId = target.Id, Action = "account_reactivated", Result = "succeeded", Detail = reason is null ? null : $"reason={reason}", At = now });
                 if (await AccountAdminEndpoints.TrySaveAndCommitAsync(db, tx, c.RequestAborted) is { } saveErr) return saveErr;
             }
             AccountLifecycleService.EvictFromIndex(sessionIndex, evicted);

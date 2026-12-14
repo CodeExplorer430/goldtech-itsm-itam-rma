@@ -44,6 +44,7 @@ export {
   formatAccountAdminError,
   formatRedeemError,
   formatSecurityEventAction,
+  formatSecurityEventActor,
   isReauthenticationRequired,
   isWrongPasswordError,
   validateNewPasswordClient,

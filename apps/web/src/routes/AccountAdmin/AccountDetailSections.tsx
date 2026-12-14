@@ -9,6 +9,7 @@ import {
 import {
   VERIFICATION_CHANNELS,
   formatSecurityEventAction,
+  formatSecurityEventActor,
 } from "../../lib/accounts-api";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -142,6 +143,7 @@ export const AccountSecurityEventsCard: React.FC<{
             <tr className="border-b border-border-default text-3xs uppercase text-text-secondary">
               <th className="py-2 pr-3">When</th>
               <th className="py-2 pr-3">Event</th>
+              <th className="py-2 pr-3">Actor</th>
               <th className="py-2 pr-3">Result</th>
               <th className="py-2">Detail</th>
             </tr>
@@ -154,6 +156,9 @@ export const AccountSecurityEventsCard: React.FC<{
                 </td>
                 <td className="py-2 pr-3 font-medium text-text-primary">
                   {formatSecurityEventAction(ev.action)}
+                </td>
+                <td className="py-2 pr-3 text-3xs text-text-secondary whitespace-nowrap">
+                  {formatSecurityEventActor(ev)}
                 </td>
                 <td className="py-2 pr-3">
                   <Badge variant={ev.result === "succeeded" ? "success" : "warning"}>

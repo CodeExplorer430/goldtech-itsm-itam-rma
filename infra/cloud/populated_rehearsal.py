@@ -79,6 +79,9 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
     checks['full_backup_restored'] = restored['verified']
     checks['roles_restored'] = restored['roles_restored']
     checks['ownership_and_acls_restored'] = restored['ownership_and_acls_restored']
+    checks['post_restore_invalidation_verified'] = restored.get('post_restore_invalidation_verified') is True
+    if not checks['post_restore_invalidation_verified']:
+        raise ValueError('Restore verification did not prove post-restore security invalidation')
 
     now_iso = datetime.now(timezone.utc).isoformat()
     snap_file_sha = write_private_json(ledger.directory, 'pre-snapshot.json', pre_snapshot)
@@ -91,7 +94,8 @@ def _run_rehearsal_pipeline(ledger, manifest, contract, recovery_plan, *,
     ledger.write('backup', {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
         'archive_name': 'rehearsal-pre.dump.gpg', 'archive_sha256': archive_sha256,
-        'restore_verified': True, 'pre_snapshot_sha256': pre_snapshot['snapshot_sha256'],
+        'restore_verified': True, 'post_restore_invalidation_verified': True,
+        'pre_snapshot_sha256': pre_snapshot['snapshot_sha256'],
         'pre_snapshot_file_sha256': snap_file_sha, 'recorded_at': now_iso,
     })
 

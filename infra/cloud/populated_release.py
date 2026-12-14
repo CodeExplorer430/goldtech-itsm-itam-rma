@@ -161,17 +161,18 @@ def cmd_backup(ledger, manifest, commitment, contract, *, render, exec_sql,
     archive_sha256 = capturer(owner_env, manifest, provider, archive_path, key_path)
     restored = restore_verifier(
         archive_path, key_path, _backup_binding(manifest),
-        expected_snapshot=snapshot, expected_acls=acls,
-        require_login=False, require_connect=False,
+        expected_snapshot=snapshot, expected_acls=acls, require_login=False, require_connect=False,
     )
+    if restored.get('post_restore_invalidation_verified') is not True:
+        raise ValueError('Backup restore verification failed post-restore security invalidation check')
     snap_file_sha = write_private_json(ledger.directory, 'pre-snapshot.json', snapshot)
     record = {
         'commitment': commitment, 'target_sha256': preflight.target_digest(manifest),
         'archive_name': Path(archive_path).name, 'archive_sha256': archive_sha256,
         'restore_verified': restored['verified'], 'roles_restored': restored['roles_restored'],
         'ownership_and_acls_restored': restored['ownership_and_acls_restored'],
-        'pre_snapshot_sha256': snapshot['snapshot_sha256'], 'pre_snapshot_file_sha256': snap_file_sha,
-        'recorded_at': _utc_now().isoformat(),
+        'post_restore_invalidation_verified': True, 'pre_snapshot_sha256': snapshot['snapshot_sha256'],
+        'pre_snapshot_file_sha256': snap_file_sha, 'recorded_at': _utc_now().isoformat(),
     }
     ledger.write('backup', record); return record
 
