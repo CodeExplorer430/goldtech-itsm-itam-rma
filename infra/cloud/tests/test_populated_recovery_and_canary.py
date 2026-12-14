@@ -389,6 +389,56 @@ class PopulatedRecoveryAndCanaryTests(unittest.TestCase):
         self.assertEqual('populated-forward-fix', mig_calls[0][1]['operation'])
         self.assertIn(new_mig, mig_calls[0][1]['expected_after'])
 
+    def test_f08_canary_probe_matches_auth_me_uuid_from_database_and_rejects_mismatch(self):
+        uid = '6fb454ac-f9d0-4509-a903-854a779356b2'
+        contract = self.fx['contract']
+        creds = {'account': contract['canary_accounts'][0], 'bearer_token': 'tok-canary'}
+
+        class _UuidOnlySmoke(_CanaryApiSmoke):
+            def call(self, path, expected, **kw):
+                if path == '/api/v1/auth/me' and kw.get('headers', {}).get('Authorization') == 'Bearer tok-canary' and not self.logged_out:
+                    return ({'Content-Type': 'application/json'}, {'id': self._uid, 'roles': ['Technician']})
+                return super().call(path, expected, **kw)
+
+        def make_smoke(returned_uid):
+            def factory(origin):
+                s = _UuidOnlySmoke(origin, contract=contract)
+                s._uid = returned_uid
+                return s
+            return factory
+
+        probe = canary.build_http_canary_probe(
+            creds, smoke_factory=make_smoke(uid), exec_sql=lambda _q: uid + '\n',
+        )
+        probe('https://goldtech-service-portal.onrender.com', contract)
+
+        bad_probe = canary.build_http_canary_probe(
+            creds, smoke_factory=make_smoke('11111111-1111-4111-8111-111111111111'),
+            exec_sql=lambda _q: uid + '\n',
+        )
+        with self.assertRaisesRegex(ValueError, 'does not match designated canary account'):
+            bad_probe('https://goldtech-service-portal.onrender.com', contract)
+
+    def test_f07_recovery_grants_fresh_window_after_expired_reengaged_barrier(self):
+        ledger, manifest, commitment, contract = (
+            self.fx['ledger'], self.fx['manifest'], self.fx['commitment'], self.fx['contract'],
+        )
+        t0 = datetime(2026, 12, 14, 5, 0, tzinfo=timezone.utc)
+        ledger.write('barrier', {
+            'state': 'engaged', 'contract_sha256': barrier.contract_digest(contract),
+            'target_sha256': contract['target_sha256'], 'service_id': manifest['service'],
+            'engaged_at': t0.isoformat(), 'expires_at': (t0 + timedelta(minutes=10)).isoformat(),
+            'faulted_at': (t0 + timedelta(minutes=12)).isoformat(),
+            'render_suspended': True, 'runtime_blocked': True, 'canary_mode': False,
+        })
+        t_later = t0 + timedelta(minutes=15)
+        engaged_at, expires_at = barrier._prior_barrier_window(
+            ledger, barrier.contract_digest(contract), contract, manifest['service'],
+            t_later, fresh_recovery_window=True, recovery_duration_seconds=900,
+        )
+        self.assertEqual(t_later.isoformat(), engaged_at)
+        self.assertEqual((t_later + timedelta(seconds=900)).isoformat(), expires_at)
+
 
 if __name__ == '__main__':
     unittest.main()

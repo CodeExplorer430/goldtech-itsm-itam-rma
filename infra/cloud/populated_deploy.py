@@ -155,6 +155,10 @@ def deploy_two_stage_canary(ledger, manifest, commitment, contract, *, render, e
         raise ValueError('Render deploy client is required for populated deployments')
     if smoke_factory is None:
         raise ValueError('Edge smoke verifier is required for populated deployments')
+    if canary_expires_at is None and (
+        type(canary_duration_seconds) is not int or not 30 <= canary_duration_seconds <= contract['max_duration_seconds']
+    ):
+        raise ValueError('canary_duration_seconds must be an integer between 30 and contract max_duration_seconds')
     instant = _utc_now(now)
     if lock_guard is not None:
         lock_guard.assert_held()

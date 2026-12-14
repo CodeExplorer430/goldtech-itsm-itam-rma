@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.0.0",
   "repository": "CodeExplorer430/goldtech-itsm-itam-rma",
-  "lastUpdated": "2026-12-12T13:44:00Z",
+  "lastUpdated": "2026-12-14T08:00:00Z",
   "releases": [
     {
       "platform": "windows-x64",
@@ -9,14 +9,14 @@
       "architecture": "x64",
       "version": "1.0.0",
       "minimumOs": "Windows 11 24H2 x64",
-      "buildSha": "b3ea5f141e5e69bca4f93cc8d0392de27b08c773",
-      "fileSize": 66201528,
-      "checksumSha256": "b14e71330af6e9e68e278fd3f5e605b5e8f27569ba6582237d22a2c9be73c893",
+      "buildSha": "6ca92c7496e987b3df5623ae79209b59669ced78",
+      "fileSize": 66206613,
+      "checksumSha256": "823a52b5e5b1fb45fbd2ec3dc3ecc70d9e0c567b3cd440ca7b7fc9ad22d94a7b",
       "signatureStatus": "unsigned",
-      "distributionUrl": "https://pub-a3e25b68ddfc4c75b30c079873cca8f0.r2.dev/releases/v1.1.1-staging/Goldtech.Desktop-1.0.0-win-x64.zip",
-      "publishedAt": "2026-12-12T13:44:00Z",
+      "distributionUrl": "https://pub-a3e25b68ddfc4c75b30c079873cca8f0.r2.dev/releases/v1.2.0-staging/Goldtech.Desktop-1.0.0-win-x64.zip",
+      "publishedAt": "2026-12-14T08:00:00Z",
       "isAvailable": true,
-      "notes": "Unsigned portable Windows x64 ZIP built from b3ea5f1 with goldtech.settings.json pre-configured for https://goldtech-service-portal.onrender.com (public Cloudflare R2 download). Interactive Windows 11 UI checks remain outstanding; Wine experimental smoke only."
+      "notes": "Unsigned portable Windows x64 ZIP built from clean main 6ca92c7 (post-remediation staging release v1.2.0-staging) with goldtech.settings.json pre-configured for https://goldtech-service-portal.onrender.com (public Cloudflare R2 download). Automated Windows CI build/smoke and 1033 desktop unit + 48 PostgreSQL 18 integration tests passed; native Windows 11 interactive GUI acceptance remains pending."
     },
     {
       "platform": "android-arm64",
@@ -24,14 +24,14 @@
       "architecture": "arm64",
       "version": "0.1.0",
       "minimumOs": "Android 7.0 (API 24)+",
-      "buildSha": "b3ea5f141e5e69bca4f93cc8d0392de27b08c773",
+      "buildSha": "6ca92c7496e987b3df5623ae79209b59669ced78",
       "fileSize": 35280499,
-      "checksumSha256": "83e4246e7ded5601547144b9e83a8a7bf18a6c63805b672cc0c07f31e22c0bb2",
+      "checksumSha256": "d7791c84eee97bfd1dec465f7b8416126b21e2c7c8e0fd290f0b8970b9520ce0",
       "signatureStatus": "test-signed",
-      "distributionUrl": "https://pub-a3e25b68ddfc4c75b30c079873cca8f0.r2.dev/releases/v1.1.1-staging/Goldtech.Field-0.1.0-arm64-v8a.apk",
-      "publishedAt": "2026-12-12T13:44:00Z",
+      "distributionUrl": "https://pub-a3e25b68ddfc4c75b30c079873cca8f0.r2.dev/releases/v1.2.0-staging/Goldtech.Field-0.1.0-arm64-v8a.apk",
+      "publishedAt": "2026-12-14T08:00:00Z",
       "isAvailable": true,
-      "notes": "Test-signed Android arm64 evaluation APK built from b3ea5f1 (includes PR #148 login error clarity fix) for https://goldtech-service-portal.onrender.com (public Cloudflare R2 download). Not a production-signed release."
+      "notes": "Test-signed Android arm64 evaluation APK built from clean main 6ca92c7 with explicit -PgoldtechAllowTestSigning=true (post-remediation staging release v1.2.0-staging) for https://goldtech-service-portal.onrender.com (public Cloudflare R2 download). Not a production-signed release; physical Android device optical-scan acceptance remains pending (no ADB device attached during release)."
     }
   ]
 }
