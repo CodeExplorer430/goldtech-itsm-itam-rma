@@ -31,6 +31,7 @@ FIELDS = frozenset({
 })
 REHEARSAL_CHECKS = (
     'full_backup_restored', 'ownership_and_acls_restored', 'roles_restored',
+    'post_restore_invalidation_verified',
     'original_rows_preserved', 'sequences_preserved', 'runtime_privileges_verified',
     'maintenance_barrier_verified', 'scoped_canary_verified', 'forward_recovery_verified',
     'failed_migration_verified', 'failed_deployment_verified', 'failed_readiness_verified',

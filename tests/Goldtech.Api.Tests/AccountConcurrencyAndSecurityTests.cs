@@ -340,9 +340,101 @@ public sealed class AccountConcurrencyAndSecurityTests(PilotFixture fixture)
             await OperatorAccountCommands.ExecuteAsync(db, um, rm, clock, "enable", uName);
             await OperatorAccountCommands.ExecuteAsync(db, um, rm, clock, "reset-password", uName, newPassword: StrongPassB);
             await OperatorAccountCommands.ExecuteAsync(db, um, rm, clock, "demote-account-admin", uName, protectedFlag: false);
+
+            var opEvents = await db.SecurityEvents.AsNoTracking()
+                .Where(e => e.TargetUserId == uId && e.Action.StartsWith("operator_"))
+                .ToListAsync();
+            Assert.NotEmpty(opEvents);
+            Assert.All(opEvents, e => Assert.StartsWith(OperatorAccountCommands.OperatorOriginPrefix, e.Detail ?? ""));
         }
 
         Assert.Equal(HttpStatusCode.OK, (await anon.PostAsJsonAsync("/api/v1/auth/login", new { username = uName, password = StrongPassB })).StatusCode);
+    }
+
+    [Fact]
+    public async Task OperatorAccountCommands_ConcurrentDisableOfLastTwoUsableAdmins_PreservesAtLeastOne()
+    {
+        // Isolate active AccountAdmin count by temporarily disabling any other existing AccountAdmin users in the test DB.
+        List<Guid> disabledOthers = [];
+        var (a1Id, a1Name, _) = await ProvisionAndLoginAsync("acc-last-a1", ["AccountAdmin"], isProtected: true);
+        var (a2Id, a2Name, _) = await ProvisionAndLoginAsync("acc-last-a2", ["AccountAdmin"], isProtected: true);
+        var (lockedId, _, _) = await ProvisionAndLoginAsync("acc-last-locked", ["AccountAdmin"], isProtected: true);
+
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Database>();
+            var aaRoleId = await db.Roles.Where(r => r.NormalizedName == "ACCOUNTADMIN").Select(r => r.Id).SingleAsync();
+            var otherIds = await db.UserRoles.Where(ur => ur.RoleId == aaRoleId && ur.UserId != a1Id && ur.UserId != a2Id && ur.UserId != lockedId)
+                .Select(ur => ur.UserId).ToListAsync();
+            foreach (var u in await db.Users.Where(u => otherIds.Contains(u.Id) && u.Enabled).ToListAsync())
+            {
+                u.Enabled = false;
+                disabledOthers.Add(u.Id);
+            }
+            var lockedUser = await db.Users.SingleAsync(u => u.Id == lockedId);
+            lockedUser.LockoutEnd = DateTimeOffset.UtcNow.AddHours(1);
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            // Simultaneous disable of the ONLY two usable AccountAdmins (the 3rd is locked out and MUST NOT count as usable!):
+            // Transaction advisory lock guarantees strictly ONE succeeds and the second throws InvalidOperationException!
+            async Task<bool> TryDisableAsync(string username)
+            {
+                using var scope = fixture.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<Database>();
+                var um = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+                var rm = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+                var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+                try
+                {
+                    await OperatorAccountCommands.ExecuteAsync(db, um, rm, clock, "disable", username);
+                    return true;
+                }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("last usable AccountAdmin"))
+                {
+                    return false;
+                }
+            }
+
+            // Deterministic barrier: hold advisory lock inside first disable until second call is launched & queued on pg_advisory_xact_lock!
+            var firstAcquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            OperatorAccountCommands.OnAfterAdminLockAcquired = async (tid, ct) =>
+            {
+                if (tid == a1Id)
+                {
+                    firstAcquired.TrySetResult();
+                    await releaseFirst.Task.WaitAsync(ct);
+                }
+            };
+
+            try
+            {
+                var t1 = TryDisableAsync(a1Name);
+                await firstAcquired.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                var t2 = TryDisableAsync(a2Name);
+                await Task.Delay(150);
+                releaseFirst.TrySetResult();
+
+                var outcomes = await Task.WhenAll(t1, t2);
+                Assert.True(outcomes[0]);
+                Assert.False(outcomes[1]);
+            }
+            finally
+            {
+                OperatorAccountCommands.OnAfterAdminLockAcquired = null;
+            }
+        }
+        finally
+        {
+            using var scope = fixture.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<Database>();
+            foreach (var u in await db.Users.Where(u => disabledOthers.Contains(u.Id)).ToListAsync())
+                u.Enabled = true;
+            await db.SaveChangesAsync();
+        }
     }
 
     [Fact]

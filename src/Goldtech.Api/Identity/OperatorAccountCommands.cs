@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
 using Goldtech.Api.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +13,16 @@ namespace Goldtech.Api.Identity;
 /// </summary>
 public static class OperatorAccountCommands
 {
+    public const string OperatorOriginPrefix = "origin=operator_cli";
+
+    // Narrow transaction advisory lock serializing operator AccountAdmin availability checks
+    // so simultaneous disable/demote commands against two different admins cannot leave 0 usable admins.
+    internal static readonly long AccountAdminLifecycleLockKey =
+        BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes("goldtech/operator/account-admin-lifecycle-v1")));
+
+    // Test-only synchronization hook (null in production) for deterministic concurrent two-admin tests.
+    internal static Func<Guid, CancellationToken, Task>? OnAfterAdminLockAcquired { get; set; }
+
     public static async Task ExecuteAsync(
         Database db,
         UserManager<User> users,
@@ -25,6 +38,7 @@ public static class OperatorAccountCommands
         if (string.IsNullOrWhiteSpace(username)) throw new InvalidOperationException("Target username is required");
         if (string.IsNullOrWhiteSpace(action)) throw new InvalidOperationException("Operator action is required");
 
+        var normalizedAction = action.Trim().ToLowerInvariant();
         var now = clock.GetUtcNow();
         var normalized = users.NormalizeName(username.Trim());
         var targetId = await db.Users.AsNoTracking()
@@ -44,7 +58,13 @@ public static class OperatorAccountCommands
         db.ChangeTracker.Clear();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        // Canonical lock order: AspNetUsers -> AccountCredentials -> AspNetUserRoles -> Sessions -> SecurityEvents.
+        // Lock hierarchy: optional AccountAdmin advisory lock -> AspNetUsers FOR UPDATE -> AccountCredentials -> AspNetUserRoles -> Sessions -> SecurityEvents.
+        if (normalizedAction is "promote-account-admin" or "demote-account-admin" or "disable" or "enable" or "unlock")
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({AccountAdminLifecycleLockKey})", ct);
+            if (OnAfterAdminLockAcquired is { } hook) await hook(targetId, ct);
+        }
+
         var target = await AccountLifecycleService.LockUserForUpdateAsync(db, targetId, ct)
             ?? throw new InvalidOperationException("Target account not found");
         var hasAccountAdmin = await db.UserRoles.AsNoTracking()
@@ -54,7 +74,7 @@ public static class OperatorAccountCommands
         string? auditDetail = null;
         var revokeSessionsAndCredentials = false;
 
-        switch (action.Trim().ToLowerInvariant())
+        switch (normalizedAction)
         {
             case "promote-account-admin":
                 target.IsProtected = true;
@@ -70,7 +90,7 @@ public static class OperatorAccountCommands
 
             case "demote-account-admin":
                 if (hasAccountAdmin && !allowLastAdmin)
-                    await EnsureAnotherActiveAccountAdminExistsAsync(db, accountAdminRole.Id, target.Id, now, ct);
+                    await EnsureAnotherUsableAccountAdminExistsAsync(db, accountAdminRole.Id, target.Id, now, ct);
                 // Canonical lock order: AccountCredentials before AspNetUserRoles before Sessions.
                 await db.AccountCredentials
                     .Where(c => c.TargetUserId == target.Id && c.ConsumedAt == null && c.RevokedAt == null)
@@ -116,7 +136,7 @@ public static class OperatorAccountCommands
 
             case "disable":
                 if (hasAccountAdmin && !allowLastAdmin)
-                    await EnsureAnotherActiveAccountAdminExistsAsync(db, accountAdminRole.Id, target.Id, now, ct);
+                    await EnsureAnotherUsableAccountAdminExistsAsync(db, accountAdminRole.Id, target.Id, now, ct);
                 target.Enabled = false;
                 target.SecurityStamp = Guid.NewGuid().ToString("N");
                 target.ConcurrencyStamp = Guid.NewGuid().ToString();
@@ -151,13 +171,17 @@ public static class OperatorAccountCommands
         if (revokeSessionsAndCredentials)
             await AccountLifecycleService.RevokeAllSessionsAndCredentialsAsync(db, target.Id, now, revokeCredentials: true, ct);
 
+        // Preserve FK without fabricating a synthetic user row; explicitly tag origin=operator_cli to distinguish
+        // infrastructure-operator commands from employee self-service actions.
+        var detail = string.IsNullOrEmpty(auditDetail) ? OperatorOriginPrefix : $"{OperatorOriginPrefix};{auditDetail}";
+        if (detail.Length > 200) detail = detail[..200];
         db.SecurityEvents.Add(new SecurityEvent
         {
             ActorId = target.Id,
             TargetUserId = target.Id,
             Action = auditAction,
             Result = "succeeded",
-            Detail = auditDetail,
+            Detail = detail,
             At = now
         });
 
@@ -165,15 +189,20 @@ public static class OperatorAccountCommands
         await tx.CommitAsync(ct);
     }
 
-    private static async Task EnsureAnotherActiveAccountAdminExistsAsync(
+    private static async Task EnsureAnotherUsableAccountAdminExistsAsync(
         Database db, Guid accountAdminRoleId, Guid excludingUserId, DateTimeOffset now, CancellationToken ct)
     {
         var others = await db.UserRoles.AsNoTracking()
             .CountAsync(ur =>
                 ur.RoleId == accountAdminRoleId &&
                 ur.UserId != excludingUserId &&
-                db.Users.Any(u => u.Id == ur.UserId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now)), ct);
+                db.Users.Any(u =>
+                    u.Id == ur.UserId &&
+                    u.Enabled &&
+                    !u.PendingActivation &&
+                    (u.AccessExpiresAt == null || u.AccessExpiresAt > now) &&
+                    (u.LockoutEnd == null || u.LockoutEnd <= now)), ct);
         if (others == 0)
-            throw new InvalidOperationException("Cannot disable or demote the last active AccountAdmin without --allow-last-admin");
+            throw new InvalidOperationException("Cannot disable or demote the last usable AccountAdmin without --allow-last-admin");
     }
 }

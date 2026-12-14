@@ -445,21 +445,45 @@ exit 7
             self.assertEqual(0, res.returncode, res.stderr)
 
     def test_acc12_post_restore_invalidation_and_rehearse_script_22_table_matrix(self):
+        # 1. 10-migration schema (separate mutate + verify SQL calls)
         captured = []
-        def fake_exec(sql):
+        def fake_exec_10(sql):
             captured.append(sql)
-            return json.dumps({'revoked_credentials': 2, 'deleted_sessions': 3, 'rotated_users': 2})
-        result = restore.invalidate_restored_credentials_and_sessions(fake_exec)
-        self.assertEqual({'revoked_credentials': 2, 'deleted_sessions': 3, 'rotated_users': 2}, result)
-        self.assertIn('UPDATE public."AccountCredentials"', captured[0])
-        self.assertIn('DELETE FROM public."Sessions"', captured[0])
-        self.assertIn('UPDATE public."AspNetUsers"', captured[0])
+            if 'has_credentials' in sql: return json.dumps({'has_credentials': True, 'has_account_version': True})
+            if 'expected_rotated_users' in sql:
+                return json.dumps({'account_credentials_table_present': True, 'revoked_credentials': 2, 'deleted_sessions': 3, 'expected_rotated_users': 2, 'rotated_users': 2})
+            return json.dumps({'remaining_sessions': 0, 'remaining_active_credentials': 0})
+        result = restore.invalidate_restored_credentials_and_sessions(fake_exec_10)
+        self.assertTrue(result['verified'] and result['revoked_credentials'] == 2 and result['deleted_sessions'] == 3)
+        self.assertEqual(3, len(captured))
+        self.assertIn('UPDATE public."AccountCredentials"', captured[1])
+        self.assertIn('remaining_sessions', captured[2])
+
+        # 2. 9-migration schema (AccountCredentials absent — pre-v1.3.0 backup)
+        captured9 = []
+        def fake_exec_9(sql):
+            captured9.append(sql)
+            if 'has_credentials' in sql: return json.dumps({'has_credentials': False, 'has_account_version': False})
+            if 'expected_rotated_users' in sql:
+                return json.dumps({'account_credentials_table_present': False, 'revoked_credentials': 0, 'deleted_sessions': 4, 'expected_rotated_users': 2, 'rotated_users': 2})
+            return json.dumps({'remaining_sessions': 0, 'remaining_active_credentials': 0})
+        result9 = restore.invalidate_restored_credentials_and_sessions(fake_exec_9)
+        self.assertTrue(result9['verified'] and not result9['account_credentials_table_present'])
+        self.assertNotIn('AccountCredentials', captured9[1])
+
+        # 3. Fail-closed when any session remains after invalidation
+        def fake_exec_fail(sql):
+            if 'has_credentials' in sql: return json.dumps({'has_credentials': True, 'has_account_version': True})
+            if 'expected_rotated_users' in sql:
+                return json.dumps({'account_credentials_table_present': True, 'revoked_credentials': 0, 'deleted_sessions': 0, 'expected_rotated_users': 1, 'rotated_users': 0})
+            return json.dumps({'remaining_sessions': 1, 'remaining_active_credentials': 0})
+        with self.assertRaises(ValueError):
+            restore.invalidate_restored_credentials_and_sessions(fake_exec_fail)
 
         script = (ROOT / 'infra/cloud/rehearse-migration.sh').read_text()
-        self.assertIn("('AccountCredentials', true, true, true, true)", script)
-        self.assertIn("('Sessions', true, true, true, true)", script)
-        self.assertIn("('AspNetUserRoles', true, true, false, true)", script)
-        self.assertIn("('AspNetUsers', true, true, true, false)", script)
+        for row in ("('AccountCredentials', true, true, true, true)", "('Sessions', true, true, true, true)",
+                    "('AspNetUserRoles', true, true, false, true)", "('AspNetUsers', true, true, true, false)"):
+            self.assertIn(row, script)
 
 
 if __name__ == '__main__':

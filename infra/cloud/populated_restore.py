@@ -6,6 +6,7 @@ import subprocess
 
 from infra.cloud import populated_backup as backup
 from infra.cloud import populated_snapshot as snapshot_mod
+from infra.cloud.populated_invalidation import invalidate_restored_credentials_and_sessions
 from infra.cloud.populated_snapshot import (
     REQUIRED_SEQUENCES,
     REQUIRED_TABLES,
@@ -419,10 +420,14 @@ def verify_restore(archive, key, binding, *, expected_snapshot=None, expected_ac
         if expected_snapshot is not None:
             compare_snapshots(expected_snapshot, snapshot,
                               source_acls=expected_acls, restored_acls=acls)
+        # Separate security-invalidation phase strictly AFTER backup preservation comparison succeeds.
+        invalidation = invalidate_restored_credentials_and_sessions(exec_sql)
         return {
             'verified': True,
             'roles_restored': True,
             'ownership_and_acls_restored': True,
+            'post_restore_invalidation_verified': invalidation['verified'],
+            'post_restore_invalidation': invalidation,
             'role_metadata': role_meta,
             'snapshot': snapshot,
             'acls': acls,
@@ -440,45 +445,3 @@ def verify_restore(archive, key, binding, *, expected_snapshot=None, expected_ac
                 pass
         if container_id is not None:
             _docker_run(['docker', 'rm', '-fv', container_id], 'Remove isolated restore container')
-
-
-def invalidate_restored_credentials_and_sessions(exec_sql):
-    """ACC-12 post-restore invalidation: revoke active recovery/activation credentials, purge sessions,
-    and rotate affected user security stamps so a backup restore can never resurrect stale tokens/codes."""
-    query = """
-        WITH affected_creds AS (
-            UPDATE public."AccountCredentials"
-            SET "RevokedAt" = NOW()
-            WHERE "ConsumedAt" IS NULL AND "RevokedAt" IS NULL
-            RETURNING "TargetUserId"
-        ),
-        affected_sessions AS (
-            DELETE FROM public."Sessions"
-            RETURNING "UserId"
-        ),
-        affected_users AS (
-            SELECT DISTINCT uid FROM (
-                SELECT "TargetUserId" AS uid FROM affected_creds
-                UNION
-                SELECT "UserId" AS uid FROM affected_sessions
-            ) u
-        ),
-        rotated AS (
-            UPDATE public."AspNetUsers" u
-            SET "SecurityStamp" = replace(gen_random_uuid()::text, '-', ''),
-                "ConcurrencyStamp" = gen_random_uuid()::text,
-                "AccountVersion" = u."AccountVersion" + 1
-            FROM affected_users a
-            WHERE u."Id" = a.uid
-            RETURNING u."Id"
-        )
-        SELECT json_build_object(
-            'revoked_credentials', (SELECT count(*) FROM affected_creds),
-            'deleted_sessions', (SELECT count(*) FROM affected_sessions),
-            'rotated_users', (SELECT count(*) FROM rotated)
-        )::text;
-    """
-    result = json.loads(exec_sql(query))
-    if not isinstance(result, dict):
-        raise ValueError('Post-restore invalidation did not return structured counts')
-    return result

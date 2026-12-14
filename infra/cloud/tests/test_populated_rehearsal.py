@@ -162,7 +162,7 @@ class PopulatedRehearsalTests(unittest.TestCase):
 
         with patch.object(
             restore, 'verify_restore',
-            return_value={'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True},
+            return_value={'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True, 'post_restore_invalidation_verified': True},
         ):
             proof = rehearsal._run_rehearsal_pipeline(
                 self.ledger, self.manifest, self.contract, self.recovery_plan,
@@ -296,7 +296,7 @@ class PopulatedRehearsalTests(unittest.TestCase):
                 patch.object(rehearsal.release, '_owner_sql_runner', return_value=fake_exec_sql), \
                 patch.object(rehearsal.release, 'repo_migrations', return_value=list(migrations) + missing), \
                 patch.object(restore, 'verify_restore', return_value={
-                    'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True,
+                    'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True, 'post_restore_invalidation_verified': True,
                 }):
             proof = rehearsal.run_neon_branch_rehearsal(
                 self.ledger, self.manifest, self.contract, self.recovery_plan,

@@ -19,7 +19,7 @@ MISSING_MIGRATION = '20261211003500_PracticalWorkflowAlignment'
 POPULATE_SCHEMA_SQL = """
 CREATE TABLE public."__EFMigrationsHistory" ("MigrationId" varchar(150) PRIMARY KEY, "ProductVersion" varchar(32) NOT NULL);
 CREATE TABLE public."AspNetRoles" ("Id" uuid PRIMARY KEY, "Name" varchar(256));
-CREATE TABLE public."AspNetUsers" ("Id" uuid PRIMARY KEY, "UserName" varchar(256) NOT NULL, "Enabled" boolean NOT NULL DEFAULT true);
+CREATE TABLE public."AspNetUsers" ("Id" uuid PRIMARY KEY, "UserName" varchar(256) NOT NULL, "Enabled" boolean NOT NULL DEFAULT true, "SecurityStamp" text NOT NULL DEFAULT 'seed-stamp', "ConcurrencyStamp" text NOT NULL DEFAULT 'seed-conc');
 CREATE TABLE public."AspNetUserRoles" ("UserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "RoleId" uuid NOT NULL REFERENCES public."AspNetRoles"("Id"), PRIMARY KEY ("UserId", "RoleId"));
 CREATE TABLE public."AccountCredentials" ("Id" uuid PRIMARY KEY, "TargetUserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "IssuedByUserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "Purpose" varchar(32) NOT NULL, "SecretHash" varchar(64) NOT NULL UNIQUE, "TargetSecurityStamp" varchar(128) NOT NULL, "IssuedAt" timestamptz NOT NULL, "ExpiresAt" timestamptz NOT NULL, "ConsumedAt" timestamptz, "RevokedAt" timestamptz, "FailedAttempts" int NOT NULL DEFAULT 0);
 CREATE TABLE public."Sessions" ("Id" uuid PRIMARY KEY, "UserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "TokenHash" text NOT NULL UNIQUE);
@@ -55,8 +55,9 @@ INSERT INTO public."__EFMigrationsHistory" VALUES
   ('20261103011048_AssetTechnicalHistory', '10.0.0'),
   ('20261103011353_AcceptedDraftOrigins', '10.0.0');
 INSERT INTO public."AspNetRoles" VALUES ('00000000-0000-4000-8000-000000000001', 'Technician'), ('00000000-0000-4000-8000-000000000002', 'Requester');
-INSERT INTO public."AspNetUsers" VALUES ('10000000-0000-4000-8000-000000000001', 'tech-01@goldtech.example', true), ('10000000-0000-4000-8000-000000000002', 'sales-01@goldtech.example', true);
+INSERT INTO public."AspNetUsers" VALUES ('10000000-0000-4000-8000-000000000001', 'tech-01@goldtech.example', true, 'stamp-tech-01', 'conc-tech-01'), ('10000000-0000-4000-8000-000000000002', 'sales-01@goldtech.example', true, 'stamp-sales-01', 'conc-sales-01');
 INSERT INTO public."AspNetUserRoles" VALUES ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001'), ('10000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000002');
+INSERT INTO public."AccountCredentials" VALUES ('25000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', 'password_reset', 'rehearsal-reset-hash-01', 'stamp-sales-01', NOW(), NOW() + interval '20 minutes', NULL, NULL, 0);
 INSERT INTO public."Sessions" VALUES ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'hash-tech-01');
 INSERT INTO public."Commands" ("Id", "ActorId", "Operation", "Key", "ExpiresAt") VALUES (1, '10000000-0000-4000-8000-000000000001', 'create_ticket', 'idem-1', NOW() + interval '1 day');
 INSERT INTO public."Tickets" VALUES ('11111111-1111-4111-8111-111111111111', '10000000-0000-4000-8000-000000000002', 'Synthetic workstation fan fault', 'InProgress', 2, 1);

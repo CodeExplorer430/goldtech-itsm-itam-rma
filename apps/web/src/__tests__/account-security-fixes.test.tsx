@@ -20,6 +20,7 @@ import {
   createAccount,
   formatAccountAdminError,
   formatSecurityEventAction,
+  formatSecurityEventActor,
   issuePasswordResetCode,
 } from "../lib/accounts-api";
 import {
@@ -409,5 +410,30 @@ describe("AG-SPEC-AUDIT Security & UX Fixes", () => {
       "Fallback"
     );
     expect(concurrentErr).toContain("Refresh the account details");
+
+    expect(
+      formatSecurityEventActor({
+        action: "operator_reset_password",
+        actorId: "u-1",
+        targetUserId: "u-1",
+        detail: "origin=operator_cli",
+      })
+    ).toBe("Infrastructure Operator (CLI)");
+    expect(
+      formatSecurityEventActor({
+        action: "account_disabled",
+        actorId: "admin-1",
+        targetUserId: "u-1",
+        detail: "origin=operator_cli;spoofed",
+      })
+    ).toBe("Account Administrator");
+    expect(
+      formatSecurityEventActor({
+        action: "password_changed",
+        actorId: "u-1",
+        targetUserId: "u-1",
+        detail: null,
+      })
+    ).toBe("Self");
   });
 });

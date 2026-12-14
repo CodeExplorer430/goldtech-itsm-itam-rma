@@ -271,7 +271,7 @@ class PopulatedReleaseTests(unittest.TestCase):
             render=self.render, exec_sql=self.db.exec_sql, owner_env={'PGHOST': self.host}, provider=self.provider,
             archive_path=self.root / 'pre.dump.gpg', key_path=self.root / 'rec.key',
             capturer=lambda *a, **k: 'f' * 64,
-            restore_verifier=lambda *a, **k: {'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True},
+            restore_verifier=lambda *a, **k: {'verified': True, 'roles_restored': True, 'ownership_and_acls_restored': True, 'post_restore_invalidation_verified': True},
         )
         self.assertTrue(bk['restore_verified'])
         self.assertEqual('suspended', self.render.suspended)

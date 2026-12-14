@@ -200,8 +200,26 @@ const SECURITY_ACTION_LABELS: Record<string, string> = {
   operator_disabled_account: "Account disabled (operator)",
   operator_enabled_account: "Account enabled (operator)",
   operator_unlocked_account: "Account unlocked (operator)",
+  operator_protected_updated: "Protected flag updated (operator)",
 };
 
 export function formatSecurityEventAction(action: string): string {
   return SECURITY_ACTION_LABELS[action] ?? action.replace(/_/g, " ");
+}
+
+export function formatSecurityEventActor(ev: {
+  action: string;
+  actorId: string;
+  targetUserId: string | null;
+  detail: string | null;
+}): string {
+  // Classify Infrastructure Operator strictly by trusted server-emitted operator action names
+  // so untrusted user-supplied detail/reason text can never spoof operator attribution.
+  if (ev.action === "provision" || ev.action.startsWith("operator_")) {
+    return "Infrastructure Operator (CLI)";
+  }
+  if (ev.targetUserId && ev.actorId !== ev.targetUserId) {
+    return "Account Administrator";
+  }
+  return "Self";
 }
