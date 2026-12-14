@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import ssl
 import stat
 import sys
 import time
@@ -17,7 +18,7 @@ import zipfile
 
 REPO = 'CodeExplorer430/goldtech-itsm-itam-rma'
 GITHUB_ACTIONS_APP_ID = 15368
-CONTROL_PLANE_TIMEOUT_SECONDS = 10
+CONTROL_PLANE_TIMEOUT_SECONDS = 20
 ARTIFACT_UPLOAD_TIMEOUT_SECONDS = 60
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 REQUIRED_PUSH_JOBS = {
@@ -42,6 +43,17 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def tls_context():
+    """Return a strict verified TLS 1.2+ context avoiding oversized PQ ClientHello MTU blackholes."""
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        ctx.set_ecdh_curve('prime256v1')
+    except (ssl.SSLError, ValueError):
+        pass
+    return ctx
+
+
 def request(url, token=None, data=None, content_type='application/json', method=None, timeout=CONTROL_PLANE_TIMEOUT_SECONDS):
     headers = {'Accept': 'application/json', 'User-Agent': 'Goldtech-staging'}
     if token:
@@ -52,7 +64,7 @@ def request(url, token=None, data=None, content_type='application/json', method=
             data = json.dumps(data).encode()
     idempotent = data is None and (method is None or method == 'GET')
     attempts = 5 if idempotent else 1
-    opener = urllib.request.build_opener(NoRedirect())
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=tls_context()))
     for attempt in range(attempts):
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:

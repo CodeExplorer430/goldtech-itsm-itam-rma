@@ -41,10 +41,6 @@ function formatPrimaryError(err: unknown): string {
   return "Could not reach the server to load operational analytics.";
 }
 
-function isAbortError(err: unknown): boolean {
-  return err instanceof DOMException && err.name === "AbortError";
-}
-
 function scopeBadgeVariant(scope: AnySummaryScope): "info" | "warning" | "neutral" {
   if (scope === "company") return "info";
   if (scope === "assigned") return "warning";
@@ -129,7 +125,7 @@ export const ExecutiveSummary: React.FC<ExecutiveSummaryProps> = ({
       setErrorMessage(null);
       setStaleMessage(null);
     } catch (err) {
-      if (isAbortError(err) || abortControllerRef.current !== controller) return;
+      if (controller.signal.aborted || abortControllerRef.current !== controller) return;
       consecutiveErrorsRef.current += 1;
       const retryAfterSeconds = err instanceof ApiError ? err.retryAfterSeconds : undefined;
       backoffUntilRef.current =

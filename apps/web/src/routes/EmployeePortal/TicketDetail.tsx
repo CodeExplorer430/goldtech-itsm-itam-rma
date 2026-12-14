@@ -75,6 +75,7 @@ export const TicketDetail: React.FC<TicketDetailProps> = ({
     if (!isValidUuid(id)) {
       setTicket(null);
       setDiagnosis(null);
+      setDraftOrigins([]);
       setHistory([]);
       setHistoryNextCursor(null);
       setErrorMsg("Invalid support request identifier.");

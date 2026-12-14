@@ -11,6 +11,7 @@ import {
 export const REPORTS_AUTO_REFRESH_INTERVAL_MS = 300_000;
 const BASE_BACKOFF_MS = 30_000;
 const MAX_BACKOFF_MS = 300_000;
+const MAX_RETRY_AFTER_MS = 3_600_000;
 
 export type AnySummaryScope = TicketSummaryScope | AssetSummaryScope | RmaSummaryScope;
 
@@ -33,7 +34,7 @@ export function computeReportsBackoffMs(
 ): number {
   const retryAfterMs =
     typeof retryAfterSeconds === "number" && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
-      ? Math.min(retryAfterSeconds * 1000, MAX_BACKOFF_MS)
+      ? Math.min(retryAfterSeconds * 1000, MAX_RETRY_AFTER_MS)
       : 0;
   const exponent = Math.max(0, Math.min(consecutiveErrors - 1, 4));
   const exponentialMs = Math.min(BASE_BACKOFF_MS * 2 ** exponent, MAX_BACKOFF_MS);

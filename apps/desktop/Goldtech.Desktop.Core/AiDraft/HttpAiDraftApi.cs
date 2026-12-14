@@ -3,9 +3,9 @@ using Goldtech.Desktop.Core.Api;
 namespace Goldtech.Desktop.Core.AiDraft;
 
 /// <summary>
-/// Production adapter for <c>POST /api/v1/ai/document-drafts</c>. It sends only <c>refine_worklog</c> for a ticket; RMA narrative
-/// drafting has no defined accept target in the contract and is refused here without a request. The bearer token travels only
-/// through the shared HttpClient. Nothing from the note, the suggestion or the response body is ever put into an error.
+/// Production adapter for <c>POST /api/v1/ai/document-drafts</c>. Supports <c>refine_worklog</c> on tickets and
+/// <c>draft_report_narrative</c> on tickets or product service cases with explicit <c>RecordId</c> and <c>SourceVersion</c>.
+/// The bearer token travels only through the shared HttpClient. Nothing from the note, suggestion or response body is put into an error.
 /// </summary>
 public sealed class HttpAiDraftApi(HttpClient http) : IAiDraftApi
 {

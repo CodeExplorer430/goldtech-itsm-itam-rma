@@ -85,9 +85,18 @@ describe("Web Client Workflow Correctness (F-04, F-23, F-28, F-29, F-30)", () =>
 
     expect(computeReportsBackoffMs(1)).toBe(30_000);
     expect(computeReportsBackoffMs(2)).toBe(60_000);
+    expect(computeReportsBackoffMs(6)).toBe(300_000);
     expect(computeReportsBackoffMs(1, 90)).toBe(90_000);
-    expect(computeReportsBackoffMs(6, 9999)).toBe(300_000);
+    expect(computeReportsBackoffMs(1, 600)).toBe(600_000);
+    expect(computeReportsBackoffMs(6, 9999)).toBe(3_600_000);
     expect(REPORTS_AUTO_REFRESH_INTERVAL_MS).toBeGreaterThanOrEqual(300_000);
+
+    const execSrc = fs.readFileSync(
+      path.resolve(__dirname, "../../routes/Reports/ExecutiveSummary.tsx"),
+      "utf8"
+    );
+    expect(execSrc).toContain("if (controller.signal.aborted || abortControllerRef.current !== controller) return;");
+    expect(execSrc).not.toContain("isAbortError(err)");
   });
 
   it("F-04: startAutoRefresh with refreshOnVisible=false ignores tab-visibility resumes", () => {

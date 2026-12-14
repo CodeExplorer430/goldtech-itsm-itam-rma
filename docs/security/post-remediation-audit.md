@@ -1,16 +1,22 @@
 # Goldtech Post-Remediation Security & Reliability Audit (2026-12-13)
 
-- **Date:** 2026-12-13
+- **Date:** 2026-12-13 (updated 2026-12-14 after independent PR `#159` review and provenance reconciliation)
 - **Audit Baseline:** `daa581fd3ea3ef92c501603cfcf8d56748479cad` (`docs/security/audit-2026-12-12.md`, merged in PR `#152` -> `9a671406e87fca6602f741e3b1f9ad92119831c5`)
-- **Integrated Protected `main` SHA:** `fdc7dc654ebfcdc19e2a22bbbd732baa202d6746` (serialized protected-main merges of PRs `#153`–`#159` under owner decision `DEC-REM-MERGE-01 = A`, zero `--admin` bypasses)
+- **Integrated Protected `main` SHA:** `dde2cf0f2d341e25b55c46d50ce065bce9bd00c1` (PRs `#153`–`#159` -> `fdc7dc654ebfcdc19e2a22bbbd732baa202d6746`, PR `#160` -> `dde2cf0`; follow-up PR `#161` addresses PR `#159` independent review findings and operator circular import)
 - **Disposition Totals (Honest Evidence Accounting):**
   - **Findings fixed & verified integrated on `main` (`VERIFIED_INTEGRATED`):** **44 / 44** (`F-01`–`F-44`)
-  - **Findings independently reviewed by `AG-SECURITY-REVIEW`:** **36 / 44** (PRs `#153`–`#158`); remaining **8 / 44** (PR `#159`) underwent structured main-agent security review, full 15/15 cross-platform GitHub Actions CI (Windows desktop, Flutter, Web), and owner merge authorization (`DEC-REM-MERGE-01 = A`) due to subagent quota exhaustion
-  - **Findings deployed & verified live in staging (`VERIFIED_STAGING`):** **0 / 44** — durable staging migration/deployment, Netlify republish, and versioned client package rebuilds are explicitly deferred to a separate authorized release session per owner decision `DEC-REM-DEPLOY-02 = B` (live staging remains untouched on `daa581f` with `Ai__Enabled=false`)
+  - **Findings independently reviewed by separate read-only security subagents (`AG-SECURITY-REVIEW` / `AG-FINAL-SECURITY`):** **44 / 44** once PR `#161` completes fresh re-review (PRs `#153`–`#158` approved prior to merge; PR `#159` underwent fresh read-only review on 2026-12-14 which passed security posture and surfaced 2 medium correctness defects fixed in PR `#161`)
+  - **Findings deployed & verified live in staging (`VERIFIED_STAGING`):** **0 / 44** — durable staging migration/deployment, Netlify republish, and versioned client package rebuilds remain held per owner decision `DEC-REM-DEPLOY-02 = B` until explicit release authorization is provided (live staging remains untouched on `daa581f`; 2026-12-14 live inspection surfaced `Ai__Enabled=true` drift on the live Render staging service requiring owner-authorized containment before cutover)
   - **Findings refuted / false positive:** **0**
   - **Findings explicitly risk-accepted by owner:** **0** (owner scope/signing decisions `D-01=B`, `D-02=A`, `D-03=A` implemented)
   - **Findings blocked:** **0**
-  - **Newly discovered regressions left unresolved:** **0** (all issues raised during independent reviews of `#153`, `#154`, `#155`, `#156`, and `#158` were fixed and re-verified prior to merge)
+  - **Newly discovered defects in post-remediation verification (resolved in PR `#161`):**
+    1. `apps/web/src/routes/Reports/ExecutiveSummary.tsx`: internal 10s `apiClient` timeout `AbortError` was previously treated as caller cancellation, leaving Reports blank instead of triggering error/stale-data/backoff handling.
+    2. `apps/desktop/Goldtech.Desktop.Core/Rma/RmaAssessmentViewModel.cs`: `CanSaveDraft()` required `IsDraftDirty`, preventing an assigned technician from reconfirming an unmodified handed-over assessment draft (`AssessmentReconfirmationRequired == true`).
+    3. `infra/cloud/{populated_restore.py,neon-operations.py,registry_release.py}`: circular top-level imports broke direct imports of `populated_restore` and `registry_release`; resolved by moving `RUNTIME_PRIVILEGE_MATRIX` to `populated_snapshot.py` and deferring `durable_database.ops` lookup in `registry_release.py`.
+    4. `infra/cloud/populated_lock.py`: real managed Neon rehearsal on a disposable child branch exposed that PostgreSQL `pg_try_advisory_lock()::text` returns `'true'`/`'false'` rather than `'t'`/`'f'`, causing `open_advisory_lock` to reject its own acquired lock on real PostgreSQL 18; fixed with explicit `CASE WHEN ... THEN 't' ELSE 'f' END` plus `'t'`/`'true'` parsing and a regression test, after which all 15/15 `REHEARSAL_CHECKS` passed on managed Neon.
+    5. `infra/cloud/{release.py,render_release.py,registry_release.py}`: real disposable Render provider verification (Stage 1 `closed` deploy achieving `live` with `200 {"status":"maintenance_bootstrap"}` and strict F-19 CSP while `goldtech_runtime` stayed `NOLOGIN`, deactivating the old image) surfaced an OpenSSL 3.5+ oversized post-quantum ClientHello MTU handshake timeout (`_ssl.c:1130`) against Cloudflare/Render; fixed with strict verified `tls_context()` ECDHE configuration (`CERT_REQUIRED`, `check_hostname=True`, `TLSv1_2+`) and 20s control-plane timeout.
+    6. Minor non-blocking hardening in PR `#161`: `AssetLookup.cs` repeated-cursor guard, `operational-summary.ts` `Retry-After` cap raised to `3_600_000 ms`, `TicketDetail.tsx` clearing `draftOrigins` on invalid route UUID, and `RmaAssessmentViewModel.cs` null-before-cancel CTS cleanup.
 
 ---
 
@@ -24,7 +30,7 @@
 | Web Unit & Workflow Tests (`apps/web`) | 62 passed | **67 passed, 0 failed** | Vitest + `tsc --noEmit && vite build` (`npm ci --ignore-scripts`) + CI |
 | Mobile Widget & Unit Tests (`apps/mobile`) | 64 passed | **68 passed, 0 failed** | `flutter analyze --fatal-infos` (0 issues) + `flutter test` + CI |
 | Landing Build & Resilience Tests (`apps/landing`) | 11 passed | **25 passed, 0 failed** | Vitest + `tsc --noEmit && vite build` (0 `localhost:5173` in `dist/`) + CI |
-| Cloud Release Operator, Recovery & DB Privilege Tests (`infra/cloud/tests`) | 87 passed | **130 passed, 0 failed** | Stateful Render simulator, real PG 18 ACL/marker/canary, real GPG |
+| Cloud Release Operator, Recovery & DB Privilege Tests (`infra/cloud/tests`) | 87 passed | **133 passed, 0 failed** (incl. PR `#161` circular-import, PG18 advisory-lock, and strict TLS tests) | Stateful Render simulator, real PG 18 ACL/marker/canary, real GPG, real managed Neon rehearsal (`15/15` checks PASS), real disposable Render Stage-1 closed-bootstrap & expired-TTL fail-closed verification |
 | AI Qualification & Evaluator Tests (`tests/ai`) | 45 passed | **45 passed, 0 failed** | `unittest discover -s tests/ai` + CI |
 | Staging Compose & Caddy Policy (`tests/staging`) | 4 passed | **6 passed, 0 failed** | `test_compose.py` + Caddy 2.11.9 `validate`/`adapt` + CI |
 | Backend Contract Fixtures (`tests/backend-contract`) | 4 passed | **4 passed, 0 failed** | 45 OpenAPI paths, 33 runtime exchanges + CI |
@@ -69,11 +75,11 @@
 
 ## 3. Documented Residual Risks & Next-Session Release Prerequisites
 
-- **Staging Deployment Deferred (`DEC-REM-DEPLOY-02 = B`):** Before deploying `main` (`fdc7dc6` + PR `#160`) to durable staging, run the hardened `populated_release.py` preflight, disposable Neon branch rehearsal, exact-SHA Issue `#43` owner commitment comment, two-stage `closed` -> `canary` -> `release` cutover (keeping `Ai__Enabled=false`), bounded live staging acceptance, and versioned Windows x64 ZIP + Android arm64 APK rebuilds (`-PgoldtechAllowTestSigning=true`, truthful `test-signed`) to new immutable R2 paths + updated Netlify `releases.json`.
+- **Staging Deployment Deferred (`DEC-REM-DEPLOY-02 = B`):** Before deploying `main` (`dde2cf0` + PR `#161`) to durable staging, run the hardened `populated_release.py` preflight, disposable Neon branch rehearsal, exact-SHA Issue `#43` owner commitment comment, two-stage `closed` -> `canary` -> `release` cutover (keeping `Ai__Enabled=false`), bounded live staging acceptance, and versioned Windows x64 ZIP + Android arm64 APK rebuilds (`-PgoldtechAllowTestSigning=true`, truthful `test-signed`) to new immutable R2 paths + updated Netlify `releases.json`.
 - **Free-Tier Render Public Ingress (`F-02`, `F-03`):** Without a paid edge WAF, Render Free cannot provide per-client L3/L4 isolation or trusted multi-hop IP verification; layered anonymous/login/authenticated partitioning protects authenticated capacity within application limits.
 - **Offline Remote Revocation (`F-05`, `F-06`):** Local logout is fail-closed across tabs and restarts, but offline devices cannot reach `/api/v1/auth/logout` (nor delete browser `HttpOnly` cookies in JS); remote tokens remain valid server-side until expiry or network revocation.
 - **GitHub Approval Identity (`F-35`):** Structured unedited Issue `#43` approval comments bind target, SHA, and image, but a GitHub username alone cannot cryptographically separate human vs automation using the same account.
 - **Academic Android Signing (`F-26`, `D-03=A`):** Default `release` builds now fail closed; academic staging APKs built with `-PgoldtechAllowTestSigning=true` remain truthfully labeled `"signatureStatus": "test-signed"` (in-place upgrade from a debug-signed APK requires matching certificate or clean reinstall).
 - **Native Windows Interactive UI (`F-44`):** Automated Windows compilation, 1033 desktop unit tests, and automated Windows smoke passed in GitHub Actions; interactive Windows 11 GUI acceptance remains outside headless Linux/CI execution.
 - **Render Free Idle Sleep (`F-17`):** Periodic retention sweeps pause while Render Free idles to zero; startup catchup runs automatically on boot.
-- **AI Remains Disabled in Staging (`F-16`, `F-30`):** `Ai__Enabled=false` remains unchanged; AI activation is explicitly out of scope for this remediation sprint.
+- **AI Containment Required Before Cutover (`F-16`, `F-30`):** Live Render inspection on 2026-12-14 discovered `Ai__Enabled=true`, `Ai__AllowExternalSynthetic=true`, and `Ai__SyntheticDataOnly=true` on the live Render staging service despite `docs/ai/qualification-record.json` showing `"status": "inactive"`. The hardened release operator intentionally blocks cutover until all three AI flags are set to `false` under owner authorization; AI activation remains out of scope for this release.

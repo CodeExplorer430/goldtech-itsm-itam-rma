@@ -24,6 +24,7 @@ public static class AssetLookup
     {
         var wanted = serviceTag.Trim();
         Guid? after = null;
+        var seenCursors = new HashSet<Guid>();
         for (var page = 0; page < MaxPages; page++)
         {
             var result = await api.ListAssetsAsync(after, PageSize, ct).ConfigureAwait(false);
@@ -42,6 +43,11 @@ public static class AssetLookup
             if (result.Value.NextCursor is not { } next)
             {
                 return ApiResult<InternalAsset>.Fail(new ApiError(ApiErrorKind.NotFound, Code: NotFoundCode));
+            }
+
+            if (!seenCursors.Add(next))
+            {
+                return ApiResult<InternalAsset>.Fail(new ApiError(ApiErrorKind.Server, Code: "invalid_response"));
             }
 
             after = next;

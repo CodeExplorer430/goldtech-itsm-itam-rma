@@ -423,6 +423,20 @@ exit 7
             self.assertEqual(7, res_sym.returncode)
             self.assertTrue((victim / 'keep').exists())
 
+    def test_populated_restore_and_rehearsal_import_without_circular_import(self):
+        for expr in (
+            'import infra.cloud.populated_restore as r, infra.cloud.populated_rehearsal as h; '
+            'assert len(r.RUNTIME_PRIVILEGE_MATRIX) == 21; '
+            'assert callable(h.run_neon_branch_rehearsal)',
+            'import infra.cloud.registry_release as reg; '
+            'assert callable(reg.verify_image) and reg.REGISTRY.startswith("ghcr.io/")',
+        ):
+            res = subprocess.run(
+                ['python3', '-c', expr],
+                cwd=str(ROOT), capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(0, res.returncode, res.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

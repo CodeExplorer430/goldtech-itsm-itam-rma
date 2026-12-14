@@ -9,6 +9,7 @@ from infra.cloud import populated_snapshot as snapshot_mod
 from infra.cloud.populated_snapshot import (
     REQUIRED_SEQUENCES,
     REQUIRED_TABLES,
+    RUNTIME_PRIVILEGE_MATRIX,
     capture_snapshot,
     compare_snapshots,
     quote_ident as _quote_ident,
@@ -22,31 +23,6 @@ RUNTIME = 'goldtech_runtime'
 AUDIT_TABLES = (
     'Events', 'SecurityEvents', 'Diagnoses', 'DraftOrigins',
     'AssetHistory', 'AssetInspections', 'ComponentChanges', 'ProductServiceEvents',
-)
-# Authoritative privilege matrix from docs/security/staging-runtime-grants.md & StagingRuntimeGrants.cs
-# (table_name, select, insert, update, delete) — TRUNCATE, REFERENCES, TRIGGER always forbidden.
-RUNTIME_PRIVILEGE_MATRIX = (
-    ('__EFMigrationsHistory', True, False, False, False),
-    ('AspNetRoles', True, False, False, False),
-    ('AspNetUserRoles', True, False, False, False),
-    ('AspNetUsers', True, False, True, False),
-    ('Sessions', True, True, False, True),
-    ('Commands', True, True, False, True),
-    ('Tickets', True, True, True, False),
-    ('InternalAssets', True, True, True, False),
-    ('ComponentInstallations', True, True, True, False),
-    ('ProductServiceCases', True, True, True, False),
-    ('RmaRecords', True, True, True, False),
-    ('Events', True, True, False, False),
-    ('SecurityEvents', True, True, False, False),
-    ('Diagnoses', True, True, False, False),
-    ('DraftOrigins', True, True, False, False),
-    ('AssetHistory', True, True, False, False),
-    ('AssetInspections', True, True, False, False),
-    ('ComponentChanges', True, True, False, False),
-    ('ProductServiceEvents', True, True, False, False),
-    ('AssetComponents', True, True, False, False),
-    ('CustomerProducts', True, True, False, False),
 )
 REQUIRED_ACL_CHECKS = frozenset({
     'database_owner_ok',

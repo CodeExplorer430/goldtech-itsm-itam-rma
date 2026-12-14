@@ -7,8 +7,7 @@ import re
 import urllib.parse
 import urllib.request
 
-from infra.cloud.durable_database import ops
-from infra.cloud.release import NoRedirect
+from infra.cloud.release import NoRedirect, tls_context
 
 PACKAGE = 'codeexplorer430/goldtech-staging'
 REGISTRY = 'ghcr.io/' + PACKAGE
@@ -17,10 +16,17 @@ MANIFESTS = ('application/vnd.oci.image.manifest.v1+json',
              'application/vnd.docker.distribution.manifest.v2+json')
 
 
+def _ops():
+    from infra.cloud.durable_database import ops
+    return ops
+
+
 def registry_get(path, authorization, accept):
     req = urllib.request.Request('https://ghcr.io' + path, headers={
         'Authorization': authorization, 'Accept': accept, 'User-Agent': 'Goldtech-local-release'})
-    with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
+    with urllib.request.build_opener(
+        NoRedirect(), urllib.request.HTTPSHandler(context=tls_context()),
+    ).open(req, timeout=30) as response:
         body = response.read(4 * 1024 * 1024 + 1)
     if len(body) > 4 * 1024 * 1024:
         raise ValueError('Registry response exceeds the release limit')
@@ -47,8 +53,8 @@ def verify_image(image, sha):
     token = json.loads(registry_get('/token?' + query, 'Basic ' + basic, 'application/json'))['token']
     raw = registry_get(f'/v2/{PACKAGE}/manifests/{digest}', 'Bearer ' + token, ', '.join(MANIFESTS))
     config = verify_manifest(raw, digest)
-    ops.run(['docker', 'pull', '--platform', 'linux/amd64', image], 'Pull verified registry release')
-    installed, = json.loads(ops.run(['docker', 'image', 'inspect', image], 'Inspect verified executable'))
+    _ops().run(['docker', 'pull', '--platform', 'linux/amd64', image], 'Pull verified registry release')
+    installed, = json.loads(_ops().run(['docker', 'image', 'inspect', image], 'Inspect verified executable'))
     if (installed['Id'] != config or installed['Os'] != 'linux' or installed['Architecture'] != 'amd64'
             or (installed.get('Config', {}).get('Labels') or {}).get('org.opencontainers.image.revision') != sha
             or image not in installed['RepoDigests']):
