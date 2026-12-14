@@ -357,6 +357,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn('ea165f8d65b6e75b540449e92b4886f43607fa02', workflow)
         self.assertIn('VITE_PORTAL_URL: ${{ vars.VITE_PORTAL_URL }}', workflow)
 
+    def test_tls_context_enforces_strict_verification_and_tls12_minimum(self):
+        import ssl
+        ctx = self.release.tls_context()
+        self.assertEqual(ssl.CERT_REQUIRED, ctx.verify_mode)
+        self.assertTrue(ctx.check_hostname)
+        self.assertGreaterEqual(ctx.minimum_version, ssl.TLSVersion.TLSv1_2)
+
 
 if __name__ == '__main__':
     unittest.main()

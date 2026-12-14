@@ -10,7 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from infra.cloud.release import NoRedirect, request, validate_origin
+from infra.cloud.release import NoRedirect, request, tls_context, validate_origin
 
 NAME = 'goldtech-synthetic-preview'
 POPULATED_NAME = 'goldtech-service-portal'
@@ -340,8 +340,11 @@ class Render:
 class Smoke:
     def __init__(self, origin):
         self.origin = origin
-        self.opener = urllib.request.build_opener(NoRedirect(),
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.opener = urllib.request.build_opener(
+            NoRedirect(),
+            urllib.request.HTTPSHandler(context=tls_context()),
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
+        )
 
     def call(self, path, expected, *, payload=None, headers=None, method=None, origin=None, return_status=False):
         data = None if payload is None else json.dumps(payload).encode()

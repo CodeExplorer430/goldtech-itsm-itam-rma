@@ -20,7 +20,7 @@
 1. Sign in as a **Requester** on the Web portal (`HttpOnly` session cookie + CSRF token).
 2. Submit a new IT support request describing a workstation hardware or network issue.
 3. Open the created ticket detail page and confirm:
-   - Status is `New` with source attribution `Portal`.
+   - Status is `Open` with source attribution `Web`.
    - Requester can track status and timeline events without seeing internal technician-only AI/draft provenance (`F-30`).
 
 ## 2. Traditional Assisted Intake & Duplicate Protection (Web)
