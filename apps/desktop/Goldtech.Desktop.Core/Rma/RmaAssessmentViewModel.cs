@@ -61,9 +61,15 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
                         }
                         else
                         {
-                            _loadCts?.Cancel();
-                            _auxCts?.Cancel();
-                            _writeCts?.Cancel();
+                            var load = _loadCts;
+                            _loadCts = null;
+                            load?.Cancel();
+                            var aux = _auxCts;
+                            _auxCts = null;
+                            aux?.Cancel();
+                            var write = _writeCts;
+                            _writeCts = null;
+                            write?.Cancel();
                             IsLoading = false;
                             IsBusy = false;
                             IsWriting = false;
@@ -243,7 +249,7 @@ public sealed partial class RmaAssessmentViewModel : ObservableObject
             ? Task.CompletedTask
             : WriteAsync("start", string.Empty, (etag, key, ct) => _api.StartAssessmentAsync(Current!.CaseId, etag, key, ct));
 
-    private bool CanSaveDraft() => CanEdit && IsDraftDirty && DraftProblem is null;
+    private bool CanSaveDraft() => CanEdit && (IsDraftDirty || Current?.AssessmentReconfirmationRequired == true) && DraftProblem is null;
 
     [RelayCommand(CanExecute = nameof(CanSaveDraft), AllowConcurrentExecutions = true)]
     private Task SaveDraftAsync()

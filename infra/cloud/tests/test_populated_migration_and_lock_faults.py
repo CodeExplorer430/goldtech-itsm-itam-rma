@@ -450,6 +450,23 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
                     self.assertIs(True, kw['require_canary_probe'])
                     self.assertTrue(callable(kw['canary_probe']))
 
+    def test_f32_advisory_lock_accepts_postgres_boolean_text_and_rejects_false(self):
+        from infra.cloud import populated_lock
+        ok_proc = _FakePsqlProcess(acquire_line='true|9191\n', heartbeat_lines=['t\n'])
+        with patch.object(populated_lock.subprocess, 'Popen', return_value=ok_proc):
+            with populated_lock.open_advisory_lock(
+                'psql', self.owner_env, 12345, exec_sql=lambda _q: 'true',
+            ) as guard:
+                self.assertEqual(9191, guard.backend_pid)
+                self.assertTrue(guard.assert_held())
+                self.assertIn("CASE WHEN pg_try_advisory_lock(12345) THEN 't' ELSE 'f' END", ok_proc.written[0])
+
+        fail_proc = _FakePsqlProcess(acquire_line='false|9191\n')
+        with patch.object(populated_lock.subprocess, 'Popen', return_value=fail_proc):
+            with self.assertRaises(ValueError):
+                with populated_lock.open_advisory_lock('psql', self.owner_env, 12345):
+                    pass
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -14,6 +14,31 @@ REQUIRED_TABLES = (
 )
 REQUIRED_SEQUENCES = ('AssetServiceTags', 'product_service_number')
 CANARY_WRITABLE_TABLES = frozenset({'Tickets', 'Events', 'Diagnoses', 'Commands'})
+# Authoritative privilege matrix from docs/security/staging-runtime-grants.md & StagingRuntimeGrants.cs
+# (table_name, select, insert, update, delete) — TRUNCATE, REFERENCES, TRIGGER always forbidden.
+RUNTIME_PRIVILEGE_MATRIX = (
+    ('__EFMigrationsHistory', True, False, False, False),
+    ('AspNetRoles', True, False, False, False),
+    ('AspNetUserRoles', True, False, False, False),
+    ('AspNetUsers', True, False, True, False),
+    ('Sessions', True, True, False, True),
+    ('Commands', True, True, False, True),
+    ('Tickets', True, True, True, False),
+    ('InternalAssets', True, True, True, False),
+    ('ComponentInstallations', True, True, True, False),
+    ('ProductServiceCases', True, True, True, False),
+    ('RmaRecords', True, True, True, False),
+    ('Events', True, True, False, False),
+    ('SecurityEvents', True, True, False, False),
+    ('Diagnoses', True, True, False, False),
+    ('DraftOrigins', True, True, False, False),
+    ('AssetHistory', True, True, False, False),
+    ('AssetInspections', True, True, False, False),
+    ('ComponentChanges', True, True, False, False),
+    ('ProductServiceEvents', True, True, False, False),
+    ('AssetComponents', True, True, False, False),
+    ('CustomerProducts', True, True, False, False),
+)
 _UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 _MARKER_RE = re.compile(r'^goldtech-neon-synthetic-v1/[a-z0-9-]+/br-[a-z0-9-]+/goldtech_synthetic$')
 

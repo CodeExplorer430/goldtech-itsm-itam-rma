@@ -15,7 +15,7 @@ import tempfile
 from urllib.parse import unquote, urlsplit
 
 from infra.cloud import populated_backup as _backup
-from infra.cloud.populated_restore import RUNTIME_PRIVILEGE_MATRIX
+from infra.cloud.populated_snapshot import RUNTIME_PRIVILEGE_MATRIX
 
 
 PROJECT = "proud-union-14853659"

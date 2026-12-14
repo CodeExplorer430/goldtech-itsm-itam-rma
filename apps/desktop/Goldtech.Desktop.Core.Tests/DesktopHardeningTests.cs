@@ -98,9 +98,11 @@ public sealed class DesktopHardeningTests
         Assert.Contains("reassigned", vm.CompleteBlockedReason, StringComparison.OrdinalIgnoreCase);
         Assert.False(vm.CompleteEvaluationCommand.CanExecute(null));
 
-        // Edit findings and kick off SaveDraft, then sign out while write is in-flight.
-        vm.RawFindings = "Re-verified GPU fault after handover";
+        // Unmodified save MUST remain enabled when AssessmentReconfirmationRequired is true so receiving tech is never deadlocked.
+        Assert.False(vm.IsDraftDirty);
         Assert.True(vm.SaveDraftCommand.CanExecute(null));
+
+        // Kick off SaveDraft without dummy edits, then sign out while write is in-flight.
         var saveTask = vm.SaveDraftCommand.ExecuteAsync(null);
         var writeToken = await started.Task.WaitAsync(TimeSpan.FromSeconds(2), Ct);
         Assert.True(writeToken.CanBeCanceled);
@@ -160,6 +162,17 @@ public sealed class DesktopHardeningTests
         Assert.False(rmaList.IsSuccess);
         Assert.Equal("invalid_response", rmaList.Error!.Code);
         Assert.Equal(2, rmaCalls);
+
+        var tagCalls = 0;
+        var tagApi = new HttpAssetRepairApi(StubHandler.Client(new StubHandler(_ =>
+        {
+            tagCalls++;
+            return StubHandler.Json($$"""{"items":[],"nextCursor":"{{ComponentId}}"}""");
+        })));
+        var tagLookup = await AssetLookup.FindByTagAsync(tagApi, "GT-IT-9999", Ct);
+        Assert.False(tagLookup.IsSuccess);
+        Assert.Equal("invalid_response", tagLookup.Error!.Code);
+        Assert.Equal(2, tagCalls);
     }
 
     [Fact]

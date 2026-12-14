@@ -91,7 +91,7 @@ class AdvisoryLockGuard:
                 f'AND objid = {self._objid}::oid'
                 ');'
             )
-            if str(owner_check).strip() != 't':
+            if str(owner_check).strip() not in ('t', 'true'):
                 self._lost = True
                 raise ValueError('Database advisory lock missing from pg_locks; aborting fail-closed')
         return True
@@ -114,7 +114,8 @@ def open_advisory_lock(psql_bin, env, lock_id, *, session_app_name=None, exec_sq
         guard = None
         try:
             session.stdin.write(
-                f"SELECT pg_try_advisory_lock({lock_id})::text || '|' || pg_backend_pid()::text;\n"
+                f"SELECT (CASE WHEN pg_try_advisory_lock({lock_id}) THEN 't' ELSE 'f' END) "
+                "|| '|' || pg_backend_pid()::text;\n"
             )
             session.stdin.flush()
             raw = _read_line_with_timeout(session.stdout, acquire_timeout)
@@ -123,10 +124,10 @@ def open_advisory_lock(psql_bin, env, lock_id, *, session_app_name=None, exec_sq
             text = raw.strip()
             if '|' in text:
                 locked, pid_str = text.split('|', 1)
-                if locked != 't' or not pid_str.isdigit():
+                if locked not in ('t', 'true') or not pid_str.isdigit():
                     raise ValueError(unavailable_message)
                 backend_pid = int(pid_str)
-            elif text == 't':
+            elif text in ('t', 'true'):
                 backend_pid = None
             else:
                 raise ValueError(unavailable_message)
