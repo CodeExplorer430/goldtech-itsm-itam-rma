@@ -14,6 +14,12 @@ import { RmaList } from "./routes/RmaPortal/RmaList";
 import { RmaIntake } from "./routes/RmaPortal/RmaIntake";
 import { RmaRelease } from "./routes/RmaPortal/RmaRelease";
 import { ExecutiveSummary } from "./routes/Reports/ExecutiveSummary";
+import { ForgotPassword } from "./routes/Auth/ForgotPassword";
+import { ResetPassword } from "./routes/Auth/ResetPassword";
+import { ActivateAccount } from "./routes/Auth/ActivateAccount";
+import { ProfileSecurity } from "./routes/Account/ProfileSecurity";
+import { AccountList } from "./routes/AccountAdmin/AccountList";
+import { AccountDetail } from "./routes/AccountAdmin/AccountDetail";
 
 export default function App() {
   return (
@@ -21,6 +27,11 @@ export default function App() {
       <BrowserRouter>
         <AuthProvider>
           <Routes>
+            {/* Public unauthenticated recovery & activation routes */}
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/activate" element={<ActivateAccount />} />
+
             <Route element={<Shell />}>
               <Route index element={<TicketList />} />
               <Route path="tickets/new" element={<TicketCreate />} />
@@ -34,6 +45,9 @@ export default function App() {
               <Route path="rma/new" element={<RmaIntake />} />
               <Route path="rma/release/:id" element={<RmaRelease />} />
               <Route path="reports" element={<ExecutiveSummary />} />
+              <Route path="account" element={<ProfileSecurity />} />
+              <Route path="accounts" element={<AccountList />} />
+              <Route path="accounts/:id" element={<AccountDetail />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

@@ -149,7 +149,8 @@ public static class TicketEndpoints
                 return Error(400, "invalid_ticket");
             var requester = input.RequesterId ?? actor;
             if ((requester != actor || input.SourceChannel != "Web") && !CanIntake(c)) return Error(403, "manual_intake_forbidden");
-            if (!await db.Users.AnyAsync(u => u.Id == requester && u.Enabled, c.RequestAborted)) return Error(400, "invalid_requester");
+            var now = DateTimeOffset.UtcNow;
+            if (!await db.Users.AnyAsync(u => u.Id == requester && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now), c.RequestAborted)) return Error(400, "invalid_requester");
             return await Execute(c, db, "create", input, async () =>
             {
                 var ticket = new Ticket
@@ -294,7 +295,7 @@ public static class TicketEndpoints
                         if (!c.User.IsInRole("Supervisor")) throw new CommandError(403, "assignment_forbidden");
                         if (ticket.Status is not ("Open" or "Assigned" or "InProgress")) throw new CommandError(409, "invalid_transition");
                         var target = await db.Users.FindAsync([input.TechnicianId], c.RequestAborted);
-                        if (target is null || !target.Enabled || !await db.UserRoles.AnyAsync(ur => ur.UserId == target.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician"), c.RequestAborted))
+                        if (target is null || !target.IsActiveAt(DateTimeOffset.UtcNow) || !await db.UserRoles.AnyAsync(ur => ur.UserId == target.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician"), c.RequestAborted))
                             throw new CommandError(400, "invalid_technician");
                         auditText = JsonSerializer.Serialize(new { previousTechnicianId = ticket.TechnicianId, technicianId = target.Id, note = input.Text });
                         if (ticket.Status == "InProgress") ticket.VerifiedDiagnosisId = null;

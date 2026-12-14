@@ -44,6 +44,14 @@ public static class MaintenanceBarrierPolicy
     public static bool IsLoginPath(PathString path) =>
         string.Equals(RenderIngress.NormalizePath(path), "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsPublicAuthPath(PathString path)
+    {
+        var normalized = RenderIngress.NormalizePath(path);
+        return string.Equals(normalized, "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(normalized, "/api/v1/auth/reset-password", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(normalized, "/api/v1/auth/activate", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool TryParseActiveExpiry(string? raw, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -144,7 +152,7 @@ public sealed class MaintenanceBarrierPreAuthMiddleware(RequestDelegate next, IC
             return;
         }
 
-        if (MaintenanceBarrierPolicy.IsLoginPath(path) ||
+        if (MaintenanceBarrierPolicy.IsPublicAuthPath(path) ||
             !MaintenanceBarrierPolicy.TryLoadCanaryPolicy(configuration, out _, out _, out _))
         {
             await MaintenanceBarrierPolicy.RejectAsync(context);
@@ -181,14 +189,14 @@ public sealed class MaintenanceBarrierCanaryMiddleware(RequestDelegate next, ICo
         }
 
         if (state != MaintenanceBarrierState.Canary ||
-            MaintenanceBarrierPolicy.IsLoginPath(path) ||
+            MaintenanceBarrierPolicy.IsPublicAuthPath(path) ||
             !MaintenanceBarrierPolicy.TryLoadCanaryPolicy(configuration, out var accounts, out var tickets, out var operations))
         {
             await MaintenanceBarrierPolicy.RejectAsync(context);
             return;
         }
 
-        if (!await IsAuthorizedCanaryUserAsync(context, accounts))
+        if (!await IsAuthorizedCanaryUserAsync(context, accounts, timeProvider.GetUtcNow()))
         {
             await MaintenanceBarrierPolicy.RejectAsync(context);
             return;
@@ -203,7 +211,7 @@ public sealed class MaintenanceBarrierCanaryMiddleware(RequestDelegate next, ICo
         await next(context);
     }
 
-    private static async Task<bool> IsAuthorizedCanaryUserAsync(HttpContext context, HashSet<string> accounts)
+    private static async Task<bool> IsAuthorizedCanaryUserAsync(HttpContext context, HashSet<string> accounts, DateTimeOffset now)
     {
         var principal = context.User;
         if (principal.Identity?.IsAuthenticated != true)
@@ -223,7 +231,7 @@ public sealed class MaintenanceBarrierCanaryMiddleware(RequestDelegate next, ICo
             return false;
 
         var userName = await db.Users.AsNoTracking()
-            .Where(u => u.Id == userId && u.Enabled)
+            .Where(u => u.Id == userId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now))
             .Select(u => u.UserName)
             .FirstOrDefaultAsync(context.RequestAborted);
         return !string.IsNullOrEmpty(userName) && accounts.Contains(userName);

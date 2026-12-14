@@ -31,8 +31,17 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 builder.Services.AddSingleton<ILoggerFactory>(services =>
     new PrivateRequestLoggerFactory(ActivatorUtilities.CreateInstance<LoggerFactory>(services)));
 builder.Services.AddDbContext<Database>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Database") ?? throw new InvalidOperationException("Database connection is required.")));
-builder.Services.AddIdentityCore<User>(o => { o.Password.RequiredLength = 12; o.Lockout.MaxFailedAccessAttempts = 5; })
-    .AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<Database>().AddSignInManager();
+builder.Services.AddIdentityCore<User>(o =>
+{
+    o.Password.RequiredLength = PasswordPolicy.MinLength;
+    o.Password.RequireDigit = false;
+    o.Password.RequireLowercase = false;
+    o.Password.RequireUppercase = false;
+    o.Password.RequireNonAlphanumeric = false;
+    o.Lockout.MaxFailedAccessAttempts = 5;
+})
+    .AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<Database>().AddSignInManager()
+    .AddPasswordValidator<GoldtechPasswordValidator>();
 builder.Services.AddAuthentication(SessionAuth.SchemeName).AddScheme<AuthenticationSchemeOptions, SessionAuth>(SessionAuth.SchemeName, _ => { });
 builder.Services.AddAuthorization();
 builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SecurePolicy = CookieSecurePolicy.Always; });
@@ -53,7 +62,8 @@ builder.Services.AddRateLimiter(o =>
         renderIngress is not null
             ? RenderIngress.CreateGlobalPartition(activeSessionIndex)
             : ApiRateLimiting.CreateDefaultGlobalPartition(builder.Configuration, activeSessionIndex));
-    o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(renderIngress is null ? ApiRateLimiting.PeerPartitionKey("login", c.Connection.RemoteIpAddress) : "render", _ => new FixedWindowRateLimiterOptions { PermitLimit = renderIngress is null ? 10 : RenderIngress.LoginsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    var loginPerMinute = ApiRateLimiting.ReadPositiveInt(builder.Configuration, "RateLimits:LoginPerMinute", 10);
+    o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(renderIngress is null ? ApiRateLimiting.PeerPartitionKey("login", c.Connection.RemoteIpAddress) : "render", _ => new FixedWindowRateLimiterOptions { PermitLimit = renderIngress is null ? loginPerMinute : RenderIngress.LoginsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c => { c.ProblemDetails.Extensions["correlationId"] = c.HttpContext.TraceIdentifier; c.ProblemDetails.Extensions.TryAdd("code", $"http_{c.ProblemDetails.Status}"); });
 builder.Services.AddPilotOpenApi();
@@ -93,7 +103,7 @@ if (args.Contains("--provision"))
     await using var provisionTransaction = await database.Database.BeginTransactionAsync();
     var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
     var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-    string[] validRoles = ["Requester", "Technician", "Supervisor", "ServiceStaff", "AssetAdmin"];
+    string[] validRoles = AccountRoles.AllRoles;
     foreach (var role in validRoles)
         if (!await roles.RoleExistsAsync(role))
         {
@@ -109,12 +119,35 @@ if (args.Contains("--provision"))
     if (assignedRoles.Length == 0 || assignedRoles.Any(r => !validRoles.Contains(r))) throw new InvalidOperationException("Invalid role");
     var displayNameRaw = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_DISPLAY_NAME")?.Trim();
     if (displayNameRaw is { Length: > 120 }) throw new InvalidOperationException("Invalid display name");
-    var user = new User { Id = Guid.NewGuid(), UserName = name, DisplayName = string.IsNullOrEmpty(displayNameRaw) ? null : displayNameRaw };
+    var departmentRaw = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_DEPARTMENT")?.Trim();
+    if (departmentRaw is { Length: > 120 }) throw new InvalidOperationException("Invalid department");
+    var categoryRaw = Environment.GetEnvironmentVariable("GOLDTECH_PILOT_ACCESS_CATEGORY")?.Trim() ?? "Employee";
+    if (!AccountRoles.IsValidAccessCategory(categoryRaw)) throw new InvalidOperationException("Invalid access category");
+    DateTimeOffset? expiresAt = null;
+    if (Environment.GetEnvironmentVariable("GOLDTECH_PILOT_ACCESS_EXPIRES_AT") is { Length: > 0 } expRaw)
+    {
+        if (!DateTimeOffset.TryParse(expRaw, out var parsedExp)) throw new InvalidOperationException("Invalid access expiry");
+        expiresAt = parsedExp.ToUniversalTime();
+    }
+    var isProtected = string.Equals(Environment.GetEnvironmentVariable("GOLDTECH_PILOT_PROTECTED"), "true", StringComparison.OrdinalIgnoreCase)
+        || assignedRoles.Contains(AccountRoles.AccountAdminRole, StringComparer.Ordinal);
+    var user = new User
+    {
+        Id = Guid.NewGuid(),
+        UserName = name,
+        DisplayName = string.IsNullOrEmpty(displayNameRaw) ? null : displayNameRaw,
+        Department = string.IsNullOrEmpty(departmentRaw) ? null : departmentRaw,
+        AccessCategory = categoryRaw,
+        AccessExpiresAt = expiresAt,
+        IsProtected = isProtected,
+        PendingActivation = false,
+        AccountVersion = 1
+    };
     var result = await users.CreateAsync(user, password);
     if (!result.Succeeded) throw new InvalidOperationException(string.Join(",", result.Errors.Select(e => e.Code)));
     result = await users.AddToRolesAsync(user, assignedRoles);
     if (!result.Succeeded) throw new InvalidOperationException("Role provisioning failed");
-    database.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, Action = "provision", At = DateTimeOffset.UtcNow });
+    database.SecurityEvents.Add(new SecurityEvent { ActorId = user.Id, TargetUserId = user.Id, Action = "provision", Result = "succeeded", At = DateTimeOffset.UtcNow });
     await database.SaveChangesAsync();
     await provisionTransaction.CommitAsync();
     return;
@@ -171,8 +204,8 @@ app.UseAuthorization();
 app.Use(async (ctx, next) =>
 {
     if (ctx.Request.Cookies.ContainsKey("__Host-Goldtech") && !ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && ctx.Request.Method is not ("GET" or "HEAD" or "OPTIONS")
-        // A dead session cannot fetch a CSRF token; cookie login is guarded by its same-origin Origin check.
-        && !MaintenanceBarrierPolicy.IsLoginPath(ctx.Request.Path))
+        // A dead session cannot fetch a CSRF token; public auth endpoints have no cookie session dependency.
+        && !MaintenanceBarrierPolicy.IsPublicAuthPath(ctx.Request.Path))
     {
         try { await ctx.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(ctx); }
         catch (AntiforgeryValidationException) { await Results.Problem(statusCode: 400, title: "csrf_validation_failed").ExecuteAsync(ctx); return; }
@@ -190,6 +223,7 @@ app.MapGet("/health/ready", async (ReadinessProbe probe, CancellationToken ct) =
 if (renderIngress is null && (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("OpenApi:Enabled")))
     app.MapOpenApi();
 app.MapIdentityEndpoints();
+app.MapAccountAdminEndpoints();
 app.MapDirectoryEndpoints();
 app.MapTicketEndpoints();
 app.MapProductService();

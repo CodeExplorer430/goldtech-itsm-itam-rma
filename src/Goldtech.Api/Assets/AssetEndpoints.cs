@@ -75,7 +75,8 @@ public static class AssetEndpoints
             return await Execute(db, c, $"asset/{id}/custody", input, id, async () =>
             {
                 var asset = await Editable(db, c, id);
-                if (input.UserId.HasValue && !await db.Users.AnyAsync(u => u.Id == input.UserId && u.Enabled, c.RequestAborted)) throw new AssetError(400, "invalid_custodian");
+                var now = DateTimeOffset.UtcNow;
+                if (input.UserId.HasValue && !await db.Users.AnyAsync(u => u.Id == input.UserId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now), c.RequestAborted)) throw new AssetError(400, "invalid_custodian");
                 var previous = asset.CustodianId; asset.CustodianId = input.UserId; asset.Version++;
                 History(db, c, asset, "custody", previous, input.UserId, input.Note); return asset;
             });
@@ -86,7 +87,8 @@ public static class AssetEndpoints
             return await Execute(db, c, $"asset/{id}/technician", input, id, async () =>
             {
                 var asset = await Editable(db, c, id);
-                if (input.TechnicianId.HasValue && !await db.UserRoles.AnyAsync(ur => ur.UserId == input.TechnicianId && db.Users.Any(u => u.Id == ur.UserId && u.Enabled) && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician"), c.RequestAborted)) throw new AssetError(400, "invalid_technician");
+                var now = DateTimeOffset.UtcNow;
+                if (input.TechnicianId.HasValue && !await db.UserRoles.AnyAsync(ur => ur.UserId == input.TechnicianId && db.Users.Any(u => u.Id == ur.UserId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now)) && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician"), c.RequestAborted)) throw new AssetError(400, "invalid_technician");
                 var previous = asset.TechnicianId; asset.TechnicianId = input.TechnicianId; asset.Version++;
                 History(db, c, asset, "technician_assignment", previous, input.TechnicianId, input.Note); return asset;
             });

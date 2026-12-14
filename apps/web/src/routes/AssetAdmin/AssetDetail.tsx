@@ -70,6 +70,7 @@ export const AssetDetail: React.FC = () => {
 
   // CustodyTransfer form state (AssetAdmin)
   const [custodyUserId, setCustodyUserId] = useState("");
+  const [selectedCustodianEntry, setSelectedCustodianEntry] = useState<DirectoryEntry | null>(null);
   const [custodyNote, setCustodyNote] = useState("");
   const [isSubmittingCustody, setIsSubmittingCustody] = useState(false);
   const pendingCustodyKeyRef = useRef<PendingCommandKeyState | null>(null);
@@ -97,6 +98,7 @@ export const AssetDetail: React.FC = () => {
       const assetRes = await apiClient<AssetView>(`/api/v1/assets/${encodedId}`);
       setAsset(assetRes.data);
       setCustodyUserId(assetRes.data.custodianId ?? "");
+      if (!assetRes.data.custodianId) setSelectedCustodianEntry(null);
       setTechAssignId(assetRes.data.technicianId ?? "");
 
       const [histRes, compRes, changeRes, inspRes, reportRes] = await Promise.allSettled([
@@ -422,9 +424,13 @@ export const AssetDetail: React.FC = () => {
               isAssetAdmin={isAssetAdmin}
               isSupervisor={isSupervisor}
               custodyUserId={custodyUserId}
+              selectedCustodianEntry={selectedCustodianEntry}
               custodyNote={custodyNote}
               isSubmittingCustody={isSubmittingCustody}
-              onCustodyUserIdChange={setCustodyUserId}
+              onCustodyChange={(nextId, entry) => {
+                setCustodyUserId(nextId);
+                setSelectedCustodianEntry(entry);
+              }}
               onCustodyNoteChange={setCustodyNote}
               onSubmitCustody={handleCustodyTransfer}
               techAssignId={techAssignId}

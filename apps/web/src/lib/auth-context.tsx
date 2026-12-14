@@ -3,6 +3,8 @@ import { UserSession } from "./types";
 import { advanceAuthSessionEpoch, setOnUnauthorizedCallback } from "./api-client";
 import {
   LOGOUT_PENDING_RESTORE_WARNING,
+  completeLocalSignOutAfterRevocation,
+  mapMeToUserSession,
   performExplicitLogin,
   performFailClosedLogout,
   performInitialSessionCheck,
@@ -18,12 +20,16 @@ export interface AuthContextValue {
   isRetryingLogout?: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  logoutAll?: () => Promise<void>;
+  clearLocalSession?: () => void;
+  updateReauthenticatedAt?: (reauthenticatedAt: string) => void;
   retryLogout?: () => Promise<void>;
   isSupervisor: boolean;
   isTechnician: boolean;
   isRequester: boolean;
   isAssetAdmin: boolean;
   isServiceStaff: boolean;
+  isAccountAdmin: boolean;
   isAuthenticated: boolean;
 }
 
@@ -49,11 +55,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         onAuthenticated: (me) => {
           setLogoutPending(false);
           setLogoutWarning(null);
-          setSession((prev) => ({
-            id: me.id,
-            roles: me.roles,
-            username: prev?.username,
-          }));
+          setSession((prev) => mapMeToUserSession(me, prev?.username));
         },
         onUnauthenticated: () => {
           setSession(null);
@@ -111,27 +113,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  const logout = useCallback(async () => {
-    setIsRetryingLogout(true);
-    try {
-      await performFailClosedLogout({
-        onImmediateLocalSignOut: () => {
-          setSession(null);
-          setIsLoading(false);
-          setLogoutPending(true);
-        },
-        onRevocationConfirmed: () => {
-          setLogoutPending(false);
-          setLogoutWarning(null);
-        },
-        onRevocationUnconfirmed: (warning) => {
-          setLogoutPending(true);
-          setLogoutWarning(warning);
-        },
-      });
-    } finally {
-      setIsRetryingLogout(false);
-    }
+  const executeLogout = useCallback(
+    async (endpoint: "/api/v1/auth/logout" | "/api/v1/auth/logout-all") => {
+      setIsRetryingLogout(true);
+      try {
+        await performFailClosedLogout(
+          {
+            onImmediateLocalSignOut: () => {
+              setSession(null);
+              setIsLoading(false);
+              setLogoutPending(true);
+            },
+            onRevocationConfirmed: () => {
+              setLogoutPending(false);
+              setLogoutWarning(null);
+            },
+            onRevocationUnconfirmed: (warning) => {
+              setLogoutPending(true);
+              setLogoutWarning(warning);
+            },
+          },
+          {},
+          { endpoint }
+        );
+      } finally {
+        setIsRetryingLogout(false);
+      }
+    },
+    []
+  );
+
+  const logout = useCallback(() => executeLogout("/api/v1/auth/logout"), [executeLogout]);
+  const logoutAll = useCallback(() => executeLogout("/api/v1/auth/logout-all"), [executeLogout]);
+
+  const clearLocalSession = useCallback(() => {
+    completeLocalSignOutAfterRevocation();
+    setSession(null);
+    setIsLoading(false);
+    setLogoutPending(false);
+    setLogoutWarning(null);
+  }, []);
+
+  const updateReauthenticatedAt = useCallback((reauthenticatedAt: string) => {
+    setSession((prev) => (prev ? { ...prev, reauthenticatedAt } : prev));
   }, []);
 
   const isSupervisor = Boolean(session?.roles?.includes("Supervisor"));
@@ -139,6 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isRequester = Boolean(session?.roles?.includes("Requester"));
   const isAssetAdmin = Boolean(session?.roles?.includes("AssetAdmin"));
   const isServiceStaff = Boolean(session?.roles?.includes("ServiceStaff"));
+  const isAccountAdmin = Boolean(session?.roles?.includes("AccountAdmin"));
   const isAuthenticated = session !== null;
 
   return (
@@ -151,12 +176,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isRetryingLogout,
         login,
         logout,
+        logoutAll,
+        clearLocalSession,
+        updateReauthenticatedAt,
         retryLogout: logout,
         isSupervisor,
         isTechnician,
         isRequester,
         isAssetAdmin,
         isServiceStaff,
+        isAccountAdmin,
         isAuthenticated,
       }}
     >

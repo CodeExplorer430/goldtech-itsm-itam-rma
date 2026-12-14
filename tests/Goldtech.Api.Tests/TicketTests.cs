@@ -44,6 +44,7 @@ public sealed class PilotFixture : WebApplicationFactory<Program>, IAsyncLifetim
             ["Retention:Enabled"] = "false",
             // Shared fixture executes hundreds of tests under the same synthetic accounts; dedicated rate-limit suites construct isolated factories with production defaults.
             ["RateLimits:AnonymousPerMinute"] = "10000",
+            ["RateLimits:LoginPerMinute"] = "10000",
             ["RateLimits:AuthenticatedUserPerMinute"] = "10000",
             ["RateLimits:GlobalAuthenticatedPerMinute"] = "10000",
             ["RateLimits:AiPerUserPerMinute"] = "10000",

@@ -72,11 +72,46 @@ public sealed class RuntimePrivilegeTests
 
                 Assert.False(await Has("privilege_future_table", "SELECT, INSERT, UPDATE, DELETE"));
                 Assert.False(await Has("AspNetRoleClaims", "SELECT, INSERT, UPDATE, DELETE"));
-                Assert.False(await Has("AspNetUserRoles", "INSERT, UPDATE, DELETE"));
+                Assert.True(await Has("AspNetRoles", "SELECT"));
+                Assert.False(await Has("AspNetRoles", "INSERT, UPDATE, DELETE"));
+                Assert.True(await Has("AspNetUsers", "SELECT"));
+                Assert.True(await Has("AspNetUsers", "INSERT"));
+                Assert.True(await Has("AspNetUsers", "UPDATE"));
+                Assert.False(await Has("AspNetUsers", "DELETE"));
+                Assert.True(await Has("AspNetUserRoles", "SELECT"));
+                Assert.True(await Has("AspNetUserRoles", "INSERT"));
+                Assert.True(await Has("AspNetUserRoles", "DELETE"));
+                Assert.False(await Has("AspNetUserRoles", "UPDATE"));
+                Assert.True(await Has("AccountCredentials", "SELECT"));
+                Assert.True(await Has("AccountCredentials", "INSERT"));
+                Assert.True(await Has("AccountCredentials", "UPDATE"));
+                Assert.True(await Has("AccountCredentials", "DELETE"));
+                Assert.False(await Has("AccountCredentials", "TRUNCATE, REFERENCES, TRIGGER"));
+                Assert.True(await Has("Sessions", "SELECT"));
+                Assert.True(await Has("Sessions", "INSERT"));
+                Assert.True(await Has("Sessions", "UPDATE"));
+                Assert.True(await Has("Sessions", "DELETE"));
+                Assert.True(await Has("Commands", "SELECT"));
+                Assert.True(await Has("Commands", "INSERT"));
+                Assert.True(await Has("Commands", "DELETE"));
+                Assert.False(await Has("Commands", "UPDATE"));
+
+                // Defense-in-depth trigger: goldtech_runtime cannot grant AccountAdmin even directly in SQL.
+                var testUserId = Guid.NewGuid();
+                await Execute(owner, $"""
+                    INSERT INTO public."AspNetUsers" ("Id", "UserName", "NormalizedUserName", "EmailConfirmed", "PhoneNumberConfirmed", "TwoFactorEnabled", "LockoutEnabled", "AccessFailedCount", "Enabled", "AccessCategory", "PendingActivation", "IsProtected", "AccountVersion")
+                    VALUES ('{testUserId:D}', 'priv-guard-user', 'PRIV-GUARD-USER', false, false, false, true, 0, true, 'Employee', false, false, 1)
+                    """);
+                var adminGrantBlocked = await Assert.ThrowsAsync<PostgresException>(() => Execute(runtime, $"""
+                    INSERT INTO public."AspNetUserRoles" ("UserId", "RoleId")
+                    SELECT '{testUserId:D}'::uuid, "Id" FROM public."AspNetRoles" WHERE "NormalizedName" = 'ACCOUNTADMIN'
+                    """));
+                Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, adminGrantBlocked.SqlState);
                 await using (var command = new NpgsqlCommand("SELECT has_sequence_privilege('public.privilege_future_sequence', 'USAGE, SELECT, UPDATE')", runtime))
                     Assert.Equal(false, await command.ExecuteScalarAsync());
                 await Execute(runtime, """SELECT nextval('public."AssetServiceTags"'), nextval('public.product_service_number')""");
 
+                await Execute(runtime, """UPDATE public."Sessions" SET "ReauthenticatedAt" = now() WHERE false""");
                 await Execute(runtime, """DELETE FROM public."Sessions" WHERE false; DELETE FROM public."Commands" WHERE false""");
                 await Execute(runtime, """
                     WITH expired AS (SELECT "Id" FROM public."Sessions" WHERE "ExpiresAt" <= now() ORDER BY "ExpiresAt", "Id" LIMIT 10)

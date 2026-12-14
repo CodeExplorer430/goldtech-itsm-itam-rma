@@ -41,6 +41,36 @@ export interface CrossTabAuthEnvironment {
 export interface MeResponse {
   id: string;
   roles: string[];
+  username?: string;
+  displayName?: string | null;
+  department?: string | null;
+  supportedOrganization?: string | null;
+  site?: string | null;
+  accessCategory?: string;
+  accessExpiresAt?: string | null;
+  reauthenticatedAt?: string | null;
+}
+
+export function mapMeToUserSession(
+  me: MeResponse,
+  fallbackUsername?: string
+): UserSession {
+  const resolvedUsername = me.username?.trim() || fallbackUsername;
+  const session: UserSession = {
+    id: me.id,
+    roles: me.roles,
+    username: resolvedUsername,
+  };
+  if (me.displayName !== undefined) session.displayName = me.displayName;
+  if (me.department !== undefined) session.department = me.department;
+  if (me.supportedOrganization !== undefined) {
+    session.supportedOrganization = me.supportedOrganization;
+  }
+  if (me.site !== undefined) session.site = me.site;
+  if (me.accessCategory !== undefined) session.accessCategory = me.accessCategory;
+  if (me.accessExpiresAt !== undefined) session.accessExpiresAt = me.accessExpiresAt;
+  if (me.reauthenticatedAt !== undefined) session.reauthenticatedAt = me.reauthenticatedAt;
+  return session;
 }
 
 export interface LogoutExecutionResult {
@@ -279,11 +309,7 @@ export async function performExplicitLogin(
     return { superseded: true };
   }
 
-  callbacks.onAuthenticated({
-    id: meRes.data.id,
-    roles: meRes.data.roles,
-    username,
-  });
+  callbacks.onAuthenticated(mapMeToUserSession(meRes.data, username));
 
   return { superseded: false };
 }
@@ -295,7 +321,7 @@ export async function performFailClosedLogout(
     onRevocationUnconfirmed: (warning: string) => void;
   },
   env: CrossTabAuthEnvironment = {},
-  options: { timeoutMs?: number } = {}
+  options: { timeoutMs?: number; endpoint?: "/api/v1/auth/logout" | "/api/v1/auth/logout-all" } = {}
 ): Promise<LogoutExecutionResult> {
   const storage = env.storage !== undefined ? env.storage : getDefaultStorage();
 
@@ -310,7 +336,7 @@ export async function performFailClosedLogout(
   callbacks.onImmediateLocalSignOut();
 
   try {
-    await apiClient("/api/v1/auth/logout", {
+    await apiClient(options.endpoint ?? "/api/v1/auth/logout", {
       method: "POST",
       timeoutMs: options.timeoutMs ?? LOGOUT_REQUEST_TIMEOUT_MS,
       skipUnauthorizedCallback: true,
@@ -350,4 +376,15 @@ export async function performFailClosedLogout(
       warning: LOGOUT_UNCONFIRMED_WARNING,
     };
   }
+}
+
+export function completeLocalSignOutAfterRevocation(
+  env: CrossTabAuthEnvironment = {}
+): void {
+  const storage = env.storage !== undefined ? env.storage : getDefaultStorage();
+  advanceAuthSessionEpoch({ abortInFlight: true });
+  clearLogoutPending(storage);
+  broadcastAuthEvent("logout", env);
+  broadcastAuthEvent("logout_confirmed", env);
+  clearCachedCsrf();
 }

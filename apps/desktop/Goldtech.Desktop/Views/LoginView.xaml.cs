@@ -1,8 +1,10 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Goldtech.Desktop.Core.Api;
 using Goldtech.Desktop.Core.ViewModels;
 
 namespace Goldtech.Desktop.Views;
@@ -62,6 +64,29 @@ public partial class LoginView : UserControl
     }
 
     private void OnAboutClick(object sender, RoutedEventArgs e) => (Window.GetWindow(this) as MainWindow)?.ShowAbout();
+
+    private void OnForgotPasswordWebClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ShellViewModel shell
+            || !shell.CanOpenForgotPassword
+            || PortalLinks.TryValidatePortalUri(shell.ForgotPasswordUri, PortalLinks.ForgotPasswordPath) is not { } safeUri)
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = safeUri.AbsoluteUri, UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            MessageBox.Show(
+                "Could not open the browser for password recovery. Open the Web Portal directly instead.",
+                "Goldtech Technical Service Workbench",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
 
     // PasswordBox.Password is not bindable: the value goes straight to the command and the box is cleared at once.
     private async void OnSignInClick(object sender, RoutedEventArgs e)

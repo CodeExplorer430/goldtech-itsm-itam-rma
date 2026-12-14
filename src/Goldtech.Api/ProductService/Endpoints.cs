@@ -108,7 +108,8 @@ public static class Endpoints
                     {
                         if (!c.User.IsInRole("Supervisor")) throw new Rejected(403, "supervisor_required");
                         if (record.Status is not ("Received" or "Assigned" or "Assessing")) throw new Rejected(409, "invalid_transition");
-                        if (input.TechnicianId is null || !await db.Users.AnyAsync(u => u.Id == input.TechnicianId && u.Enabled && db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician")), c.RequestAborted)) throw new Rejected(400, "invalid_technician");
+                        var now = DateTimeOffset.UtcNow;
+                        if (input.TechnicianId is null || !await db.Users.AnyAsync(u => u.Id == input.TechnicianId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now) && db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician")), c.RequestAborted)) throw new Rejected(400, "invalid_technician");
                         var previousTechnicianId = record.TechnicianId;
                         var previousStatus = record.Status;
                         if (record.Status == "Assessing") record.AssessmentReconfirmationRequired = true;

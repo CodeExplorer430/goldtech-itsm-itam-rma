@@ -18,11 +18,13 @@ public sealed partial class ShellViewModel : ObservableObject
     private Guid? _lastUserId;
     private string _signOutWarning = string.Empty;
 
-    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null, ServerActivity? activity = null, Uri? manualIntakeUri = null)
+    public ShellViewModel(WorkQueueViewModel queue, TicketDetailViewModel detail, LoginViewModel login, SessionState session, IAuthApi auth, string dataSourceNotice, string serverLabel, IReadOnlyList<WorkbenchModule>? modules = null, ServerActivity? activity = null, Uri? manualIntakeUri = null, Uri? forgotPasswordUri = null, Uri? accountSecurityUri = null)
     {
         Activity = activity ?? new ServerActivity();
         Modules = modules ?? [];
         ManualIntakeUri = PortalLinks.TryValidateManualIntakeUri(manualIntakeUri);
+        ForgotPasswordUri = PortalLinks.TryValidatePortalUri(forgotPasswordUri, PortalLinks.ForgotPasswordPath);
+        AccountSecurityUri = PortalLinks.TryValidatePortalUri(accountSecurityUri, PortalLinks.AccountSecurityPath);
         Queue = queue;
         Detail = detail;
         Login = login;
@@ -110,6 +112,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 OpenWorkspaceCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(ShowLogin));
                 OnPropertyChanged(nameof(CanOpenManualIntake));
+                OnPropertyChanged(nameof(CanOpenAccountSecurity));
                 OnPropertyChanged(nameof(LoginNotice));
                 OnPropertyChanged(nameof(UserLabel));
             }
@@ -140,6 +143,16 @@ public sealed partial class ShellViewModel : ObservableObject
     public Uri? ManualIntakeUri { get; }
 
     public bool CanOpenManualIntake => !ShowLogin && ManualIntakeUri is not null;
+
+    /// <summary>Validated Web Portal password-recovery guidance URL (ACC-13), available while signed out.</summary>
+    public Uri? ForgotPasswordUri { get; }
+
+    public bool CanOpenForgotPassword => ForgotPasswordUri is not null;
+
+    /// <summary>Validated Web Portal self-service account security URL (ACC-13), available while signed in.</summary>
+    public Uri? AccountSecurityUri { get; }
+
+    public bool CanOpenAccountSecurity => !ShowLogin && AccountSecurityUri is not null;
 
     /// <summary>Requests in flight, for the progress bar and the slow-server notice.</summary>
     public ServerActivity Activity { get; }

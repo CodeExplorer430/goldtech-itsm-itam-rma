@@ -8,6 +8,8 @@ import {
   BarChart3,
   FilePlus,
   QrCode,
+  UserCog,
+  Users,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -44,7 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   collapsed = false,
   onToggleCollapse,
 }) => {
-  const { isSupervisor, isTechnician } = useAuth();
+  const { isSupervisor, isTechnician, isAccountAdmin } = useAuth();
   const canAssistedIntake = isSupervisor || isTechnician;
   const drawerRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -156,6 +158,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       heading: "Summary",
       items: [{ to: "/reports", label: "Reports & Analytics", icon: BarChart3 }],
+    },
+    {
+      heading: "Account",
+      items: [
+        { to: "/account", label: "My Account", icon: UserCog },
+        ...(isAccountAdmin
+          ? [{ to: "/accounts", label: "Account Administration", icon: Users }]
+          : []),
+      ],
     },
   ];
 

@@ -93,6 +93,10 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <TextBlock Text="{Binding UserLabel}" Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <Button Content="My Account (Web)" Click="OnMyAccountWebClick" Margin="0,0,8,0"
+                  IsEnabled="{Binding CanOpenAccountSecurity}"
+                  ToolTip="Open Web Portal account security and password settings in your default browser"
+                  AutomationProperties.Name="My Account (Web)" />
           <Button Content="Sign out" Click="OnSignOutClick" AutomationProperties.Name="Sign out" />
         </StackPanel>
         <StackPanel Orientation="Horizontal">

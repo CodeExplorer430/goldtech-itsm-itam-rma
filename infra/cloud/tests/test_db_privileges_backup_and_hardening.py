@@ -142,9 +142,15 @@ class RealPostgres18PrivilegeAndCanaryTests(unittest.TestCase):
 
             # Negative tests: inject each privilege drift and prove verify_roles_and_acls REJECTS it!
             drifts = [
-                ('AspNetUserRoles_insert_delete',
-                 f'GRANT INSERT, DELETE ON public."AspNetUserRoles" TO {runtime_role};',
-                 f'REVOKE INSERT, DELETE ON public."AspNetUserRoles" FROM {runtime_role};'),
+                ('AspNetRoles_insert_delete',
+                 f'GRANT INSERT, DELETE ON public."AspNetRoles" TO {runtime_role};',
+                 f'REVOKE INSERT, DELETE ON public."AspNetRoles" FROM {runtime_role};'),
+                ('AspNetUserRoles_update',
+                 f'GRANT UPDATE ON public."AspNetUserRoles" TO {runtime_role};',
+                 f'REVOKE UPDATE ON public."AspNetUserRoles" FROM {runtime_role};'),
+                ('AspNetUsers_delete',
+                 f'GRANT DELETE ON public."AspNetUsers" TO {runtime_role};',
+                 f'REVOKE DELETE ON public."AspNetUsers" FROM {runtime_role};'),
                 ('Events_trigger',
                  f'GRANT TRIGGER ON public."Events" TO {runtime_role};',
                  f'REVOKE TRIGGER ON public."Events" FROM {runtime_role};'),
@@ -426,7 +432,7 @@ exit 7
     def test_populated_restore_and_rehearsal_import_without_circular_import(self):
         for expr in (
             'import infra.cloud.populated_restore as r, infra.cloud.populated_rehearsal as h; '
-            'assert len(r.RUNTIME_PRIVILEGE_MATRIX) == 21; '
+            'assert len(r.RUNTIME_PRIVILEGE_MATRIX) == 22; '
             'assert callable(h.run_neon_branch_rehearsal)',
             'import infra.cloud.registry_release as reg; '
             'assert callable(reg.verify_image) and reg.REGISTRY.startswith("ghcr.io/")',

@@ -21,6 +21,7 @@ CREATE TABLE public."__EFMigrationsHistory" ("MigrationId" varchar(150) PRIMARY 
 CREATE TABLE public."AspNetRoles" ("Id" uuid PRIMARY KEY, "Name" varchar(256));
 CREATE TABLE public."AspNetUsers" ("Id" uuid PRIMARY KEY, "UserName" varchar(256) NOT NULL, "Enabled" boolean NOT NULL DEFAULT true);
 CREATE TABLE public."AspNetUserRoles" ("UserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "RoleId" uuid NOT NULL REFERENCES public."AspNetRoles"("Id"), PRIMARY KEY ("UserId", "RoleId"));
+CREATE TABLE public."AccountCredentials" ("Id" uuid PRIMARY KEY, "TargetUserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "IssuedByUserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "Purpose" varchar(32) NOT NULL, "SecretHash" varchar(64) NOT NULL UNIQUE, "TargetSecurityStamp" varchar(128) NOT NULL, "IssuedAt" timestamptz NOT NULL, "ExpiresAt" timestamptz NOT NULL, "ConsumedAt" timestamptz, "RevokedAt" timestamptz, "FailedAttempts" int NOT NULL DEFAULT 0);
 CREATE TABLE public."Sessions" ("Id" uuid PRIMARY KEY, "UserId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "TokenHash" text NOT NULL UNIQUE);
 CREATE TABLE public."Commands" ("Id" bigint PRIMARY KEY, "ActorId" uuid NOT NULL, "Operation" text NOT NULL, "Key" text NOT NULL, "ExpiresAt" timestamptz NOT NULL DEFAULT (NOW() + interval '1 day'));
 CREATE TABLE public."Tickets" ("Id" uuid PRIMARY KEY, "RequesterId" uuid NOT NULL REFERENCES public."AspNetUsers"("Id"), "Title" varchar(200) NOT NULL, "Status" text NOT NULL, "Version" bigint NOT NULL DEFAULT 1, "WorkCycle" int NOT NULL DEFAULT 1);
@@ -84,9 +85,11 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM goldtech_run
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM goldtech_runtime;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM goldtech_runtime;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM goldtech_runtime;
-GRANT SELECT ON public."__EFMigrationsHistory", public."AspNetRoles", public."AspNetUserRoles" TO goldtech_runtime;
-GRANT SELECT, UPDATE ON public."AspNetUsers" TO goldtech_runtime;
-GRANT SELECT, INSERT, DELETE ON public."Sessions", public."Commands" TO goldtech_runtime;
+GRANT SELECT ON public."__EFMigrationsHistory", public."AspNetRoles" TO goldtech_runtime;
+GRANT SELECT, INSERT, UPDATE ON public."AspNetUsers" TO goldtech_runtime;
+GRANT SELECT, INSERT, DELETE ON public."AspNetUserRoles" TO goldtech_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."AccountCredentials", public."Sessions" TO goldtech_runtime;
+GRANT SELECT, INSERT, DELETE ON public."Commands" TO goldtech_runtime;
 GRANT SELECT, INSERT, UPDATE ON public."Tickets", public."InternalAssets", public."ComponentInstallations",
     public."ProductServiceCases", public."RmaRecords" TO goldtech_runtime;
 GRANT SELECT, INSERT ON public."Events", public."SecurityEvents", public."Diagnoses", public."DraftOrigins",
