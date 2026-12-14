@@ -5,6 +5,7 @@ import re
 
 from infra.cloud.durable_evidence import canonical
 
+ACCOUNT_ADMIN_MIGRATION = '20261214000000_AccountAdministrationAndRecovery'
 REQUIRED_TABLES = (
     '__EFMigrationsHistory', 'AspNetUsers', 'AspNetRoles', 'AspNetUserRoles',
     'AccountCredentials',
@@ -13,6 +14,7 @@ REQUIRED_TABLES = (
     'ComponentInstallations', 'AssetHistory', 'AssetInspections', 'ComponentChanges',
     'CustomerProducts', 'ProductServiceCases', 'RmaRecords', 'ProductServiceEvents',
 )
+PRE_ACCOUNT_ADMIN_TABLES = tuple(t for t in REQUIRED_TABLES if t != 'AccountCredentials')
 REQUIRED_SEQUENCES = ('AssetServiceTags', 'product_service_number')
 CANARY_WRITABLE_TABLES = frozenset({'Tickets', 'Events', 'Diagnoses', 'Commands'})
 # Authoritative privilege matrix from docs/security/staging-runtime-grants.md & StagingRuntimeGrants.cs
@@ -40,6 +42,17 @@ RUNTIME_PRIVILEGE_MATRIX = (
     ('ProductServiceEvents', True, True, False, False),
     ('AssetComponents', True, True, False, False),
     ('CustomerProducts', True, True, False, False),
+)
+_PRE_ACCOUNT_ADMIN_OVERRIDES = {
+    'AspNetUserRoles': (True, False, False, False),
+    'AspNetUsers': (True, False, True, False),
+    'Sessions': (True, True, False, True),
+}
+PRE_ACCOUNT_ADMIN_PRIVILEGE_MATRIX = tuple(
+    (name, *_PRE_ACCOUNT_ADMIN_OVERRIDES[name]) if name in _PRE_ACCOUNT_ADMIN_OVERRIDES
+    else (name, sel, ins, upd, del_)
+    for name, sel, ins, upd, del_ in RUNTIME_PRIVILEGE_MATRIX
+    if name != 'AccountCredentials'
 )
 _UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 _MARKER_RE = re.compile(r'^goldtech-neon-synthetic-v1/[a-z0-9-]+/br-[a-z0-9-]+/goldtech_synthetic$')
@@ -221,8 +234,13 @@ def capture_snapshot(exec_sql, *, projected_columns=None, canary_ticket_ids=None
             WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
         ) x;
     """))
+    migrations = json.loads(exec_sql("""
+        SELECT coalesce(json_agg("MigrationId" ORDER BY "MigrationId"), '[]'::json)::text
+        FROM public."__EFMigrationsHistory";
+    """))
+    required_tables = REQUIRED_TABLES if ACCOUNT_ADMIN_MIGRATION in migrations else PRE_ACCOUNT_ADMIN_TABLES
     names = {item['name'] for item in table_meta}
-    missing = sorted(set(REQUIRED_TABLES) - names)
+    missing = sorted(set(required_tables) - names)
     if missing:
         raise ValueError('Missing required application tables: ' + ', '.join(missing))
     tables = {}
@@ -272,10 +290,6 @@ def capture_snapshot(exec_sql, *, projected_columns=None, canary_ticket_ids=None
             WHERE n.nspname = 'public'
         ) x;
     """))
-    migrations = json.loads(exec_sql("""
-        SELECT coalesce(json_agg("MigrationId" ORDER BY "MigrationId"), '[]'::json)::text
-        FROM public."__EFMigrationsHistory";
-    """))
     snapshot = {
         'tables': tables,
         'sequences': sequences,
@@ -320,10 +334,33 @@ def verify_preservation(before, exec_sql, expected_before, expected_after, *,
         raise ValueError('Post-migration history does not match expected applied migrations')
     if after.get('seed_target_marker') != before.get('seed_target_marker'):
         raise ValueError('seed_target marker changed during migration')
+    account_admin_applied = (
+        ACCOUNT_ADMIN_MIGRATION in expected_after
+        and ACCOUNT_ADMIN_MIGRATION not in expected_before
+    )
+    if account_admin_applied and 'AccountCredentials' not in after['tables']:
+        raise ValueError('Post-migration table missing: AccountCredentials')
     for name, prior in before['tables'].items():
         if name == '__EFMigrationsHistory':
             continue
         current = after['tables'].get(name)
+        if account_admin_applied and name == 'AspNetRoles':
+            if not current or current['row_count'] != prior['row_count'] + 1:
+                raise ValueError('Post-migration data preservation check failed on AspNetRoles')
+            select_cols = ', '.join(quote_ident(col) for col in prior['columns'])
+            existing_roles = _table_hash(
+                exec_sql,
+                f'(SELECT {select_cols} FROM public."AspNetRoles" WHERE "NormalizedName" IS DISTINCT FROM \'ACCOUNTADMIN\')',
+            )
+            added_admin_roles = int(exec_sql(
+                'SELECT count(*) FROM public."AspNetRoles" '
+                "WHERE \"Name\" = 'AccountAdmin' AND \"NormalizedName\" = 'ACCOUNTADMIN';"
+            ))
+            if (existing_roles['row_count'] != prior['row_count']
+                    or existing_roles['sha256'] != prior['sha256']
+                    or added_admin_roles != 1):
+                raise ValueError('Post-migration data preservation check failed on AspNetRoles')
+            continue
         if not current or current['row_count'] != prior['row_count'] or current['sha256'] != prior['sha256']:
             raise ValueError(f'Post-migration data preservation check failed on {name}')
     for seq, prior in before['sequences'].items():

@@ -272,6 +272,96 @@ class PopulatedRestoreTests(unittest.TestCase):
         self.assertTrue(hash_queries)
         self.assertTrue(all("convert_to(" in q and "::text::bytea" not in q for q in hash_queries))
 
+    def test_pre_account_admin_21_table_snapshot_and_9_to_10_preservation(self):
+        pre_migs = ['20261101120408_InitialPilot', '20261213000000_RmaHandoverAndRetentionIndexes']
+        post_migs = pre_migs + [restore.ACCOUNT_ADMIN_MIGRATION]
+
+        def make_runner(*, include_acct_creds, migrations, roles_count,
+                        existing_roles_count=5, existing_roles_hash='1' * 64, added_admin_roles=1):
+            tables = [t for t in restore.REQUIRED_TABLES if include_acct_creds or t != 'AccountCredentials']
+            table_meta = [
+                {'name': t, 'owner': restore.OWNER,
+                 'columns': ['Id', 'Name', 'NormalizedName', 'ConcurrencyStamp'] if t == 'AspNetRoles' else ['Id', 'Name']}
+                for t in tables
+            ]
+            constraints = [{'name': 'PK_Tickets', 'table_name': 'Tickets', 'kind': 'p', 'definition': 'PRIMARY KEY ("Id")'}]
+
+            def runner(q):
+                if 'database_owner_ok' in q:
+                    return json.dumps({k: True for k in restore.REQUIRED_ACL_CHECKS})
+                if 'pg_attribute' in q:
+                    return json.dumps(table_meta)
+                if "WHERE \"Name\" = 'AccountAdmin'" in q:
+                    return str(added_admin_roles)
+                if 'row_count' in q and '"AspNetRoles"' in q:
+                    if "WHERE \"NormalizedName\" IS DISTINCT FROM 'ACCOUNTADMIN'" in q:
+                        return json.dumps({'row_count': existing_roles_count, 'sha256': existing_roles_hash})
+                    return json.dumps({'row_count': roles_count, 'sha256': '2' * 64 if roles_count != 5 else '1' * 64})
+                if 'row_count' in q:
+                    return json.dumps({'row_count': 0 if '"AccountCredentials"' in q else 5, 'sha256': '1' * 64})
+                if "c.relkind = 'S'" in q:
+                    return json.dumps(list(restore.REQUIRED_SEQUENCES))
+                if 'last_value' in q:
+                    return json.dumps({'last_value': 10, 'is_called': True})
+                if 'pg_constraint' in q:
+                    return json.dumps(constraints)
+                if '__EFMigrationsHistory' in q and 'MigrationId' in q:
+                    return json.dumps(migrations)
+                if 'goldtech_operations.seed_target' in q and 'CASE' in q:
+                    return 'goldtech-neon-synthetic-v1/p/br-1/goldtech_synthetic'
+                return json.dumps([{'name': 'Tickets', 'owner': restore.OWNER}])
+
+            return runner
+
+        # Pre-migration 9-migration DB (21 tables, AccountCredentials absent) succeeds
+        before = restore.capture_snapshot(make_runner(include_acct_creds=False, migrations=pre_migs, roles_count=5))
+        self.assertNotIn('AccountCredentials', before['tables'])
+        self.assertEqual(21, len(before['tables']))
+
+        # 9 -> 10 upgrade with AccountCredentials created and strictly +1 AccountAdmin role passes
+        after_ok = make_runner(include_acct_creds=True, migrations=post_migs, roles_count=6)
+        preserved = restore.verify_preservation(before, after_ok, pre_migs, post_migs)
+        self.assertTrue(preserved['preserved'])
+        self.assertIn('AccountCredentials', preserved['snapshot']['tables'])
+
+        # Post-10 fails closed if AccountCredentials is missing
+        with self.assertRaises(ValueError):
+            restore.verify_preservation(
+                before, make_runner(include_acct_creds=False, migrations=post_migs, roles_count=6), pre_migs, post_migs,
+            )
+        # Post-10 fails closed if a pre-existing role hash changed
+        with self.assertRaises(ValueError):
+            restore.verify_preservation(
+                before,
+                make_runner(include_acct_creds=True, migrations=post_migs, roles_count=6, existing_roles_hash='9' * 64),
+                pre_migs, post_migs,
+            )
+        # Post-10 fails closed if added role is not AccountAdmin or extra role inserted
+        for bad_kw in ({'roles_count': 7}, {'added_admin_roles': 0}):
+            with self.subTest(bad_kw=bad_kw), self.assertRaises(ValueError):
+                restore.verify_preservation(
+                    before,
+                    make_runner(include_acct_creds=True, migrations=post_migs, roles_count=bad_kw.get('roles_count', 6),
+                                added_admin_roles=bad_kw.get('added_admin_roles', 1)),
+                    pre_migs, post_migs,
+                )
+
+        # verify_roles_and_acls query locks both 21-table pre-migration and 22-table post-migration matrices
+        self.assertEqual(21, len(restore.PRE_ACCOUNT_ADMIN_PRIVILEGE_MATRIX))
+        self.assertNotIn('AccountCredentials', [row[0] for row in restore.PRE_ACCOUNT_ADMIN_PRIVILEGE_MATRIX])
+        acl_queries = []
+        base_acl_runner = make_runner(include_acct_creds=False, migrations=pre_migs, roles_count=5)
+        restore.verify_roles_and_acls(lambda q: (acl_queries.append(q), base_acl_runner(q))[1])
+        self.assertIn('WITH schema_mode AS', acl_queries[0])
+        self.assertIn(restore.ACCOUNT_ADMIN_MIGRATION, acl_queries[0])
+        self.assertIn("('AspNetUserRoles', true, false, false, false)", acl_queries[0])
+        self.assertIn("('AspNetUsers', true, false, true, false)", acl_queries[0])
+        self.assertIn("('Sessions', true, true, false, true)", acl_queries[0])
+        self.assertIn("('AspNetUserRoles', true, true, false, true)", acl_queries[0])
+        self.assertIn("('AspNetUsers', true, true, true, false)", acl_queries[0])
+        self.assertIn("('Sessions', true, true, true, true)", acl_queries[0])
+        self.assertIn("('AccountCredentials', true, true, true, true)", acl_queries[0])
+
 
 if __name__ == '__main__':
     unittest.main()

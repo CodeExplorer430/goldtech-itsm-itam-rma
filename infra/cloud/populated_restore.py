@@ -8,6 +8,8 @@ from infra.cloud import populated_backup as backup
 from infra.cloud import populated_snapshot as snapshot_mod
 from infra.cloud.populated_invalidation import invalidate_restored_credentials_and_sessions
 from infra.cloud.populated_snapshot import (
+    ACCOUNT_ADMIN_MIGRATION,
+    PRE_ACCOUNT_ADMIN_PRIVILEGE_MATRIX,
     REQUIRED_SEQUENCES,
     REQUIRED_TABLES,
     RUNTIME_PRIVILEGE_MATRIX,
@@ -191,10 +193,33 @@ def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True)
         f"('{name}', {str(sel).lower()}, {str(ins).lower()}, {str(upd).lower()}, {str(del_).lower()})"
         for name, sel, ins, upd, del_ in RUNTIME_PRIVILEGE_MATRIX
     )
+    pre_matrix_values = ','.join(
+        f"('{name}', {str(sel).lower()}, {str(ins).lower()}, {str(upd).lower()}, {str(del_).lower()})"
+        for name, sel, ins, upd, del_ in PRE_ACCOUNT_ADMIN_PRIVILEGE_MATRIX
+    )
     seq_values = ','.join(f"'{seq}'" for seq in REQUIRED_SEQUENCES)
     login_check = 'AND r.rolcanlogin' if require_login else ''
     connect_check = f"AND has_database_privilege('{RUNTIME}', '{DATABASE}', 'CONNECT')" if require_connect else ''
+    # to_regclass accommodates the local PG 18 rehearsal fixture (22 tables with 6 baseline migrations);
+    # validate_history + expected_migrations + compare_snapshots separately bind the exact table set.
     query = f"""
+        WITH schema_mode AS (
+            SELECT (
+                EXISTS (
+                    SELECT 1 FROM public."__EFMigrationsHistory"
+                    WHERE "MigrationId" = '{ACCOUNT_ADMIN_MIGRATION}'
+                ) OR to_regclass('public."AccountCredentials"') IS NOT NULL
+            ) AS has_account_admin
+        ),
+        matrix(name, sel, ins, upd, del) AS (
+            SELECT m.name, m.sel, m.ins, m.upd, m.del
+            FROM (VALUES {matrix_values}) AS m(name, sel, ins, upd, del)
+            CROSS JOIN schema_mode WHERE schema_mode.has_account_admin
+            UNION ALL
+            SELECT m.name, m.sel, m.ins, m.upd, m.del
+            FROM (VALUES {pre_matrix_values}) AS m(name, sel, ins, upd, del)
+            CROSS JOIN schema_mode WHERE NOT schema_mode.has_account_admin
+        )
         SELECT json_build_object(
             'database_owner_ok', (
                 SELECT pg_get_userbyid(datdba) = '{OWNER}' FROM pg_database WHERE datname = '{DATABASE}'
@@ -244,7 +269,7 @@ def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True)
             ),
             'table_privilege_matrix_ok', (
                 NOT EXISTS (
-                    SELECT 1 FROM (VALUES {matrix_values}) AS m(name, sel, ins, upd, del)
+                    SELECT 1 FROM matrix m
                     WHERE to_regclass(format('public.%I', m.name)) IS NULL
                        OR has_table_privilege('{RUNTIME}', format('public.%I', m.name), 'SELECT') IS DISTINCT FROM m.sel
                        OR has_table_privilege('{RUNTIME}', format('public.%I', m.name), 'INSERT') IS DISTINCT FROM m.ins
@@ -256,7 +281,7 @@ def verify_roles_and_acls(exec_sql, *, require_login=True, require_connect=True)
                     SELECT 1 FROM pg_class c
                     JOIN pg_namespace n ON n.oid = c.relnamespace
                     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
-                      AND c.relname NOT IN (SELECT name FROM (VALUES {matrix_values}) AS m(name, sel, ins, upd, del))
+                      AND c.relname NOT IN (SELECT name FROM matrix)
                       AND CASE WHEN c.relkind IN ('r', 'p')
                                THEN has_table_privilege('{RUNTIME}', c.oid,
                                                         'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
