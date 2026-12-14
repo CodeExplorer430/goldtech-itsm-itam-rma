@@ -70,11 +70,31 @@ def _assert_barrier_503(headers, problem, label):
         raise ValueError(f'Expected 503 maintenance_barrier on {label}')
 
 
-def build_http_canary_probe(credentials, *, smoke_factory=Smoke, require_strict_csp=False):
+def _resolve_canary_user_id(exec_sql, account):
+    if not isinstance(account, str) or not re.fullmatch(r'[A-Za-z0-9._@+-]{3,128}', account):
+        raise ValueError('Invalid canary account identifier')
+    escaped = account.replace("'", "''")
+    uid = exec_sql(
+        'SELECT "Id"::text FROM public."AspNetUsers" '
+        f"WHERE \"NormalizedUserName\" = upper('{escaped}') AND \"Enabled\" = true LIMIT 1;"
+    ).strip()
+    if not _UUID_RE.fullmatch(uid.casefold()):
+        raise ValueError('Designated canary account is missing or disabled in AspNetUsers')
+    return uid
+
+
+def build_http_canary_probe(credentials, *, smoke_factory=Smoke, require_strict_csp=False,
+                            expected_user_id=None, exec_sql=None):
     """Build a fail-closed authenticated HTTP canary probe exercising reads, writes, and 503 denials."""
 
     def probe(origin, contract):
         creds = validate_canary_credentials(credentials, contract)
+        target_uid = expected_user_id
+        if target_uid is not None:
+            if not isinstance(target_uid, str) or not _UUID_RE.fullmatch(target_uid.casefold()):
+                raise ValueError('expected_user_id must be a valid UUID')
+        elif exec_sql is not None:
+            target_uid = _resolve_canary_user_id(exec_sql, creds['account'])
         smoke = smoke_factory(origin)
         # 1. Live security headers and unauthenticated maintenance barrier responses
         headers, _ = smoke.call('/', {200})
@@ -94,7 +114,10 @@ def build_http_canary_probe(credentials, *, smoke_factory=Smoke, require_strict_
                 str(me.get(k, '')).casefold()
                 for k in ('username', 'userName', 'email', 'Email') if me.get(k)
             }
-            if creds['account'].casefold() not in identities:
+            me_id = str(me.get('id', '')).casefold() if me.get('id') else ''
+            matched_name = creds['account'].casefold() in identities
+            matched_uid = bool(target_uid and me_id and me_id == target_uid.casefold())
+            if (identities and not matched_name) or (target_uid and me_id and not matched_uid) or not (matched_name or matched_uid):
                 raise ValueError('Authenticated canary session does not match designated canary account')
 
             # Optional cookie + CSRF enforcement verification

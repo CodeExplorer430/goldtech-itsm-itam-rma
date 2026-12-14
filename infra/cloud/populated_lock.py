@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import io
 import selectors
 import subprocess
+import threading
 
 KEEPALIVE_CONNINFO = 'keepalives=1 keepalives_idle=30 keepalives_interval=10 keepalives_count=3'
 
@@ -33,7 +34,7 @@ class AdvisoryLockGuard:
     """
 
     def __init__(self, session, lock_id, *, backend_pid=None, session_app_name=None,
-                 exec_sql=None, heartbeat_timeout=10):
+                 exec_sql=None, heartbeat_timeout=10, heartbeat_interval=None):
         self._session = session
         self.lock_id = lock_id
         self.backend_pid = backend_pid
@@ -43,12 +44,35 @@ class AdvisoryLockGuard:
         self._classid, self._objid = advisory_lock_oid_pair(lock_id)
         self._closed = False
         self._lost = False
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._heartbeat_thread = None
+        if heartbeat_interval is not None and heartbeat_interval > 0:
+            self._heartbeat_thread = threading.Thread(
+                target=self._heartbeat_loop, args=(heartbeat_interval,), daemon=True,
+            )
+            self._heartbeat_thread.start()
+
+    def _heartbeat_loop(self, interval):
+        while not self._stop_event.wait(interval):
+            try:
+                self.assert_held()
+            except Exception:
+                return
 
     def mark_closed(self):
-        self._closed = True
+        self._stop_event.set()
+        if self._heartbeat_thread is not None and self._heartbeat_thread.is_alive():
+            self._heartbeat_thread.join(timeout=5)
+        with self._lock:
+            self._closed = True
 
     def assert_held(self, *, exec_sql=None):
         """Verify lock process liveness, TCP responsiveness (SELECT 1), and pg_locks ownership."""
+        with self._lock:
+            return self._assert_held_locked(exec_sql=exec_sql)
+
+    def _assert_held_locked(self, *, exec_sql=None):
         if self._closed or self._lost:
             raise ValueError('Database advisory lock is closed or lost; aborting fail-closed')
         if self._session.poll() is not None:
@@ -80,17 +104,21 @@ class AdvisoryLockGuard:
             if type(self.backend_pid) is not int or self.backend_pid < 1:
                 self._lost = True
                 raise ValueError('Invalid advisory lock backend PID')
-            owner_check = checker(
-                'SELECT EXISTS ('
-                'SELECT 1 FROM pg_locks '
-                "WHERE locktype = 'advisory' "
-                f'AND pid = {self.backend_pid} '
-                'AND granted '
-                'AND objsubid = 1 '
-                f'AND classid = {self._classid}::oid '
-                f'AND objid = {self._objid}::oid'
-                ');'
-            )
+            try:
+                owner_check = checker(
+                    'SELECT EXISTS ('
+                    'SELECT 1 FROM pg_locks '
+                    "WHERE locktype = 'advisory' "
+                    f'AND pid = {self.backend_pid} '
+                    'AND granted '
+                    'AND objsubid = 1 '
+                    f'AND classid = {self._classid}::oid '
+                    f'AND objid = {self._objid}::oid'
+                    ');'
+                )
+            except Exception:
+                self._lost = True
+                raise ValueError('Database advisory lock pg_locks verification failed; aborting fail-closed') from None
             if str(owner_check).strip() not in ('t', 'true'):
                 self._lost = True
                 raise ValueError('Database advisory lock missing from pg_locks; aborting fail-closed')
@@ -99,7 +127,7 @@ class AdvisoryLockGuard:
 
 @contextmanager
 def open_advisory_lock(psql_bin, env, lock_id, *, session_app_name=None, exec_sql=None,
-                       acquire_timeout=30, heartbeat_timeout=10,
+                       acquire_timeout=30, heartbeat_timeout=10, heartbeat_interval=None,
                        unavailable_message='Database advisory lock is unavailable'):
     """Acquire a PostgreSQL session advisory lock with TCP keepalives and yield an AdvisoryLockGuard."""
     advisory_lock_oid_pair(lock_id)
@@ -135,6 +163,7 @@ def open_advisory_lock(psql_bin, env, lock_id, *, session_app_name=None, exec_sq
                 session, lock_id, backend_pid=backend_pid,
                 session_app_name=session_app_name, exec_sql=exec_sql,
                 heartbeat_timeout=heartbeat_timeout,
+                heartbeat_interval=heartbeat_interval,
             )
             yield guard
         finally:

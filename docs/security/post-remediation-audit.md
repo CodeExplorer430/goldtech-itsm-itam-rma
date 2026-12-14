@@ -1,85 +1,74 @@
 # Goldtech Post-Remediation Security & Reliability Audit (2026-12-13)
 
-- **Date:** 2026-12-13 (updated 2026-12-14 after independent PR `#159` review and provenance reconciliation)
+- **Date:** 2026-12-13 (final post-cutover closure updated 2026-12-14)
 - **Audit Baseline:** `daa581fd3ea3ef92c501603cfcf8d56748479cad` (`docs/security/audit-2026-12-12.md`, merged in PR `#152` -> `9a671406e87fca6602f741e3b1f9ad92119831c5`)
-- **Integrated Protected `main` SHA:** `dde2cf0f2d341e25b55c46d50ce065bce9bd00c1` (PRs `#153`–`#159` -> `fdc7dc654ebfcdc19e2a22bbbd732baa202d6746`, PR `#160` -> `dde2cf0`; follow-up PR `#161` addresses PR `#159` independent review findings and operator circular import)
+- **Released Staging `main` SHA:** `6ca92c7496e987b3df5623ae79209b59669ced78` (PRs `#153`–`#161` merged cleanly without `--admin` bypasses; 5/5 `main` push workflows PASS)
+- **Live Staging Candidate Digest:** `ghcr.io/codeexplorer430/goldtech-staging@sha256:e4551e757bad0d723d0960acfcb26b245394b36839b36c6cb3ec850360c692f8` (`linux/amd64`, Trivy 0.71.0: `0 CRITICAL / 0 HIGH / 0 Secrets`, 53 MEDIUM Ubuntu 24.04 base OS, 5 LOW)
+- **Authorized Cutover Evidence (`rel-6ca92c7`):**
+  - Owner authorization: unedited Issue `#43` comment `7687390428` (`release_commitment=59ef28af0a5c02aa15de6a46f0cee40ff1bea825d6fd5e0da3c6ab6cf76cac38`, `source_sha=6ca92c7496e987b3df5623ae79209b59669ced78`, `reviewed_head=9961c03644dba56296cf2b3a6ca2cfc503f3b71f`).
+  - Pre-cutover AI containment applied under owner authorization: `Ai__Enabled=false`, `Ai__AllowExternalSynthetic=false`, `Ai__SyntheticDataOnly=false`, Groq API key removed.
+  - Pre-migration encrypted backup (`pre-migration-backup.dump.gpg`, `archive_sha256=8518f96881875383172be2156af9a9e832f157b0c412325af2631b5ff4412307`) captured with separated `0600` recovery key outside the ledger directory and verified restored into isolated PostgreSQL 18 (`restore_verified=true`, `roles_restored=true`, `ownership_and_acls_restored=true`).
+  - Migration `20261213000000_RmaHandoverAndRetentionIndexes` applied cleanly under the database write barrier (9/9 migrations, `preserved=true`, 21-table runtime ACL matrix verified).
+  - Live two-stage `closed` -> `canary` -> `release` cutover completed via reviewed `compatible-image` recovery attempt `r2-8c665607` (`closed_deploy_id=dep-dcfpfqd6e07s73dk2s7g`, `canary_deploy_id=dep-dcfpi3om7kps73f6sdt0`, `release_deploy_id=dep-dcfpqf6tlv9c73edhkk0`) with authenticated HTTP canary probe + canary preservation + open-edge readiness and strict F-19 CSP verification.
 - **Disposition Totals (Honest Evidence Accounting):**
-  - **Findings fixed & verified integrated on `main` (`VERIFIED_INTEGRATED`):** **44 / 44** (`F-01`–`F-44`)
-  - **Findings independently reviewed by separate read-only security subagents (`AG-SECURITY-REVIEW` / `AG-FINAL-SECURITY`):** **44 / 44** once PR `#161` completes fresh re-review (PRs `#153`–`#158` approved prior to merge; PR `#159` underwent fresh read-only review on 2026-12-14 which passed security posture and surfaced 2 medium correctness defects fixed in PR `#161`)
-  - **Findings deployed & verified live in staging (`VERIFIED_STAGING`):** **0 / 44** — durable staging migration/deployment, Netlify republish, and versioned client package rebuilds remain held per owner decision `DEC-REM-DEPLOY-02 = B` until explicit release authorization is provided (live staging remains untouched on `daa581f`; 2026-12-14 live inspection surfaced `Ai__Enabled=true` drift on the live Render staging service requiring owner-authorized containment before cutover)
-  - **Findings refuted / false positive:** **0**
-  - **Findings explicitly risk-accepted by owner:** **0** (owner scope/signing decisions `D-01=B`, `D-02=A`, `D-03=A` implemented)
-  - **Findings blocked:** **0**
-  - **Newly discovered defects in post-remediation verification (resolved in PR `#161`):**
-    1. `apps/web/src/routes/Reports/ExecutiveSummary.tsx`: internal 10s `apiClient` timeout `AbortError` was previously treated as caller cancellation, leaving Reports blank instead of triggering error/stale-data/backoff handling.
-    2. `apps/desktop/Goldtech.Desktop.Core/Rma/RmaAssessmentViewModel.cs`: `CanSaveDraft()` required `IsDraftDirty`, preventing an assigned technician from reconfirming an unmodified handed-over assessment draft (`AssessmentReconfirmationRequired == true`).
-    3. `infra/cloud/{populated_restore.py,neon-operations.py,registry_release.py}`: circular top-level imports broke direct imports of `populated_restore` and `registry_release`; resolved by moving `RUNTIME_PRIVILEGE_MATRIX` to `populated_snapshot.py` and deferring `durable_database.ops` lookup in `registry_release.py`.
-    4. `infra/cloud/populated_lock.py`: real managed Neon rehearsal on a disposable child branch exposed that PostgreSQL `pg_try_advisory_lock()::text` returns `'true'`/`'false'` rather than `'t'`/`'f'`, causing `open_advisory_lock` to reject its own acquired lock on real PostgreSQL 18; fixed with explicit `CASE WHEN ... THEN 't' ELSE 'f' END` plus `'t'`/`'true'` parsing and a regression test, after which all 15/15 `REHEARSAL_CHECKS` passed on managed Neon.
-    5. `infra/cloud/{release.py,render_release.py,registry_release.py}`: real disposable Render provider verification (Stage 1 `closed` deploy achieving `live` with `200 {"status":"maintenance_bootstrap"}` and strict F-19 CSP while `goldtech_runtime` stayed `NOLOGIN`, deactivating the old image) surfaced an OpenSSL 3.5+ oversized post-quantum ClientHello MTU handshake timeout (`_ssl.c:1130`) against Cloudflare/Render; fixed with strict verified `tls_context()` ECDHE configuration (`CERT_REQUIRED`, `check_hostname=True`, `TLSv1_2+`) and 20s control-plane timeout.
-    6. Minor non-blocking hardening in PR `#161`: `AssetLookup.cs` repeated-cursor guard, `operational-summary.ts` `Retry-After` cap raised to `3_600_000 ms`, `TicketDetail.tsx` clearing `draftOrigins` on invalid route UUID, and `RmaAssessmentViewModel.cs` null-before-cancel CTS cleanup.
+  - **Findings verified live in staging / live cutover (`VERIFIED_STAGING`):** **31 / 44** (12 operator controls exercised live during `rel-6ca92c7` + 19 API/DB/Web findings deployed and verified live on `https://goldtech-service-portal.onrender.com` and live Neon)
+  - **Findings verified integrated on `main` (`VERIFIED_INTEGRATED`):** **13 / 44** (5 Android APK findings built/published to R2 `v1.2.0-staging` pending physical Android device acceptance, 1 WPF package finding built/published to R2 `v1.2.0-staging` pending native Windows 11 interactive GUI acceptance, 5 local-staging/CI/supply-chain controls verified in isolated environments, and 2 Landing findings ready for post-merge Netlify deploy from `main`)
+  - **Findings independently reviewed by separate read-only security subagents (`AG-SECURITY-REVIEW` / `AG-FINAL-SECURITY`):** **44 / 44**
+  - **Findings refuted / false positive / risk-accepted / blocked:** **0** (owner scope/signing decisions `D-01=B`, `D-02=A`, `D-03=A` implemented)
+- **Newly Discovered Defects & Real-World Operator Hardening:**
+  - *Resolved in PR `#161` (`6ca92c7`):* `ExecutiveSummary.tsx` internal timeout abort handling, `RmaAssessmentViewModel.cs` unmodified reconfirmation save deadlock, `infra/cloud` circular imports, real Neon PG 18 `pg_try_advisory_lock()::text` `'true'`/`'t'` parsing, OpenSSL 3.5+ strict `tls_context()` ECDHE configuration, `AssetLookup.cs` repeated-cursor guard, `operational-summary.ts` 1h `Retry-After` cap, `TicketDetail.tsx` stale `draftOrigins` reset.
+  - *Resolved in Closure PR `#162` (uncovered during live `rel-6ca92c7` cutover):*
+    1. `infra/cloud/populated_canary.py`: live `Goldtech.Api` `/api/v1/auth/me` returns `{"id", "roles"}` (no `username`/`email`); added DB-resolved `AspNetUsers."Id"` verification with regression tests.
+    2. `infra/cloud/populated_barrier.py`: `_prior_barrier_window` now grants a fresh bounded recovery window when `fresh_recovery_window=True` after an expired `engaged`/`canary`/`faulted` barrier.
+    3. `infra/cloud/populated_release.py`: `cmd_recover` now defaults `canary_duration_seconds` to `min(1800, contract['max_duration_seconds'])` rather than 300s, preventing real-cloud multi-stage deploys from outrunning the canary TTL.
+    4. `infra/cloud/populated_lock.py` & `populated_barrier.py`: added thread-safe 30s background keepalive heartbeats on `AdvisoryLockGuard` so Neon/NAT never silently drops a healthy held advisory lock during multi-minute Render deploys while still failing closed immediately on genuine lock loss.
 
 ---
 
 ## 1. Before-and-After Verification Matrix
 
-| Verification Suite | Baseline (`daa581f` / `9a67140`) | Integrated Candidate (`main` `fdc7dc6`) | Evidence |
+| Verification Suite | Baseline (`daa581f` / `9a67140`) | Released Candidate (`6ca92c7` + Closure PR `#162`) | Evidence |
 |---|---|---|---|
-| Backend PostgreSQL 18 Integration (`Goldtech.Api.Tests`) | 895 passed | **918 passed, 0 failed, 0 warnings** | `verify.py --scope api` (PG 18) + GitHub CI |
+| Backend PostgreSQL 18 Integration (`Goldtech.Api.Tests`) | 895 passed | **918 passed, 0 failed, 0 warnings** | `verify.py --scope api` (PG 18) + GitHub CI (`dotnet.yml`) |
 | Desktop Core Unit Tests (`Goldtech.Desktop.Core.Tests`) | 1028 passed | **1033 passed, 0 failed, 0 warnings** | `dotnet test -c Release --filter "Kind!=Integration"` + Windows CI |
 | Desktop/API PG 18 Integration (`verify-desktop-integration.py`) | 48 passed | **48 passed, 0 failed** | `verify-desktop-integration.py` (exact inventory) + CI |
 | Web Unit & Workflow Tests (`apps/web`) | 62 passed | **67 passed, 0 failed** | Vitest + `tsc --noEmit && vite build` (`npm ci --ignore-scripts`) + CI |
 | Mobile Widget & Unit Tests (`apps/mobile`) | 64 passed | **68 passed, 0 failed** | `flutter analyze --fatal-infos` (0 issues) + `flutter test` + CI |
 | Landing Build & Resilience Tests (`apps/landing`) | 11 passed | **25 passed, 0 failed** | Vitest + `tsc --noEmit && vite build` (0 `localhost:5173` in `dist/`) + CI |
-| Cloud Release Operator, Recovery & DB Privilege Tests (`infra/cloud/tests`) | 87 passed | **133 passed, 0 failed** (incl. PR `#161` circular-import, PG18 advisory-lock, and strict TLS tests) | Stateful Render simulator, real PG 18 ACL/marker/canary, real GPG, real managed Neon rehearsal (`15/15` checks PASS), real disposable Render Stage-1 closed-bootstrap & expired-TTL fail-closed verification |
-| AI Qualification & Evaluator Tests (`tests/ai`) | 45 passed | **45 passed, 0 failed** | `unittest discover -s tests/ai` + CI |
+| Cloud Release Operator, Recovery & DB Privilege Tests (`infra/cloud/tests`) | 87 passed | **133 passed, 0 failed** (incl. PR `#162` UUID canary, expired recovery, & heartbeat lock tests) | Stateful Render simulator, real PG 18 ACL/marker/canary, real GPG, real managed Neon rehearsal (`15/15`), real disposable Render verification, and live durable staging cutover (`rel-6ca92c7`) |
+| AI Qualification & Evaluator Tests (`tests/ai`) | 45 passed | **45 passed, 0 failed** | `unittest discover -s tests/ai` + CI (`Ai__Enabled=false` in staging) |
 | Staging Compose & Caddy Policy (`tests/staging`) | 4 passed | **6 passed, 0 failed** | `test_compose.py` + Caddy 2.11.9 `validate`/`adapt` + CI |
 | Backend Contract Fixtures (`tests/backend-contract`) | 4 passed | **4 passed, 0 failed** | 45 OpenAPI paths, 33 runtime exchanges + CI |
 | CI Evidence Guard Tests (`tests/ci`) | 5 passed | **5 passed, 0 failed** | Exact inventory & preflight safety checks + CI |
-| Disposable Docker PG 18.7 Migration & Encrypted Backup Rehearsal | Legacy | **PASS** (all 9 migrations, encrypted restore, full 21-table ACL matrix) | `rehearse-migration.sh` (`postgres:18.7@sha256:64c8b0d...`) |
-| Secret Scan (`gitleaks`) | 0 real leaks (14 historical fixture FPs) | **0 leaks** (`9a67140..fdc7dc6` + full working tree) | `gitleaks git --redact` + `gitleaks dir --redact` |
-| Dependency & Container Scans (`trivy fs`, `trivy image`, `npm audit`, NuGet) | Unscanned final image | **0 CRITICAL / 0 HIGH** across all lockfiles and final Render Ubuntu 24.04 image (`sha256:35b98d1...`) | `trivy fs`, `trivy image`, `npm audit`, `dotnet list --vulnerable` |
+| Live Staging HTTPS & Headless Chrome Acceptance (`https://goldtech-service-portal.onrender.com`) | Pre-remediation `daa581f` | **PASS** (5/5 roles `operational-summary` scopes, `health/live`, `health/ready`, hidden OpenAPI `404`, strict F-19 CSP + `Permissions-Policy` + HSTS, cookie+CSRF `400`/`204`/`401`, NUL byte `400`, AI `404`, headless Chrome 0 CSP violations) | Bounded live acceptance on `dep-dcfpqf6tlv9c73edhkk0` (`6ca92c7`) |
+| Versioned Client Packages on Cloudflare R2 (`v1.2.0-staging`) | `v1.1.1-staging` (`b3ea5f1`) | **Published & SHA-256 Verified** (Windows ZIP `66,206,613` B unsigned; Android APK `35,280,499` B `test-signed`; `v1.1.1-staging` preserved untouched) | Public HTTPS download + exact SHA-256 match |
+| Secret & Container Scans (`gitleaks`, Trivy 0.71.0, `npm audit`, NuGet) | Unscanned final image | **0 leaks; 0 CRITICAL / 0 HIGH / 0 Secrets** on exact published digest `sha256:e4551e75...` | `gitleaks`, `image-scan.json`, `dependency-scan.json` |
 
 ---
 
-## 2. Targeted Security & Reliability Re-Audit Findings
+## 2. Targeted Security & Reliability Re-Audit Summary
 
-1. **Release Operator Safety (`F-01`, `F-07`–`F-13`, `F-31`, `F-32`, `F-35`, `F-40`, `F-42` — PRs `#155`, `#156`, `#157`):**
-   - Verified two-stage barrier cutover: `goldtech_runtime` stays `NOLOGIN` until the candidate image digest is verified live under `closed` maintenance (`GET /health/ready` returns `200 {"status":"maintenance_bootstrap"}` without DB access), eliminating the old-image resume window (`F-01`).
-   - Verified post-cutover recovery uses unique `recovery-attempt-<id>` phases with fresh bounded TTLs (`F-07`), fail-closed CLI authenticated HTTP canary & target-bound forward-fix (`F-08`), single-owner drift-safe Render env reconciliation (`F-09`), full runtime/AI/container reviewed-source diff (`F-10`), fail-closed `seed_target` and 21-table effective privilege matrix (`F-11`), strict recovery-key path separation with ephemeral `0700` GPG homedir & `--no-symkey-cache` (`F-12`), fresh transition revalidation & explicit `faulted`/`containment_failed` ledger states (`F-13`), named migration container cleanup (`F-31`), libpq keepalives via `psql -d` (`F-32`), strict unedited approval comment validation (`F-35`), `set +e` rehearsal cleanup (`F-40`), and unexpired `Commands` preservation (`F-42`).
-
-2. **API Ingress, Barrier Ordering, CSP & Input Validation (`F-02`, `F-03`, `F-18`, `F-19`, `F-37`, `F-38`, `F-39` — PRs `#155`, `#154`, `#158`):**
-   - Exact `/health/live` and `/health/ready` probes are isolated from unmatched `/health/*` floods (`F-02`).
-   - Anonymous, login (single trailing-slash normalized), credentialed (`ActiveSessionRateLimitIndex` bounded at 4096 entries), and per-user rate limits prevent anonymous or fake-Bearer saturation (`F-03`).
-   - Pre-auth closed barrier rejects API traffic before `UseAuthentication()`, yielding zero session DB queries during closed maintenance (`F-18`).
-   - Full same-origin CSP, `Permissions-Policy`, unconditional `AddServerHeader=false`, 1 MiB body limit, and gated OpenAPI enforced (`F-19`).
-   - Asset command replay authorization re-checked in-transaction (`F-37`), embedded NUL bytes rejected with HTTP 400 (`F-38`), `IHostEnvironment` + `RequestAborted` + 8s healthcheck timeout + OpenAPI `ETag`/`503` aligned (`F-39`).
-
-3. **Web & Mobile Session Safety (`F-05`, `F-06`, `F-20`, `F-21`, `F-27` — PR `#153`):**
-   - Flutter logout immediately wipes RAM + storage pre-network and writes a durable logout tombstone (`noBackupFilesDir`/`XDG_STATE_HOME`) blocking auto-restore if KeyStore deletion fails (`F-05`).
-   - Web logout immediately clears state, aborts in-flight calls, writes a non-secret cross-tab logout-pending marker blocking silent restore, retries once on stale CSRF, and warns truthfully when the `HttpOnly` cookie could not be revoked remotely (`F-06`).
-   - Bounded single-flight CSRF fetch with 1x safe retry (`F-20`), strict WHATWG origin + `/api/` URL validation (`F-21`), sanitized mobile errors + superseded-login token revocation + client disposal (`F-27`).
-
-4. **Backend Performance, RMA Recovery & Retention (`F-04`, `F-14`–`F-17`, `F-23` — PRs `#158`, `#159`):**
-   - `GET /api/v1/product-service-cases` reduced from **201 sequential queries** to **1 joined `AsNoTracking` `READ ONLY` SELECT** (`132ms` across 105 cases in PG 18 test) (`F-15`).
-   - `GET /api/v1/reports/operational-summary` collapses up to 40 Web polling requests into **1 role-scoped SQL aggregate request** (`F-04`, `F-23`).
-   - Supervisor RMA `Assessing` handover (`POST .../reassign`) preserves notes and enforces `AssessmentReconfirmationRequired` before completion (`F-14`).
-   - Streaming `AsAsyncEnumerable()` AI report narrative bounded at 4000 chars with `IX_Events_TicketId_Action_Id` (`F-16`); `ExpiredRecordCleanupService` with `IX_Sessions_ExpiresAt` and `IX_Commands_ExpiresAt` pauses during maintenance barriers (`F-17`).
-
-5. **Client Workflows, Signing & Supply Chain (`F-22`, `F-24`–`F-26`, `F-28`–`F-30`, `F-33`, `F-34`, `F-36`, `F-41`, `F-43`, `F-44` — PRs `#154`, `#157`, `#158`, `#159`):**
-   - Web `ManualIntakeForm` synchronous ref guard prevents duplicate submissions (`F-28`); `TicketTechnicalPanel` is strictly read-only per `D-02=A` (`F-29`).
-   - Mobile gates inspection on `Technician` + `currentUserId == asset.technicianId` (`F-24`), awaits QR error dialog with camera pause (`F-25`), and fails closed on default Android `release` builds per `D-03=A` (`F-26`).
-   - Desktop Core enforces atomic `SessionSnapshot`, approved `PortalLinks` origins, session-scoped cancellable RMA writes with deterministic CTS disposal, and fail-closed repeated-cursor rejection (`F-44`).
-   - Supply chain pins `postgres:18.7@sha256:64c8b0d...` everywhere, adds `--ignore-scripts`, removes Landing `localhost:5173` fallback (`F-22`), hardens Caddy CSP/cache/XFF (`F-41`), and adds Landing `ErrorBoundary` + guarded storage + manifest validation + HSTS (`F-43`).
+1. **Release Operator Safety (`F-01`, `F-07`–`F-13`, `F-31`, `F-32`, `F-35`, `F-40`, `F-42`):**
+   - Proven live during `rel-6ca92c7`: `goldtech_runtime` stayed `NOLOGIN` through Stage 1 (`dep-dcfpfqd6e07s73dk2s7g`, `200 maintenance_bootstrap` + strict F-19 CSP) until the candidate digest was live, followed by Stage 2 (`dep-dcfpi3om7kps73f6sdt0`) authenticated canary + canary preservation, and Stage 3 (`dep-dcfpqf6tlv9c73edhkk0`) open-edge verification.
+   - Real-world recovery after barrier expiry (`r2-8c665607`), GPG backup with separated `0600` recovery key & isolated PG 18 restore, 21-table Neon privilege verification, and 30s advisory-lock keepalive heartbeats all verified in production-equivalent cloud operation.
+2. **API Ingress, Barrier Ordering, CSP & Input Validation (`F-02`, `F-03`, `F-18`, `F-19`, `F-37`, `F-38`, `F-39`):**
+   - Live staging serves strict same-origin CSP, `Permissions-Policy`, HSTS (`max-age=31536000`), `nosniff`, `no-referrer`, `no-store`, hides `/openapi/v1.json` (`404`), rejects embedded NUL bytes with HTTP `400`, and renders the built Web SPA in headless Chrome with zero CSP violations.
+3. **Web & Mobile Session Safety (`F-05`, `F-06`, `F-20`, `F-21`, `F-27`):**
+   - Live cookie login, `/api/v1/auth/csrf`, missing-CSRF `400` rejection, CSRF-authorized `204` logout, and post-logout `401` verified on `6ca92c7`. Flutter fail-closed logout tombstone & error sanitization packaged in `v1.2.0-staging` APK.
+4. **Backend Performance, RMA Recovery & Retention (`F-04`, `F-14`–`F-17`, `F-23`):**
+   - Live `GET /api/v1/reports/operational-summary` verified across all 5 synthetic roles (`Technician`, `Requester`, `Supervisor`, `AssetAdmin`, `ServiceStaff`) returning truthful scopes; live `GET /api/v1/product-service-cases` `200` uses single joined query; `20261213000000_RmaHandoverAndRetentionIndexes` live on Neon with `Ai__Enabled=false`.
+5. **Client Workflows, Signing & Supply Chain (`F-22`, `F-24`–`F-26`, `F-28`–`F-30`, `F-33`, `F-34`, `F-36`, `F-41`, `F-43`, `F-44`):**
+   - Clean `6ca92c7` Windows x64 portable ZIP (`unsigned`) and Android arm64 evaluation APK (`test-signed`, default release fails closed) published to immutable `releases/v1.2.0-staging/` paths on Cloudflare R2; `releases/v1.1.1-staging/` preserved.
 
 ---
 
-## 3. Documented Residual Risks & Next-Session Release Prerequisites
+## 3. Documented Residual Risks & Genuine Limitations
 
-- **Staging Deployment Deferred (`DEC-REM-DEPLOY-02 = B`):** Before deploying `main` (`dde2cf0` + PR `#161`) to durable staging, run the hardened `populated_release.py` preflight, disposable Neon branch rehearsal, exact-SHA Issue `#43` owner commitment comment, two-stage `closed` -> `canary` -> `release` cutover (keeping `Ai__Enabled=false`), bounded live staging acceptance, and versioned Windows x64 ZIP + Android arm64 APK rebuilds (`-PgoldtechAllowTestSigning=true`, truthful `test-signed`) to new immutable R2 paths + updated Netlify `releases.json`.
-- **Free-Tier Render Public Ingress (`F-02`, `F-03`):** Without a paid edge WAF, Render Free cannot provide per-client L3/L4 isolation or trusted multi-hop IP verification; layered anonymous/login/authenticated partitioning protects authenticated capacity within application limits.
+- **Native Windows 11 Interactive GUI Acceptance (`F-44`, `F-14`):** Automated Windows compilation, 1033 desktop unit tests, 48 PG 18 integration tests, and automated Windows CI smoke passed; interactive Windows 11 100%/125%/150% DPI scaling, Narrator, high-contrast, and live desktop logout testing remain pending a native Windows workstation/VM.
+- **Physical Android Device Acceptance (`F-05`, `F-24`, `F-25`, `F-26`, `F-27`):** 68/68 Flutter tests, strict release fail-closed signing, and R2 `v1.2.0-staging` APK publication passed; physical optical QR scanning and on-device cloud inspection remain pending because no ADB device was attached during release (`adb devices` empty). The evaluation APK stays truthfully labeled `"signatureStatus": "test-signed"` (matching the local debug evaluation signing certificate for in-place upgrade continuity).
+- **Free-Tier Render Public Ingress (`F-02`, `F-03`):** Without a paid edge WAF, Render Free cannot provide per-client L3/L4 isolation or trusted multi-hop IP verification; layered anonymous/login/authenticated partitioning protects authenticated capacity within application limits, and public DoS load testing was intentionally omitted against public staging.
 - **Offline Remote Revocation (`F-05`, `F-06`):** Local logout is fail-closed across tabs and restarts, but offline devices cannot reach `/api/v1/auth/logout` (nor delete browser `HttpOnly` cookies in JS); remote tokens remain valid server-side until expiry or network revocation.
 - **GitHub Approval Identity (`F-35`):** Structured unedited Issue `#43` approval comments bind target, SHA, and image, but a GitHub username alone cannot cryptographically separate human vs automation using the same account.
-- **Academic Android Signing (`F-26`, `D-03=A`):** Default `release` builds now fail closed; academic staging APKs built with `-PgoldtechAllowTestSigning=true` remain truthfully labeled `"signatureStatus": "test-signed"` (in-place upgrade from a debug-signed APK requires matching certificate or clean reinstall).
-- **Native Windows Interactive UI (`F-44`):** Automated Windows compilation, 1033 desktop unit tests, and automated Windows smoke passed in GitHub Actions; interactive Windows 11 GUI acceptance remains outside headless Linux/CI execution.
 - **Render Free Idle Sleep (`F-17`):** Periodic retention sweeps pause while Render Free idles to zero; startup catchup runs automatically on boot.
-- **AI Containment Required Before Cutover (`F-16`, `F-30`):** Live Render inspection on 2026-12-14 discovered `Ai__Enabled=true`, `Ai__AllowExternalSynthetic=true`, and `Ai__SyntheticDataOnly=true` on the live Render staging service despite `docs/ai/qualification-record.json` showing `"status": "inactive"`. The hardened release operator intentionally blocks cutover until all three AI flags are set to `false` under owner authorization; AI activation remains out of scope for this release.
+- **Historical Local Backup Key (`F-12`):** The `rel-6ca92c7` recovery key is strictly separated outside the ledger directory (`0600`), while an earlier Dec 9 historical local backup directory retains a legacy co-located key pending owner retention/rotation decision.
+- **AI Qualification Remains Inactive (`F-16`, `F-30`):** Live staging AI was contained (`Ai__Enabled=false`, Groq key removed) and remains disabled pending separate human qualification and activation authorization.

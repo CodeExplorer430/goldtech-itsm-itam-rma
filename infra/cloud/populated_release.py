@@ -353,7 +353,8 @@ def cmd_recover(ledger, manifest, commitment, contract, recovery_plan, *,
                 render, exec_sql, owner_env=None, session_app_name=None,
                 image_verifier=verify_image, smoke_factory=Smoke, canary_probe=None,
                 require_canary_probe=False, forward_fix_runner=None, recovery_duration_seconds=None,
-                now=None, lock_guard=None, auth_bundle=None, main_verifier=None, require_fresh_auth=False):
+                canary_duration_seconds=None, now=None, lock_guard=None, auth_bundle=None,
+                main_verifier=None, require_fresh_auth=False):
     """Recover via schema-compatible image or reviewed forward-fix; never old image or Down migration."""
     validate_recovery_plan(recovery_plan, manifest)
     mode, recovery_image = recovery_plan['mode'], recovery_plan['recovery_image']
@@ -382,9 +383,11 @@ def cmd_recover(ledger, manifest, commitment, contract, recovery_plan, *,
             if lock_guard is not None:
                 lock_guard.assert_held()
             forward_fix_runner(recovery_image, recovery_plan)
+        recovery_canary_seconds = canary_duration_seconds if canary_duration_seconds is not None else min(1800, contract['max_duration_seconds'])
         deploy_id, closed_deploy_id, _ = deploy_two_stage_canary(
             ledger, manifest, commitment, contract, render=render, exec_sql=exec_sql,
             image=recovery_image, phase=attempt['canary_phase'], closed_phase=attempt['closed_phase'],
+            canary_duration_seconds=recovery_canary_seconds,
             now=instant, session_app_name=session_app_name, smoke_factory=smoke_factory, lock_guard=lock_guard,
         )
         _run_live_acceptance(origin, contract, smoke_factory=smoke_factory, canary_probe=canary_probe)
@@ -435,7 +438,9 @@ def _dispatch_cli(args, ledger, manifest, commitment, contract, recovery_plan, r
     if args.command in ('verify', 'recover'):
         if not getattr(args, 'canary_credentials', None):
             raise ValueError('Supply --canary-credentials for authenticated canary verification')
-        canary_probe = build_http_canary_probe(read_canary_credentials(args.canary_credentials, contract))
+        canary_probe = build_http_canary_probe(
+            read_canary_credentials(args.canary_credentials, contract), exec_sql=exec_sql,
+        )
     with barrier.db_advisory_lock(owner_env, session_app_name=session_app_name, exec_sql=exec_sql) as lock_guard:
         common = dict(
             render=render, exec_sql=exec_sql, owner_env=owner_env, session_app_name=session_app_name,

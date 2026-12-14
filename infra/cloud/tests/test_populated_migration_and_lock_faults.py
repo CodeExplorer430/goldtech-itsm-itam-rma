@@ -467,6 +467,39 @@ class PopulatedMigrationAndLockFaultTests(unittest.TestCase):
                 with populated_lock.open_advisory_lock('psql', self.owner_env, 12345):
                     pass
 
+    def test_f32_advisory_lock_background_heartbeat_keeps_alive_and_fails_closed_on_loss(self):
+        import time
+        from infra.cloud import populated_lock
+        ok_proc = _FakePsqlProcess(acquire_line='t|7070\n', heartbeat_lines=['t\n'] * 20)
+        with patch.object(populated_lock.subprocess, 'Popen', return_value=ok_proc):
+            with populated_lock.open_advisory_lock(
+                'psql', self.owner_env, 12345, heartbeat_interval=0.02,
+            ) as guard:
+                time.sleep(0.08)
+                self.assertTrue(guard.assert_held())
+                self.assertGreaterEqual(len(ok_proc.written), 2)
+
+        lost_proc = _FakePsqlProcess(acquire_line='t|7071\n', heartbeat_lines=['f\n'])
+        with patch.object(populated_lock.subprocess, 'Popen', return_value=lost_proc):
+            with self.assertRaises(ValueError):
+                with populated_lock.open_advisory_lock(
+                    'psql', self.owner_env, 12345, heartbeat_interval=0.02,
+                ) as guard:
+                    time.sleep(0.08)
+                    guard.assert_held()
+
+        def failing_sql(_q):
+            raise subprocess.CalledProcessError(1, ['psql'])
+
+        err_proc = _FakePsqlProcess(acquire_line='t|7072\n', heartbeat_lines=['t\n'] * 10)
+        with patch.object(populated_lock.subprocess, 'Popen', return_value=err_proc):
+            with populated_lock.open_advisory_lock(
+                'psql', self.owner_env, 12345, exec_sql=failing_sql, heartbeat_interval=0.02,
+            ) as guard:
+                time.sleep(0.08)
+                with self.assertRaisesRegex(ValueError, 'closed or lost'):
+                    guard.assert_held()
+
 
 if __name__ == '__main__':
     unittest.main()

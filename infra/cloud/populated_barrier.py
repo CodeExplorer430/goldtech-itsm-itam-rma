@@ -139,18 +139,17 @@ def _enable_runtime_db(exec_sql, *, session_app_name=None):
 
 
 @contextmanager
-def db_advisory_lock(owner_env, *, session_app_name, exec_sql=None):
+def db_advisory_lock(owner_env, *, session_app_name, exec_sql=None, heartbeat_interval=30):
     """Hold a distinct PostgreSQL session advisory lock with keepalives and liveness checks."""
     if not isinstance(session_app_name, str) or not _APP_NAME_RE.fullmatch(session_app_name):
         raise ValueError('Invalid operator session application_name nonce')
     binaries = backup._postgres_tools()
     env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'} | owner_env | {
-        'PGCONNECT_TIMEOUT': owner_env.get('PGCONNECT_TIMEOUT', '20'),
-        'PGAPPNAME': session_app_name,
+        'PGCONNECT_TIMEOUT': owner_env.get('PGCONNECT_TIMEOUT', '20'), 'PGAPPNAME': session_app_name,
     }
     with open_advisory_lock(
         binaries['psql'], env, POPULATED_ADVISORY_LOCK_ID,
-        session_app_name=session_app_name, exec_sql=exec_sql,
+        session_app_name=session_app_name, exec_sql=exec_sql, heartbeat_interval=heartbeat_interval,
         unavailable_message='Another populated operator run holds the database advisory lock',
     ) as guard:
         yield guard
@@ -171,7 +170,9 @@ def _prior_barrier_window(ledger, digest, contract, service_id, instant, *,
             prior_state = prior.get('state')
             if prior_state == 'released':
                 return fresh
-            if fresh_recovery_window and prior_state == 'faulted' and instant >= _parse_instant(prior['expires_at']):
+            canary_exp = _parse_instant(prior['canary_expires_at']) if prior.get('canary_expires_at') else None
+            expired = instant >= _parse_instant(prior['expires_at']) or (canary_exp is not None and instant >= canary_exp)
+            if fresh_recovery_window and prior_state in ('faulted', 'engaged', 'canary') and expired:
                 return fresh
             return prior['engaged_at'], prior['expires_at']
     except (FileNotFoundError, ValueError):
@@ -212,9 +213,7 @@ def contain_fault(ledger, render, exec_sql, contract, manifest, *, reason, root_
                   contained_state='faulted', fresh_recovery_window=False,
                   recovery_duration_seconds=None):
     """Attempt fail-closed DB lock + Render suspend, persist explicit ledger state, never swallow failures."""
-    digest = _bind_contract(contract, manifest)
-    instant = _utc(now)
-    service_id = manifest['service']
+    digest, instant, service_id = _bind_contract(contract, manifest), _utc(now), manifest['service']
     db_state, db_err, suspend_err = None, None, None
     try:
         db_state = _enforce_db_lock(
