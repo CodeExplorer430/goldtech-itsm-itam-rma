@@ -196,7 +196,33 @@ public partial class MainWindow : FluentWindow
 
     private void OnRecordRequestWebClick(object sender, RoutedEventArgs e)
     {
-        if (!Shell.CanOpenManualIntake || PortalLinks.TryValidateManualIntakeUri(Shell.ManualIntakeUri) is not { } safeUri)
+        if (!Shell.CanOpenManualIntake)
+        {
+            return;
+        }
+
+        OpenPortalLink(
+            Shell.ManualIntakeUri,
+            PortalLinks.ManualIntakePath,
+            "Could not open the browser for manual intake. Open the Web Portal directly instead.");
+    }
+
+    private void OnMyAccountWebClick(object sender, RoutedEventArgs e)
+    {
+        if (!Shell.CanOpenAccountSecurity)
+        {
+            return;
+        }
+
+        OpenPortalLink(
+            Shell.AccountSecurityUri,
+            PortalLinks.AccountSecurityPath,
+            "Could not open the browser for account settings. Open the Web Portal directly instead.");
+    }
+
+    private void OpenPortalLink(Uri? candidate, string expectedPath, string failureMessage)
+    {
+        if (!Shell.TryValidatePortalLink(candidate, expectedPath, out var safeUri) || safeUri is null)
         {
             return;
         }
@@ -208,7 +234,7 @@ public partial class MainWindow : FluentWindow
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             System.Windows.MessageBox.Show(
-                "Could not open the browser for manual intake. Open the Web Portal directly instead.",
+                failureMessage,
                 "Goldtech Technical Service Workbench",
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Warning);

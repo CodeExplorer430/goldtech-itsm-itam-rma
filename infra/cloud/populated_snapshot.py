@@ -7,6 +7,7 @@ from infra.cloud.durable_evidence import canonical
 
 REQUIRED_TABLES = (
     '__EFMigrationsHistory', 'AspNetUsers', 'AspNetRoles', 'AspNetUserRoles',
+    'AccountCredentials',
     'Tickets', 'Diagnoses', 'Events', 'SecurityEvents', 'DraftOrigins',
     'Sessions', 'Commands', 'InternalAssets', 'AssetComponents',
     'ComponentInstallations', 'AssetHistory', 'AssetInspections', 'ComponentChanges',
@@ -19,9 +20,10 @@ CANARY_WRITABLE_TABLES = frozenset({'Tickets', 'Events', 'Diagnoses', 'Commands'
 RUNTIME_PRIVILEGE_MATRIX = (
     ('__EFMigrationsHistory', True, False, False, False),
     ('AspNetRoles', True, False, False, False),
-    ('AspNetUserRoles', True, False, False, False),
-    ('AspNetUsers', True, False, True, False),
-    ('Sessions', True, True, False, True),
+    ('AspNetUserRoles', True, True, False, True),
+    ('AspNetUsers', True, True, True, False),
+    ('AccountCredentials', True, True, True, True),
+    ('Sessions', True, True, True, True),
     ('Commands', True, True, False, True),
     ('Tickets', True, True, True, False),
     ('InternalAssets', True, True, True, False),

@@ -16,10 +16,12 @@ internal static class StagingRuntimeGrants
         await database.Database.ExecuteSqlRawAsync("""
             REVOKE ALL ON ALL TABLES IN SCHEMA public FROM goldtech_runtime;
             REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM goldtech_runtime;
-            GRANT SELECT ON public."__EFMigrationsHistory", public."AspNetRoles", public."AspNetUserRoles"
+            GRANT SELECT ON public."__EFMigrationsHistory", public."AspNetRoles"
                 TO goldtech_runtime;
-            GRANT SELECT, UPDATE ON public."AspNetUsers" TO goldtech_runtime;
-            GRANT SELECT, INSERT, DELETE ON public."Sessions", public."Commands" TO goldtech_runtime;
+            GRANT SELECT, INSERT, UPDATE ON public."AspNetUsers" TO goldtech_runtime;
+            GRANT SELECT, INSERT, DELETE ON public."AspNetUserRoles" TO goldtech_runtime;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON public."AccountCredentials", public."Sessions" TO goldtech_runtime;
+            GRANT SELECT, INSERT, DELETE ON public."Commands" TO goldtech_runtime;
             GRANT SELECT, INSERT, UPDATE ON public."Tickets", public."InternalAssets", public."ComponentInstallations",
                 public."ProductServiceCases", public."RmaRecords" TO goldtech_runtime;
             GRANT SELECT, INSERT ON public."Events", public."SecurityEvents", public."Diagnoses", public."DraftOrigins",

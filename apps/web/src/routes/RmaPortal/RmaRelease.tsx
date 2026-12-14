@@ -40,25 +40,26 @@ import {
   RmaStatusBadge,
 } from "./RmaReleaseReport";
 
-export const RmaRelease: React.FC = () => {
+export const RmaRelease: React.FC<{ initialCaseDto?: CaseDto | null }> = ({
+  initialCaseDto,
+}) => {
   const { id } = useParams<{ id: string }>();
   const { isSupervisor, isServiceStaff } = useAuth();
 
-  const [caseDto, setCaseDto] = useState<CaseDto | null>(null);
+  const [caseDto, setCaseDto] = useState<CaseDto | null>(initialCaseDto ?? null);
   const [history, setHistory] = useState<ProductServiceEvent[]>([]);
   const [serviceReport, setServiceReport] = useState<ServiceReport | null>(null);
 
-  const hasInvalidRouteId = !isValidUuid(id);
-  const [isLoading, setIsLoading] = useState(!hasInvalidRouteId);
-  const [errorMessage, setErrorMessage] = useState<string | null>(
-    hasInvalidRouteId ? "Invalid service case identifier." : null
-  );
+  const hasInvalidRouteId = !initialCaseDto && !isValidUuid(id);
+  const [isLoading, setIsLoading] = useState(!initialCaseDto && !hasInvalidRouteId);
+  const [errorMessage, setErrorMessage] = useState<string | null>(hasInvalidRouteId ? "Invalid service case identifier." : null);
   const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Supervisor technician assignment
-  const [technicianId, setTechnicianId] = useState("");
+  // Supervisor technician assignment / handover
+  const [technicianId, setTechnicianId] = useState(initialCaseDto?.case.technicianId ?? "");
   const [selectedTechEntry, setSelectedTechEntry] = useState<DirectoryEntry | null>(null);
+  const [assignReason, setAssignReason] = useState("");
   const [isAssigning, setIsAssigning] = useState(false);
   const pendingAssignKeyRef = useRef<PendingCommandKeyState | null>(null);
 
@@ -133,8 +134,9 @@ export const RmaRelease: React.FC = () => {
   }, [id]);
 
   useEffect(() => {
+    if (initialCaseDto !== undefined) return;
     fetchCaseBundle();
-  }, [fetchCaseBundle]);
+  }, [fetchCaseBundle, initialCaseDto]);
 
   const handleAssignTechnician = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,7 +150,11 @@ export const RmaRelease: React.FC = () => {
       return;
     }
 
-    const payload: ServiceCommand = { technicianId: trimmedTech };
+    const trimmedReason = assignReason.trim();
+    const payload: ServiceCommand = {
+      technicianId: trimmedTech,
+      ...(trimmedReason ? { reason: trimmedReason } : {}),
+    };
     const url = `/api/v1/product-service-cases/${encodeURIComponent(caseDto.case.id)}/assign`;
     const fingerprint = buildCommandFingerprint(url, caseDto.case.version, payload);
     const keyState = resolvePendingCommandKey(pendingAssignKeyRef.current, fingerprint);
@@ -164,6 +170,7 @@ export const RmaRelease: React.FC = () => {
       });
 
       pendingAssignKeyRef.current = null;
+      setAssignReason("");
       setSuccessMessage("Technician assigned to RMA case.");
       await fetchCaseBundle();
     } catch (err) {
@@ -255,8 +262,8 @@ export const RmaRelease: React.FC = () => {
   }
 
   const { case: svcCase, product, rma } = caseDto;
-  const canAssign =
-    isSupervisor && (svcCase.status === "Received" || svcCase.status === "Assigned");
+  const canAssign = isSupervisor && (svcCase.status === "Received" || svcCase.status === "Assigned" || svcCase.status === "Assessing");
+  const isHandover = svcCase.status === "Assessing" || Boolean(svcCase.technicianId);
   const canRelease = isServiceStaff && svcCase.status === "Assessed";
 
   return (
@@ -367,12 +374,12 @@ export const RmaRelease: React.FC = () => {
             </div>
           </div>
 
-          {/* Supervisor Assignment */}
+          {/* Supervisor Assignment / Handover */}
           {canAssign && (
             <div className="rounded-xl border border-border-default bg-surface-pure p-5 space-y-3 print:hidden">
               <h2 className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5 border-b border-border-default pb-2">
                 <Wrench className="h-3.5 w-3.5" />
-                <span>Assign Technician</span>
+                <span>{isHandover ? "Hand Over / Reassign Technician" : "Assign Technician"}</span>
               </h2>
               <form onSubmit={handleAssignTechnician} className="space-y-3">
                 <UserDirectoryPicker
@@ -387,8 +394,30 @@ export const RmaRelease: React.FC = () => {
                   }}
                   required
                   allowClear={false}
-                  helperText="Select an enabled technician to assess this customer product."
+                  helperText={
+                    svcCase.status === "Assessing"
+                      ? "Hand over this in-assessment RMA case to another enabled technician."
+                      : "Select an enabled technician to assess this customer product."
+                  }
                 />
+                <div>
+                  <label
+                    htmlFor="rma-assign-reason"
+                    className="block text-xs font-semibold text-text-primary mb-1"
+                  >
+                    Handover / Assignment Reason (Optional)
+                  </label>
+                  <input
+                    id="rma-assign-reason"
+                    type="text"
+                    maxLength={500}
+                    placeholder="e.g. Offboarding handover or workload coverage"
+                    value={assignReason}
+                    onChange={(e) => setAssignReason(e.target.value)}
+                    disabled={isAssigning}
+                    className="w-full rounded-md border border-border-default bg-canvas px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                  />
+                </div>
                 <div className="flex justify-end">
                   <Button
                     type="submit"
@@ -398,7 +427,7 @@ export const RmaRelease: React.FC = () => {
                     isLoading={isAssigning}
                     className="bg-brand-primary"
                   >
-                    Assign Technician
+                    {isHandover ? "Save Technician Handover" : "Assign Technician"}
                   </Button>
                 </div>
               </form>

@@ -17,9 +17,10 @@ export const AssetCustodyForms: React.FC<{
   isAssetAdmin: boolean;
   isSupervisor: boolean;
   custodyUserId: string;
+  selectedCustodianEntry: DirectoryEntry | null;
   custodyNote: string;
   isSubmittingCustody: boolean;
-  onCustodyUserIdChange: (v: string) => void;
+  onCustodyChange: (id: string, entry: DirectoryEntry | null) => void;
   onCustodyNoteChange: (v: string) => void;
   onSubmitCustody: (e: React.FormEvent) => void;
   techAssignId: string;
@@ -33,9 +34,10 @@ export const AssetCustodyForms: React.FC<{
   isAssetAdmin,
   isSupervisor,
   custodyUserId,
+  selectedCustodianEntry,
   custodyNote,
   isSubmittingCustody,
-  onCustodyUserIdChange,
+  onCustodyChange,
   onCustodyNoteChange,
   onSubmitCustody,
   techAssignId,
@@ -57,26 +59,20 @@ export const AssetCustodyForms: React.FC<{
           <span>Transfer Custody</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label
-              htmlFor="custody-user-id"
-              className="block text-3xs font-semibold text-text-primary mb-1"
-            >
-              New Custodian Account ID (leave blank for stock)
-            </label>
-            <input
-              id="custody-user-id"
-              type="text"
-              placeholder="Account ID or leave blank for stock"
-              value={custodyUserId}
-              onChange={(e) => onCustodyUserIdChange(e.target.value)}
-              className="w-full rounded-md border border-border-default bg-surface-pure px-2.5 py-1.5 text-xs font-mono text-text-primary placeholder:text-text-secondary/70 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-focus-ring"
-            />
-          </div>
+          <UserDirectoryPicker
+            id="custody-user-id"
+            kind="requesters"
+            label="New Custodian (leave blank for stock)"
+            value={custodyUserId}
+            selectedEntry={selectedCustodianEntry}
+            onChange={onCustodyChange}
+            allowClear={true}
+            helperText="Select an enabled employee or clear selection to return equipment to unassigned stock."
+          />
           <div>
             <label
               htmlFor="custody-note"
-              className="block text-3xs font-semibold text-text-primary mb-1"
+              className="block text-xs font-semibold text-text-primary mb-1.5"
             >
               Transfer Note
             </label>

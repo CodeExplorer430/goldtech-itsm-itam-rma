@@ -157,7 +157,8 @@ public sealed class DirectoryAndIntakeTests(PilotFixture f)
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/directory/requesters")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await reqClient.GetAsync("/api/v1/directory/requesters")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await assetAdmin.GetAsync("/api/v1/directory/requesters")).StatusCode);
+        // ACC-10: AssetAdmin is permitted on /directory/requesters for custody transfer pickers (still 403 on /technicians).
+        Assert.Equal(HttpStatusCode.OK, (await assetAdmin.GetAsync("/api/v1/directory/requesters")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await staffClient.GetAsync("/api/v1/directory/requesters")).StatusCode);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/directory/technicians")).StatusCode);

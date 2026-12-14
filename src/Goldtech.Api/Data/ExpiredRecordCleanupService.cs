@@ -11,7 +11,9 @@ public sealed record CleanupSweepResult(
     int SessionBatches,
     int CommandBatches,
     bool SkippedMaintenanceBarrier,
-    bool SkippedConcurrent);
+    bool SkippedConcurrent,
+    int DeletedAccountCredentials = 0,
+    int AccountCredentialBatches = 0);
 
 public sealed class ExpiredRecordCleanupRunner(
     IServiceScopeFactory scopeFactory,
@@ -49,21 +51,26 @@ public sealed class ExpiredRecordCleanupRunner(
             var maxBatches = ReadClampedInt("Retention:MaxBatchesPerSweep", DefaultMaxBatchesPerSweep, 1, 1000);
 
             var (deletedSessions, sessionBatches, skippedBarrier, skippedLock) =
-                await PurgeTableAsync(isSessions: true, batchSize, maxBatches, cancellationToken);
+                await PurgeTableAsync(PurgeTarget.Sessions, batchSize, maxBatches, cancellationToken);
             if (skippedBarrier || skippedLock)
                 return new(deletedSessions, 0, sessionBatches, 0, skippedBarrier, skippedLock);
 
             var (deletedCommands, commandBatches, cmdSkippedBarrier, cmdSkippedLock) =
-                await PurgeTableAsync(isSessions: false, batchSize, maxBatches, cancellationToken);
+                await PurgeTableAsync(PurgeTarget.Commands, batchSize, maxBatches, cancellationToken);
+            if (cmdSkippedBarrier || cmdSkippedLock)
+                return new(deletedSessions, deletedCommands, sessionBatches, commandBatches, cmdSkippedBarrier, cmdSkippedLock);
 
-            if (deletedSessions > 0 || deletedCommands > 0)
+            var (deletedCredentials, credBatches, credSkippedBarrier, credSkippedLock) =
+                await PurgeTableAsync(PurgeTarget.AccountCredentials, batchSize, maxBatches, cancellationToken);
+
+            if (deletedSessions > 0 || deletedCommands > 0 || deletedCredentials > 0)
             {
                 logger.LogInformation(
-                    "Expired record retention deleted {DeletedSessions} sessions ({SessionBatches} batches) and {DeletedCommands} commands ({CommandBatches} batches)",
-                    deletedSessions, sessionBatches, deletedCommands, commandBatches);
+                    "Expired record retention deleted {DeletedSessions} sessions ({SessionBatches} batches), {DeletedCommands} commands ({CommandBatches} batches), and {DeletedCredentials} credentials ({CredentialBatches} batches)",
+                    deletedSessions, sessionBatches, deletedCommands, commandBatches, deletedCredentials, credBatches);
             }
 
-            return new(deletedSessions, deletedCommands, sessionBatches, commandBatches, cmdSkippedBarrier, cmdSkippedLock);
+            return new(deletedSessions, deletedCommands, sessionBatches, commandBatches, credSkippedBarrier, credSkippedLock, deletedCredentials, credBatches);
         }
         finally
         {
@@ -71,8 +78,10 @@ public sealed class ExpiredRecordCleanupRunner(
         }
     }
 
+    private enum PurgeTarget { Sessions, Commands, AccountCredentials }
+
     private async Task<(int Deleted, int Batches, bool SkippedBarrier, bool SkippedLock)> PurgeTableAsync(
-        bool isSessions,
+        PurgeTarget target,
         int batchSize,
         int maxBatches,
         CancellationToken cancellationToken)
@@ -97,20 +106,23 @@ public sealed class ExpiredRecordCleanupRunner(
                 return (totalDeleted, batches, false, true);
 
             var cutoff = timeProvider.GetUtcNow();
+            var terminalCutoff = cutoff.AddHours(-24);
             // Uses only SELECT and DELETE grants owned by goldtech_runtime; never touches active/unexpired rows or audit tables.
-            var deleted = isSessions
-                ? await db.Database.ExecuteSqlInterpolatedAsync($"""
+            var deleted = target switch
+            {
+                PurgeTarget.Sessions => await db.Database.ExecuteSqlInterpolatedAsync($"""
                     WITH expired AS (
                         SELECT "Id" FROM "Sessions"
                         WHERE "ExpiresAt" <= {cutoff}
                         ORDER BY "ExpiresAt", "Id"
                         LIMIT {batchSize}
+                        FOR UPDATE SKIP LOCKED
                     )
                     DELETE FROM "Sessions" s
                     USING expired e
                     WHERE s."Id" = e."Id"
-                    """, cancellationToken)
-                : await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    """, cancellationToken),
+                PurgeTarget.Commands => await db.Database.ExecuteSqlInterpolatedAsync($"""
                     WITH expired AS (
                         SELECT "Id" FROM "Commands"
                         WHERE "ExpiresAt" <= {cutoff}
@@ -120,7 +132,22 @@ public sealed class ExpiredRecordCleanupRunner(
                     DELETE FROM "Commands" c
                     USING expired e
                     WHERE c."Id" = e."Id"
-                    """, cancellationToken);
+                    """, cancellationToken),
+                _ => await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    WITH expired AS (
+                        SELECT "Id" FROM "AccountCredentials"
+                        WHERE "ExpiresAt" <= {cutoff}
+                           OR "ConsumedAt" <= {terminalCutoff}
+                           OR "RevokedAt" <= {terminalCutoff}
+                        ORDER BY "ExpiresAt", "Id"
+                        LIMIT {batchSize}
+                        FOR UPDATE SKIP LOCKED
+                    )
+                    DELETE FROM "AccountCredentials" ac
+                    USING expired e
+                    WHERE ac."Id" = e."Id"
+                    """, cancellationToken)
+            };
 
             await tx.CommitAsync(cancellationToken);
             batches++;

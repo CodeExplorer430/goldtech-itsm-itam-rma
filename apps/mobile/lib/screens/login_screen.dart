@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/portal_links.dart';
 
 class LoginScreen extends StatefulWidget {
   final MobileApiService apiService;
+  final PortalLinks? portalLinks;
   final VoidCallback onLoginSuccess;
   final String? initialErrorMessage;
 
   const LoginScreen({
     super.key,
     required this.apiService,
+    this.portalLinks,
     required this.onLoginSuccess,
     this.initialErrorMessage,
   });
@@ -78,6 +81,21 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  PortalLinks get _portalLinks =>
+      widget.portalLinks ?? PortalLinks(apiBaseUrl: widget.apiService.baseUrl);
+
+  Future<void> _handleForgotPassword() async {
+    final opened = await _portalLinks.openPortalPath(PortalLinks.forgotPasswordPath);
+    if (!mounted || opened) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Could not open the Goldtech Web Portal. Contact your IT administrator or open the portal in your browser.',
+        ),
+      ),
+    );
   }
 
   Future<void> _handleLogin() async {
@@ -258,7 +276,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                         keyboardType: TextInputType.text,
                         decoration: const InputDecoration(
                           labelText: 'Technician Username',
-                          hintText: 'e.g. tech-01@goldtech.example',
+                          hintText: 'e.g. jane.santos or tech-01@goldtech.example',
                           prefixIcon: Icon(Icons.person_outline, size: 20),
                           border: OutlineInputBorder(),
                           contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -326,6 +344,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextButton.icon(
+                        onPressed: _isLoading ? null : _handleForgotPassword,
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                        label: const Text('Forgot password? (Open Portal)'),
                       ),
                     ],
                   ),

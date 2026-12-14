@@ -6,9 +6,11 @@ Before migrating an existing staging database, stop application writes, take a p
 
 | Access | Authorized relations |
 |---|---|
-| Read only | Migration history, roles and user role memberships |
-| Read and update | Users, for Identity login and lockout bookkeeping |
-| Read, insert and delete | Sessions and idempotency command records |
+| Read only | Migration history and `AspNetRoles` (`AccountAdmin` and ordinary roles seeded by migration/operator only) |
+| Read, insert and update (no delete; protected rows guarded by DB trigger) | `AspNetUsers` (for Identity login, lockout bookkeeping, and `AccountAdmin` provisioning/lifecycle; `trg_guard_protected_users` prevents `goldtech_runtime` from creating `IsProtected = true`, flipping `IsProtected`, or altering status/identity/metadata of protected/`AccountAdmin` rows) |
+| Read, insert and delete (no update; `AccountAdmin` & protected targets blocked by DB trigger) | `AspNetUserRoles` — PostgreSQL trigger `trg_guard_account_admin_membership` rejects any `goldtech_runtime` insert, update, or delete targeting the `AccountAdmin` role OR any role row belonging to a protected/`AccountAdmin` account (`ERRCODE 42501`) |
+| Read, insert, update and delete (`AccountCredentials` guarded by DB trigger) | `AccountCredentials` (hashed single-use activation/reset credentials and `SKIP LOCKED` retention cleanup; `trg_guard_protected_account_credentials` rejects `goldtech_runtime` inserts targeting protected/`AccountAdmin` accounts) and `Sessions` (including `ReauthenticatedAt` updates and `SKIP LOCKED` retention cleanup) |
+| Read, insert and delete | Idempotency `Commands` records |
 | Read, insert and update | Tickets, internal assets, component installations, product service cases and RMA records |
 | Read and insert | Ticket/security audit events, diagnoses, draft origins, asset history, inspections, component changes, product service audit events, asset components and customer products |
 | Use independently allocated sequences | Asset service tags and product service numbers |
@@ -18,4 +20,6 @@ Future tables, sequences and additional operations need a reviewed grant. A fail
 ## 2026-12-13 Role Hardening & Effective Privilege Verification (`F-11`, `F-33`)
 
 - `infra/staging/init-runtime.sql` provisions `goldtech_runtime` with explicit `NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` flags and executes `REVOKE CONNECT, TEMPORARY ON DATABASE ... FROM PUBLIC`.
-- Populated preflight, restore, and `infra/cloud/rehearse-migration.sh` require a non-empty, matching `seed_target` marker (failing closed when absent or mismatched) and verify effective privileges across all 21 application/Identity/audit tables, sequences, `PUBLIC`, role memberships, `TRUNCATE`/`REFERENCES`/`TRIGGER`, and `pg_default_acl`.
+- Populated preflight, restore, and `infra/cloud/rehearse-migration.sh` require a non-empty, matching `seed_target` marker (failing closed when absent or mismatched) and verify effective privileges across all 22 application/Identity/credential/audit tables (updated 2026-12-14 for `ACC-12`), sequences, `PUBLIC`, role memberships, `TRUNCATE`/`REFERENCES`/`TRIGGER`, and `pg_default_acl`.
+- **Post-restore credential invalidation (`ACC-12`):** Following any backup restoration of a populated database, operators must execute `populated_restore.invalidate_restored_credentials_and_sessions` (which revokes all active `AccountCredentials`, deletes all `Sessions`, and rotates affected user `SecurityStamp` values) before opening traffic so restored backups can never reactivate previously superseded recovery codes or stale sessions.
+- **Residual runtime trust boundary:** Because `goldtech_runtime` still legitimately inserts `Sessions` (login) and updates `PasswordHash`/`SecurityStamp` (self-service password change and Identity password-hash upgrade) for all users including `AccountAdmin`, these DB triggers narrow the blast radius of application bugs but do not defend against a fully compromised `goldtech_runtime` database principal or API RCE (see `docs/security/threat-model.md`).

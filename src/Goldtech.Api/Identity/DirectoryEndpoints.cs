@@ -16,28 +16,29 @@ public static class DirectoryEndpoints
     {
         var group = app.MapGroup("/api/v1/directory").WithTags("Directory").RequireAuthorization();
 
-        group.MapGet("/requesters", async (HttpContext c, Database db, string? q, int? limit) =>
+        group.MapGet("/requesters", async (HttpContext c, Database db, TimeProvider clock, string? q, int? limit) =>
         {
-            if (!c.User.IsInRole("Technician") && !c.User.IsInRole("Supervisor"))
+            if (!c.User.IsInRole("Technician") && !c.User.IsInRole("Supervisor") && !c.User.IsInRole("AssetAdmin"))
                 return Error(403, "directory_forbidden");
-            return await SearchDirectory(db, c.RequestAborted, q, limit, techniciansOnly: false);
-        }).Produces<DirectoryPage>().WithDescription("Search enabled accounts for manual ticket intake. Requires Technician or Supervisor role. Never creates accounts from free text.");
+            return await SearchDirectory(db, clock.GetUtcNow(), c.RequestAborted, q, limit, techniciansOnly: false);
+        }).Produces<DirectoryPage>().WithDescription("Search active enabled accounts for manual ticket intake and asset custody transfer. Requires Technician, Supervisor, or AssetAdmin role.");
 
-        group.MapGet("/technicians", async (HttpContext c, Database db, string? q, int? limit) =>
+        group.MapGet("/technicians", async (HttpContext c, Database db, TimeProvider clock, string? q, int? limit) =>
         {
             if (!c.User.IsInRole("Supervisor"))
                 return Error(403, "directory_forbidden");
-            return await SearchDirectory(db, c.RequestAborted, q, limit, techniciansOnly: true);
-        }).Produces<DirectoryPage>().WithDescription("Search enabled Technician accounts for assignment and handover. Requires Supervisor role.");
+            return await SearchDirectory(db, clock.GetUtcNow(), c.RequestAborted, q, limit, techniciansOnly: true);
+        }).Produces<DirectoryPage>().WithDescription("Search active enabled Technician accounts for assignment and handover. Requires Supervisor role.");
     }
 
-    private static async Task<IResult> SearchDirectory(Database db, CancellationToken ct, string? q, int? limit, bool techniciansOnly)
+    private static async Task<IResult> SearchDirectory(Database db, DateTimeOffset now, CancellationToken ct, string? q, int? limit, bool techniciansOnly)
     {
         var size = limit ?? 25;
         if (size < 1 || size > 25) return Error(400, "invalid_page");
         if (q is { Length: > 120 } || InputText.HasNul(q)) return Error(400, "invalid_query");
 
-        var query = db.Users.AsNoTracking().Where(u => u.Enabled && u.UserName != null);
+        var query = db.Users.AsNoTracking()
+            .Where(u => u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now) && u.UserName != null);
         if (techniciansOnly)
         {
             query = query.Where(u => db.UserRoles.Any(ur =>

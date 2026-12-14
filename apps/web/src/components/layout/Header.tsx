@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { Server, UserCheck, LogOut, Shield, Menu, X, Moon, Sun } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
 import { useTheme } from "../../lib/theme-context";
@@ -102,6 +103,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { session, logout, isSupervisor, isTechnician } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const inRouter = useInRouterContext();
   const [healthState, setHealthState] = useState<ApiHealthTrackerState>(
     () => initialHealthState ?? createInitialHealthState(getLastApiSuccessAt())
   );
@@ -209,27 +211,58 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </button>
 
-        {/* Authenticated identity & roles */}
+        {/* Authenticated identity & roles (links to My Account) */}
         {session && (
           <div className="flex items-center gap-2 sm:gap-3 border-l border-border-default pl-2.5 sm:pl-3.5">
-            <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-secondary text-brand-primary text-xs font-bold shrink-0">
-                <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              </div>
-              <div className="text-left text-xs hidden sm:block">
-                <p className="font-semibold text-text-primary leading-none">
-                  {session.username || `ID: ${session.id.slice(0, 8)}`}
-                </p>
-                <div className="flex items-center gap-1 mt-0.5">
-                  <Shield className="h-2.5 w-2.5 text-text-secondary" aria-hidden="true" />
-                  <span className="text-3xs text-text-secondary truncate max-w-[140px]">
-                    {session.roles && session.roles.length > 0 ? session.roles.join(", ") : "Requester"}
-                    {isSupervisor && " (Supervisor)"}
-                    {isTechnician && !isSupervisor && " (Technician)"}
-                  </span>
+            {inRouter ? (
+              <Link
+                to="/account"
+                title="My Account & Security"
+                aria-label="My Account"
+                className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-surface-secondary transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              >
+                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-secondary text-brand-primary text-xs font-bold shrink-0">
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 </div>
-              </div>
-            </div>
+                <div className="text-left text-xs hidden sm:block">
+                  <p className="font-semibold text-text-primary leading-none">
+                    {session.displayName || session.username || `ID: ${session.id.slice(0, 8)}`}
+                  </p>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <Shield className="h-2.5 w-2.5 text-text-secondary" aria-hidden="true" />
+                    <span className="text-3xs text-text-secondary truncate max-w-[140px]">
+                      {session.roles && session.roles.length > 0 ? session.roles.join(", ") : "Requester"}
+                      {isSupervisor && " (Supervisor)"}
+                      {isTechnician && !isSupervisor && " (Technician)"}
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            ) : (
+              <a
+                href="/account"
+                title="My Account & Security"
+                aria-label="My Account"
+                className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-surface-secondary transition-colors focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              >
+                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-secondary text-brand-primary text-xs font-bold shrink-0">
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                </div>
+                <div className="text-left text-xs hidden sm:block">
+                  <p className="font-semibold text-text-primary leading-none">
+                    {session.displayName || session.username || `ID: ${session.id.slice(0, 8)}`}
+                  </p>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <Shield className="h-2.5 w-2.5 text-text-secondary" aria-hidden="true" />
+                    <span className="text-3xs text-text-secondary truncate max-w-[140px]">
+                      {session.roles && session.roles.length > 0 ? session.roles.join(", ") : "Requester"}
+                      {isSupervisor && " (Supervisor)"}
+                      {isTechnician && !isSupervisor && " (Technician)"}
+                    </span>
+                  </div>
+                </div>
+              </a>
+            )}
 
             <button
               type="button"

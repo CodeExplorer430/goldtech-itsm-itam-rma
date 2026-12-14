@@ -1,15 +1,9 @@
 import { ProblemDetails, CsrfResponse } from "./types";
 import {
-  API_BASE_URL,
   ApiError,
-  UUID_REGEX,
-  formatApiError,
   isCsrfValidationFailure,
-  isValidQrToken,
-  isValidUuid,
   parseRetryAfterSeconds,
   resolveSafeApiUrl,
-  sanitizeErrorText,
 } from "./api-safety";
 
 export {
@@ -23,7 +17,7 @@ export {
   parseRetryAfterSeconds,
   resolveSafeApiUrl,
   sanitizeErrorText,
-};
+} from "./api-safety";
 
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
 export const CSRF_FETCH_TIMEOUT_MS = 10_000;
@@ -54,33 +48,14 @@ export function markApiReachable(timestamp = Date.now()): void {
 
 export function subscribeApiReachability(listener: ApiReachabilityListener): () => void {
   reachabilityListeners.add(listener);
-  return () => {
-    reachabilityListeners.delete(listener);
-  };
+  return () => { reachabilityListeners.delete(listener); };
 }
 
-export function getLastApiSuccessAt(): number | null {
-  return lastApiSuccessAt;
-}
+export function getLastApiSuccessAt(): number | null { return lastApiSuccessAt; }
+export function resetApiReachabilityForTests(): void { lastApiSuccessAt = null; reachabilityListeners.clear(); }
+export function getAuthSessionEpoch(): number { return authSessionEpoch; }
+export function getSessionAbortSignal(): AbortSignal { return sessionAbortController.signal; }
 
-export function resetApiReachabilityForTests(): void {
-  lastApiSuccessAt = null;
-  reachabilityListeners.clear();
-}
-
-export function getAuthSessionEpoch(): number {
-  return authSessionEpoch;
-}
-
-export function getSessionAbortSignal(): AbortSignal {
-  return sessionAbortController.signal;
-}
-
-/**
- * Advances the active auth session generation counter, invalidates any cached or
- * in-flight CSRF token, and optionally aborts in-flight authenticated requests
- * from the previous session generation.
- */
 export function advanceAuthSessionEpoch(options?: { abortInFlight?: boolean }): number {
   authSessionEpoch += 1;
   clearCachedCsrf();
@@ -93,10 +68,8 @@ export function advanceAuthSessionEpoch(options?: { abortInFlight?: boolean }): 
 }
 
 let onUnauthorizedCallback: (() => void) | null = null;
-
-export function setOnUnauthorizedCallback(cb: (() => void) | null): void {
-  onUnauthorizedCallback = cb;
-}
+export function setOnUnauthorizedCallback(cb: (() => void) | null): void { onUnauthorizedCallback = cb; }
+export function notifyUnauthorized(): void { onUnauthorizedCallback?.(); }
 
 function createCombinedSignal(signals: Array<AbortSignal | undefined>): {
   signal: AbortSignal;
@@ -163,12 +136,10 @@ function raceWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T
 export interface FetchCsrfOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
+  skipUnauthorizedCallback?: boolean;
 }
 
-/**
- * Fetches anti-forgery token from backend GET /api/v1/auth/csrf with a bounded
- * timeout, single-flight reuse per auth session epoch, and guaranteed cleanup.
- */
+/** Fetches GET /api/v1/auth/csrf with timeout, single-flight reuse per epoch, and cleanup. */
 export async function fetchCsrfToken(options: FetchCsrfOptions = {}): Promise<string> {
   if (options.signal?.aborted) {
     throw (
@@ -209,6 +180,30 @@ export async function fetchCsrfToken(options: FetchCsrfOptions = {}): Promise<st
 
       if (response.status < 500) {
         markApiReachable();
+      }
+
+      if (response.status === 401) {
+        if (requestEpoch === authSessionEpoch) {
+          clearCachedCsrf();
+          if (!options.skipUnauthorizedCallback) {
+            notifyUnauthorized();
+          }
+        }
+        let detail = "Authentication is required to continue.";
+        let code: string | undefined = "unauthorized";
+        try {
+          const parsed = (await response.json()) as Partial<ProblemDetails>;
+          if (parsed.detail) detail = parsed.detail;
+          if (parsed.code) code = parsed.code;
+        } catch {
+          // Use default unauthorized details when body is empty or non-JSON.
+        }
+        throw new ApiError(401, {
+          title: response.statusText || "Unauthorized",
+          status: 401,
+          code,
+          detail,
+        });
       }
 
       if (!response.ok) {
@@ -298,24 +293,15 @@ export function buildCommandFingerprint(
   return `${commandUrl}::${version ?? "none"}::${serializedBody}`;
 }
 
-/**
- * Returns the existing pending key when retrying the exact same command/version/payload,
- * or allocates a fresh key if the command or payload changed.
- */
 export function resolvePendingCommandKey(
   current: PendingCommandKeyState | null,
   fingerprint: string
 ): PendingCommandKeyState {
-  if (current && current.fingerprint === fingerprint) {
-    return current;
-  }
-  return { fingerprint, key: createIdempotencyKey() };
+  return current && current.fingerprint === fingerprint
+    ? current
+    : { fingerprint, key: createIdempotencyKey() };
 }
 
-/**
- * Only definitive non-retryable 4xx responses (excluding 408/429) rotate the pending key.
- * Network outages, timeouts, 408, 429, and 5xx preserve the key for safe retry.
- */
 export function shouldRotateCommandKey(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false;
   return err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429;
@@ -335,11 +321,6 @@ export interface ApiResponse<T> {
   version?: number | null;
 }
 
-/**
- * Executes an HTTP request against ASP.NET Core API with cookies, CSRF protection
- * (with single automatic refresh-retry on explicit 400 csrf_validation_failed),
- * idempotency keys, optimistic concurrency, and session-scoped abort control.
- */
 export async function apiClient<T>(
   endpoint: string,
   options: RequestOptions = {}
@@ -392,10 +373,14 @@ export async function apiClient<T>(
         const csrf = await fetchCsrfToken({
           timeoutMs: Math.min(effectiveTimeoutMs, CSRF_FETCH_TIMEOUT_MS),
           signal: callerSignal ?? undefined,
+          skipUnauthorizedCallback,
         });
         attemptHeaders.set("X-CSRF-TOKEN", csrf);
       } catch (err) {
         if (callerSignal?.aborted || sessionSignal.aborted) {
+          throw err;
+        }
+        if (err instanceof ApiError && err.status === 401) {
           throw err;
         }
         throw new ApiError(400, {

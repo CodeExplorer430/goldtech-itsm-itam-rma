@@ -142,9 +142,15 @@ class RealPostgres18PrivilegeAndCanaryTests(unittest.TestCase):
 
             # Negative tests: inject each privilege drift and prove verify_roles_and_acls REJECTS it!
             drifts = [
-                ('AspNetUserRoles_insert_delete',
-                 f'GRANT INSERT, DELETE ON public."AspNetUserRoles" TO {runtime_role};',
-                 f'REVOKE INSERT, DELETE ON public."AspNetUserRoles" FROM {runtime_role};'),
+                ('AspNetRoles_insert_delete',
+                 f'GRANT INSERT, DELETE ON public."AspNetRoles" TO {runtime_role};',
+                 f'REVOKE INSERT, DELETE ON public."AspNetRoles" FROM {runtime_role};'),
+                ('AspNetUserRoles_update',
+                 f'GRANT UPDATE ON public."AspNetUserRoles" TO {runtime_role};',
+                 f'REVOKE UPDATE ON public."AspNetUserRoles" FROM {runtime_role};'),
+                ('AspNetUsers_delete',
+                 f'GRANT DELETE ON public."AspNetUsers" TO {runtime_role};',
+                 f'REVOKE DELETE ON public."AspNetUsers" FROM {runtime_role};'),
                 ('Events_trigger',
                  f'GRANT TRIGGER ON public."Events" TO {runtime_role};',
                  f'REVOKE TRIGGER ON public."Events" FROM {runtime_role};'),
@@ -426,7 +432,8 @@ exit 7
     def test_populated_restore_and_rehearsal_import_without_circular_import(self):
         for expr in (
             'import infra.cloud.populated_restore as r, infra.cloud.populated_rehearsal as h; '
-            'assert len(r.RUNTIME_PRIVILEGE_MATRIX) == 21; '
+            'assert len(r.RUNTIME_PRIVILEGE_MATRIX) == 22; '
+            'assert callable(r.invalidate_restored_credentials_and_sessions); '
             'assert callable(h.run_neon_branch_rehearsal)',
             'import infra.cloud.registry_release as reg; '
             'assert callable(reg.verify_image) and reg.REGISTRY.startswith("ghcr.io/")',
@@ -436,6 +443,23 @@ exit 7
                 cwd=str(ROOT), capture_output=True, text=True, timeout=15,
             )
             self.assertEqual(0, res.returncode, res.stderr)
+
+    def test_acc12_post_restore_invalidation_and_rehearse_script_22_table_matrix(self):
+        captured = []
+        def fake_exec(sql):
+            captured.append(sql)
+            return json.dumps({'revoked_credentials': 2, 'deleted_sessions': 3, 'rotated_users': 2})
+        result = restore.invalidate_restored_credentials_and_sessions(fake_exec)
+        self.assertEqual({'revoked_credentials': 2, 'deleted_sessions': 3, 'rotated_users': 2}, result)
+        self.assertIn('UPDATE public."AccountCredentials"', captured[0])
+        self.assertIn('DELETE FROM public."Sessions"', captured[0])
+        self.assertIn('UPDATE public."AspNetUsers"', captured[0])
+
+        script = (ROOT / 'infra/cloud/rehearse-migration.sh').read_text()
+        self.assertIn("('AccountCredentials', true, true, true, true)", script)
+        self.assertIn("('Sessions', true, true, true, true)", script)
+        self.assertIn("('AspNetUserRoles', true, true, false, true)", script)
+        self.assertIn("('AspNetUsers', true, true, true, false)", script)
 
 
 if __name__ == '__main__':

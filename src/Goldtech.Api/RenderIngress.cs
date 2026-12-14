@@ -110,9 +110,14 @@ public sealed class RenderIngress
         (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
         IsHealthProbePath(context.Request.Path);
 
-    public static bool IsLoginPost(HttpContext context) =>
-        HttpMethods.IsPost(context.Request.Method) &&
-        string.Equals(NormalizePath(context.Request.Path), "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase);
+    public static bool IsLoginPost(HttpContext context)
+    {
+        if (!HttpMethods.IsPost(context.Request.Method)) return false;
+        var normalized = NormalizePath(context.Request.Path);
+        return string.Equals(normalized, "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(normalized, "/api/v1/auth/reset-password", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(normalized, "/api/v1/auth/activate", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static bool TryExtractSessionTokenHash(HttpContext context, out string tokenHash)
     {

@@ -94,7 +94,7 @@ public static class Endpoints
         foreach (var operation in new[] { "assign", "start", "assessment", "complete", "release" })
         {
             var op = operation;
-            g.MapPost("/{id:guid}/" + op, async (Guid id, ServiceCommand input, HttpContext c, Database db) =>
+            g.MapPost("/{id:guid}/" + op, async (Guid id, ServiceCommand input, HttpContext c, Database db, TimeProvider clock) =>
             {
                 if (input.Findings?.Length > 10000 || input.Evidence?.Length > 10000 || input.Disposition?.Length > 200 || input.RecipientReference?.Length > 200 || input.ExternalApprovalReference?.Length > 200 || input.Reason?.Length > 1000 || InputText.HasAnyNul(input.Findings, input.Evidence, input.Disposition, input.RecipientReference, input.ExternalApprovalReference, input.Reason)) return Error(400, "invalid_command");
                 return await Execute(c, db, $"{id}/{op}", input, async () =>
@@ -108,7 +108,8 @@ public static class Endpoints
                     {
                         if (!c.User.IsInRole("Supervisor")) throw new Rejected(403, "supervisor_required");
                         if (record.Status is not ("Received" or "Assigned" or "Assessing")) throw new Rejected(409, "invalid_transition");
-                        if (input.TechnicianId is null || !await db.Users.AnyAsync(u => u.Id == input.TechnicianId && u.Enabled && db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician")), c.RequestAborted)) throw new Rejected(400, "invalid_technician");
+                        var now = clock.GetUtcNow();
+                        if (input.TechnicianId is null || !await db.Users.AnyAsync(u => u.Id == input.TechnicianId && u.Enabled && !u.PendingActivation && (u.AccessExpiresAt == null || u.AccessExpiresAt > now) && db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == "Technician")), c.RequestAborted)) throw new Rejected(400, "invalid_technician");
                         var previousTechnicianId = record.TechnicianId;
                         var previousStatus = record.Status;
                         if (record.Status == "Assessing") record.AssessmentReconfirmationRequired = true;

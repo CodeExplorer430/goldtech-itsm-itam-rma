@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'services/api_service.dart';
+import 'services/portal_links.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_navigation.dart';
 import 'theme/field_theme.dart';
@@ -14,11 +15,13 @@ void main() {
 
 class GoldtechFieldApp extends StatefulWidget {
   final MobileApiService? apiService;
+  final PortalLinks? portalLinks;
   final ThemeMode themeMode;
 
   const GoldtechFieldApp({
     super.key,
     this.apiService,
+    this.portalLinks,
     this.themeMode = ThemeMode.system,
   });
 
@@ -76,15 +79,23 @@ class _GoldtechFieldAppState extends State<GoldtechFieldApp> {
       themeMode: widget.themeMode,
       theme: GoldtechFieldApp.buildLightTheme(),
       darkTheme: GoldtechFieldApp.buildDarkTheme(),
-      home: AuthGate(apiService: _apiService),
+      home: AuthGate(
+        apiService: _apiService,
+        portalLinks: widget.portalLinks,
+      ),
     );
   }
 }
 
 class AuthGate extends StatefulWidget {
   final MobileApiService apiService;
+  final PortalLinks? portalLinks;
 
-  const AuthGate({super.key, required this.apiService});
+  const AuthGate({
+    super.key,
+    required this.apiService,
+    this.portalLinks,
+  });
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -201,6 +212,7 @@ class _AuthGateState extends State<AuthGate> {
     if (!widget.apiService.isAuthenticated) {
       return LoginScreen(
         apiService: widget.apiService,
+        portalLinks: widget.portalLinks,
         initialErrorMessage: _authNoticeMessage,
         onLoginSuccess: _onAuthStateChanged,
       );
@@ -208,6 +220,7 @@ class _AuthGateState extends State<AuthGate> {
 
     return MainFieldNavigation(
       apiService: widget.apiService,
+      portalLinks: widget.portalLinks,
       onLogout: _handleLogout,
     );
   }

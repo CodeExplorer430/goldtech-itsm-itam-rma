@@ -9,6 +9,17 @@ public sealed class User : IdentityUser<Guid>
 {
     public bool Enabled { get; set; } = true;
     public string? DisplayName { get; set; }
+    public string? Department { get; set; }
+    public string? SupportedOrganization { get; set; }
+    public string? Site { get; set; }
+    public string AccessCategory { get; set; } = "Employee";
+    public DateTimeOffset? AccessExpiresAt { get; set; }
+    public bool PendingActivation { get; set; }
+    public bool IsProtected { get; set; }
+    public long AccountVersion { get; set; } = 1;
+
+    public bool IsExpiredAt(DateTimeOffset now) => AccessExpiresAt is not null && AccessExpiresAt <= now;
+    public bool IsActiveAt(DateTimeOffset now) => Enabled && !PendingActivation && !IsExpiredAt(now);
 }
 public sealed class Session
 {
@@ -17,6 +28,21 @@ public sealed class Session
     public string SecurityStamp { get; set; } = "";
     public string TokenHash { get; set; } = "";
     public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? ReauthenticatedAt { get; set; }
+}
+public sealed class AccountCredential
+{
+    public Guid Id { get; set; }
+    public Guid TargetUserId { get; set; }
+    public Guid IssuedByUserId { get; set; }
+    public string Purpose { get; set; } = "";
+    public string SecretHash { get; set; } = "";
+    public string TargetSecurityStamp { get; set; } = "";
+    public DateTimeOffset IssuedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? ConsumedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+    public int FailedAttempts { get; set; }
 }
 public sealed class Ticket
 {
@@ -66,7 +92,10 @@ public sealed class SecurityEvent
 {
     public long Id { get; set; }
     public Guid ActorId { get; set; }
+    public Guid? TargetUserId { get; set; }
     public string Action { get; set; } = "";
+    public string Result { get; set; } = "succeeded";
+    public string? Detail { get; set; }
     public DateTimeOffset At { get; set; }
 }
 public sealed class CommandResult
@@ -83,6 +112,7 @@ public sealed class CommandResult
 public sealed class Database(DbContextOptions<Database> options) : IdentityDbContext<User, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<AcceptedDraftOrigin> DraftOrigins => Set<AcceptedDraftOrigin>();
+    public DbSet<AccountCredential> AccountCredentials => Set<AccountCredential>();
     public DbSet<Diagnosis> Diagnoses => Set<Diagnosis>();
     public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
     public DbSet<Session> Sessions => Set<Session>();
@@ -101,6 +131,25 @@ public sealed class Database(DbContextOptions<Database> options) : IdentityDbCon
         b.Entity<AcceptedDraftOrigin>().Property(x => x.SourceText).HasMaxLength(4000);
         b.Entity<AcceptedDraftOrigin>().Property(x => x.AcceptedText).HasMaxLength(10000);
         b.Entity<User>().Property(x => x.DisplayName).HasMaxLength(120);
+        b.Entity<User>().Property(x => x.Department).HasMaxLength(120);
+        b.Entity<User>().Property(x => x.SupportedOrganization).HasMaxLength(120);
+        b.Entity<User>().Property(x => x.Site).HasMaxLength(120);
+        b.Entity<User>().Property(x => x.AccessCategory).HasMaxLength(32).HasDefaultValue("Employee");
+        b.Entity<User>().Property(x => x.PendingActivation).HasDefaultValue(false);
+        b.Entity<User>().Property(x => x.IsProtected).HasDefaultValue(false);
+        b.Entity<User>().Property(x => x.AccountVersion).HasDefaultValue(1L).IsConcurrencyToken();
+        b.Entity<AccountCredential>().Property(x => x.Purpose).HasMaxLength(32);
+        b.Entity<AccountCredential>().Property(x => x.SecretHash).HasMaxLength(64);
+        b.Entity<AccountCredential>().Property(x => x.TargetSecurityStamp).HasMaxLength(128);
+        b.Entity<AccountCredential>().HasIndex(x => x.SecretHash).IsUnique();
+        b.Entity<AccountCredential>().HasIndex(x => new { x.TargetUserId, x.Purpose });
+        b.Entity<AccountCredential>().HasIndex(x => x.ExpiresAt);
+        b.Entity<AccountCredential>().HasOne<User>().WithMany().HasForeignKey(x => x.TargetUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<AccountCredential>().HasOne<User>().WithMany().HasForeignKey(x => x.IssuedByUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<SecurityEvent>().Property(x => x.Result).HasMaxLength(32).HasDefaultValue("succeeded");
+        b.Entity<SecurityEvent>().Property(x => x.Detail).HasMaxLength(200);
+        b.Entity<SecurityEvent>().HasIndex(x => new { x.TargetUserId, x.Id });
+        b.Entity<SecurityEvent>().HasOne<User>().WithMany().HasForeignKey(x => x.TargetUserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().HasOne<Ticket>().WithMany().HasForeignKey(x => x.TicketId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().HasOne<User>().WithMany().HasForeignKey(x => x.VerifiedBy).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Diagnosis>().Property(x => x.Text).HasMaxLength(10000);

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { Lock, User, AlertCircle, AlertTriangle, LogIn, LogOut, ShieldCheck, Building2, Moon, Sun } from "lucide-react";
 import { useAuth } from "../../lib/auth-context";
 import { useTheme } from "../../lib/theme-context";
@@ -17,6 +18,7 @@ export const LoginForm: React.FC = () => {
     isRetryingLogout = false,
   } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const inRouter = useInRouterContext();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -207,7 +209,41 @@ export const LoginForm: React.FC = () => {
             </Button>
           </form>
 
-          <div className="mt-6 pt-4 border-t border-border-default text-3xs text-text-secondary text-center">
+          <div className="mt-4 flex items-center justify-between gap-2 text-xs">
+            {inRouter ? (
+              <>
+                <Link
+                  to="/forgot-password"
+                  className="font-medium text-brand-primary hover:underline focus:outline-none focus:ring-2 focus:ring-focus-ring rounded px-1"
+                >
+                  Forgot password?
+                </Link>
+                <Link
+                  to="/activate"
+                  className="font-medium text-text-secondary hover:text-brand-primary hover:underline focus:outline-none focus:ring-2 focus:ring-focus-ring rounded px-1"
+                >
+                  Activate account
+                </Link>
+              </>
+            ) : (
+              <>
+                <a
+                  href="/forgot-password"
+                  className="font-medium text-brand-primary hover:underline focus:outline-none focus:ring-2 focus:ring-focus-ring rounded px-1"
+                >
+                  Forgot password?
+                </a>
+                <a
+                  href="/activate"
+                  className="font-medium text-text-secondary hover:text-brand-primary hover:underline focus:outline-none focus:ring-2 focus:ring-focus-ring rounded px-1"
+                >
+                  Activate account
+                </a>
+              </>
+            )}
+          </div>
+
+          <div className="mt-5 pt-4 border-t border-border-default text-3xs text-text-secondary text-center">
             <p>Authorized staff only.</p>
           </div>
         </div>

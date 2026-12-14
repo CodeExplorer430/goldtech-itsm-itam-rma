@@ -77,8 +77,12 @@ public static class WorkbenchServices
             server = options.BaseAddress.Authority;
         }
 
-        var manualIntakeUri = PortalLinks.ResolveManualIntakeUri(
-            getEnvironmentVariable(PortalLinks.EnvironmentVariable), settingsFolder, apiOrigin, approvedOrigins);
+        var approvedOriginList = (approvedOrigins ?? string.Empty)
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var portalEnv = getEnvironmentVariable(PortalLinks.EnvironmentVariable);
+        var manualIntakeUri = PortalLinks.ResolveManualIntakeUri(portalEnv, settingsFolder, apiOrigin, approvedOrigins);
+        var forgotPasswordUri = PortalLinks.ResolvePortalUri(apiOrigin, PortalLinks.ForgotPasswordPath, portalEnv, settingsFolder, approvedOrigins);
+        var accountSecurityUri = PortalLinks.ResolvePortalUri(apiOrigin, PortalLinks.AccountSecurityPath, portalEnv, settingsFolder, approvedOrigins);
 
         // Each module is a real adapter or demo content only when its API exists (or --demo is explicit); otherwise it is
         // unavailable and the shell says so. Nothing here ever falls back from real to demo.
@@ -108,7 +112,11 @@ public static class WorkbenchServices
             server,
             sp.GetServices<WorkbenchModule>().ToList(),
             sp.GetRequiredService<ServerActivity>(),
-            manualIntakeUri));
+            manualIntakeUri,
+            forgotPasswordUri,
+            accountSecurityUri,
+            approvedOriginList,
+            apiOrigin));
         return new WorkbenchBuild(services.BuildServiceProvider(), demo, null);
     }
 }

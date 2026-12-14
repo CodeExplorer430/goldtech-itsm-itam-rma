@@ -88,9 +88,15 @@ class MobileApiService {
   static final Random _secureRandom = Random.secure();
   static const Set<String> allowedFieldRoles = {'Technician', 'Supervisor'};
 
+  static const String _invalidCredentialsMessage =
+      'Invalid username or password, or account temporarily locked. Enter your Goldtech username or @goldtech.example email.';
+
   static const Map<String, String> _knownProblemMessages = <String, String>{
-    'invalid_credentials':
-        'Invalid username or password, or account temporarily locked. Use your full @goldtech.example email.',
+    'invalid_credentials': _invalidCredentialsMessage,
+    'reauthentication_required':
+        'Please re-authenticate in the Goldtech Web Portal to continue.',
+    'invalid_or_expired_credential':
+        'This activation or password-reset credential is invalid or has expired.',
     'session_revoked': 'Previous session expired or was revoked. Please sign in again.',
     'unauthenticated': 'Please re-authenticate your technician session.',
     'forbidden_role':
@@ -349,7 +355,10 @@ class MobileApiService {
           final parsedCode = _sanitizeCode(decoded['code']);
           if (parsedCode != null) {
             code = parsedCode;
-            detail ??= _knownProblemMessages[parsedCode];
+            final knownMessage = _knownProblemMessages[parsedCode];
+            if (knownMessage != null) {
+              detail = knownMessage;
+            }
           }
 
           final parsedCorrelationId = _sanitizeCorrelationId(decoded['correlationId']);

@@ -401,8 +401,7 @@ extension MobileApiServiceAuth on MobileApiService {
       throw await _buildProblemException(
         response,
         fallbackTitle: 'Invalid Credentials',
-        fallbackDetail:
-            'Invalid username or password, or account temporarily locked. Use your full @goldtech.example email.',
+        fallbackDetail: MobileApiService._invalidCredentialsMessage,
         fallbackCode: 'invalid_credentials',
         revokeSessionOn401: false,
       );

@@ -120,9 +120,10 @@ SELECT NOT has_schema_privilege('public','public','CREATE')
       SELECT FROM (VALUES
           ('__EFMigrationsHistory', true, false, false, false),
           ('AspNetRoles', true, false, false, false),
-          ('AspNetUserRoles', true, false, false, false),
-          ('AspNetUsers', true, false, true, false),
-          ('Sessions', true, true, false, true),
+          ('AspNetUserRoles', true, true, false, true),
+          ('AspNetUsers', true, true, true, false),
+          ('AccountCredentials', true, true, true, true),
+          ('Sessions', true, true, true, true),
           ('Commands', true, true, false, true),
           ('Tickets', true, true, true, false),
           ('InternalAssets', true, true, true, false),

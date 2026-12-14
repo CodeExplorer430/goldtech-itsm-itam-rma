@@ -41,6 +41,10 @@
 
           <Button Content="Sign in" IsDefault="True" Click="OnSignInClick" HorizontalAlignment="Stretch"
                   IsEnabled="{Binding Login.CanSignIn}" AutomationProperties.Name="Sign in" />
+          <Button Content="Forgot password? (Web)" Click="OnForgotPasswordWebClick" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                  IsEnabled="{Binding CanOpenForgotPassword}"
+                  ToolTip="Open Web Portal password recovery guidance in your default browser"
+                  AutomationProperties.Name="Forgot password? (Web)" />
           <ProgressBar IsIndeterminate="True" Height="3" Margin="0,8,0,0"
                        Visibility="{Binding Login.IsBusy, Converter={StaticResource BoolToVisibility}}" />
           <Button Content="Cancel sign-in" Command="{Binding Login.SignInCancelCommand}" HorizontalAlignment="Stretch" Margin="0,8,0,0"

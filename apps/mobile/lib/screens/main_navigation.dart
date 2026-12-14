@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/portal_links.dart';
 import 'qr_scanner_screen.dart';
 import 'task_list_screen.dart';
 
 class MainFieldNavigation extends StatefulWidget {
   final MobileApiService apiService;
+  final PortalLinks? portalLinks;
   final VoidCallback onLogout;
 
   const MainFieldNavigation({
     super.key,
     required this.apiService,
+    this.portalLinks,
     required this.onLogout,
   });
 
@@ -19,6 +22,21 @@ class MainFieldNavigation extends StatefulWidget {
 
 class _MainFieldNavigationState extends State<MainFieldNavigation> {
   int _currentIndex = 0;
+
+  PortalLinks get _portalLinks =>
+      widget.portalLinks ?? PortalLinks(apiBaseUrl: widget.apiService.baseUrl);
+
+  Future<void> _openAccountPortal() async {
+    final opened = await _portalLinks.openPortalPath(PortalLinks.accountSecurityPath);
+    if (!mounted || opened) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Could not open the Goldtech Web Portal account page. Open the portal in your browser instead.',
+        ),
+      ),
+    );
+  }
 
   void _confirmLogout() {
     final colorScheme = Theme.of(context).colorScheme;
@@ -107,6 +125,11 @@ class _MainFieldNavigationState extends State<MainFieldNavigation> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.manage_accounts_outlined, size: 20),
+            tooltip: 'My Account / Change Password',
+            onPressed: _openAccountPortal,
+          ),
           IconButton(
             icon: const Icon(Icons.logout, size: 20),
             tooltip: 'Sign Out',

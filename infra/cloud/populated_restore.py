@@ -440,3 +440,45 @@ def verify_restore(archive, key, binding, *, expected_snapshot=None, expected_ac
                 pass
         if container_id is not None:
             _docker_run(['docker', 'rm', '-fv', container_id], 'Remove isolated restore container')
+
+
+def invalidate_restored_credentials_and_sessions(exec_sql):
+    """ACC-12 post-restore invalidation: revoke active recovery/activation credentials, purge sessions,
+    and rotate affected user security stamps so a backup restore can never resurrect stale tokens/codes."""
+    query = """
+        WITH affected_creds AS (
+            UPDATE public."AccountCredentials"
+            SET "RevokedAt" = NOW()
+            WHERE "ConsumedAt" IS NULL AND "RevokedAt" IS NULL
+            RETURNING "TargetUserId"
+        ),
+        affected_sessions AS (
+            DELETE FROM public."Sessions"
+            RETURNING "UserId"
+        ),
+        affected_users AS (
+            SELECT DISTINCT uid FROM (
+                SELECT "TargetUserId" AS uid FROM affected_creds
+                UNION
+                SELECT "UserId" AS uid FROM affected_sessions
+            ) u
+        ),
+        rotated AS (
+            UPDATE public."AspNetUsers" u
+            SET "SecurityStamp" = replace(gen_random_uuid()::text, '-', ''),
+                "ConcurrencyStamp" = gen_random_uuid()::text,
+                "AccountVersion" = u."AccountVersion" + 1
+            FROM affected_users a
+            WHERE u."Id" = a.uid
+            RETURNING u."Id"
+        )
+        SELECT json_build_object(
+            'revoked_credentials', (SELECT count(*) FROM affected_creds),
+            'deleted_sessions', (SELECT count(*) FROM affected_sessions),
+            'rotated_users', (SELECT count(*) FROM rotated)
+        )::text;
+    """
+    result = json.loads(exec_sql(query))
+    if not isinstance(result, dict):
+        raise ValueError('Post-restore invalidation did not return structured counts')
+    return result

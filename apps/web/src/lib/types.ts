@@ -1,14 +1,17 @@
 export type UserRole =
-  | "Requester"
-  | "Technician"
-  | "Supervisor"
-  | "AssetAdmin"
-  | "ServiceStaff";
+  | "Requester" | "Technician" | "Supervisor" | "AssetAdmin" | "ServiceStaff" | "AccountAdmin";
 
 export interface UserSession {
   id: string;
   roles: string[];
   username?: string;
+  displayName?: string | null;
+  department?: string | null;
+  supportedOrganization?: string | null;
+  site?: string | null;
+  accessCategory?: string;
+  accessExpiresAt?: string | null;
+  reauthenticatedAt?: string | null;
 }
 
 export interface CsrfResponse {
@@ -489,3 +492,4 @@ export interface ProductServiceEvent {
 export interface ServiceHistoryPage { items: ProductServiceEvent[]; nextCursor: number | null; }
 export interface ServiceReport { record: CaseDto; physicalSignature: string; approvalSignature: string; isDraft: boolean; }
 export type * from "./reports-types";
+export type * from "./account-types";
