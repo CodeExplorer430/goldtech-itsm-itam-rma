@@ -406,7 +406,7 @@ export function LandingPage() {
                 Enter the service portal
               </h2>
               <p className="mt-3 text-base leading-7 text-on-brand-muted">
-                Open the Goldtech student project demonstration for employee IT support, company equipment records and customer product servicing.
+                This site is the public project showcase and client download page. Open the separate operational Web Service Portal to sign in to the academic staging environment for employee IT support, company equipment records, customer product servicing and account management.
               </p>
               <p className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-on-brand-muted/90">
                 <Building2 className="size-4 text-gold" aria-hidden="true" />

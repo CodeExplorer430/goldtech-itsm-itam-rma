@@ -56,6 +56,7 @@ const WEB_CAPABILITIES = [
   "Support request intake and live status tracking",
   "Company equipment registry, custody and printable QR labels",
   "Customer product service intake and authorized return records",
+  "Account activation, self-service password changes and assisted recovery",
   "Service summary and traceable update history",
 ] as const;
 

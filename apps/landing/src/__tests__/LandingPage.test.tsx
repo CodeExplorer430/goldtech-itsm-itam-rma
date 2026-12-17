@@ -35,6 +35,15 @@ describe("LandingPage practical alignment and accessibility", () => {
     expect(html).toContain("Customer Product Servicing");
     expect(html).toContain("Help writing service notes");
     expect(html).toContain("Built around existing work");
+    expect(html).toContain("Authorized account administrators");
+    expect(html).toContain("account activation");
+    expect(html).toContain("administrator-assisted password recovery");
+    expect(html).toContain("self-service password changes");
+    expect(html).toContain("session revocation");
+    expect(html).toContain("employee onboarding and offboarding");
+    expect(html).toContain("protected account administration");
+    expect(html).toContain("public project showcase");
+    expect(html).toContain("separate operational Web Service Portal");
 
     const disclaimer =
       "Student project demonstration developed for Goldtech International Distributors, Inc. All demonstration records are fictional.";

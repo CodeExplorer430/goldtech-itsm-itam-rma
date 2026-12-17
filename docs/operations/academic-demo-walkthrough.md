@@ -11,7 +11,7 @@
 - **Web Portal:** Modern desktop/mobile browser pointed at `https://goldtech-service-portal.onrender.com`.
 - **Technician Desktop Workbench (WPF):** Versioned Windows x64 portable ZIP (unsigned academic build) configured for `https://goldtech-service-portal.onrender.com`.
 - **Field Mobile App (Flutter):** Versioned Android arm64 APK (truthfully labeled `test-signed` evaluation build) configured for `https://goldtech-service-portal.onrender.com`.
-- **Accounts:** Synthetic role accounts provisioned in the staging database (Requester, Technician, AssetAdmin, Supervisor, AuditReviewer) — never enter real employee credentials or company records.
+- **Accounts:** Synthetic role accounts provisioned in the staging database (Requester, Technician, AssetAdmin, ServiceStaff, Supervisor, AccountAdmin) — never enter real employee credentials or company records.
 
 ---
 
@@ -86,4 +86,12 @@ Highlight the operational controls verified prior to academic staging release:
 - **Zero-Trust Server Authority:** ASP.NET Core enforces resource-scoped RBAC, ETag optimistic concurrency, idempotency replay authorization (`F-37`), and NUL-byte input validation (`F-38`).
 - **Two-Stage Populated Release Cutover (`F-01`):** `goldtech_runtime` stays `NOLOGIN` during migration and candidate bootstrap (`200 {"status":"maintenance_bootstrap"}`), preventing previous images from writing to a migrated database.
 - **Encrypted Backup & Forward Recovery (`F-07`, `F-12`):** Pre-migration `pg_dump` + roles backups are GPG-encrypted with separated `0600` recovery keys and verified via isolated PostgreSQL 18 restore; post-cutover recovery uses unique forward-compatible recovery attempts without destructive down-migrations.
-- **Least-Privilege Runtime & Bounded Retention (`F-11`, `F-17`, `F-33`):** `goldtech_runtime` is verified against the full 21-table privilege matrix (`NOINHERIT`, append-only audit tables, read-only migration history), while expired `Sessions` and `Commands` are cleaned in bounded batches paused during maintenance barriers.
+- **Least-Privilege Runtime & Bounded Retention (`F-11`, `F-17`, `F-33`):** `goldtech_runtime` is verified against the full 22-table privilege matrix (`NOINHERIT`, append-only audit tables, read-only migration history, protective PostgreSQL triggers for `AccountAdmin` membership and protected accounts), while expired `Sessions` and `Commands` are cleaned in bounded batches paused during maintenance barriers.
+
+## 11. Account Administration, Activation & Assisted Recovery (`v1.3.0-staging`)
+
+1. **Protected Account Administration (Web Only):** Sign in to the Web Service Portal as an authorized synthetic `AccountAdmin` (non-technical accounts and ordinary `Technician`/`Requester` accounts receive `403` on `/api/v1/accounts`).
+2. **Employee Onboarding & One-Time Activation:** Provision a fictional employee account (`PendingActivation=true`), issue a single-use activation code (hash-only storage, never exposed in URLs or logs), and activate the account on the canonical Web `/activate` page so the employee chooses their own password.
+3. **Self-Service Password Change & Session Revocation:** Sign in as the employee, change the password via **Account Security**, and confirm all existing Web, Windows, and Android sessions are invalidated immediately.
+4. **Administrator-Assisted Password Recovery:** Follow the external identity verification procedure (`docs/operations/account-recovery-runbook.md`), confirm recent administrator reauthentication, issue a short-lived one-time reset code, redeem it once on `/reset-password`, and confirm replay attempts fail safely without account enumeration.
+5. **Employee Offboarding & Protected Safeguards:** Inspect outstanding ticket/asset/RMA responsibility counts before disabling a temporary or departing synthetic account; confirm active sessions are revoked immediately while historical work attribution remains intact and protected `AccountAdmin` privileges cannot be granted or modified through ordinary HTTP endpoints.
