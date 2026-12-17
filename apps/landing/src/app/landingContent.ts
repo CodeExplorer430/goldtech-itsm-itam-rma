@@ -83,7 +83,7 @@ export const ROLE_MATRIX = [
     role: "Employees / Requesters",
     surface: "Web Service Portal",
     responsibilities:
-      "Submit support requests, check permitted status history and confirm resolution.",
+      "Submit support requests, check permitted status history, confirm resolution, complete self-service password changes and sign out of active sessions.",
   },
   {
     role: "Authorized IT staff / equipment records",
@@ -109,14 +109,20 @@ export const ROLE_MATRIX = [
     responsibilities:
       "Assign work and review pending requests; authorized staff can also record requests received by phone, walk-in, Viber or VoIP.",
   },
+  {
+    role: "Authorized account administrators",
+    surface: "Web Service Portal",
+    responsibilities:
+      "Handle employee onboarding and offboarding, issue one-time account activation and administrator-assisted password recovery codes, unlock or disable accounts, and revoke active sessions under protected account administration safeguards.",
+  },
 ] as const;
 
 export const SECURITY_CONTROLS = [
   {
     icon: KeyRound,
-    title: "Authorized access",
+    title: "Authorized access & account lifecycle",
     detail:
-      "Staff sign in to access the records and actions they are permitted to use. Sessions can be revoked.",
+      "Staff sign in to access only permitted records and actions. New accounts use one-time account activation, employees can complete self-service password changes, and authorized administrators manage administrator-assisted password recovery, employee onboarding and offboarding, and session revocation under protected account administration rules.",
   },
   {
     icon: ShieldCheck,
